@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/newRelease/integrationRequests.ts" enhancement="_blank" />
 
+import { withActualProject } from '/_102035_/l2/solution/helpers/withActualProject.js';
 import type { Ns4SolutionRegistryArtifact } from '/_102035_/l2/solution/helpers/organizationTypes.js';
 import { readNs5SiblingSystems, type Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import type { Ns5IntegrationExternalSystem, Ns5IntegrationRequestArtifact } from '/_102035_/l2/solution/types.js';
@@ -89,14 +90,7 @@ export async function readIntegrationWorkspace(project: number, moduleName: stri
     }
   }
   const siblings = siblingsFromRegistry(registry, moduleName);
-  const previousProject = mls.actualProject;
-  mls.actualProject = project;
-  let siblingRead: Awaited<ReturnType<typeof readNs5SiblingSystems>>;
-  try {
-    siblingRead = await readNs5SiblingSystems(siblings);
-  } finally {
-    mls.actualProject = previousProject;
-  }
+  const siblingRead = await withActualProject(project, () => readNs5SiblingSystems(siblings));
   errors.push(...siblingRead.errors);
   const siblingSystems = siblingRead.groups.flatMap(group => group.systems);
   return {

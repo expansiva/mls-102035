@@ -27,6 +27,7 @@ import type {
   Ns5RulesArtifact,
   Ns5WorkflowsArtifact,
 } from '/_102035_/l2/solution/types.js';
+import { withActualProject } from '/_102035_/l2/solution/helpers/withActualProject.js';
 import { sha256Tobe, tobeDiff, type NewReleaseDiffEntry } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { validateNs5Overlay } from '/_102035_/l2/solution/candidate/overlayValidation.js';
 import type { Ns4SolutionRegistryArtifact } from '/_102035_/l2/solution/helpers/organizationTypes.js';
@@ -443,14 +444,7 @@ export async function readNs5Overlay(
   } catch (error) {
     errors.push({ path: 'l4/organization/registry.defs.ts', message: error instanceof Error ? error.message : String(error) });
   }
-  const previousProject = mls.actualProject;
-  mls.actualProject = project;
-  let siblingRead: Awaited<ReturnType<typeof readNs5SiblingSystems>>;
-  try {
-    siblingRead = await readNs5SiblingSystems(siblingsFromRegistry(registry, moduleName));
-  } finally {
-    mls.actualProject = previousProject;
-  }
+  const siblingRead = await withActualProject(project, () => readNs5SiblingSystems(siblingsFromRegistry(registry, moduleName)));
   errors.push(...siblingRead.errors);
   const siblingSystems = siblingRead.groups.flatMap(group => group.systems);
   const connectionSources = await readNs5ConnectionSources(ns5ConnectionCatalogs().map(catalog => catalog.connectionId));

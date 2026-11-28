@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentReviewSolution/helpers/reviewTaskState.ts" enhancement="_blank" />
 
+import { withActualProject } from '/_102035_/l2/solution/helpers/withActualProject.js';
 import type { MdmOntology, DataFamilyOntology } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { ddm } from '/_102034_/l4/ontology/ddm.defs.js';
 import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
@@ -120,10 +121,7 @@ async function readRealValidationContext(project: number, moduleName: string): P
     readJson<Ns5OntologyV3PlanDraft>(pipelineJsonFileForProject(project, moduleName, 'ontology30-plan-draft')),
   ]);
   const registryModuleNames = listNs5Modules(project);
-  const previousProject = mls.actualProject;
-  mls.actualProject = project;
-  let siblingSystems: readonly Ns5IntegrationExternalSystem[];
-  try {
+  const siblingSystems: readonly Ns5IntegrationExternalSystem[] = await withActualProject(project, async () => {
     const registry = await readSolutionRegistry();
     const byName = new Map<string, Ns5SiblingModule>();
     for (const sibling of ns5SiblingsFromRegistry(registry, moduleName)) byName.set(sibling.moduleName, sibling);
@@ -132,10 +130,8 @@ async function readRealValidationContext(project: number, moduleName: string): P
       byName.set(name, { moduleName: name, roles: [], entities: [], events: [] });
     }
     const groups = await readSiblingSystems([...byName.values()]);
-    siblingSystems = groups.flatMap(group => group.systems);
-  } finally {
-    mls.actualProject = previousProject;
-  }
+    return groups.flatMap(group => group.systems);
+  });
   const connectionSources = await readNs5ConnectionSources(ns5ConnectionCatalogs().map(catalog => catalog.connectionId));
   return {
     v3: {
