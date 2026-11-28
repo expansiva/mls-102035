@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { summarizeNewReleaseRequest, runNewReleaseRequest, runNewReleaseCommand, taskResultTexts, newReleaseTaskCost } from './agentCommandRunner.js';
+import { replaceModuleThread, resolveModuleThread } from './moduleThread.js';
 import type { TaskData } from '/_102036_/l2/shared/interfaces.js';
 const task = (status: TaskData['status']): TaskData => ({ PK: 'task/#one', SK: 'metadata', title: '', owner: 'user', team: null,
   status, last_updated: 0, last_update_log: null, messageid_created: 'thread/canonical' });
@@ -195,4 +196,66 @@ test('producer summary is kept for a written request and a clarification', () =>
   const question = summarizeNewReleaseRequest([JSON.stringify({ question: 'Quem marca o prato como pronto?', summary: 'Quem marca o prato como pronto?', written: false })], 'paused');
   assert.equal(question.summary, 'Quem marca o prato como pronto?');
   assert.equal(question.retry, true);
+});
+
+// l4_p4_204: the room stored in `pipeline.json` belongs to the cm it was made in.
+function threadFixture(stored: string, created: string[]) {
+  const state: { current: any } = { current: { moduleName: 'telegram', messageThreadId: stored } };
+  const deps = {
+    read: async () => structuredClone(state.current),
+    write: async (_project: number, next: unknown) => { state.current = structuredClone(next); },
+    create: async () => { const id = created.shift(); if (!id) throw new Error('no room to create'); return { threadId: id }; },
+  };
+  const rooms: string[] = [];
+  return {
+    state, rooms, created,
+    run: (agent: string, accepts: (threadId: string) => string | null) => runNewReleaseCommand(agent as never,
+      JSON.stringify([{ projectId: 102047, moduleName: 'telegram', languages: [{ code: 'pt-BR', name: 'pt-BR' }] }]), () => {}, {
+        userId: () => 'user',
+        moduleThread: (project, moduleName) => resolveModuleThread(project, moduleName, deps),
+        replaceThread: (project, moduleName, gone) => replaceModuleThread(project, moduleName, gone, deps),
+        context: (threadId, senderId, content) => ({ isTest: true, task: undefined, message: { threadId, senderId, content, createAt: '', orderAt: '' } }),
+        execute: async (_agent, context) => {
+          rooms.push(context.message.threadId);
+          const refusal = accepts(context.message.threadId);
+          if (refusal) throw Object.assign(new Error(`DomainError: ${refusal}`), { statusCode: 409 });
+          context.task = task('done');
+        },
+        task: async () => task('done'), wait: async () => {},
+      }),
+  };
+}
+
+test('l4_p4_204: a stored room the cm does not know is replaced by one new room, written to pipeline.json, and the send is repeated once', async () => {
+  const warned: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warned.push(args.join(' ')); };
+  try {
+    const fixture = threadFixture('20261119173344.1000', ['20261128230000.1000']);
+    const outcome = await fixture.run('agentAddLanguage', thread => thread === '20261119173344.1000' ? 'Thread not found: 20261119173344.1000' : null);
+    assert.equal(outcome.task.status, 'done');
+    assert.deepEqual(fixture.rooms, ['20261119173344.1000', '20261128230000.1000']);
+    assert.equal(fixture.state.current.messageThreadId, '20261128230000.1000');
+    assert.deepEqual(fixture.created, [], 'one room was created');
+    assert.equal(warned.some(line => line.includes('20261119173344.1000') && line.includes('20261128230000.1000')), true, 'the swap is logged, old id and new id');
+  } finally { console.warn = originalWarn; }
+});
+
+test('l4_p4_204: the new room refused too ends in the error of the cm, with one creation and no loop', async () => {
+  const fixture = threadFixture('20261119173344.1000', ['20261128230000.1000', '20261128230001.1000']);
+  await assert.rejects(fixture.run('agentRemoveLanguage', thread => `Thread not found: ${thread}`), /Thread not found: 20261128230000\.1000/);
+  assert.deepEqual(fixture.rooms, ['20261119173344.1000', '20261128230000.1000']);
+  assert.deepEqual(fixture.created, ['20261128230001.1000'], 'only one room was created');
+});
+
+test('l4_p4_204: a stored room the cm accepts is used as is, nothing is created; another refusal is not recovered', async () => {
+  const fixture = threadFixture('20261119173344.1000', ['20261128230000.1000']);
+  await fixture.run('agentRemoveLanguage', () => null);
+  assert.deepEqual(fixture.rooms, ['20261119173344.1000']);
+  assert.deepEqual(fixture.created, ['20261128230000.1000']);
+  assert.equal(fixture.state.current.messageThreadId, '20261119173344.1000');
+  const other = threadFixture('20261119173344.1000', ['20261128230000.1000']);
+  await assert.rejects(other.run('agentAddLanguage', () => 'Forbidden: you are not a member of the thread'), /thread_forbidden/);
+  await assert.rejects(other.run('agentAddLanguage', () => 'Thread not found: 20269999999999.1000'), /Thread not found: 20269999999999/);
+  assert.deepEqual(other.created, ['20261128230000.1000'], 'a refusal for another room is not a stored-room refusal');
 });

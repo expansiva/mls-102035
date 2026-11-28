@@ -1,10 +1,10 @@
 /// <mls fileReference="_102035_/l2/newRelease/helpers/agentCommandRunner.ts" enhancement="_blank" />
 import { environment } from '/_102036_/l2/environmentContract.js';
-import { msgGetTaskUpdate } from '/_102036_/l2/shared/api.js';
+import { msgGetTaskUpdate, threadNotFoundIdInMessage } from '/_102036_/l2/shared/api.js';
 import { getTemporaryContext, ensureUserId } from '/_102025_/l2/collabMessagesHelper.js';
 import type { AIPayload, TaskData } from '/_102036_/l2/shared/interfaces.js';
 import type { ImplementationRunnerDependencies } from '/_102035_/l2/newRelease/helpers/implementationRunner.js';
-import { moduleThreadMemberRefusal, resolveModuleThread, type ModuleThreadRef } from '/_102035_/l2/newRelease/helpers/moduleThread.js';
+import { moduleThreadMemberRefusal, replaceModuleThread, resolveModuleThread, type ModuleThreadRef } from '/_102035_/l2/newRelease/helpers/moduleThread.js';
 
 /** Canonical result/clarification payloads, including nested agent interactions. */
 export function taskResultTexts(task: TaskData): string[] {
@@ -111,6 +111,8 @@ type CommandDependencies = ImplementationRunnerDependencies & {
   wait?: () => Promise<void>;
   project?: number;
   moduleThread?: (project: number, moduleName: string) => Promise<ModuleThreadRef>;
+  /** l4_p4_204: a new room for the module when the cm does not know the stored one; the argument is the id it refused. */
+  replaceThread?: (project: number, moduleName: string, goneThreadId: string) => Promise<ModuleThreadRef>;
 };
 
 function commandTarget(agent: string, payload: string, projectOverride?: number): { project: number; moduleName: string } {
@@ -140,16 +142,31 @@ export async function runNewReleaseCommand(agent: 'agentNewReleasePrompt' | 'age
   const user = await (dependencies.userId ?? ensureUserId)();
   if (!user) throw new Error('implementation.user_unavailable');
   let resolved: { threadId: string } | undefined;
+  let target: { project: number; moduleName: string } | null = null;
   if (dependencies.thread) resolved = await dependencies.thread();
   else {
-    const target = commandTarget(agent, payload, dependencies.project);
+    target = commandTarget(agent, payload, dependencies.project);
     resolved = await (dependencies.moduleThread ?? resolveModuleThread)(target.project, target.moduleName);
   }
   if (!resolved?.threadId) throw new Error('implementation.thread_unavailable');
   const prompt = '@@' + agent + ' ' + payload;
-  const context = (dependencies.context ?? getTemporaryContext)(resolved.threadId, user, prompt);
+  const send = async (threadId: string) => {
+    const made = (dependencies.context ?? getTemporaryContext)(threadId, user, prompt);
+    await (dependencies.execute ?? ((agentName, ctx) => environment.agents.executeAgent(agentName, ctx)))(agent, made);
+    return made;
+  };
+  let context: Awaited<ReturnType<typeof send>>;
   try {
-    await (dependencies.execute ?? ((agentName, ctx) => environment.agents.executeAgent(agentName, ctx)))(agent, context);
+    try {
+      context = await send(resolved.threadId);
+    } catch (error) {
+      // l4_p4_204: only "Thread not found" for the room this command used, and only once; a refusal of the new room goes up as the cm said it.
+      const gone = threadNotFoundIdInMessage(error instanceof Error ? error.message : String(error));
+      if (!target || !gone || gone !== resolved.threadId) throw error;
+      resolved = await (dependencies.replaceThread ?? replaceModuleThread)(target.project, target.moduleName, gone);
+      if (!resolved?.threadId) throw new Error('implementation.thread_unavailable');
+      context = await send(resolved.threadId);
+    }
   } catch (error) {
     const reason = moduleThreadMemberRefusal(error);
     if (reason) throw new Error(`new-release.thread_forbidden:${reason}`);
