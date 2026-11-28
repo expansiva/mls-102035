@@ -1,5 +1,10 @@
 /// <mls fileReference="_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.ts" enhancement="_blank" />
 
+import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
+import { normalizeNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
+import { deriveOntologyPlan } from '/_102035_/l2/solution/candidate/ontologyPlanDerive.js';
+import type { Ns5OntologyEntityV3, Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
+import type { Ns5OntologyV3Kind } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { NS5_WORKFLOW_RECEIVES_FORM } from '/_102035_/l2/solution/helpers/workflowReceivesForm.js';
 import { NS5_LIFECYCLE_FORM } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import { NS5_STEP_WRITES_FORM } from '/_102035_/l2/solution/helpers/journeyStepForm.js';
@@ -482,7 +487,30 @@ function createFile(
   const artifact = parseJsonText(operation.valueJson, 'valueJson');
   assertFile(kind, operation.file, artifact);
   if (kind === 'journeys') assertNewJourney(artifact);
-  working.set(operation.file, { artifact, created: true });
+  const completed = kind === 'ontology' ? completeNewEntity(operation.file, artifact, working.get('index')?.artifact) : artifact;
+  working.set(operation.file, { artifact: completed, created: true });
+}
+
+/**
+ * l4_p4_200: an entity the request creates is completed by the same normalizer the NS5 ontology step uses (`relationships`, `capabilities`,
+ * `rules`, the form of `record`). The normalizer takes `displayField` (and, on an `external`, `connectionId`) from the written entity, so a new
+ * entity that does not carry them is refused here, with the name of what is missing, and the repair round of this step can fix it.
+ * Only a created entity comes through here: an entity that already exists is never touched.
+ */
+function completeNewEntity(entityId: string, artifact: unknown, index: unknown): unknown {
+  const entity = record(artifact, 'Edited file');
+  const missing: string[] = [];
+  if (typeof entity.displayField !== 'string' || !entity.displayField.trim()) missing.push('displayField');
+  if (entity.kind === 'external' && (typeof entity.connectionId !== 'string' || !entity.connectionId.trim())) missing.push('connectionId');
+  if (missing.length) throw new Error(`NRP_CREATE_ENTITY_FIELD: the new entity ${entityId} needs ${missing.join(' and ')}.`);
+  const kind = entity.kind as Ns5OntologyV3Kind;
+  const base = index && typeof index === 'object' && !Array.isArray(index) ? index as Ns5OntologyIndexV3 : null;
+  if (!base || !Array.isArray(base.entities) || !Array.isArray(base.relationships)) return artifact;
+  const row = base.entities.some(item => item.entityId === entityId) ? base.entities : [...base.entities, { entityId, kind } as Ns5OntologyIndexV3['entities'][number]];
+  const plan = deriveOntologyPlan({ ...base, entities: row }, [entity as unknown as Ns5OntologyEntityV3], null);
+  const built = normalizeNs5OntologyEntityV3(entity, entityId, { moduleName: String(entity.moduleName || ''), mdm, plan });
+  if (!built) throw new Error(`NRP_CREATE_ENTITY_FIELD: the new entity ${entityId} could not be put in the form of an ontology entity.`);
+  return built;
 }
 
 function assertNewJourney(value: unknown): void {

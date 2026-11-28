@@ -325,7 +325,7 @@ void test('create adds a journey only when triage asked for it', () => {
   }, { present: [], creates: ['gestorCopia'], files: [] });
   assert.equal((created.files[0].artifact as { journeyId: string }).journeyId, 'gestorCopia');
   const entity = normalizeNrpEdit('ontology', {
-    operations: [{ file: 'NewThing', op: 'create', pointer: '', expectedJson: '', valueJson: '{"entityId":"NewThing","schemaVersion":"v"}', reason: 'new entity' }],
+    operations: [{ file: 'NewThing', op: 'create', pointer: '', expectedJson: '', valueJson: '{"entityId":"NewThing","schemaVersion":"v","displayField":"name"}', reason: 'new entity' }],
   }, { present: [], creates: ['NewThing'], files: [] });
   assert.equal((entity.files[0].artifact as { entityId: string }).entityId, 'NewThing');
   assert.throws(() => normalizeNrpEdit('journeys', {
@@ -1019,4 +1019,26 @@ void test('set on schemaVersion is still refused', () => {
     }, integrationScope(file)),
     /schemaVersion/,
   );
+});
+
+void test('l4_p4_200: a created entity needs displayField (and connectionId on an external) and comes out in the form of the NS5 entity; an entity that exists is not touched', () => {
+  const index = {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: 'sample', businessDomain: 'x',
+    entities: [{ entityId: 'Bot', kind: 'entity' }], relationships: [],
+  };
+  const create = (value: Record<string, unknown>, id = 'DeliveryStatus') => normalizeNrpEdit('ontology', {
+    operations: [{ file: id, op: 'create', pointer: '', expectedJson: '', valueJson: JSON.stringify(value), reason: 'new entity' }],
+  }, { present: ['index'], creates: [id], files: [{ id: 'index', artifact: structuredClone(index) }] });
+  const written = {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: 'sample', entityId: 'DeliveryStatus', kind: 'external', title: 'Delivery status',
+    description: 'Read from the outside.', capabilities: {}, rules: [],
+    record: { fields: { waiting: { type: 'integer', required: true, title: 'Waiting' } } },
+  };
+  assert.throws(() => create(written), /NRP_CREATE_ENTITY_FIELD: the new entity DeliveryStatus needs displayField and connectionId\./);
+  assert.throws(() => create({ ...written, displayField: 'waiting' }), /needs connectionId\./);
+  const made = create({ ...written, displayField: 'waiting', connectionId: 'telegram' }).files.find(file => file.id === 'DeliveryStatus')!.artifact as Record<string, unknown>;
+  assert.equal(made.connectionId, 'telegram');
+  assert.equal(made.displayField, 'waiting');
+  assert.deepEqual(made.relationships, {});
+  assert.equal(made.kind, 'external');
 });
