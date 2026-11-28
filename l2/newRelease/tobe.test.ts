@@ -4,6 +4,8 @@ import { applyDirectLanguages, languageCommands } from './helpers/directLanguage
 import { listConfirmedRounds } from './helpers/roundHistory.js';
 import { NEW_RELEASE_TOBE_UPDATED_EVENT } from './helpers/context.js';
 import { readDefsJson } from '/_102035_/l2/solution/fs.js';
+import { readConfigModuleLanguages } from '/_102020_/l2/aura/helpers/moduleLanguages.js';
+import { plLanguagesText } from '/_102035_/l2/agentPlannerL4/helpers/plLanguages.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadNs5Entities, loadNs5OracleSources } from '/_102035_/l2/solution/testing/ns5RealFixtures.test.js';
@@ -1076,4 +1078,67 @@ test('language-only change with an existing candidate leaves no review diff', as
   assert.equal(overlay.sources.module.source, 'asis');
   assert.deepEqual(overlay.diffs, []);
   assert.deepEqual(overlay.stalePaths, []);
+});
+
+// l4_p4_202: what the app lists comes from `l5/config.json`, so saving the languages has to leave that list equal to `productLanguages` of the module.
+function addL5Config(fixture: ReturnType<typeof installStorFixture>, project: number, moduleName: string, languages: string[] | null) {
+  const info = { project, level: 5 as const, folder: '', shortName: 'config', extension: '.json' };
+  const key = fixture.keyOf(info);
+  const modules = languages ? [{ moduleId: moduleName, languages }] : [{ moduleId: 'other', languages: ['en'] }];
+  fixture.contents.set(key, `${JSON.stringify({ projects: { [String(project)]: { modules } } }, null, 2)}\n`);
+  fixture.files[key] = { ...info, status: 'unchanged', versionRef: '1',
+    getContent: async () => fixture.contents.get(key) || '', getValueInfo: async () => ({ content: fixture.contents.get(key) || '' }) };
+  return { key, status: () => fixture.files[key].status as string };
+}
+const noAgent = async () => { throw new Error('no agent is expected'); };
+const doneAgent = async () => ({ task: { status: 'done' } as any, results: [] });
+
+void test('l4_p4_202: saving the languages from the screen leaves the module list of l5/config.json equal to productLanguages, adding and removing', async () => {
+  const project = 102047, moduleName = 'ordenServicio5';
+  const fixture = installStorFixture(project, moduleName);
+  fixture.add('module.defs.ts', { ...fixture.source.module, productLanguages: ['en'], defaultLanguage: 'en' });
+  const l5 = addL5Config(fixture, project, moduleName, ['en']);
+  const target = (languages: string[]) => ({ ...fixture.source.module, productLanguages: languages, defaultLanguage: 'en' });
+  await applyDirectLanguages(project, moduleName, target(['en', 'pt-BR']), { changeId: null, revisionId: null }, () => {}, doneAgent);
+  assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en', 'pt-BR']);
+  assert.equal(l5.status(), 'changed', 'the file is marked changed in the Studio stor, like any local write');
+  await applyDirectLanguages(project, moduleName, target(['en']), { changeId: null, revisionId: null }, () => {}, doneAgent);
+  assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en']);
+});
+
+void test('l4_p4_202: a module that is not in l5/config.json is not registered by the save, and it is not an error; no config at all is the same', async () => {
+  const project = 102047, moduleName = 'ordenServicio5';
+  const fixture = installStorFixture(project, moduleName);
+  fixture.add('module.defs.ts', { ...fixture.source.module, productLanguages: ['en'], defaultLanguage: 'en' });
+  const l5 = addL5Config(fixture, project, moduleName, null);
+  const before = fixture.contents.get(l5.key);
+  await applyDirectLanguages(project, moduleName, { ...fixture.source.module, productLanguages: ['en', 'pt-BR'], defaultLanguage: 'en' }, { changeId: null, revisionId: null }, () => {}, doneAgent);
+  assert.equal(fixture.contents.get(l5.key), before);
+  assert.equal(await readConfigModuleLanguages(project, moduleName), null);
+  delete fixture.files[l5.key];
+  await applyDirectLanguages(project, moduleName, { ...fixture.source.module, productLanguages: ['en'], defaultLanguage: 'en' }, { changeId: null, revisionId: null }, () => {}, doneAgent);
+});
+
+void test('l4_p4_202: a stalled list (module.defs.ts already at the target, l5/config.json old) is fixed by saving the same target again, with no agent command', async () => {
+  const project = 102047, moduleName = 'ordenServicio5';
+  const fixture = installStorFixture(project, moduleName);
+  const target = { ...fixture.source.module, productLanguages: ['en', 'pt-BR'], defaultLanguage: 'en' };
+  fixture.add('module.defs.ts', target);
+  addL5Config(fixture, project, moduleName, ['en']);
+  assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en']);
+  await applyDirectLanguages(project, moduleName, target, { changeId: null, revisionId: null }, () => {}, noAgent);
+  assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en', 'pt-BR']);
+});
+
+void test('l4_p4_202: /languages of the planner leaves the same list in l5/config.json', async () => {
+  const project = 102047, moduleName = 'ordenServicio5';
+  const fixture = installStorFixture(project, moduleName);
+  fixture.add('module.defs.ts', { ...fixture.source.module, productLanguages: ['en'], defaultLanguage: 'en' });
+  addL5Config(fixture, project, moduleName, ['en']);
+  (globalThis as any).mls.actualProject = project;
+  const said = await plLanguagesText(moduleName, ['en', 'pt-BR'], '', { project, known: () => true });
+  assert.match(said, /^languages: /);
+  assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en', 'pt-BR']);
+  await plLanguagesText(moduleName, ['en'], '', { project, known: () => true });
+  assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en']);
 });

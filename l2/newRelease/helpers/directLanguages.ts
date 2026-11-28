@@ -4,6 +4,7 @@ import { readDefsJson, readJson, writeJson } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 import { saveDirectLanguageMetadata } from '/_102035_/l2/newRelease/tobe.js';
+import { writeConfigModuleLanguages } from '/_102020_/l2/aura/helpers/moduleLanguages.js';
 import { runNewReleaseCommand } from '/_102035_/l2/newRelease/helpers/agentCommandRunner.js';
 
 export interface LanguageCommandRequest {
@@ -39,7 +40,11 @@ export async function applyDirectLanguages(project: number, moduleName: string, 
   const info = { project, level: 4 as const, folder: `${moduleName}/pipeline/newRelease`, shortName: 'languages', extension: '.json' };
   const previous = await readJson<LanguageExecution>(info);
   const target = JSON.stringify([value.productLanguages, value.defaultLanguage]);
-  if (!previous?.pending.length && JSON.stringify([published.productLanguages, published.defaultLanguage]) === target) return expected.revisionId;
+  if (!previous?.pending.length && JSON.stringify([published.productLanguages, published.defaultLanguage]) === target) {
+    // The published list is already the target, but `l5/config.json` (what the app reads) may still be the old one: bring it along (l4_p4_202).
+    await writeConfigModuleLanguages(project, moduleName, [...value.productLanguages]);
+    return expected.revisionId;
+  }
   if (previous?.pending.length && previous.target !== target) throw new Error('general.languagesPending');
   const pending = previous?.pending.length ? previous.pending : languageCommands(project, moduleName, published.productLanguages, value.productLanguages);
   progress('general.languagesSaving');
