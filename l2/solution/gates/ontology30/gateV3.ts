@@ -892,6 +892,17 @@ function checkEntityRelationships(
   path: string,
 ): Ns5OntologyV3Issue[] {
   const issues: Ns5OntologyV3Issue[] = [];
+  // l4_p4_200: an entity written without the form (a new entity the New Release saved as the model wrote it) has no `relationships`:
+  // it is an error with a name and a path, not an exception that takes the whole check down.
+  if (!entity.relationships || typeof entity.relationships !== 'object' || Array.isArray(entity.relationships)) {
+    issues.push({
+      severity: 'error',
+      code: 'NS5_ONTOLOGY_ENTITY_SHAPE',
+      message: `${entity.entityId} has no \`relationships\` (an object, empty when the entity links to nothing). The entity is not in the form of an ontology artifact.`,
+      path: `${path}.relationships`,
+    });
+    return issues;
+  }
   const rows = new Map(plan.relationships.map(row => [row.relationshipId, row]));
   for (const [name, link] of Object.entries(entity.relationships)) {
     const where = `${path}.relationships.${name}`;

@@ -2074,3 +2074,15 @@ void test('l4_p4_108: the module prefix on a rule id is taken off and recorded; 
   assert.deepEqual([...collided.rules], ['simulationSavesNothing', 'agents.simulationSavesNothing']);
   assert.ok(codes(validateNs5OntologyEntityV3(collided, plan, { moduleName: 'agents', mdm, tdm, ddm }).issues).includes('NS5_ONTOLOGY_RULE_ID'));
 });
+
+void test('l4_p4_200: an entity without relationships is an error with a name and a path, not an exception', () => {
+  const plan = formPlan();
+  const broken = clone(PACIENTE) as unknown as Record<string, unknown>;
+  delete broken.relationships;
+  let issues: ReturnType<typeof validateNs5OntologyEntityV3>['issues'] = [];
+  assert.doesNotThrow(() => { issues = validateNs5OntologyEntityV3(broken as never, plan, gateContext).issues; });
+  const found = issues.find(item => item.code === 'NS5_ONTOLOGY_ENTITY_SHAPE');
+  assert.ok(found, JSON.stringify(codes(issues)));
+  assert.equal(found!.path, 'entities.Paciente.relationships');
+  assert.equal(codes(validateNs5OntologyEntityV3(clone(PACIENTE), plan, gateContext).issues).includes('NS5_ONTOLOGY_ENTITY_SHAPE'), false);
+});
