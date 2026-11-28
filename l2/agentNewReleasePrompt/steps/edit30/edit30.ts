@@ -410,7 +410,10 @@ export function normalizeNrpEdit(kind: NrpArtifactKind, value: unknown, scope: N
       if (kind === 'integration' && isRecord(item.artifact)) upgradeIntegrationArrivals(item.artifact);
       const before = scope.files.find(file => file.id === id);
       if (!item.created && before && sameJson(before.artifact, item.artifact)) continue;
-      if (kind === 'integration' && isRecord(item.artifact)) refreshIntegrationSchemaVersion(item.artifact);
+      if (kind === 'integration' && isRecord(item.artifact)) {
+        assertIntegrationSystemKeys(item.artifact, before?.artifact);
+        refreshIntegrationSchemaVersion(item.artifact);
+      }
       assertFile(kind, id, item.artifact);
       files.push({ id, artifact: item.artifact });
     }
@@ -561,6 +564,47 @@ function upgradeIntegrationArrivals(artifact: Record<string, unknown>): void {
   const next = ns5UpgradeArrivalForm(inbound, connections);
   if (next.inbound !== inbound) artifact.inbound = next.inbound;
   if (next.connections !== connections) artifact.connections = next.connections;
+}
+
+type Ns5IntegrationSystemSetting = Ns5IntegrationExternalSystem['settings'][number];
+type Ns5IntegrationSystemOperation = Ns5IntegrationExternalSystem['operations'][number];
+// A `Record` over the keys of the type: adding a key to the type without listing it here does not compile.
+const SYSTEM_KEYS: Record<keyof Ns5IntegrationExternalSystem, true> = { id: true, title: true, description: true, settings: true, operations: true };
+const SYSTEM_SETTING_KEYS: Record<keyof Ns5IntegrationSystemSetting, true> = { id: true, title: true, description: true, secret: true, generated: true };
+const SYSTEM_OPERATION_KEYS: Record<keyof Ns5IntegrationSystemOperation, true> = { operationId: true, direction: true, description: true };
+
+/**
+ * l4_p4_201: a key the type of an external system does not have (the model wrote `entities` under a system) is refused with its name, so the
+ * repair round can take it out. A key the system already carried before the edit is left alone: only what the edit brings is checked.
+ */
+function assertIntegrationSystemKeys(artifact: Record<string, unknown>, before: unknown): void {
+  const systems = Array.isArray(artifact.externalSystems) ? artifact.externalSystems : [];
+  const old = isRecord(before) && Array.isArray(before.externalSystems) ? before.externalSystems : [];
+  const unknown: string[] = [];
+  const scan = (row: unknown, oldRow: unknown, allowed: Record<string, true>, where: string): void => {
+    if (!isRecord(row)) return;
+    for (const key of Object.keys(row)) {
+      if (!allowed[key] && !(isRecord(oldRow) && key in oldRow)) unknown.push(`${where}.${key}`);
+    }
+  };
+  const byId = (rows: unknown, idKey: string, id: unknown): unknown => Array.isArray(rows) ? rows.find(row => isRecord(row) && row[idKey] === id) : undefined;
+  for (const system of systems) {
+    if (!isRecord(system)) continue;
+    const oldSystem = byId(old, 'id', system.id);
+    const at = `externalSystems[${String(system.id)}]`;
+    scan(system, oldSystem, SYSTEM_KEYS, at);
+    const oldRows = isRecord(oldSystem) ? oldSystem : {};
+    for (const row of Array.isArray(system.settings) ? system.settings : []) {
+      scan(row, byId(oldRows.settings, 'id', isRecord(row) ? row.id : undefined), SYSTEM_SETTING_KEYS, `${at}.settings[${String(isRecord(row) ? row.id : '')}]`);
+    }
+    for (const row of Array.isArray(system.operations) ? system.operations : []) {
+      scan(row, byId(oldRows.operations, 'operationId', isRecord(row) ? row.operationId : undefined), SYSTEM_OPERATION_KEYS, `${at}.operations[${String(isRecord(row) ? row.operationId : '')}]`);
+    }
+  }
+  if (unknown.length) {
+    throw new Error(`NRP_INTEGRATION_UNKNOWN_KEY: ${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not a key of an external system. `
+      + 'An external system has id, title, description, settings and operations; what it exposes as data is an entity of the ontology (kind external), not a key of the system.');
+  }
 }
 
 function refreshIntegrationSchemaVersion(artifact: Record<string, unknown>): void {

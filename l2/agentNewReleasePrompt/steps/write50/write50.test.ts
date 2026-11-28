@@ -10,6 +10,7 @@ import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4Cl
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import type { NrpWritePayload } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
 import { persistNrp, persistNrpWithChange, defsSourceFromSibling, nrpDefsRoundTripError, nrpFileStates, nrpPendingTextMarks, nrpReport, replaceDefsJsonLiteral, changedNrpPaths, candidateRelative, operationStamp, type NrpOperationRecord } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
+import { sha256Ns5 } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { setModuleRoot, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, promoteL4Revision, readSealedL4Candidate, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { sealModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
@@ -445,6 +446,34 @@ void test('a new journey is created without reporting its expected absence as a 
     console.error = originalError;
     fixture.restore();
   }
+});
+
+void test('l4_p4_201: a journey the edit creates or changes is written with the NS5 businessHash and a type name from its own id', async () => {
+  const fixture = installRemovalFixture();
+  const business = { actorRef: 'actor', title: 'Nova', goal: 'g', entry: { kind: 'menu' }, steps: [], outcome: { statement: 's', evidence: [] } };
+  try {
+    const payload = structuredClone(fixture.payload);
+    payload.artifacts.journeyIndex = { schemaVersion: 'fixture', journeys: [
+      { journeyId: 'oldJourney', actorRef: 'actor', title: 'Antiga' },
+      { journeyId: 'newJourney', actorRef: 'actor', title: 'Nova' },
+    ] } as typeof payload.artifacts.journeyIndex;
+    payload.artifacts.journeys = [
+      { schemaVersion: 'fixture', journeyId: 'oldJourney', business, businessHash: 'sha256:stale' },
+      { schemaVersion: 'fixture', journeyId: 'newJourney', business },
+    ] as unknown as typeof payload.artifacts.journeys;
+    const result = await persistNrp(payload);
+    assert.equal(result.reason, null);
+    const expected = await sha256Ns5(business);
+    for (const id of ['oldJourney', 'newJourney']) {
+      const key = [...fixture.contents.keys()].find(item => item.endsWith(`${id}.defs.ts`) && item.includes('/tobe/plan/'));
+      const stored = JSON.parse(extractNs4ClassicJsonObject(fixture.contents.get(key!)!)!);
+      assert.equal(stored.businessHash, expected, id);
+    }
+  } finally { fixture.restore(); }
+  const sibling = '/// <mls fileReference="_1_/l4/m/journeys/registerBot.defs.ts" enhancement="_blank"/>\nexport const registerBotJourney = {\n} as const;\nexport type RegisterBotJourneyType = typeof registerBotJourney;\n';
+  const created = defsSourceFromSibling(sibling, 'registerBot', 'changeBotAccessKey', { journeyId: 'changeBotAccessKey' });
+  assert.match(created, /export type ChangeBotAccessKeyJourneyType = typeof changeBotAccessKeyJourney;/);
+  assert.equal(/registerBot|RegisterBot/.test(created), false);
 });
 
 void test('the summary carries the model reasons of the edit and the code notes, not the triage predictions', async () => {

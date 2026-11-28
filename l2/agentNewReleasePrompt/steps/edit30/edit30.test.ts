@@ -1042,3 +1042,21 @@ void test('l4_p4_200: a created entity needs displayField (and connectionId on a
   assert.deepEqual(made.relationships, {});
   assert.equal(made.kind, 'external');
 });
+
+void test('l4_p4_201: a key the type of an external system does not have is refused by name; a key it already carried is left alone', () => {
+  const system = { id: 'telegram', title: 'Telegram', description: 'x', settings: [{ id: 'k', title: 'K', description: 'd', secret: true }], operations: [{ operationId: 'o', direction: 'call', description: 'd' }] };
+  const file = { id: 'integration', artifact: { schemaVersion: '2026-09-10-ns5-integration-v3', inbound: [], outbound: [], connections: [], externalSystems: [structuredClone(system)] } };
+  const scope = { present: ['integration'], creates: [], files: [file] };
+  const edit = (pointer: string, value: unknown) => normalizeNrpEdit('integration', {
+    operations: [{ file: 'integration', op: 'add', pointer, expectedJson: '', valueJson: JSON.stringify(value), reason: 'edit' }],
+  }, scope);
+  assert.throws(() => edit('/externalSystems/0/entities', [{ id: 'TelegramDeliveryStatus' }]), /NRP_INTEGRATION_UNKNOWN_KEY: externalSystems\[telegram\]\.entities is not a key of an external system/);
+  assert.throws(() => edit('/externalSystems/0/settings/0/mask', true), /externalSystems\[telegram\]\.settings\[k\]\.mask/);
+  assert.throws(() => edit('/externalSystems/0/operations/0/path', '/x'), /operations\[o\]\.path/);
+  assert.doesNotThrow(() => edit('/externalSystems/0/settings/0/generated', true));
+  // a key the system carried before the edit does not block an unrelated edit
+  const carried = { id: 'integration', artifact: { ...file.artifact, externalSystems: [{ ...system, entities: [] }] } };
+  assert.doesNotThrow(() => normalizeNrpEdit('integration', {
+    operations: [{ file: 'integration', op: 'set', pointer: '/externalSystems/0/title', expectedJson: JSON.stringify('Telegram'), valueJson: JSON.stringify('Telegram Bot'), reason: 'title' }],
+  }, { present: ['integration'], creates: [], files: [carried] }));
+});

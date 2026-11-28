@@ -33,6 +33,7 @@ import {
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
 import { scanNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
+import { hashNs5Journey } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { ns5OntologyEntityIds } from '/_102035_/l2/solution/ontologyView.js';
 import { tobeDiff } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { assertNewReleaseEditable } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
@@ -224,7 +225,7 @@ export async function persistNrp(payload: NrpWritePayload, taskId = ''): Promise
     jobs.push({ info: ontologyEntityFile(moduleName, entityId), value: entity, newId: entityId });
   }
   jobs.push({ info: ontologyIndexFile(moduleName), value: payload.artifacts.ontologyIndex, newId: null });
-  for (const journey of payload.artifacts.journeys) {
+  for (const journey of await rehashedJourneys(payload.artifacts.journeys)) {
     jobs.push({ info: journeyFile(moduleName, journey.journeyId), value: journey, newId: journey.journeyId });
   }
   jobs.push({ info: journeyIndexFile(moduleName), value: payload.artifacts.journeyIndex, newId: null });
@@ -330,6 +331,22 @@ export async function persistNrp(payload: NrpWritePayload, taskId = ''): Promise
   }
   written.push(await writeJson(reportFile, nrpReport(payload, { written: true, reason: null, files: written }, summary)));
   return { files: written, fileStates, reason: null, summary };
+}
+
+/**
+ * l4_p4_201: a journey the edit creates (or whose `business` the edit changes) leaves the model without `businessHash`, which the type of the
+ * artifact requires. It is the NS5 function that sets it, the same one the journeys step uses, and only when the stored hash is not the hash
+ * of the `business` it sits beside. A journey that is already right is returned as it is.
+ */
+async function rehashedJourneys(journeys: NrpModuleArtifacts['journeys']): Promise<NrpModuleArtifacts['journeys']> {
+  const out: NrpModuleArtifacts['journeys'] = [];
+  for (const journey of journeys) {
+    const business = (journey as { business?: unknown }).business;
+    if (!business || typeof business !== 'object' || Array.isArray(business)) { out.push(journey); continue; }
+    const hashed = await hashNs5Journey({ journeyId: journey.journeyId, business: business as Parameters<typeof hashNs5Journey>[0]['business'] });
+    out.push(hashed.businessHash === (journey as { businessHash?: unknown }).businessHash ? journey : { ...journey, businessHash: hashed.businessHash });
+  }
+  return out;
 }
 
 function nothingWritten(reason: string): NrpPersistResult {
@@ -932,9 +949,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function defsSourceFromSibling(siblingSource: string, siblingId: string, nextId: string, value: unknown): string {
   const bounds = scanNs4ClassicJsonObject(siblingSource);
   if (!bounds) throw new Error('Sibling defs file has no JSON object.');
-  const prefix = siblingSource.slice(0, bounds.start).split(siblingId).join(nextId);
-  const suffix = siblingSource.slice(bounds.end).split(siblingId).join(nextId);
-  return `${prefix}${JSON.stringify(value, null, 2)}${suffix}`;
+  const swap = (text: string): string => {
+    const renamed = text.split(siblingId).join(nextId);
+    // `export type <Id>JourneyType` and the like carry the id with a capital first letter.
+    const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+    return upper(siblingId) === siblingId ? renamed : renamed.split(upper(siblingId)).join(upper(nextId));
+  };
+  return `${swap(siblingSource.slice(0, bounds.start))}${JSON.stringify(value, null, 2)}${swap(siblingSource.slice(bounds.end))}`;
 }
 
 export function changedNrpPaths(before: NrpModuleArtifacts, after: NrpModuleArtifacts): string[] {
