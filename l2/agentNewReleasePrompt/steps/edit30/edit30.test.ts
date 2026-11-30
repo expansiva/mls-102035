@@ -222,6 +222,24 @@ void test('mechanical marks change the artifact and leave the other kind to the 
   assert.throws(() => applyNrpMechanical(artifacts, [{ op: 'setOptional', targetId: 'WorkItem', fieldId: 'missing', value: '' }]), /not found/);
 });
 
+void test('setOptional and setRequired reach a field that lives in details (one leaf), like remove does', () => {
+  const artifacts = sample();
+  const entity = artifacts.entities[0] as unknown as { record: { fields: Record<string, unknown> } };
+  entity.record.fields.details = { type: 'object', fields: { slackDisplayName: { type: 'string', required: true }, note: { type: 'string', required: false } } };
+  const optional = applyNrpMechanical(artifacts, [{ op: 'setOptional', targetId: 'WorkItem', fieldId: 'details.slackDisplayName', value: '' }]).artifacts;
+  const detailsOf = (value: NrpModuleArtifacts) => (value.entities[0] as unknown as { record: { fields: { details: { fields: Record<string, { required: boolean }> } } } }).record.fields.details.fields;
+  assert.equal(detailsOf(optional).slackDisplayName.required, false);
+  assert.equal(detailsOf(optional).note.required, false, 'the other leaf is untouched');
+  const back = applyNrpMechanical(optional, [{ op: 'setRequired', targetId: 'WorkItem', fieldId: 'details.slackDisplayName', value: '' }]).artifacts;
+  assert.equal(detailsOf(back).slackDisplayName.required, true);
+  assert.equal(detailsOf(artifacts).slackDisplayName.required, true, 'the input is not mutated');
+  assert.throws(() => applyNrpMechanical(artifacts, [{ op: 'setOptional', targetId: 'WorkItem', fieldId: 'details.a.b', value: '' }]), /must be one field under details/);
+  assert.throws(() => applyNrpMechanical(artifacts, [{ op: 'setOptional', targetId: 'WorkItem', fieldId: 'details.', value: '' }]), /must be one field under details/);
+  assert.throws(() => applyNrpMechanical(artifacts, [{ op: 'setOptional', targetId: 'WorkItem', fieldId: 'details.naoExiste', value: '' }]), /Field WorkItem\.details\.naoExiste was not found/);
+  const top = applyNrpMechanical(sample(), [{ op: 'setOptional', targetId: 'WorkItem', fieldId: 'priority', value: '' }]).artifacts;
+  assert.equal((top.entities[0] as unknown as { record: { fields: { priority: { required: boolean } } } }).record.fields.priority.required, false);
+});
+
 void test('remove leaves a free-text citation intact and sends that kind back to the model', () => {
   const artifacts = sample();
   const phrase = '…itens marcáveis e etiquetas.';

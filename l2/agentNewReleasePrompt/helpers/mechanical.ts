@@ -162,6 +162,11 @@ function setFieldRequired(
   required: boolean,
 ): NrpModuleArtifacts {
   if (!fieldId) throw new Error('setOptional and setRequired need a fieldId.');
+  // A field of `details` lives in record.fields.details.fields.<leaf>; like dropField, one leaf only.
+  const detailsLeaf = fieldId.startsWith('details.') ? fieldId.slice('details.'.length) : '';
+  if (fieldId.startsWith('details.') && (!detailsLeaf || detailsLeaf.includes('.'))) {
+    throw new Error(`Field path ${fieldId} must be one field under details.`);
+  }
   let found = false;
   const entities = artifacts.entities.map(entity => {
     if (entity.entityId !== entityId) return entity;
@@ -170,6 +175,13 @@ function setFieldRequired(
     if (isRecord(record) && isRecord(record.fields) && isRecord(record.fields[fieldId])) {
       record.fields[fieldId] = { ...record.fields[fieldId], required };
       found = true;
+    }
+    if (detailsLeaf && isRecord(record) && isRecord(record.fields) && isRecord(record.fields.details)) {
+      const details = record.fields.details;
+      if (isRecord(details.fields) && isRecord(details.fields[detailsLeaf])) {
+        details.fields[detailsLeaf] = { ...details.fields[detailsLeaf], required };
+        found = true;
+      }
     }
     if (Array.isArray(copy.fields)) {
       copy.fields = copy.fields.map(field => {
