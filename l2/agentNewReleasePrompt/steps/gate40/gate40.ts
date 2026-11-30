@@ -31,6 +31,7 @@ import { ns5ConnectionCatalogs, readNs5ConnectionSources } from '/_102035_/l2/so
 import { readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
 import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
 import { unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import {
   NrpEditRefusal,
   normalizeNrpEdit,
@@ -183,7 +184,7 @@ export async function afterNrpGateStep(
     if (decision.action !== 'repair' || !decision.kind) return [];
     const marks = applyNrpMechanical(baseArtifacts, cursor.triage.mechanical).textMarks;
     const scope = repairScope(merged, decision.kind, cursor.triage, marks, issues);
-    const payload = unwrapNs4FlexibleWorkerPayload(step.interaction.payload[0]);
+    const payload = unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(step.interaction.payload[0]), 'repair');
     const artifact = acceptNrpRepair(decision.kind, issues, scope, payload, nrpKindCatalog(merged, decision.kind));
     const next: NrpGateCursor = {
       ...cursor,

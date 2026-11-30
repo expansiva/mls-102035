@@ -233,6 +233,29 @@ void test('a triage step without a tool-call payload is refused with the real ca
   assert.deepEqual(nrpTriagePayload(ok), { valid: false });
 });
 
+void test('a triage answer wrapped in result is read as the triage (at the entry); any other shape is refused as before', () => {
+  const triageBody = {
+    valid: false, reason: 'conflict', clarification: 'Which one?', artifacts: [], targets: [],
+    intent: null, mechanical: [], mechanicalOnly: false, assumptions: [], l3Notice: null,
+  };
+  const step = (payload: unknown) => ({ interaction: { payload: [payload] } }) as unknown as mls.msg.AIAgentStep;
+  const warnings: unknown[][] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    assert.deepEqual(normalizeNrpTriage(nrpTriagePayload(step({ result: triageBody }))), normalizeNrpTriage(triageBody));
+    assert.equal(warnings.length, 1);
+    assert.match(String(warnings[0][0]), /triage payload unwrapped from result/);
+    warnings.length = 0;
+    normalizeNrpTriage(nrpTriagePayload(step(triageBody)));
+    assert.equal(warnings.length, 0, 'the normal shape is silent');
+  } finally {
+    console.warn = original;
+  }
+  assert.throws(() => normalizeNrpTriage(nrpTriagePayload(step({ result: triageBody, other: 1 }))), /Triage valid must be a boolean/);
+  assert.throws(() => normalizeNrpTriage(nrpTriagePayload(step({ result: [triageBody] }))), /Triage valid must be a boolean|must be an object|record/i);
+});
+
 void test('empty or blank text in an optional field is null; a missing field or another type is refused', () => {
   const valid = {
     valid: true, reason: '', clarification: ' ', artifacts: ['ontology'], targets: ['WorkItem'],

@@ -3,6 +3,7 @@
 import { NS5_LIFECYCLE_FORM } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import { NS5_STEP_WRITES_FORM } from '/_102035_/l2/solution/helpers/journeyStepForm.js';
 import { ns5JourneyOperationKey } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
+import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -143,7 +144,7 @@ void test('a recorded edit response applies one operation to the current file', 
   }, { present: ['WorkItem'], creates: [], files: [{ id: 'WorkItem', artifact: { entityId: 'WorkItem', title: 'x' } }] }), /not a target/);
 });
 
-void test('an edit answer wrapped in result is read as the operations; any other shape is refused as before', () => {
+void test('an edit answer wrapped in result is read as the operations (at the entry); any other shape is refused as before', () => {
   const scope: NrpFileScope = {
     present: ['rules'],
     creates: [],
@@ -156,21 +157,19 @@ void test('an edit answer wrapped in result is read as the operations; any other
   const original = console.warn;
   console.warn = (...args: unknown[]) => { warnings.push(args); };
   try {
-    const wrapped = normalizeNrpEdit('rules', { result: { operations } }, scope);
+    const wrapped = normalizeNrpEdit('rules', unwrapNrpResult({ result: { operations } }, 'edit'), scope);
     assert.deepEqual(wrapped, plain);
     assert.equal(warnings.length, 1, 'unwrapping leaves one line');
     assert.match(String(warnings[0][0]), /edit payload unwrapped from result/);
-    warnings.length = 0;
-    normalizeNrpEdit('rules', { operations }, scope);
-    assert.equal(warnings.length, 0, 'the normal shape is silent');
   } finally {
     console.warn = original;
   }
-  assert.throws(() => normalizeNrpEdit('rules', { result: { operations }, other: 1 }, scope), /list operations/);
-  assert.throws(() => normalizeNrpEdit('rules', { result: operations }, scope), /list operations/);
-  assert.throws(() => normalizeNrpEdit('rules', { result: {} }, scope), /list operations/);
-  assert.throws(() => normalizeNrpEdit('rules', { result: { operations: 'x' } }, scope), /list operations/);
-  assert.throws(() => normalizeNrpEdit('rules', { operations: 'x', result: { operations } }, scope), /list operations/);
+  const entry = (value: unknown) => normalizeNrpEdit('rules', unwrapNrpResult(value, 'edit'), scope);
+  assert.throws(() => entry({ result: { operations }, other: 1 }), /list operations/);
+  assert.throws(() => entry({ result: operations }), /list operations/);
+  assert.throws(() => entry({ result: {} }), /list operations/);
+  assert.throws(() => entry({ result: { operations: 'x' } }), /list operations/);
+  assert.throws(() => entry({ operations: 'x', result: { operations } }), /list operations/);
 });
 
 void test('a field called moduleName inside an entity is editable; the identity of the file is not', () => {

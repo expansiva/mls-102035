@@ -5,6 +5,7 @@ import { loadNrpArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/art
 import { buildNrpIndex, type NrpCompactIndex } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import { displayPath, pipelineJsonFileForProject, setModuleRoot, writeJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import { promptHoldSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { createEdit30Step, planNrpEditOrders } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 
@@ -209,7 +210,7 @@ export function nrpTriagePayload(step: mls.msg.AIAgentStep): unknown {
       { payloadMissing: true, payloadLength: step.interaction?.payload?.length ?? null, cost: step.interaction?.cost ?? null, trace },
     );
   }
-  return unwrapNs4FlexibleWorkerPayload(first);
+  return unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(first), 'triage');
 }
 
 export function createTriage20Step(prompt: string): mls.msg.AIAgentStep {
