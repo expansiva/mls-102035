@@ -143,6 +143,36 @@ void test('a recorded edit response applies one operation to the current file', 
   }, { present: ['WorkItem'], creates: [], files: [{ id: 'WorkItem', artifact: { entityId: 'WorkItem', title: 'x' } }] }), /not a target/);
 });
 
+void test('an edit answer wrapped in result is read as the operations; any other shape is refused as before', () => {
+  const scope: NrpFileScope = {
+    present: ['rules'],
+    creates: [],
+    files: [{ id: 'rules', artifact: { schemaVersion: 'recorded', moduleName: 'sample', rules: [] } }],
+  };
+  const recorded = JSON.parse(readFileSync(path.join(HERE, 'fixtures/recorded.json'), 'utf8')) as { rulesAdd: { operations: unknown[] } };
+  const operations = recorded.rulesAdd.operations;
+  const plain = normalizeNrpEdit('rules', { operations }, scope);
+  const warnings: unknown[][] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    const wrapped = normalizeNrpEdit('rules', { result: { operations } }, scope);
+    assert.deepEqual(wrapped, plain);
+    assert.equal(warnings.length, 1, 'unwrapping leaves one line');
+    assert.match(String(warnings[0][0]), /edit payload unwrapped from result/);
+    warnings.length = 0;
+    normalizeNrpEdit('rules', { operations }, scope);
+    assert.equal(warnings.length, 0, 'the normal shape is silent');
+  } finally {
+    console.warn = original;
+  }
+  assert.throws(() => normalizeNrpEdit('rules', { result: { operations }, other: 1 }, scope), /list operations/);
+  assert.throws(() => normalizeNrpEdit('rules', { result: operations }, scope), /list operations/);
+  assert.throws(() => normalizeNrpEdit('rules', { result: {} }, scope), /list operations/);
+  assert.throws(() => normalizeNrpEdit('rules', { result: { operations: 'x' } }, scope), /list operations/);
+  assert.throws(() => normalizeNrpEdit('rules', { operations: 'x', result: { operations } }, scope), /list operations/);
+});
+
 void test('a field called moduleName inside an entity is editable; the identity of the file is not', () => {
   const scope = {
     present: ['Tool'],

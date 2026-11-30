@@ -423,8 +423,23 @@ export function normalizeNrpEdit(kind: NrpArtifactKind, value: unknown, scope: N
   }
 }
 
+/**
+ * The model sometimes returns `{ result: { operations } }` instead of `{ operations }`.
+ * Only that exact shape is read as the root: no `operations` at the top, `result` is the only key,
+ * and `result` is an object whose `operations` is a list. Any other shape is left as it came.
+ */
+function unwrapEditResult(root: Record<string, unknown>): Record<string, unknown> {
+  if ('operations' in root) return root;
+  const keys = Object.keys(root);
+  if (keys.length !== 1 || keys[0] !== 'result') return root;
+  const inner = root.result;
+  if (!isRecord(inner) || !Array.isArray(inner.operations)) return root;
+  console.warn('[agentNewReleasePrompt] edit payload unwrapped from result');
+  return inner;
+}
+
 function readOperations(value: unknown): NrpEditOperation[] {
-  const root = record(value, 'Edit payload');
+  const root = unwrapEditResult(record(value, 'Edit payload'));
   if (!Array.isArray(root.operations)) throw new Error('Edit payload must list operations.');
   if (root.operations.length > NRP_EDIT_OP_LIMIT) {
     throw new Error(`Edit payload has more than ${NRP_EDIT_OP_LIMIT} operations.`);
