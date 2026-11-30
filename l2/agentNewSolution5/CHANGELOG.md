@@ -1,5 +1,14 @@
 # agentNewSolution5
 
+## 2026-11-30 (l4_p4_227 s1)
+
+- **Schemas: `oneOf` → `anyOf` (5 places).** `workflows.schema.json` (`trigger`, `task`, `wake`, `journeyDecision`)
+  and `ontology-entity.schema.json` (`transitionBy`). A schema with `oneOf` goes to the provider with
+  strict off, and without strict the model drops required fields. Every alternative was already disjoint
+  by its own discriminator (`kind`, `mode`, `inProcess`, string vs array), so `anyOf` accepts exactly the
+  same values and goes with strict on. `schemaStrict.test.ts` refuses `oneOf`, `allOf` and `not` in any
+  schema of the folder and checks the discriminators stay disjoint. Precedent: mls-102020@639fa670.
+
 ## 2026-09-19 (ns5_64)
 
 - **judge35 `coveredByAct`.** A human transition cited on a related entity as the same act is

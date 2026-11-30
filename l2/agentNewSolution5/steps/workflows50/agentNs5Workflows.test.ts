@@ -322,8 +322,8 @@ void test('the gate refuses entityEffects that name an unknown entity, an effect
 });
 
 void test('the tool schema of workflows50 lets a mechanical task carry entityEffects', () => {
-  const schema = loadSchema() as { $defs: { task: { oneOf: Array<{ properties: Record<string, unknown> }> } } };
-  const mechanical = schema.$defs.task.oneOf.find(item => 'entityRef' in item.properties);
+  const schema = loadSchema() as { $defs: { task: { anyOf: Array<{ properties: Record<string, unknown> }> } } };
+  const mechanical = schema.$defs.task.anyOf.find(item => 'entityRef' in item.properties);
   assert.ok(mechanical && 'entityEffects' in mechanical.properties);
 });
 
@@ -756,8 +756,8 @@ void test('buildNs5WorkflowsArtifactV3 stamps v3 and v2 stays available for reco
 });
 
 void test('workflows schema declares the alert branch with all five keys required', () => {
-  const schema = loadSchema() as { $defs: { task: { oneOf: Array<Record<string, any>> } } };
-  const branches = schema.$defs.task.oneOf;
+  const schema = loadSchema() as { $defs: { task: { anyOf: Array<Record<string, any>> } } };
+  const branches = schema.$defs.task.anyOf;
   assert.equal(branches.length, 4);
   const alert = branches.find(branch => branch.properties?.kind?.const === 'alert');
   assert.ok(alert);
@@ -1196,10 +1196,10 @@ void test('workflows50 prompt and schema state task icon as intention', () => {
   const prompt = readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
   assert.match(prompt, /`icon` is a Lucide icon name for the task/);
   const schema = loadSchema() as {
-    $defs: { task: { oneOf: Array<{ required: string[]; properties: { icon?: { type: string } } }> } };
+    $defs: { task: { anyOf: Array<{ required: string[]; properties: { icon?: { type: string } } }> } };
   };
-  assert.equal(schema.$defs.task.oneOf.length, 4);
-  for (const branch of schema.$defs.task.oneOf) {
+  assert.equal(schema.$defs.task.anyOf.length, 4);
+  for (const branch of schema.$defs.task.anyOf) {
     assert.equal(branch.required.includes('icon'), false);
     assert.equal(branch.properties.icon?.type, 'string');
   }

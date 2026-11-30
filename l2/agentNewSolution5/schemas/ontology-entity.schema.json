@@ -114,7 +114,7 @@
       }
     },
     "transitionBy": {
-      "oneOf": [
+      "anyOf": [
         { "type": "string", "enum": ["system", "time"] },
         {
           "type": "array",
