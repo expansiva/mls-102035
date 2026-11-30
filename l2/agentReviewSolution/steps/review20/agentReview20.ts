@@ -28,7 +28,7 @@ import {
 } from '/_102035_/l2/agentReviewSolution/steps/review20/review20.js';
 
 export const REVIEW20_TOOL_NAME = 'submitReview20' as const;
-export const REVIEW20_PRIVATE_STATE_VERSION = '2026-09-21-review20-private-state-v1' as const;
+export const REVIEW20_PRIVATE_STATE_VERSION = '2026-11-30-review20-private-state-v2' as const;
 export const MAX_REVIEW20_PROMPT_CHARS = 200_000;
 export const MAX_REVIEW20_PRIVATE_STATE_CHARS = 280_000;
 
@@ -42,6 +42,7 @@ export interface Review20PrivateState extends Review20Stage {
   requestRevision: number;
   originalHashes: Record<string, string>;
   candidateHashes: Record<string, string>;
+  /** Only the artifacts whose base differs from the proposal. Equal ones are rebuilt by `expandReview20PrivateState`. */
   base: Record<string, unknown>;
   validationContextHash: string;
   correctionState: Validate40CorrectionState;
@@ -241,7 +242,7 @@ function review20StagedIntents(
   const privateState = buildPrivateState(inventories, staged, taskState);
   const serialized = JSON.stringify(privateState);
   if (serialized.length > MAX_REVIEW20_PRIVATE_STATE_CHARS) {
-    throw new Error('review20 proposal exceeds the private task-state size limit.');
+    throw new Error(`review20 proposal exceeds the private task-state size limit (${serialized.length} > ${MAX_REVIEW20_PRIVATE_STATE_CHARS} chars; ${changedArtifactCount(privateState)} of ${Object.keys(privateState.candidateHashes).length} artifacts differ).`);
   }
   parseReview20PrivateState(serialized);
   return [
@@ -275,11 +276,55 @@ function buildPrivateState(
     requestRevision: snapshot.requestRevision,
     originalHashes: { ...snapshot.originalHashes },
     candidateHashes: { ...snapshot.candidateHashes },
-    base: JSON.parse(JSON.stringify(inventories.base)) as Record<string, unknown>,
+    base: onlyDifferent(inventories.base, staged.proposal),
     validationContextHash: taskState.validationContextHash,
     correctionState: correctionStateOf(taskState),
     ...staged,
+    proposal: onlyDifferent(staged.proposal, inventories.base),
   };
+}
+
+/** Artifacts of `source` that are missing from `other` or differ from it. Equal artifacts are left out (only their hashes stay in the state). */
+function onlyDifferent(source: Record<string, unknown>, other: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [path, artifact] of Object.entries(source)) {
+    if (!(path in other) || JSON.stringify(other[path]) !== JSON.stringify(artifact)) {
+      result[path] = JSON.parse(JSON.stringify(artifact));
+    }
+  }
+  return result;
+}
+
+function changedArtifactCount(state: Review20PrivateState): number {
+  return new Set([...Object.keys(state.base), ...Object.keys(state.proposal)]).size;
+}
+
+/**
+ * Rebuilds the whole base and proposal inventories from the compact private state.
+ * `loadBase` is called only when some base artifact is absent from the state; the original bytes are hash-checked by the loader.
+ */
+export async function expandReview20PrivateState(
+  state: Review20PrivateState,
+  loadBase: () => Promise<Record<string, unknown>>,
+): Promise<{ base: Record<string, unknown>; proposal: Record<string, unknown> }> {
+  const basePaths = Object.keys(state.originalHashes);
+  const proposalPaths = Object.keys(state.candidateHashes);
+  const needsLoad = basePaths.some(path => !(path in state.base))
+    || proposalPaths.some(path => !(path in state.proposal) && !(path in state.base));
+  const loaded = needsLoad ? await loadBase() : {};
+  const base: Record<string, unknown> = {};
+  for (const path of basePaths) {
+    const artifact = path in state.base ? state.base[path] : loaded[path];
+    if (artifact === undefined) throw new Error(`review20 private state lacks the base artifact ${path}.`);
+    base[path] = artifact;
+  }
+  const proposal: Record<string, unknown> = {};
+  for (const path of proposalPaths) {
+    const artifact = path in state.proposal ? state.proposal[path] : base[path];
+    if (artifact === undefined) throw new Error(`review20 private state lacks the proposal artifact ${path}.`);
+    proposal[path] = artifact;
+  }
+  return { base, proposal };
 }
 
 function addStep(

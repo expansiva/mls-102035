@@ -4,6 +4,7 @@ import { reviewByCommand, reviewCommandRefusal } from '/_102035_/l2/agentReviewS
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { parseReviewInvocation, type ReviewInvocation } from '/_102035_/l2/agentReviewSolution/helpers/invocation.js';
 import {
+  readReviewInventories,
   reviewSnapshotFromContext,
   type ReviewEntrySnapshot,
 } from '/_102035_/l2/agentReviewSolution/helpers/entrySnapshot.js';
@@ -15,6 +16,7 @@ import {
 import type { Validate40Context, Validate40CorrectionState } from '/_102035_/l2/agentReviewSolution/steps/validate40/validate40.js';
 import { tobeDiff, type NewReleaseDiffEntry } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import {
+  expandReview20PrivateState,
   parseReview20PrivateState,
   REVIEW20_PRIVATE_STATE_VERSION,
   type Review20PrivateState,
@@ -55,6 +57,8 @@ export interface Reconcile30PrivateState {
 
 export interface Reconcile30Runtime {
   reconcile(base: Record<string, unknown>, proposal: Record<string, unknown>, context: Validate40Context): Promise<Reconcile30Result>;
+  /** Original artifacts, hash-checked, for the ones the compact review20 state left out. Called only when needed. */
+  loadBase?(invocation: ReviewInvocation): Promise<Record<string, unknown>>;
 }
 
 const defaultRuntime: Reconcile30Runtime = {
@@ -72,7 +76,13 @@ export async function beforeReconcile30Step(
     const invocation = parseReviewInvocation(String(step.prompt || ''), mls.actualProject || 0);
     const frozen = reviewSnapshotFromContext(context);
     const taskState = await reviewTaskStateFromContext(context, frozen);
-    const review = readPrivateReviewResult(context);
+    const compact = readPrivateReviewResult(context);
+    const review: Review20PrivateState = {
+      ...compact,
+      ...await expandReview20PrivateState(compact, async () => (runtime.loadBase
+        ? runtime.loadBase(invocation)
+        : (await readReviewInventories(invocation)).base)),
+    };
     assertReviewStateIntegrity(review, frozen, invocation, taskState);
     const baseBefore = JSON.stringify(review.base);
     const proposalBefore = JSON.stringify(review.proposal);

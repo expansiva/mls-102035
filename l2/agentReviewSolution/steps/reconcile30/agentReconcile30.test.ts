@@ -9,6 +9,7 @@ import {
   type Review20PrivateState,
 } from '/_102035_/l2/agentReviewSolution/steps/review20/agentReview20.js';
 import {
+  diffMaps,
   REVIEW20_SCHEMA_VERSION,
   stageReview20,
   stageReview20Applied,
@@ -268,4 +269,39 @@ test('l4_p4_166: by command, reconcile30 clarification ends the task refused wit
   assert.match(String(refused.result), /^refused: reconcile30: clarification\n/u);
   assert.match(String(refused.result), /referenced artifact is unavailable/u);
   assert.equal((intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus).status, 'completed');
+}));
+
+test('l4_p4_221: reconcile30 rebuilds the whole base from the compact review20 state and sees equal artifacts', async () => withProject(async () => {
+  const other = 'journeys/other.defs.ts';
+  const frozen: ReviewEntrySnapshot = {
+    ...snapshot,
+    originalHashes: { ...snapshot.originalHashes, [other]: 'sha256:other' },
+    candidateHashes: { ...snapshot.candidateHashes, [other]: 'sha256:other' },
+  };
+  const otherArtifact = { schemaVersion: 'v1', journeyId: 'other' };
+  const base = { ...inventories.base, [other]: otherArtifact };
+  const compact: Review20PrivateState = {
+    ...await reviewState(frozen), originalHashes: { ...frozen.originalHashes }, candidateHashes: { ...frozen.candidateHashes },
+    base: { ...inventories.base },
+    proposal: { 'module.defs.ts': (await reviewState()).proposal['module.defs.ts'] },
+  };
+  let loads = 0;
+  let seen: { base: Record<string, unknown>; proposal: Record<string, unknown> } | undefined;
+  const probe: Reconcile30Runtime = {
+    loadBase: async () => { loads += 1; return base; },
+    reconcile: async (receivedBase, proposal) => {
+      seen = { base: receivedBase, proposal };
+      return result('ready', proposal);
+    },
+  };
+  const state: Review20PrivateState = {
+    ...compact,
+    proposedDiff: diffMaps(base, { ...base, 'module.defs.ts': compact.proposal['module.defs.ts'] }),
+  };
+  const intents = await beforeReconcile30Step(await context(state, frozen), parent(), step(), 37, probe);
+  assert.deepEqual(intents.map(intent => intent.type), ['add-step', 'add-step', 'update-status']);
+  assert.equal(loads, 1);
+  assert.deepEqual(seen?.base[other], otherArtifact);
+  assert.deepEqual(seen?.proposal[other], otherArtifact);
+  assert.deepEqual(Object.keys(seen?.base || {}).sort(), ['journeys/other.defs.ts', 'module.defs.ts']);
 }));

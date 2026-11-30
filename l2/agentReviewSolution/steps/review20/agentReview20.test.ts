@@ -9,6 +9,8 @@ import {
   afterReview20PromptStep,
   beforeReview20PromptStep,
   createReview20Step,
+  expandReview20PrivateState,
+  MAX_REVIEW20_PRIVATE_STATE_CHARS,
   MAX_REVIEW20_PROMPT_CHARS,
   parseReview20PrivateState,
   REVIEW20_TOOL_NAME,
@@ -222,4 +224,56 @@ test('l4_p4_166: by command, a review20 clarification ends the task refused with
   assert.equal(added.some(item => item.type === 'clarification' || item.status === 'waiting_human_input'), false);
   assert.match(String((added[0] as mls.msg.AIResultStep).result), /^refused: review20: clarification\nShould the title be changed/u);
   assert.equal((intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus).status, 'completed');
+}));
+
+function bigModule(count: number, charsEach: number, edited: (index: number) => boolean) {
+  const base: Record<string, unknown> = {};
+  const candidate: Record<string, unknown> = {};
+  const originalHashes: Record<string, string> = {};
+  const candidateHashes: Record<string, string> = {};
+  for (let index = 0; index < count; index++) {
+    const path = `journeys/journey${String(index).padStart(2, '0')}.defs.ts`;
+    const body = 'x'.repeat(charsEach);
+    base[path] = { schemaVersion: 'v1', moduleName: 'agendaClinica', title: `Journey ${index}`, body };
+    candidate[path] = { schemaVersion: 'v1', moduleName: 'agendaClinica', title: edited(index) ? `Edited ${index}` : `Journey ${index}`, body: edited(index) ? `${body}!` : body };
+    originalHashes[path] = `sha256:base${index}`;
+    candidateHashes[path] = `sha256:cand${index}`;
+  }
+  const frozen: ReviewEntrySnapshot = { ...snapshot, originalHashes, candidateHashes, changedPaths: Object.keys(base) };
+  const loaded: ReviewInventories = { ...inventories, snapshot: frozen, base, candidate };
+  return { frozen, loaded };
+}
+
+test('l4_p4_221: a ~150K module with a small change keeps the private state well below the limit and expands back whole', async () => withProject(async () => {
+  const { frozen, loaded } = bigModule(30, 5_000, index => index === 3);
+  const intents = await beforeReview20PromptStep(await context(frozen), parent(), step(), 7, runtime(loaded));
+  assert.deepEqual(intents.map(intent => intent.type), ['add-step', 'add-step', 'update-status']);
+  const raw = ((intents[0] as mls.msg.AgentIntentAddStep).step as mls.msg.AIResultStep).result;
+  assert.ok(JSON.stringify(loaded.base).length > 150_000);
+  assert.ok(raw.length < MAX_REVIEW20_PRIVATE_STATE_CHARS / 4, `state has ${raw.length} chars`);
+  const state = parseReview20PrivateState(raw);
+  assert.deepEqual(Object.keys(state.base), ['journeys/journey03.defs.ts']);
+  assert.deepEqual(Object.keys(state.proposal), ['journeys/journey03.defs.ts']);
+  let loads = 0;
+  const whole = await expandReview20PrivateState(state, async () => { loads += 1; return loaded.base; });
+  assert.equal(loads, 1);
+  assert.deepEqual(whole.base, loaded.base);
+  assert.deepEqual(whole.proposal, loaded.candidate);
+}));
+
+test('l4_p4_221: a state that already holds every artifact expands without loading the base', async () => withProject(async () => {
+  const { frozen, loaded } = bigModule(3, 100, () => true);
+  const intents = await beforeReview20PromptStep(await context(frozen), parent(), step(), 7, runtime(loaded));
+  const state = parseReview20PrivateState(((intents[0] as mls.msg.AgentIntentAddStep).step as mls.msg.AIResultStep).result);
+  const whole = await expandReview20PrivateState(state, async () => { throw new Error('must not load'); });
+  assert.deepEqual(whole.proposal, loaded.candidate);
+}));
+
+test('l4_p4_221: with every artifact changed the oversized state still fails with a clear message', async () => withProject(async () => {
+  const { frozen, loaded } = bigModule(30, 5_000, () => true);
+  const intents = await beforeReview20PromptStep(await context(frozen), parent(), step(), 7, runtime(loaded));
+  assert.equal(intents.length, 1);
+  assert.equal((intents[0] as mls.msg.AgentIntentUpdateStatus).status, 'failed');
+  assert.match(String((intents[0] as mls.msg.AgentIntentUpdateStatus).traceMsg),
+    /review20 proposal exceeds the private task-state size limit \(\d+ > 280000 chars; 30 of 30 artifacts differ\)\./u);
 }));
