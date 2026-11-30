@@ -462,7 +462,7 @@ function twinActors(issues: readonly NrpGateIssue[]): string[] {
 function nrpRepairAsk(issues: readonly NrpGateIssue[]): string {
   const text = issues.map(issue => `${issue.code} ${issue.message}`).join('\n');
   if (/twin|unique/iu.test(text)) {
-    return 'A twin error asks you to extend the journey that already existed with what the request adds, and to remove the redundant file. Change the actor, the entity, or the operations only when the request is about something different. A uniqueness error asks you to change the cited file or remove the redundant one.';
+    return 'A twin error asks you to extend the journey that already existed with what the request adds, and to remove the redundant file. Change the actor, the entity, or the operations only when the request is about something different; an act step that applies a transition counts with that transition, so journeys that apply different transitions of one entity are not twins. A uniqueness error asks you to change the cited file or remove the redundant one.';
   }
   if (/unknown|reference|not found|missing/iu.test(text)) {
     return 'A reference error asks you to create or correct the file the error names.';
@@ -483,7 +483,7 @@ operations is a list of {file, op, pointer, expectedJson, valueJson, reason}. Ev
 op is set, add, remove, or create.
 pointer is an RFC 6901 pointer. add on a list ends with /- or with an index from 0 through the list length, which inserts before that item. add on an object ends with the new key.
 valueJson is one small JSON value, not the file. expectedJson is the current JSON value and is required for set and remove.
-A twin error asks you to extend the journey that already existed with what the request adds, and to remove the redundant file. Change the actor, the entity, or the operations only when the request is about something different. A uniqueness error asks you to change the cited file or remove the redundant one.
+A twin error asks you to extend the journey that already existed with what the request adds, and to remove the redundant file. Change the actor, the entity, or the operations only when the request is about something different; an act step that applies a transition counts with that transition, so journeys that apply different transitions of one entity are not twins. A uniqueness error asks you to change the cited file or remove the redundant one.
 A reference error asks you to create or correct the file the error names.
 An error that is not about the index is not fixed by editing only the index.`;
 

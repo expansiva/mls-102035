@@ -8,6 +8,7 @@ import type { Ns5OntologyV3Kind } from '/_102035_/l2/solution/gates/ontology30/c
 import { NS5_WORKFLOW_RECEIVES_FORM } from '/_102035_/l2/solution/helpers/workflowReceivesForm.js';
 import { NS5_LIFECYCLE_FORM } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import { NS5_STEP_WRITES_FORM } from '/_102035_/l2/solution/helpers/journeyStepForm.js';
+import { ns5JourneyStepOperation } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { NRP_AGENT_NAME, NRP_CANDIDATE_REL, parseNrpInvocation } from '/_102035_/l2/agentNewReleasePrompt/helpers/invocation.js';
 import { loadNrpArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/artifacts.js';
 import { applyNrpMechanical, nrpFreeTextHits, nrpModelKinds, type NrpTextMark } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
@@ -56,7 +57,7 @@ export interface NrpEditCursor extends NrpEditOrder {
 export const NRP_JOURNEY_SHAPE = 'The new file has the same shape as the sibling (schemaVersion, journeyId, business with actorRef, title, goal, entry, steps and outcome).';
 export const NRP_ONTOLOGY_SHAPE = 'The new file has the same shape as the sibling (schemaVersion, moduleName, entityId, and the same sections the sibling uses).';
 /** Step kinds the journey gate accepts, and the twin rule it enforces. The gate constant is not exported. */
-export const NRP_JOURNEY_RULES = 'A journey step kind is locate, inspect, act, decide, or handoff. A new journey cannot share the same actor and the same set of operations (kind plus entity) as another journey. When a journey of that actor already does what the request asks for, extend that journey with what the request adds (a filter, a column, an action) and do not create another one. Make a separate journey only when the request is about a different actor, entity, or operations. Do not invent a step kind. If the request does not say who acts, ask; do not pick an actor.';
+export const NRP_JOURNEY_RULES = 'A journey step kind is locate, inspect, act, decide, or handoff. A new journey cannot share the same actor and the same set of operations (kind plus entity) as another journey; an act step that applies a transition counts with that transition (act:Entity#transition), so two journeys that apply different transitions of one entity are not the same. When a journey of that actor already does what the request asks for, extend that journey with what the request adds (a filter, a column, an action) and do not create another one. Make a separate journey only when the request is about a different actor, entity, or operations. Do not invent a step kind. If the request does not say who acts, ask; do not pick an actor.';
 /** Arrival shape for an integration edit. The model sees the current file, which may still use the old pair. */
 export const NRP_INTEGRATION_SHAPE = 'An arrival is an inbound row or a connections row with direction serve. It says what it does to each entity in entityEffects: a list of { entityId, effects }, one entry per entity, an entity may have several effects (inbound: create, update, transition; serve: list, read, create, update, remove). When the request changes what an arrival does, write entityEffects and remove the old writes and effect (inbound) or entityRefs and effect (serve) of that row. An arrival that only informs and writes nothing has entityEffects []. An entity that lives outside the module is not written by an arrival. call rows keep entityRefs and effect.';
 /** Introduces the shared lifecycle text. The text itself is `NS5_LIFECYCLE_FORM`, the one the ontology30 prompt uses. */
@@ -319,16 +320,13 @@ export interface NrpJourneySignature {
   signature: string;
 }
 
-/** Ordered `kind:entity` set, joined with `+`. Empty when the journey has no operation. */
+/** Ordered operation set (`kind:entity`, `act:Entity#transition` for a transition), joined with `+`; the same count as the journeys20 gate. Empty when the journey has no operation. */
 export function nrpJourneySignature(file: { id: string; artifact: unknown }): NrpJourneySignature | null {
   if (!isRecord(file.artifact)) return null;
   const business = file.artifact.business;
   if (!isRecord(business) || typeof business.actorRef !== 'string' || !business.actorRef) return null;
   if (!Array.isArray(business.steps)) return null;
-  const parts = [...new Set(business.steps.map(step => {
-    if (!isRecord(step) || typeof step.kind !== 'string' || typeof step.entity !== 'string') return '';
-    return step.kind && step.entity ? `${step.kind}:${step.entity}` : '';
-  }).filter(Boolean))].sort();
+  const parts = [...new Set(business.steps.map(step => (isRecord(step) ? ns5JourneyStepOperation(step) : '')).filter(Boolean))].sort();
   if (!parts.length) return null;
   const journeyId = typeof file.artifact.journeyId === 'string' && file.artifact.journeyId
     ? file.artifact.journeyId

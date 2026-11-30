@@ -17,6 +17,7 @@ import {
   countNs5DecideSteps,
   hashNs5Journey,
   normalizeNs5JourneysPayload,
+  ns5JourneyOperationKey,
   NS5_JOURNEY_DROP_TRANSITION_REF,
   NS5_JOURNEY_DROP_UNKNOWN_ICON,
   type Ns5JourneyDraft,
@@ -240,6 +241,42 @@ void test('gate rejects twin journeys for the same actor and operations', () => 
   const gate = validateNs5Journeys(journeys, { actors: ACTORS });
   assert.equal(gate.ok, false);
   assert.ok(gate.issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN'));
+});
+
+function transitionJourney(journeyId: string, transitionRef: string, effect = 'transition'): Record<string, unknown> {
+  return validJourney({
+    journeyId,
+    business: {
+      title: journeyId,
+      steps: [
+        { stepId: 'locateComanda', kind: 'locate', entity: 'Comanda', title: 'Find the order.', description: 'The order is identified.' },
+        actStep(effect === 'transition' ? { effect, transitionRef } : { effect }),
+      ],
+    },
+  });
+}
+
+void test('journeys that apply different transitions of one entity are not twins', () => {
+  const journeys = drafts({ journeys: [transitionJourney('closeComanda', 'close'), transitionJourney('reopenComanda', 'reopen')] });
+  assert.notEqual(ns5JourneyOperationKey(journeys[0]), ns5JourneyOperationKey(journeys[1]));
+  assert.match(ns5JourneyOperationKey(journeys[0]), /act:Comanda#close/);
+  const gate = validateNs5Journeys(journeys, { actors: ACTORS });
+  assert.equal(gate.issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN'), false);
+});
+
+void test('journeys that apply the same transition are twins and the message keeps its shape', () => {
+  const journeys = drafts({ journeys: [transitionJourney('closeComanda', 'close'), transitionJourney('closeAgain', 'close')] });
+  const issue = validateNs5Journeys(journeys, { actors: ACTORS }).issues.find(item => item.code === 'NS5_JOURNEY_TWIN');
+  assert.ok(issue);
+  assert.match(issue.message, /^Journeys (.+?) are twins/u);
+  assert.match(issue.message, /same actor \(caixa\)/u);
+  assert.match(issue.message, /act:Comanda#close/);
+});
+
+void test('two update acts on one entity stay twins (only a transition enters the key)', () => {
+  const journeys = drafts({ journeys: [transitionJourney('editA', '', 'update'), transitionJourney('editB', '', 'update')] });
+  assert.equal(ns5JourneyOperationKey(journeys[0]).includes('#'), false);
+  assert.ok(validateNs5Journeys(journeys, { actors: ACTORS }).issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN'));
 });
 
 void test('inferred external actor without an exclusive step is dropped', () => {

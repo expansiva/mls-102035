@@ -79,8 +79,22 @@ export function countNs5DecideSteps(journeys: Array<{ business: { steps: Array<{
   );
 }
 
+/**
+ * One step as the twin check counts it: `kind:entity`; an `act` that applies a transition is
+ * `act:Entity#transitionRef`, so two actions on the same entity are different operations.
+ * `create` and `update` stay `act:Entity`. Empty when the step has no kind or entity.
+ * Single source for the journeys20 gate and for the New Release signature (edit30).
+ */
+export function ns5JourneyStepOperation(step: { kind?: unknown; entity?: unknown; effect?: unknown; transitionRef?: unknown }): string {
+  const kind = typeof step.kind === 'string' ? step.kind : '';
+  const entity = typeof step.entity === 'string' ? step.entity : '';
+  if (!kind || !entity) return '';
+  const transition = kind === 'act' && step.effect === 'transition' && typeof step.transitionRef === 'string' ? step.transitionRef : '';
+  return transition ? `${kind}:${entity}#${transition}` : `${kind}:${entity}`;
+}
+
 export function ns5JourneyOperationKey(journey: Ns5JourneyDraft): string {
-  return [...new Set(journey.business.steps.map(step => `${step.kind}:${step.entity}`).filter(item => item !== ':'))]
+  return [...new Set(journey.business.steps.map(ns5JourneyStepOperation).filter(Boolean))]
     .sort()
     .join(',');
 }

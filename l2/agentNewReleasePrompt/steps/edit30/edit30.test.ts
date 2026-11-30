@@ -2,6 +2,7 @@
 
 import { NS5_LIFECYCLE_FORM } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import { NS5_STEP_WRITES_FORM } from '/_102035_/l2/solution/helpers/journeyStepForm.js';
+import { ns5JourneyOperationKey } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -30,6 +31,7 @@ import {
   nrpCreatedTwinMessage,
   nrpFileScope,
   nrpIndexFileGaps,
+  nrpJourneySignature,
   nrpShapeReference,
   nrpUnresolvedTextMarks,
   planNrpEditOrders,
@@ -588,6 +590,30 @@ function gestorJourney(id: string, kinds: Array<'locate' | 'act'>): NrpEditFile 
     },
   };
 }
+
+void test('the New Release signature counts a transition like the journeys20 gate', () => {
+  const body = (id: string, transitionRef: string) => ({
+    journeyId: id,
+    business: {
+      actorRef: 'gestor',
+      title: id,
+      goal: 'g',
+      entry: { mode: 'coldStart' },
+      steps: [
+        { stepId: 'a', kind: 'locate', entity: 'Tarefa', title: 'a', description: 'a' },
+        { stepId: 'b', kind: 'act', entity: 'Tarefa', effect: 'transition', transitionRef, title: 'b', description: 'b' },
+        { stepId: 'c', kind: 'act', entity: 'Tarefa', effect: 'update', title: 'c', description: 'c' },
+      ],
+      outcome: { statement: 's', evidence: ['e'] },
+    },
+  });
+  const activate = nrpJourneySignature({ id: 'activate', artifact: body('activate', 'activate') });
+  const resume = nrpJourneySignature({ id: 'resume', artifact: body('resume', 'resume') });
+  assert.equal(activate?.signature, 'act:Tarefa+act:Tarefa#activate+locate:Tarefa');
+  assert.notEqual(activate?.signature, resume?.signature);
+  const gateKey = ns5JourneyOperationKey(body('activate', 'activate') as never);
+  assert.equal(activate?.signature, gateKey.split(',').join('+'));
+});
 
 void test('a new gestor journey shows occupied signatures and retries once before the gate', () => {
   const occupied = [
