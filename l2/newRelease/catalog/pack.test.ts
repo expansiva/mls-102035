@@ -56,6 +56,31 @@ test('the same input produces the same bytes', () => {
   assert.deepEqual(first.bytes, second.bytes);
 });
 
+test('only the origin project becomes the marker', () => {
+  const packed = packCatalogModule({
+    projectId: 102099,
+    moduleName: 'sample',
+    files: [
+      {
+        relativePath: 'ontology/index.defs.ts',
+        content: [
+          '/// <mls fileReference="_102099_/l4/sample/ontology/index.defs.ts" enhancement="_blank"/>',
+          '"platformOntology": "/_102034_/l4/ontology/mdm.defs.ts"',
+          '"self": "/_102099_/l4/sample/module.defs.ts"',
+        ].join('\n'),
+      },
+    ],
+    generationChangeOpen: false,
+  });
+  const decoded = decodeStoredZip(packed.bytes);
+  const text = new TextDecoder().decode(decoded[0].content);
+  assert.equal(text.includes('/_102034_/l4/ontology/mdm.defs.ts'), true);
+  assert.equal(text.includes('_{project}_/l4/sample/ontology/index.defs.ts'), true);
+  assert.equal(text.includes('_{project}_/l4/sample/module.defs.ts'), true);
+  assert.equal(text.includes('_102099_/l4/'), false);
+  assert.equal(decoded[0].path.includes('_102034_'), false);
+});
+
 test('an open generation change is refused with its own code', () => {
   assert.throws(
     () => packCatalogModule({

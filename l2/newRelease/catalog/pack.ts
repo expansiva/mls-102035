@@ -6,7 +6,6 @@ import { encodeStoredZip, type ZipEntry } from '/_102035_/l2/agentExportSolution
 export const CATALOG_GENERATION_CHANGE_OPEN = 'CATALOG_GENERATION_CHANGE_OPEN';
 
 const EXCLUDED_DIR = /(^|\/)(pipeline|pool|tobe)(\/|$)/;
-const PROJECT_MARKER = /_\d+_\/l4\//g;
 
 export interface CatalogPackFile {
   relativePath: string;
@@ -51,13 +50,14 @@ export function packCatalogModule(input: CatalogPackInput): CatalogPackResult {
     const relative = file.relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
     if (!relative || relative.split('/').includes('..') || EXCLUDED_DIR.test(relative)) continue;
     entries.push({
-      path: markProject(`l4/${moduleName}/${relative}`),
-      content: markProject(file.content),
+      path: markProject(`l4/${moduleName}/${relative}`, input.projectId),
+      content: markProject(file.content, input.projectId),
     });
   }
   return { entries, bytes: encodeStoredZip(entries) };
 }
 
-function markProject(text: string): string {
-  return text.replace(PROJECT_MARKER, '_{project}_/l4/');
+/** Only the origin project becomes the marker. Another project's `_102034_/l4/` stays. */
+function markProject(text: string, projectId: number): string {
+  return text.replaceAll(`_${projectId}_/l4/`, '_{project}_/l4/');
 }
