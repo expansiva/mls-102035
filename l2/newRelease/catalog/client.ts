@@ -106,7 +106,7 @@ export async function catalogExport(
     project,
     module: moduleName,
     uploadId,
-    proposed: built.card,
+    proposed: { ...built.card, dependencies: { references: built.card.dependencies } },
     exportedAt,
   };
   if (itemId) call.itemId = itemId;

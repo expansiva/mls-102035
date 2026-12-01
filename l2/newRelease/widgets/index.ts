@@ -1067,6 +1067,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
           .project=${this.project}
           .moduleName=${this.moduleName}
           .version=${contentVersion}
+          .catalogVersion=${this.version}
           .data=${this.data}
           .t=${this.t}
         ></new-release--widgets--general-102035>

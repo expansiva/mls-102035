@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/newRelease/widgets/general/general.ts" enhancement="_102027_/l2/enhancementLit" />
 
 import { html, nothing } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { StateLitElement } from '/_102029_/l2/stateLitElement.js';
 import { languages } from '/_102027_/l2/collabLanguages.js';
@@ -27,6 +28,8 @@ import {
   setGeneralLanguages,
 } from '/_102035_/l2/newRelease/widgets/general/generalModel.js';
 
+import '/_102035_/l2/newRelease/widgets/general/catalogPanel.js';
+
 const ORACLE_CHECK_IDS = Array.from({ length: 13 }, (_, index) => `I${index + 1}`);
 const LANGUAGE_OPTIONS = [...languages]
   .map(language => ({ code: language.code, name: language.name }))
@@ -37,6 +40,7 @@ export class NewReleaseGeneral102035 extends StateLitElement implements NewRelea
   @property({ type: Number }) project = 0;
   @property({ type: String, attribute: 'module-name' }) moduleName = '';
   @property({ type: String }) version: NewReleaseVersion = 'asis';
+  @property({ attribute: false }) catalogVersion?: NewReleaseVersion;
   @property({ attribute: false }) data: NewReleaseModuleData | null = null;
   @property({ attribute: false }) t: NewReleaseTranslate = key => key;
   @property({ type: String }) mode: NewReleaseEditMode = 'view';
@@ -455,6 +459,8 @@ export class NewReleaseGeneral102035 extends StateLitElement implements NewRelea
   render() {
     const module = this.currentModule();
     if (!module) return nothing;
+    const catalogVersion = this.catalogVersion ?? this.version;
+    const implementationActive = this.version === 'release:implementation-active' && catalogVersion !== this.version;
     const counts = this.data?.finalizeReport?.counts ?? {};
     const artifacts = this.data?.artifacts;
     const actors = this.data?.pipeline?.steps.module10?.actors?.length ?? artifacts?.access.value?.actors?.length ?? 0;
@@ -465,6 +471,15 @@ export class NewReleaseGeneral102035 extends StateLitElement implements NewRelea
       <section class="nr-general" aria-label=${this.t('general.title', { module: module.title || module.moduleName })}>
         <div class="nr-general__foundation">
           ${this.renderLanguagePanel(module)}
+          ${catalogVersion !== 'tobe' ? keyed(JSON.stringify([this.project, this.moduleName, catalogVersion]), html`
+            <new-release--catalog-panel-102035
+              .project=${this.project}
+              .moduleName=${this.moduleName}
+              .module=${this.data?.module}
+              .version=${catalogVersion}
+              .implementationActive=${implementationActive}
+              .language=${document.documentElement.lang}
+            ></new-release--catalog-panel-102035>`) : nothing}
           <div class="nr-general__metrics">${this.metric('general.actors', actors)}${this.metric('general.journeys', counts.journeys ?? artifacts?.journeyIndex.value?.journeys.length ?? 0)}${this.metric('general.entities', counts.entities ?? artifacts?.entities.length ?? 0)}${this.metric('general.rules', counts.rules ?? rules)}</div>
           ${issues.length ? html`<section class="nr-general__issues" aria-live="polite"><strong>${this.t('general.validationTitle')}</strong>${issues.map(issue => html`<p><code>${issue.path}</code> ${issue.message}</p>`)}</section>` : nothing}
           <details class="nr-general__group">

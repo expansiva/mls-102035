@@ -33,7 +33,7 @@ function source(exports: CatalogExportRecord[] = []): CatalogModuleSource {
   return {
     files: [{ relativePath: 'module.defs.ts', content: MODULE_DEFS }],
     releaseId: 'snap-current',
-    card: { category: 'operations' },
+    card: { category: 'operations', dependencies: ['accounting', 'directory'] },
     generationChangeOpen: false,
     exports,
   };
@@ -88,7 +88,9 @@ test('an accepted export writes the line and sends the last approved item', asyn
   assert.equal(call.module, 'fieldDesk');
   assert.equal(call.itemId, 'item-7');
   assert.equal(call.exportedAt, '2026-12-01T15:04:05.000Z');
-  assert.equal((call.proposed as { category?: string }).category, 'operations');
+  const proposed = call.proposed as { category?: string; dependencies?: unknown };
+  assert.equal(proposed.category, 'operations');
+  assert.deepEqual(proposed.dependencies, { references: ['accounting', 'directory'] });
   const part = run.posts[0]!;
   assert.equal(part.total, 1);
   assert.equal(part.index, 0);
