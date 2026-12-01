@@ -42,6 +42,15 @@ test('unknown keys are refused at entity, field, transition and relationship lev
   assert.ok(paths.includes('relationships.owner.zzz'));
 });
 
+test('l4_p4_236: display is onRequest or never', () => {
+  const shown = { ...timeSeries, record: { fields: { token: { type: 'text', display: 'onRequest' } } } };
+  assert.deepEqual(entityShapeIssuesV3(shown), []);
+  const hidden = { ...timeSeries, record: { fields: { token: { type: 'text', display: 'never' } } } };
+  assert.deepEqual(entityShapeIssuesV3(hidden), []);
+  const other = { ...timeSeries, record: { fields: { token: { type: 'text', display: 'masked' } } } };
+  assert.deepEqual(entityShapeIssuesV3(other).map(item => item.path), ['record.fields.token.display']);
+});
+
 test('never throws on non-objects', () => {
   for (const value of [null, undefined, 3, 'x', []]) assert.deepEqual(entityShapeIssuesV3(value), []);
 });

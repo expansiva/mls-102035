@@ -578,6 +578,7 @@ export function validateNs5OntologyEntityV3(
     if (family === 'ddm') issues.push(...checkDerivedTable(entity, path));
   }
   issues.push(...checkSecretFields(entity, path));
+  issues.push(...checkDisplayFields(entity, path));
   return ok(issues);
 }
 
@@ -603,6 +604,53 @@ function checkSecretFields(entity: Ns5OntologyEntityV3, path: string): Ns5Ontolo
             code: 'NS5_ONTOLOGY_SECRET_FIELD',
             message: `${here} is marked secret, but ${reason}. Take secret out; it marks a password, access key or token the module keeps in a field of its own table.`,
             path: `${here}.secret`,
+          });
+        }
+      }
+      if (field.fields) walk(field.fields, `${here}.fields`, false);
+    }
+  };
+  walk(entity.record.fields, `${path}.record.fields`, true);
+  return issues;
+}
+
+/**
+ * l4_p4_236: `display` marks when the screen shows a value the module keeps. Same places as `secret`: a field of a table of
+ * the module or a branch of its `details`. Never together with `secret`.
+ */
+function checkDisplayFields(entity: Ns5OntologyEntityV3, path: string): Ns5OntologyV3Issue[] {
+  const issues: Ns5OntologyV3Issue[] = [];
+  const walk = (fields: Ns5OntologyFieldsV3 | undefined, where: string, top: boolean): void => {
+    for (const [id, field] of Object.entries(fields ?? {})) {
+      const here = `${where}.${id}`;
+      if (field.display === 'onRequest' || field.display === 'never') {
+        if (field.secret === true) {
+          issues.push({
+            severity: 'error',
+            code: 'NS5_ONTOLOGY_DISPLAY_AND_SECRET',
+            message: `${here} has display and secret. Keep one: display says when the screen shows the value; secret is a real password.`,
+            path: `${here}.display`,
+          });
+        }
+        const notStored = entity.kind !== 'entity';
+        const engineId = top && (id === 'id' || id === 'version');
+        const derived = field.derived === true;
+        if (notStored || engineId || derived) {
+          const code = notStored
+            ? 'NS5_ONTOLOGY_DISPLAY_NOT_STORED'
+            : engineId
+              ? 'NS5_ONTOLOGY_DISPLAY_ON_ID'
+              : 'NS5_ONTOLOGY_DISPLAY_DERIVED';
+          const reason = notStored
+            ? `${entity.entityId} is not a table of this module: it stores nothing`
+            : engineId
+              ? `'${id}' is written by the engine`
+              : `'${id}' is computed`;
+          issues.push({
+            severity: 'error',
+            code,
+            message: `${here} has display, but ${reason}. Take display out; it marks a field of the module's own table or a branch of details.`,
+            path: `${here}.display`,
           });
         }
       }

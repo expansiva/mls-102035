@@ -416,10 +416,16 @@ export interface Ns5OntologyFieldV3 extends Omit<MdmDefField, 'to' | 'values' | 
   /** Only on a branch: the key set is not closed here (declared elsewhere). */
   open?: true;
   /**
-   * The module keeps a password, an access key or a token in this field (l4_p4_187). The screen shows it masked with a
-   * button to show it; who the access lets read the field keeps reading it. Absent = not a secret. Never on the id or a derived field.
+   * A real password: used only inside the call; never returned (l4_p4_187). Absent = not a password.
+   * Never together with `display`, never on the id or a derived field.
    */
   secret?: true;
+  /**
+   * When the screen shows the value and whether the server returns it (l4_p4_236). Never together with `secret`.
+   * `onRequest`: the screen shows it hidden, with a button; the server uses it and returns it when asked.
+   * `never`: after it is stored the screen only accepts a new value; the server uses it and never returns it.
+   */
+  display?: 'onRequest' | 'never';
 }
 
 export type Ns5OntologyFieldsV3 = Readonly<Record<string, Ns5OntologyFieldV3>>;

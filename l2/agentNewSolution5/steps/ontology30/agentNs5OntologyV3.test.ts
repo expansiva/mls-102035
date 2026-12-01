@@ -1873,6 +1873,38 @@ void test('l4_p4_187: a field marked secret is kept; the gate refuses it on the 
   assert.ok(codes(validateNs5OntologyEntityV3(external, planOf('external'), { moduleName: 'tarefas', mdm, tdm, ddm }).issues).includes(SECRET));
 });
 
+void test('l4_p4_236: display is kept when it is onRequest or never; the gate refuses it on the id, a derived field, an outside record and next to secret', () => {
+  const planOf = (kind: 'entity' | 'external') => normalizeNs5OntologyPlanV3({
+    businessDomain: 'Bots',
+    entities: [{ entityId: 'Bot', kind, class: 'core', storageKind: 'relational', title: 'Bot', description: 'x', displayField: 'code', writer: 'journey' }],
+    relationships: [],
+  } as never, 'tarefas');
+  const build = (fields: Record<string, unknown>[]) => {
+    const plan = planOf('entity');
+    const built = normalizeNs5OntologyEntityV3({
+      record: { fields: [{ id: 'code', type: 'string', title: 'Code', indexed: true }, ...fields] },
+      relationships: [], capabilities: [], rules: [], entityId: 'Bot',
+    } as never, 'Bot', { moduleName: 'tarefas', mdm, plan }, [])!;
+    return { built, plan, issues: (entity: typeof built) => codes(validateNs5OntologyEntityV3(entity, plan, { moduleName: 'tarefas', mdm, tdm, ddm }).issues) };
+  };
+  const marked = build([{ id: 'accessKey', type: 'string', title: 'Key', display: 'onRequest' }]);
+  assert.equal(marked.built.record.fields.accessKey?.display, 'onRequest');
+  assert.equal(marked.issues(marked.built).some(code => code.startsWith('NS5_ONTOLOGY_DISPLAY')), false);
+  const dropped = build([{ id: 'accessKey', type: 'string', title: 'Key', display: 'masked' }]);
+  assert.equal('display' in dropped.built.record.fields.accessKey!, false);
+  const onId = structuredClone(marked.built);
+  onId.record.fields.id = { ...onId.record.fields.id!, display: 'onRequest' };
+  assert.ok(marked.issues(onId).includes('NS5_ONTOLOGY_DISPLAY_ON_ID'));
+  const onDerived = structuredClone(marked.built);
+  onDerived.record.fields.accessKey = { ...onDerived.record.fields.accessKey!, derived: true };
+  assert.ok(marked.issues(onDerived).includes('NS5_ONTOLOGY_DISPLAY_DERIVED'));
+  const external = { ...structuredClone(marked.built), kind: 'external' } as unknown as typeof marked.built;
+  assert.ok(codes(validateNs5OntologyEntityV3(external, planOf('external'), { moduleName: 'tarefas', mdm, tdm, ddm }).issues).includes('NS5_ONTOLOGY_DISPLAY_NOT_STORED'));
+  const both = structuredClone(marked.built);
+  both.record.fields.accessKey = { ...both.record.fields.accessKey!, secret: true };
+  assert.ok(marked.issues(both).includes('NS5_ONTOLOGY_DISPLAY_AND_SECRET'));
+});
+
 void test('l4_p4_47: a column displayField is left as the bare id', () => {
   const normalizations: Ns5OntologyV3Normalization[] = [];
   const built = ns5_47Normalize('numero', [

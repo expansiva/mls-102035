@@ -39,7 +39,7 @@ const recordKeysComplete: Complete<Ns5OntologyEntityV3Base['record'], typeof REC
 
 export const FIELD_V3_KEYS = [
   'type', 'required', 'nullable', 'collection', 'of', 'to', 'values', 'fields', 'maxLength', 'pattern', 'min', 'max', 'default',
-  'unique', 'indexed', 'derived', 'writePrecondition', 'title', 'description', 'owner', 'open', 'secret',
+  'unique', 'indexed', 'derived', 'writePrecondition', 'title', 'description', 'owner', 'open', 'secret', 'display',
 ] as const satisfies readonly (keyof Ns5OntologyFieldV3)[];
 const fieldKeysComplete: Complete<Ns5OntologyFieldV3, typeof FIELD_V3_KEYS> = true;
 
@@ -81,7 +81,15 @@ function fieldIssues(entityId: string, fields: unknown, path: string, out: Entit
   for (const [id, field] of Object.entries(fields)) {
     const where = `${path}.${id}`;
     keyIssues(entityId, `the field ${id}`, field, FIELD_V3_KEYS, where, out);
-    if (isRecord(field)) fieldIssues(entityId, field.fields, `${where}.fields`, out);
+    if (isRecord(field)) {
+      if ('display' in field && field.display !== 'onRequest' && field.display !== 'never') {
+        out.push({
+          path: `${where}.display`,
+          message: `display of the field ${id} of the entity ${entityId} is "onRequest" or "never"; found ${JSON.stringify(field.display)}.`,
+        });
+      }
+      fieldIssues(entityId, field.fields, `${where}.fields`, out);
+    }
   }
 }
 

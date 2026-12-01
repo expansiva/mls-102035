@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Ns5OntologyEntityV3 } from '../../../solution/types.js';
+import { replaceDefsJsonLiteral, nrpDefsRoundTripError } from '../../../agentNewReleasePrompt/steps/write50/write50.js';
 import { ontologyPanelFields, patchOntologyPanelField, ONTOLOGY_V3_FIELD_TYPES, patchOntologyPanelValue, ontologyPanelConnector } from './ontologyPanelModel.js';
 const entity: Ns5OntologyEntityV3 = {schemaVersion:'2026-09-15-ns5-ontology-v3',moduleName:'agenda',entityId:'appointment',title:'Appointment',description:'Scheduling',displayField:'details.agenda.name',kind:'entity',class:'core',storage:{target:'moduleDatabase',table:'appointment'},record:{fields:{id:{type:'uuid',derived:true},details:{type:'object',fields:{identification:{type:'object',owner:'platform',fields:{name:{type:'string'}}},agenda:{type:'object',owner:'module',fields:{name:{type:'string',required:true,maxLength:30},amount:{type:'number',min:1,max:100},computed:{type:'integer',derived:true}}}}}}},relationships:{},capabilities:{},rules:[]};
 test('tree preserves complete paths and inherited ownership',()=>{const rows=ontologyPanelFields(entity);assert.equal(rows.find(r=>r.path==='details.agenda.name')?.parent,'details.agenda');assert.equal(rows.find(r=>r.path==='details.identification.name')?.readOnly,true);assert.equal(rows.find(r=>r.path==='details.agenda.name')?.readOnly,false);assert.equal(rows.find(r=>r.path==='details.agenda.computed')?.readOnly,true);assert.equal(ONTOLOGY_V3_FIELD_TYPES.includes('record'),true);});
@@ -43,6 +44,35 @@ test('header self relations use distinct title ports and a visible loop',()=>{
  assert.deepEqual(coordinates.slice(0,2),[320,22]);
  assert.deepEqual(coordinates.slice(-2),[0,22]);
  assert.ok(coordinates[3]<22 && coordinates[5]<22);
+});
+
+test('l4_p4_236 each visibility writes its key and clears the other', () => {
+  const name = (row: Ns5OntologyEntityV3) => row.record.fields.details.fields!.agenda.fields!.name;
+  const secret = patchOntologyPanelField(entity, 'details.agenda.name', {visibility: 'secret'});
+  assert.equal(name(secret).secret, true);
+  assert.equal(name(secret).display, undefined);
+  const onRequest = patchOntologyPanelField(secret, 'details.agenda.name', {visibility: 'onRequest'});
+  assert.equal(name(onRequest).display, 'onRequest');
+  assert.equal(name(onRequest).secret, undefined);
+  const never = patchOntologyPanelField(onRequest, 'details.agenda.name', {visibility: 'never'});
+  assert.equal(name(never).display, 'never');
+  assert.equal(name(never).secret, undefined);
+  const normal = patchOntologyPanelField(never, 'details.agenda.name', {visibility: 'normal'});
+  assert.equal(name(normal).display, undefined);
+  assert.equal('secret' in name(normal), false);
+  const again = patchOntologyPanelField(structuredClone(entity), 'details.agenda.name', {visibility: 'onRequest', secret: true});
+  assert.equal(name(again).display, 'onRequest');
+  assert.equal(name(again).secret, undefined);
+});
+
+test('l4_p4_236 display survives the new-release defs write', () => {
+  const marked = patchOntologyPanelField(entity, 'details.agenda.name', {visibility: 'onRequest'});
+  const source = `/// <mls fileReference="_102035_/l4/agenda/tobe/plan/ontology/appointment.defs.ts" enhancement="_blank" />\nexport const appointment = ${JSON.stringify(marked)} as const;\n`;
+  const retitled = patchOntologyPanelField(marked, 'details.agenda.name', {title: 'Name'});
+  const text = replaceDefsJsonLiteral(source, retitled);
+  assert.equal(nrpDefsRoundTripError(text, retitled), null);
+  assert.equal(retitled.record.fields.details.fields!.agenda.fields!.name.display, 'onRequest');
+  assert.equal(text.includes('"display":"onRequest"') || text.includes('"display": "onRequest"'), true);
 });
 
 test('business field names source, type and owner are dictionary keys, not schema metadata',()=>{
