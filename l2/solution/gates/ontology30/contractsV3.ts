@@ -338,7 +338,7 @@ function normalizePlanEntity(
   const storageKind = oneOf(raw.storageKind, NS5_ONTOLOGY_V3_STORAGE_KINDS, 'relational');
   base.storage = {
     target: 'moduleDatabase',
-    table: `${moduleName}_${entityId.toLowerCase()}`,
+    table: `${moduleName}_${entityId}`.toLowerCase(),
     // `platform` is the neutral value of a role; on a table it means nothing was said.
     kind: storageKind === 'platform' ? 'relational' : storageKind,
     ...(Number.isInteger(base.retentionDays) && (base.retentionDays as number) > 0 ? { retentionDays: base.retentionDays as number } : {}),
@@ -508,7 +508,7 @@ export function normalizeNs5OntologyEntityV3(
       kind: 'entity',
       class: frozen.class ?? 'core',
       storage: {
-        ...(frozen.storage ?? { target: 'moduleDatabase', table: `${context.moduleName}_${entityId.toLowerCase()}`, kind: 'relational' }),
+        ...(frozen.storage ?? { target: 'moduleDatabase', table: `${context.moduleName}_${entityId}`.toLowerCase(), kind: 'relational' }),
         // The entity step names the field that is the time of the fact (l4_p4_158); kept as written so the gate can judge it.
         ...(text(raw.timeField) ? { timeField: text(raw.timeField) } : {}),
       },

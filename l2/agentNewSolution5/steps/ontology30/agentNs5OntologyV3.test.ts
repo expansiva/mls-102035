@@ -209,10 +209,62 @@ void test('normalize derives roleTag, source and storage, and never asks for the
   }, 'agendaClinica');
   assert.equal(plan.entities[0].roleTag, 'agendaClinica.Paciente');
   assert.equal(plan.entities[0].source, '/_102034_/l4/ontology/mdm.defs.ts');
-  assert.deepEqual(plan.entities[1].storage, { target: 'moduleDatabase', table: 'agendaClinica_consulta', kind: 'relational' });
+  assert.deepEqual(plan.entities[1].storage, { target: 'moduleDatabase', table: 'agendaclinica_consulta', kind: 'relational' });
   // `field` is derived when the model omits it.
   assert.equal(plan.relationships[0].field, 'Consulta.pacienteId');
   assert.ok(plan.normalizations?.some(item => item.kind === 'derivedFromPlatform'));
+});
+
+void test('l4_p4_229: a derived table name is entirely lowercase, and a stored name stays', () => {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'X',
+    entities: [
+      { entityId: 'Baz', kind: 'entity', class: 'core', title: 'Baz', description: 'x', displayField: 'id' },
+    ],
+    relationships: [],
+  }, 'fooBar');
+  assert.equal(plan.entities[0].storage?.table, 'foobar_baz');
+
+  const withoutStorage: Ns5OntologyV3PlanDraft = {
+    ...plan,
+    entities: plan.entities.map(entity => ({ ...entity, storage: undefined })),
+  };
+  const derived = normalizeNs5OntologyEntityV3({
+    entityId: 'Baz',
+    record: { fields: [] },
+    relationships: [],
+    capabilities: [],
+    rules: [],
+  }, 'Baz', { moduleName: 'fooBar', mdm, plan: withoutStorage }, [])! as Ns5OntologyTableV3;
+  assert.equal(derived.storage.table, 'foobar_baz');
+
+  const kept = normalizeNs5OntologyEntityV3({
+    entityId: 'Baz',
+    record: { fields: [] },
+    relationships: [],
+    capabilities: [],
+    rules: [],
+  }, 'Baz', { moduleName: 'fooBar', mdm, plan }, [])! as Ns5OntologyTableV3;
+  assert.equal(kept.storage.table, 'foobar_baz');
+
+  const stored = normalizeNs5OntologyEntityV3({
+    entityId: 'Baz',
+    record: { fields: [] },
+    relationships: [],
+    capabilities: [],
+    rules: [],
+  }, 'Baz', {
+    moduleName: 'fooBar',
+    mdm,
+    plan: {
+      ...plan,
+      entities: plan.entities.map(entity => ({
+        ...entity,
+        storage: { target: 'moduleDatabase', table: 'FooBar_Baz', kind: 'relational' },
+      })),
+    },
+  }, [])! as Ns5OntologyTableV3;
+  assert.equal(stored.storage.table, 'FooBar_Baz');
 });
 
 void test('l4_p4_107: an external plan derives source and never becomes a table', () => {
@@ -571,7 +623,7 @@ void test('normalize indexes a foreign key and writes id and version of a table'
   assert.equal(built.record.fields.version.derived, true);
   assert.equal(built.record.fields.version.writePrecondition, undefined, 'a non-MDM version field is not marked by name');
   assert.equal(built.record.fields.pacienteId.indexed, true, 'a foreign key is indexed by derivation');
-  assert.deepEqual(built.storage, { target: 'moduleDatabase', table: 'agendaClinica_consulta', kind: 'relational' });
+  assert.deepEqual(built.storage, { target: 'moduleDatabase', table: 'agendaclinica_consulta', kind: 'relational' });
   assert.ok(normalizations.some(item => item.detail.includes('foreign key')));
 });
 
@@ -960,7 +1012,7 @@ void test('ns5_46: a table starts from the catalog of its family, in the project
   const table = plan.entities.find(entity => entity.entityId === 'Consulta')!;
   const starting = formatNs5FamilyStartingPoint(tdm, table);
   assert.match(starting, /## Starting point \(the tdm catalog/u);
-  assert.match(starting, /family tdm · storage relational · table agendaClinica_consulta/u);
+  assert.match(starting, /family tdm · storage relational · table agendaclinica_consulta/u);
   // The capability that would have saved the ordenServicio run, with its measured status.
   assert.match(starting, /sequence\.next · platform · .* · platform: partial/u);
   assert.match(starting, /- id · uuid · required · derived\+indexed · /u);
