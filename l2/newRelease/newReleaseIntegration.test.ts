@@ -16,7 +16,8 @@ test('behavior service opens the module index through the right-side detail cont
   assert.match(source, /this\._projectEligible \? html`/);
   assert.match(source, /class="nr-service__compatibility" role="status"/);
   assert.doesNotMatch(source, /this\._projects\.length === 0/);
-  assert.match(source, /if \(!hadContext && this\._context\(\)\) await this\._openModuleBlueprint\(\)/);
+  assert.match(source, /if \(this\._isNewModule\) this\._clearModuleBlueprint\(\)/);
+  assert.match(source, /else if \(context && .*\) await this\._openModuleBlueprint\(\)/);
   assert.match(source, /NEW_RELEASE_TOBE_UPDATED_EVENT/);
   assert.match(source, /listReleaseChoices/);
   assert.match(source, /readActiveL4Change\(project, moduleName\)/);
