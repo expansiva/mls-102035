@@ -514,6 +514,62 @@ void test('p4_38: a workflows change outside title, description and trigger beco
   }
 });
 
+void test('p4_242: a module.defs.ts change that is only sourcePrompt adds no item', async () => {
+  const files = loadFixtureFiles();
+  const { root } = await sealFromCanonical(files, current => {
+    const moduleDefs = planFile(current, 'module.defs.ts');
+    moduleDefs.content = moduleDefs.content.replace(
+      '"sourcePrompt": "criar mensalidadesAcademia',
+      '"sourcePrompt": "pedido corrigido. criar mensalidadesAcademia',
+    );
+  });
+  try {
+    setModuleRoot(MODULE, root);
+    const diff = await runPlDiff(MODULE);
+    assert.equal(diff.items.some(item => item.source === 'module.defs.ts'), false);
+    assert.equal(diff.items.length, 0);
+  } finally {
+    setModuleRoot(MODULE, null);
+  }
+});
+
+void test('p4_242: sourcePrompt plus another module field stays one artifact', async () => {
+  const files = loadFixtureFiles();
+  const { root } = await sealFromCanonical(files, current => {
+    const moduleDefs = planFile(current, 'module.defs.ts');
+    moduleDefs.content = moduleDefs.content
+      .replace('"title": "Mensalidades da academia"', '"title": "Mensalidades"')
+      .replace(
+        '"sourcePrompt": "criar mensalidadesAcademia',
+        '"sourcePrompt": "pedido corrigido. criar mensalidadesAcademia',
+      );
+  });
+  try {
+    setModuleRoot(MODULE, root);
+    const diff = await runPlDiff(MODULE);
+    assert.equal(diff.items.length, 1);
+    assert.equal(diff.items[0].changeId, 'artifact:module.defs.ts');
+    assert.equal(diff.items[0].kind, 'artifact');
+    assert.equal(diff.items[0].op, 'changed');
+    assert.equal(diff.items[0].source, 'module.defs.ts');
+  } finally {
+    setModuleRoot(MODULE, null);
+  }
+});
+
+void test('p4_242: an unchanged sealed revision adds no module.defs.ts item', async () => {
+  const files = loadFixtureFiles();
+  const { root } = await sealFromCanonical(files);
+  try {
+    setModuleRoot(MODULE, root);
+    const diff = await runPlDiff(MODULE);
+    assert.equal(diff.items.some(item => item.source === 'module.defs.ts'), false);
+    assert.equal(diff.items.length, 0);
+  } finally {
+    setModuleRoot(MODULE, null);
+  }
+});
+
 void test('p4_38: a revision manifest without changedPaths is refused', async () => {
   const files = loadFixtureFiles();
   const { host, sealed, root } = await sealFromCanonical(files);

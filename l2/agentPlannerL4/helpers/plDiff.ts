@@ -634,6 +634,18 @@ export function diffL4Snapshots(base: L4DiffSnapshot, candidate: L4DiffSnapshot)
   return items.sort((a, b) => a.changeId.localeCompare(b.changeId) || a.op.localeCompare(b.op));
 }
 
+/** True when both module files parse and every field except `sourcePrompt` matches. */
+async function moduleDefsOnlySourcePrompt(project: number, baseRoot: string, candidateRoot: string): Promise<boolean> {
+  const before = await readDefsAt<Record<string, unknown>>(fileAt(project, baseRoot, 'module.defs.ts'));
+  const after = await readDefsAt<Record<string, unknown>>(fileAt(project, candidateRoot, 'module.defs.ts'));
+  if (!before || !after) return false;
+  const { sourcePrompt: beforePrompt, ...beforeRest } = before;
+  const { sourcePrompt: afterPrompt, ...afterRest } = after;
+  void beforePrompt;
+  void afterPrompt;
+  return sameJson(beforeRest, afterRest);
+}
+
 async function readDefsAt<T>(info: Ns5FileInfo): Promise<T | null> {
   const parsed = await readDefsJson<T>(info);
   if (parsed) return parsed;
@@ -762,6 +774,8 @@ export async function runPlDiff(moduleName: string): Promise<L4Diff> {
     const covered = new Set(items.map(item => item.source));
     for (const path of manifest.changedPaths) {
       if (covered.has(path)) continue;
+      // sourcePrompt is the recorded request. It does not generate work, same as a derived hash.
+      if (path === 'module.defs.ts' && await moduleDefsOnlySourcePrompt(project, resolved.root, candidate)) continue;
       covered.add(path);
       items.push({
         changeId: `artifact:${path}`,
