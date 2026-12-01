@@ -36,7 +36,7 @@ import { scanNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4Class
 import { ns5OntologyEntityIds } from '/_102035_/l2/solution/ontologyView.js';
 import { tobeDiff } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { assertNewReleaseEditable } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
-import { deactivateL4Change, editL4Candidate, prepareL4Change, readActiveL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { deactivateL4Change, editL4Candidate, prepareL4Change, readActiveL4Change, readChangeRequest, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { promptAssumptionsLine, promptChangeSummary, promptNothingChangedSummary, type PromptSummaryFile } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 
 export interface NrpWritePayload {
@@ -173,16 +173,26 @@ class NrpNothingWritten extends Error {
 }
 
 /**
- * l4_p4_163: the screen prepares the change (the captured base, the record of the change) and seals the revision
- * around this agent. Asked in text with no screen, nobody does: this step prepares the change, writes inside the
- * module writer lock and leaves the revision sealed, with the same API the screen uses. When a change is already
- * active the screen prepared it and seals after the agent (a second seal here would leave its expected revision
- * stale), so the write is the same as before. A request that leaves nothing written discards what it prepared.
+ * l4_p4_163: the screen prepares the change and seals around this agent. Asked in text with no screen, this step
+ * prepares the change, writes inside the module writer lock and leaves the revision sealed, with the same API
+ * the screen uses. A request that leaves nothing written discards what it prepared.
+ *
+ * l4_p4_241: the screen calls saveChangeRequest before the agent, so the stored request text already matches.
+ * It seals again afterwards. A command does not send that save. When a change is already active and the stored
+ * text is not this request, this step seals after the write with sealL4Revision, the function the screen calls.
  */
 export async function persistNrpWithChange(payload: NrpWritePayload, taskId = ''): Promise<NrpPersistResult> {
   const { project, moduleName } = payload;
   await assertNewReleaseEditable(project, moduleName);
-  if (await readActiveL4Change(project, moduleName)) return persistNrp(payload, taskId);
+  const active = await readActiveL4Change(project, moduleName);
+  if (active) {
+    const stored = await readChangeRequest(project, moduleName);
+    const screenSeals = stored?.text === payload.request;
+    const persisted = await persistNrp(payload, taskId);
+    if (screenSeals || !persisted.files.length) return persisted;
+    const revision = await sealL4Revision(project, moduleName, active.activeRevisionId, payload.request);
+    return { ...persisted, changeId: active.changeId, revisionId: revision.revisionId };
+  }
   const prepared = await prepareL4Change(project, moduleName);
   try {
     const first = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, payload.request);

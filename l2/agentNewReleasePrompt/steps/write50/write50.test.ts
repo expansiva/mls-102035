@@ -12,6 +12,7 @@ import type { NrpWritePayload } from '/_102035_/l2/agentNewReleasePrompt/steps/w
 import { persistNrp, persistNrpWithChange, defsSourceFromSibling, nrpDefsRoundTripError, nrpFileStates, nrpPendingTextMarks, nrpReport, replaceDefsJsonLiteral, changedNrpPaths, candidateRelative, operationStamp, type NrpOperationRecord } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
 import { setModuleRoot, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, promoteL4Revision, readSealedL4Candidate, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readReviewEntrySnapshot } from '/_102035_/l2/agentReviewSolution/helpers/entrySnapshot.js';
 import { sealModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -654,10 +655,32 @@ void test('l4_p4_163: a request in text with no screen leaves the base, the chan
 void test('l4_p4_163: a request with a change already active (the screen prepared it) writes as before, with no second seal', async () => {
   const fixture = installRemovalFixture();
   try {
+    // The screen saved this request before the agent. The stored text matches, so the screen seals afterwards.
+    fixture.contents.set(`${project}:4:${moduleName}/pipeline/changes/change1/requests:request-1.json`, JSON.stringify({ request: fixture.payload.request }));
     const result = await persistNrpWithChange(fixture.payload, 'task2');
     assert.equal(result.reason, null);
     assert.equal(result.changeId, undefined);
     assert.equal(JSON.parse(fixture.contents.get(`${project}:4:${moduleName}/pipeline/changes/change1:change.json`) || '{}').activeRevisionId, 'rev1');
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_241: a command on an active change seals after the write, so review sees the plan bytes', async () => {
+  const fixture = installRemovalFixture();
+  try {
+    const result = await persistNrpWithChange(fixture.payload, 'task241');
+    assert.equal(result.reason, null);
+    assert.equal(result.changeId, 'change1');
+    const change = JSON.parse(fixture.contents.get(`${project}:4:${moduleName}/pipeline/changes/change1:change.json`) || '{}');
+    assert.equal(change.activeRevisionId, result.revisionId);
+    assert.notEqual(change.activeRevisionId, 'rev1');
+    const snapshot = await readReviewEntrySnapshot({
+      project, moduleName, baseId: 'base1',
+      originalL4Path: `${moduleName}/pipeline/releases/base1`,
+      temporaryL4Path: `${moduleName}/tobe/plan`,
+      request: fixture.payload.request,
+    });
+    assert.equal(snapshot.revisionId, result.revisionId);
+    assert.equal(snapshot.candidateHashes['journeys/oldJourney.defs.ts'], undefined);
   } finally { fixture.restore(); }
 });
 
