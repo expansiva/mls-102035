@@ -334,6 +334,32 @@ export async function captureConfirmedL4Release(project: number, moduleName: str
   return manifest;
 }
 
+async function deterministicBaseId(hashes: L4HashMap): Promise<string> {
+  const identity = await sourceHash(JSON.stringify(hashes));
+  return `base-${identity.slice(7, 23)}`;
+}
+
+async function readCurrentConfirmedSnapshot(project: number, moduleName: string, hashes: L4HashMap, schemas: L4SchemaMap): Promise<L4ReleaseManifest | null> {
+  const catalog = await readJson<L4ReleaseCatalog>(catalogInfo(project, moduleName));
+  const latestSnapshot = [...(catalog?.releases ?? [])].reverse().find(entry => entry.baseId.startsWith('snap-'));
+  if (!latestSnapshot) return null;
+  const snapshot = await readL4Release(project, moduleName, latestSnapshot.baseId);
+  const round = snapshot?.confirmedRound;
+  if (!snapshot || !round || !sameHashes(snapshot.files, hashes) || !sameSchemas(snapshot.schemas, schemas)) return null;
+  const marker = await readJson<{ revisionId: string }>(
+    { project, level: 4, folder: `${moduleName}/pipeline/changes/${round.changeId}`, shortName: 'confirmation', extension: '.json' });
+  return marker?.revisionId === round.revisionId ? snapshot : null;
+}
+
+/** Resolve the current L4's release identity without capturing a release or opening a change. */
+export async function readCurrentL4ReleaseId(project: number, moduleName: string): Promise<string> {
+  const paths = await inventory(project, moduleName);
+  const hashes = await mapHash(paths, project, moduleName, 'asis');
+  const schemas = await mapSchemas(paths, project, moduleName, 'asis');
+  const snapshot = await readCurrentConfirmedSnapshot(project, moduleName, hashes, schemas);
+  return snapshot ? snapshot.baseId : deterministicBaseId(hashes);
+}
+
 export async function prepareL4Change(project: number, moduleName: string, oldManifest?: Ns5TobeManifest | null): Promise<{ release: L4ReleaseManifest; change: L4ChangeRecord; created: boolean }> {
   return withModuleWriter(project, moduleName, async () => {
     const active = await readActiveL4Change(project, moduleName);
@@ -387,24 +413,10 @@ export async function prepareL4Change(project: number, moduleName: string, oldMa
         }
       }
     }
-    const identity = await sourceHash(JSON.stringify(originalHashes));
-    let baseId = `base-${identity.slice(7, 23)}`;
-    let previous = await readL4Release(project, moduleName, baseId);
-    if (!previous) {
-      const catalog = await readJson<L4ReleaseCatalog>(catalogInfo(project, moduleName));
-      const latestSnapshot = [...(catalog?.releases ?? [])].reverse().find(entry => entry.baseId.startsWith('snap-'));
-      if (latestSnapshot) {
-        const snapshot = await readL4Release(project, moduleName, latestSnapshot.baseId);
-        const round = snapshot?.confirmedRound;
-        const marker = round ? await readJson<{ revisionId: string }>(
-          { project, level: 4, folder: `${moduleName}/pipeline/changes/${round.changeId}`, shortName: 'confirmation', extension: '.json' }) : null;
-        if (round && marker?.revisionId === round.revisionId && sameHashes(snapshot.files, originalHashes)
-          && sameSchemas(snapshot.schemas, originalSchemas)) {
-          baseId = snapshot.baseId;
-          previous = snapshot;
-        }
-      }
-    }
+    const deterministicId = await deterministicBaseId(originalHashes);
+    const previous = await readL4Release(project, moduleName, deterministicId)
+      ?? await readCurrentConfirmedSnapshot(project, moduleName, originalHashes, originalSchemas);
+    const baseId = previous?.baseId ?? deterministicId;
     const now = new Date().toISOString();
     const release: L4ReleaseManifest = previous ?? {
       schemaVersion: L4_REVISION_SCHEMA, project, moduleName, baseId, createdAt: now,

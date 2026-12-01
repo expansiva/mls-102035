@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/newRelease/catalog/client.test.ts" enhancement="_blank"/>
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import {
@@ -31,6 +32,7 @@ export default sampleModule;
 function source(exports: CatalogExportRecord[] = []): CatalogModuleSource {
   return {
     files: [{ relativePath: 'module.defs.ts', content: MODULE_DEFS }],
+    releaseId: 'snap-current',
     card: { category: 'operations' },
     generationChangeOpen: false,
     exports,
@@ -72,11 +74,13 @@ test('an accepted export writes the line and sends the last approved item', asyn
     requestId: 'req-9',
     status: 'pending',
     exportedAt: '2026-12-01T15:04:05.000Z',
-    snapshot: line.snapshot,
+    snapshot: createHash('sha256').update(Buffer.from(String(run.posts[0]?.data), 'base64')).digest('hex'),
+    releaseId: 'snap-current',
     itemId: 'item-7',
   });
   assert.match(line.snapshot, /^[0-9a-f]{64}$/);
   assert.deepEqual(run.saved()?.at(-1), line);
+  assert.equal(run.saved()?.[0]?.releaseId, undefined);
   const actions = run.posts.map(body => body.action);
   assert.deepEqual(actions, ['setContentsPart', 'catalogExport']);
   const call = run.posts[1]!;

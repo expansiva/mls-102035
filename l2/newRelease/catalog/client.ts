@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/newRelease/catalog/client.ts" enhancement="_blank"/>
 
 import { buildCatalogCard, catalogCardInputFromL4, type CatalogCardOverride } from '/_102035_/l2/newRelease/catalog/card.js';
-import { packCatalogModule, type CatalogPackFile } from '/_102035_/l2/newRelease/catalog/pack.js';
+import { CatalogPackRefusal, packCatalogModule, type CatalogPackFile } from '/_102035_/l2/newRelease/catalog/pack.js';
 
 /**
  * Measured before this file (01/12):
@@ -35,13 +35,16 @@ export interface CatalogExportRecord {
   requestId: string;
   status: string;
   exportedAt: string;
-  /** sha256 of the package bytes. Position 1 is the current version. */
+  /** sha256 of the package bytes. */
   snapshot: string;
+  /** L4 release identity. Older export records omit it. */
+  releaseId?: string;
   itemId?: string;
 }
 
 export interface CatalogModuleSource {
   files: CatalogPackFile[];
+  releaseId: string;
   card: CatalogCardOverride | null;
   generationChangeOpen: boolean;
   exports: CatalogExportRecord[];
@@ -65,7 +68,7 @@ export async function catalogExport(
   project: number,
   moduleName: string,
   deps: CatalogExportDeps = defaultCatalogExportDeps,
-): Promise<CatalogExportRecord> {
+): Promise<CatalogExportRecord & { releaseId: string }> {
   const source = await deps.load(project, moduleName);
   const packed = packCatalogModule({
     projectId: project,
@@ -116,8 +119,10 @@ export async function catalogExport(
   if (!requestId || !status) {
     throw new CatalogExportError('catalog.invalid_body', 'The catalog export response has no request id or status.', result.status);
   }
-  const line: CatalogExportRecord = { requestId, status, exportedAt, snapshot: await sha256Hex(packed.bytes) };
-  if (itemId) line.itemId = itemId;
+  const line = {
+    requestId, status, exportedAt, snapshot: await sha256Hex(packed.bytes), releaseId: source.releaseId,
+    ...(itemId ? { itemId } : {}),
+  };
   await deps.save(project, moduleName, [...source.exports, line]);
   return line;
 }
@@ -214,26 +219,31 @@ async function postExec(body: Record<string, unknown>): Promise<CatalogExecRespo
 async function loadCatalogModule(project: number, moduleName: string): Promise<CatalogModuleSource> {
   const { readJson, readSourceText, moduleFolder } = await import('/_102035_/l2/solution/fs.js');
   const { readL4Implementation } = await import('/_102035_/l2/solution/candidate/moduleImplementation.js');
-  const root = moduleFolder(moduleName);
-  const files: CatalogPackFile[] = [];
-  const stor = (globalThis as { mls?: { stor?: { files?: Record<string, StorFile | undefined> } } }).mls?.stor?.files ?? {};
-  for (const file of Object.values(stor)) {
-    if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted') continue;
-    if (file.folder !== root && !file.folder.startsWith(`${root}/`)) continue;
-    const nested = file.folder === root ? '' : `${file.folder.slice(root.length + 1)}/`;
-    files.push({
-      relativePath: `${nested}${file.shortName}${file.extension}`,
-      content: await readSourceText(file),
-    });
-  }
-  const card = await readJson<CatalogCardOverride>(catalogJson(project, moduleName, 'card'));
-  const stored = await readJson<CatalogExportRecord[]>(catalogJson(project, moduleName, 'exports'));
-  return {
-    files,
-    card,
-    generationChangeOpen: Boolean(await readL4Implementation(project, moduleName)),
-    exports: Array.isArray(stored) ? stored : [],
-  };
+  const { readCurrentL4ReleaseId, withModuleWriter } = await import('/_102035_/l2/solution/candidate/moduleRevision.js');
+  return withModuleWriter(project, moduleName, async () => {
+    if (await readL4Implementation(project, moduleName)) throw new CatalogPackRefusal();
+    const root = moduleFolder(moduleName);
+    const files: CatalogPackFile[] = [];
+    const stor = (globalThis as { mls?: { stor?: { files?: Record<string, StorFile | undefined> } } }).mls?.stor?.files ?? {};
+    for (const file of Object.values(stor)) {
+      if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted') continue;
+      if (file.folder !== root && !file.folder.startsWith(`${root}/`)) continue;
+      const nested = file.folder === root ? '' : `${file.folder.slice(root.length + 1)}/`;
+      files.push({
+        relativePath: `${nested}${file.shortName}${file.extension}`,
+        content: await readSourceText(file),
+      });
+    }
+    const card = await readJson<CatalogCardOverride>(catalogJson(project, moduleName, 'card'));
+    const stored = await readJson<CatalogExportRecord[]>(catalogJson(project, moduleName, 'exports'));
+    return {
+      files,
+      card,
+      releaseId: await readCurrentL4ReleaseId(project, moduleName),
+      generationChangeOpen: false,
+      exports: Array.isArray(stored) ? stored : [],
+    };
+  });
 }
 
 async function saveCatalogExports(project: number, moduleName: string, lines: CatalogExportRecord[]): Promise<void> {

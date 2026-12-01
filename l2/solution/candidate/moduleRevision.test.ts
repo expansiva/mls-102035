@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { adoptL4ReviewResult, L4_REVISION_SCHEMA, originalL4FileInfo, readActiveL4Change, readActiveSealedL4Candidate, readL4Revision, sealL4Revision, writeL4OutputRevision } from './moduleRevision.js';
+import { catalogExport } from '../../newRelease/catalog/client.js';
+import { adoptL4ReviewResult, L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, readActiveSealedL4Candidate, readCurrentL4ReleaseId, readL4Revision, sealL4Revision, writeL4OutputRevision } from './moduleRevision.js';
 import type { Ns5FileInfo } from '../fs.js';
 import type { Ns5TobeArtifactPath } from './tobePaths.js';
 import { tobeArtifactFileInfo } from './tobePaths.js';
@@ -75,6 +76,81 @@ function installActiveChange(fixture: ReturnType<typeof installStorFixture>, act
 function copyReleaseToTobe(fixture: ReturnType<typeof installStorFixture>) {
   for (const item of fixture.sources) fixture.add(tobeArtifactFileInfo(project, moduleName, item.path, 'tobe'), item.source);
 }
+
+test('the current L4 identity is stable, read-only, and matches the base captured by preparation', async () => {
+  const fixture = installStorFixture();
+  try {
+    for (const { path, source } of fixture.sources) {
+      fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+    }
+    const before = [...fixture.contents];
+    const first = await readCurrentL4ReleaseId(project, moduleName);
+    assert.match(first, /^base-[0-9a-f]{16}$/);
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), first);
+    assert.deepEqual([...fixture.contents], before);
+    assert.equal(fixture.writes(), 0);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+
+    const { path, source } = fixture.sources[0]!;
+    fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), `${source}// current edit\n`);
+    const changed = await readCurrentL4ReleaseId(project, moduleName);
+    assert.notEqual(changed, first);
+    assert.equal((await prepareL4Change(project, moduleName)).release.baseId, changed);
+  } finally { fixture.restore(); }
+});
+
+test('catalog export records the latest matching confirmed snapshot and the uploaded package hash', async t => {
+  const fixture = installStorFixture();
+  try {
+    const snapId = 'snap-fixture';
+    const baseKey = `${project}:4:${moduleName}/pipeline/releases/base1:manifest.json`;
+    const base = JSON.parse(fixture.contents.get(baseKey) || '{}');
+    for (const { path } of fixture.sources) {
+      const releaseFile = originalL4FileInfo(project, moduleName, 'base1', path);
+      const source = fixture.contents.get(`${project}:4:${releaseFile.folder}:${releaseFile.shortName}${releaseFile.extension}`)!;
+      fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+      fixture.add(originalL4FileInfo(project, moduleName, snapId, path), source);
+    }
+    fixture.json('pipeline/releases', 'index', { releases: [{ baseId: 'base1' }, { baseId: snapId }] });
+    fixture.json(`pipeline/releases/${snapId}`, 'manifest', {
+      ...base, baseId: snapId, confirmedRound: { changeId: 'change1', revisionId: 'rev1' },
+    });
+    const fallback = await readCurrentL4ReleaseId(project, moduleName);
+    assert.match(fallback, /^base-[0-9a-f]{16}$/);
+
+    fixture.json('pipeline/changes/change1', 'confirmation', { revisionId: 'rev1' });
+    fixture.json('pipeline/catalog', 'card', { category: 'operations' });
+    const before = [...fixture.contents];
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), snapId);
+    assert.deepEqual([...fixture.contents], before);
+    assert.equal(fixture.writes(), 0);
+
+    const parts: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      assert.equal(url, '/exec');
+      const body = JSON.parse(String(init.body));
+      if (body.action === 'setContentsPart') {
+        parts[body.index] = body.data;
+        return Response.json({ msg: 'ok' });
+      }
+      assert.equal(body.action, 'catalogExport');
+      return Response.json({ id: 'req-1', status: 'pending' }, { status: 201 });
+    });
+    const line = await catalogExport(project, moduleName);
+    assert.equal(line.releaseId, snapId);
+    assert.ok(parts.length > 0);
+    assert.equal(line.snapshot, createHash('sha256').update(Buffer.from(parts.join(''), 'base64')).digest('hex'));
+    const exportKey = `${project}:4:${moduleName}/pipeline/catalog:exports.json`;
+    assert.deepEqual(JSON.parse(fixture.contents.get(exportKey) || '[]'), [line]);
+    assert.deepEqual([...fixture.contents].filter(([key]) => key !== exportKey), before);
+    const writesAfterExport = fixture.writes();
+
+    const { path, source } = fixture.sources[0]!;
+    fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+    assert.match(await readCurrentL4ReleaseId(project, moduleName), /^base-[0-9a-f]{16}$/);
+    assert.equal(fixture.writes(), writesAfterExport);
+  } finally { fixture.restore(); }
+});
 
 test('a journey file outside the index is refused and does not seal', async () => {
   const fixture = installStorFixture();
