@@ -10,8 +10,8 @@ One LLM call with tool `submitNs5Journeys`. Writes `l4/<mod>/journeys/<journeyId
 
 ## Output
 
-`Ns5JourneyArtifact` per journey: `business` (actor, entry, steps with `affects`, decide, outcome)
-and `businessHash`. Index: order plus `systemDecisions`. No `useRules`, no `featureRefs`, no
+`Ns5JourneyArtifact` per journey: `business` (actor, entry, steps with `affects`, decide, outcome),
+with no `businessHash` (legacy field, not written). Index: order plus `systemDecisions`. No `useRules`, no `featureRefs`, no
 `resolution`/`realization`.
 
 ## Invariants
