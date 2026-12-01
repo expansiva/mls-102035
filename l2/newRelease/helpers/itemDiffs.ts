@@ -8,7 +8,6 @@ export function hasItemDiff(diffs: readonly NewReleaseTobeDiff[], path: string, 
   const scopes = typeof selectors === 'string' ? [selectors] : selectors;
   return diffs.some(diff => diff.path === path && diff.entries.some(entry => {
     const jsonPath = entry.jsonPath;
-    if (jsonPath === '$.businessHash') return false;
     if (!scopes) return true;
     if (jsonPath === '$') return true;
     return scopes.some(scope => jsonPath === scope || jsonPath.startsWith(`${scope}.`) || jsonPath.startsWith(`${scope}[`));

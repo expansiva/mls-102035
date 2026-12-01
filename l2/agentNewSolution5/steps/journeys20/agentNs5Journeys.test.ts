@@ -15,7 +15,7 @@ import { buildNs5JourneysHumanPrompt, buildNs5JourneysTool } from '/_102035_/l2/
 import {
   buildNs5JourneyIndex,
   countNs5DecideSteps,
-  hashNs5Journey,
+  ns5JourneyFromDraft,
   normalizeNs5JourneysPayload,
   ns5JourneyOperationKey,
   NS5_JOURNEY_DROP_TRANSITION_REF,
@@ -714,11 +714,11 @@ void test('afterPrompt records journeys20 form normalizations on the draft', () 
   assert.match(source, /normalizeNs5JourneysPayload/);
 });
 
-void test('hashNs5Journey is stable across object key order', async () => {
-  const left = await hashNs5Journey(drafts({ journeys: [validJourney()] })[0]);
-  const right = await hashNs5Journey(drafts({ journeys: [validJourney()] })[0]);
-  assert.equal(left.businessHash, right.businessHash);
-  assert.match(left.businessHash, /^sha256:[a-f0-9]{64}$/);
+void test('ns5JourneyFromDraft writes the journey without businessHash', () => {
+  const left = ns5JourneyFromDraft(drafts({ journeys: [validJourney()] })[0]);
+  const right = ns5JourneyFromDraft(drafts({ journeys: [validJourney()] })[0]);
+  assert.equal('businessHash' in left, false);
+  assert.deepEqual(left, right);
   const index = buildNs5JourneyIndex('comandaRestaurante5', [left], []);
   assert.equal(index.journeys[0]?.journeyId, 'fecharComanda');
   assert.equal(index.systemDecisions.length, 0);

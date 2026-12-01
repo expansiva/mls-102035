@@ -35,7 +35,7 @@ import {
 } from '/_102035_/l2/solution/gates/journeys20/gate.js';
 import {
   buildNs5JourneyIndex,
-  hashNs5Journey,
+  ns5JourneyFromDraft,
   normalizeNs5JourneysPayload,
 } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { normalizeNs5ModuleArtifact } from '/_102035_/l2/agentNewSolution5/steps/module10/contracts.js';
@@ -150,7 +150,7 @@ for (const moduleName of ns5ReplayModules()) {
     assert.equal(gate.ok, true, gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
     const dropped = applyNs5InferredActorDrop(journeys, actors);
     const artifacts: Ns5JourneyArtifact[] = [];
-    for (const journey of dropped.journeys) artifacts.push(await hashNs5Journey(journey));
+    for (const journey of dropped.journeys) artifacts.push(ns5JourneyFromDraft(journey));
     const index = buildNs5JourneyIndex(moduleName, artifacts, dropped.systemDecisions);
     for (const artifact of artifacts) {
       const rendered = render(

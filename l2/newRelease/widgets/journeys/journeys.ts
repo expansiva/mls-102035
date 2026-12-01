@@ -334,12 +334,12 @@ export class NewReleaseJourneys102035 extends StateLitElement implements NewRele
         this.editMessage = this.t('journeys.gateBlocked');
         return;
       }
-      const hashed = await contracts.hashNs5Journey({
+      const artifact = contracts.ns5JourneyFromDraft({
         journeyId: this.journeyDraft.journeyId,
         business: structuredClone(this.journeyDraft.business),
       });
-      const index = syncJourneyIndex(this.indexDraft, hashed);
-      if (this.journeyDirty) await announceNewReleaseChange(this, { path: journeyPath(hashed.journeyId), jsonPath: '$', value: hashed });
+      const index = syncJourneyIndex(this.indexDraft, artifact);
+      if (this.journeyDirty) await announceNewReleaseChange(this, { path: journeyPath(artifact.journeyId), jsonPath: '$', value: artifact });
       if (this.indexDirty) await announceNewReleaseChange(this, { path: 'journeys/index.defs.ts', jsonPath: '$', value: index });
       this.cancelEdit();
     } catch (error) {

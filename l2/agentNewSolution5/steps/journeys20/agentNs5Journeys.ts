@@ -41,7 +41,7 @@ import type {
 import {
   buildNs5JourneyIndex,
   countNs5DecideSteps,
-  hashNs5Journey,
+  ns5JourneyFromDraft,
   normalizeNs5JourneysPayload,
   type Ns5JourneyDraft,
 } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
@@ -230,7 +230,7 @@ async function persistArtifacts(
   normalizations: { kind: string; detail: string; journeyId?: string; stepId?: string }[] = [],
 ): Promise<{ artifactPaths: string[]; compile: Ns5CompileRecord }> {
   const artifacts: Ns5JourneyArtifact[] = [];
-  for (const draft of dropped.journeys) artifacts.push(await hashNs5Journey(draft));
+  for (const draft of dropped.journeys) artifacts.push(ns5JourneyFromDraft(draft));
   const artifactPaths: string[] = [];
   for (const artifact of artifacts) {
     artifactPaths.push(

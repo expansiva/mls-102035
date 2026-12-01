@@ -208,7 +208,7 @@ export function stripNs5Hashes<T>(value: T): T {
 }
 
 export function stripNs5HashSource(source: string): string {
-  return source.replace(/"([^"]*Hash)"\s*:\s*"sha256:[0-9a-f]+"/g, '"$1": "<hash>"');
+  return source.replace(/,(\r?\n[ \t]*)"[^"]*Hash"\s*:\s*"sha256:[0-9a-f]+"/g, '');
 }
 
 void test('real fixture modules are the two complete NS5 runs', () => {

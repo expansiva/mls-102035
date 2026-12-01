@@ -179,8 +179,8 @@ export interface Ns5JourneyArtifact {
       evidence: string[];
     };
   };
-  /** Staleness: journeys20 rewrite vs finalize80. */
-  businessHash: string;
+  /** Legacy, no reader, not written. */
+  businessHash?: string;
 }
 
 export interface Ns5SystemDecision {

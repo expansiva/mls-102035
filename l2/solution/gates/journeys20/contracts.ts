@@ -46,12 +46,11 @@ export function normalizeNs5JourneysPayload(value: unknown): Ns5JourneysNormaliz
   return { journeys, normalizations };
 }
 
-export async function hashNs5Journey(draft: Ns5JourneyDraft): Promise<Ns5JourneyArtifact> {
+export function ns5JourneyFromDraft(draft: Ns5JourneyDraft): Ns5JourneyArtifact {
   return {
     schemaVersion: NS5_JOURNEY_SCHEMA_VERSION,
     journeyId: draft.journeyId,
     business: draft.business,
-    businessHash: await sha256Ns5(draft.business),
   };
 }
 
@@ -97,13 +96,6 @@ export function ns5JourneyOperationKey(journey: Ns5JourneyDraft): string {
   return [...new Set(journey.business.steps.map(ns5JourneyStepOperation).filter(Boolean))]
     .sort()
     .join(',');
-}
-
-export async function sha256Ns5(value: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(stableStringify(value));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  const hex = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  return `sha256:${hex}`;
 }
 
 function normalizeJourney(value: unknown, normalizations: Ns5JourneysFormNormalization[]): Ns5JourneyDraft {
@@ -228,15 +220,6 @@ export function normalizeEntityId(value: unknown): string {
     if (/^[A-Z0-9]+$/.test(word)) return word;
     return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
   }).join('');
-}
-
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const source = value as Record<string, unknown>;
-    return `{${Object.keys(source).sort().map(key => `${JSON.stringify(key)}:${stableStringify(source[key])}`).join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
 }
 
 function memberId(value: string, fallback: string): string {

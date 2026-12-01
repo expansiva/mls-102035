@@ -247,7 +247,6 @@ async function mountFixture(
       element.data.diffs = [
         { path: 'journeys/qa.defs.ts', entries: [
           { jsonPath: '$.description', before: 'Before QA journey', after: 'After QA journey' },
-          { jsonPath: '$.businessHash', before: 'before', after: 'after' },
         ] },
         { path: 'rules.defs.ts', entries: [{ jsonPath: '$.description', before: 'Before QA rule', after: 'After QA rule' }] },
       ];
@@ -307,7 +306,6 @@ async function exerciseScenario(element: NewReleaseElement, scenario: NewRelease
       const expected = visibleDiffs(element.data.diffs, tab);
       const lines = [...element.querySelectorAll('.nr-index__diff-lines article')];
       if (lines.length !== expected.reduce((count, diff) => count + diff.entries.length, 0)
-        || lines.some(line => line.textContent?.includes('$.businessHash'))
         || lines.some(line => line.textContent?.includes(tab === 'rules' ? 'QA journey' : 'QA rule'))) {
         throw new Error('qa.tabDiffMismatch');
       }

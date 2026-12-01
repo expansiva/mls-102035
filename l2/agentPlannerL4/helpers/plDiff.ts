@@ -134,7 +134,7 @@ interface JourneySlice {
   journeyId: string;
   /** Index row for this journey (`journeys/index.defs.ts`). */
   index: Record<string, unknown>;
-  /** Every `business` attribute except `steps`. `schemaVersion` and `businessHash` are not here. */
+  /** Every `business` attribute except `steps`. `schemaVersion` is not here. */
   [attr: string]: unknown;
 }
 
