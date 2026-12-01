@@ -9,6 +9,7 @@ import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 import { summarizeNewReleaseRequest, runNewReleaseRequest, newReleaseTaskCost, type NewReleaseRequestFileState } from '/_102035_/l2/newRelease/helpers/agentCommandRunner.js';
 
 import { html, nothing, svg } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { StateLitElement } from '/_102029_/l2/stateLitElement.js';
 import {
@@ -1058,6 +1059,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
     `;
   }
 
+  private get revisionControlsDisabled() {
+    return !!historicalReleaseId(this.version) && !this.data?.confirmedRound;
+  }
+
   private renderTabContent() {
     const contentVersion: NewReleaseVersion = this.implementationActive && !historicalReleaseId(this.version)
       ? 'release:implementation-active' : this.version;
@@ -1068,6 +1073,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
           .moduleName=${this.moduleName}
           .version=${contentVersion}
           .catalogVersion=${this.version}
+          .originOutsideRevision=${this.revisionControlsDisabled}
           .data=${this.data}
           .t=${this.t}
         ></new-release--widgets--general-102035>
@@ -1260,7 +1266,6 @@ export class NewReleaseIndex102035 extends StateLitElement {
   }
 
   render() {
-    const historical = !!historicalReleaseId(this.version);
     const pendingChanges = !this.loading && this.version === 'tobe' && this.data?.module
       ? visibleDiffs(this.data.diffs, 'review').reduce((count, diff) => count + diff.entries.length, 0)
       : null;
@@ -1293,7 +1298,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
             role="tabpanel"
             aria-labelledby=${`nr-tab-${this.activeTab}`}
             tabindex="0"
-          ><fieldset class="nr-index__revision-content" ?disabled=${historical && !this.data?.confirmedRound}>
+          ><fieldset class="nr-index__revision-content" ?disabled=${this.revisionControlsDisabled}>
             ${this.renderCommonControls()}
             ${this.presentation === 'prompt' && !this.tabDetail && this.activeTab !== 'review' && this.activeTab !== 'general' && this.activeEditor()?.mode !== 'edit' ? this.renderRequest() : nothing}
             <div class="nr-common__graph" ?hidden=${this.presentation !== 'graph' && !this.tabDetail && this.activeTab !== 'general' && this.activeTab !== 'review' && this.activeEditor()?.mode !== 'edit'}>
@@ -1302,7 +1307,14 @@ export class NewReleaseIndex102035 extends StateLitElement {
               </div>
             </div>
             ${this.presentation === 'text' && !this.tabDetail && this.activeTab !== 'general' && this.activeTab !== 'review' && this.activeEditor()?.mode !== 'edit' ? this.renderTextTree() : nothing}
-          </fieldset></section>
+          </fieldset>
+            ${this.activeTab === 'general' && this.revisionControlsDisabled
+              ? keyed(JSON.stringify([this.project, this.moduleName]), html`<new-release--origin-panel-102035
+                .project=${this.project}
+                .moduleName=${this.moduleName}
+                .language=${document.documentElement.lang}
+              ></new-release--origin-panel-102035>`) : nothing}
+          </section>
           ${this.activeTab !== 'review' ? this.renderDiffs() : nothing}
           ${this.renderValidationLog()}
         `}

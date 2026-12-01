@@ -29,6 +29,7 @@ import {
 } from '/_102035_/l2/newRelease/widgets/general/generalModel.js';
 
 import '/_102035_/l2/newRelease/widgets/general/catalogPanel.js';
+import '/_102035_/l2/newRelease/widgets/general/originPanel.js';
 
 const ORACLE_CHECK_IDS = Array.from({ length: 13 }, (_, index) => `I${index + 1}`);
 const LANGUAGE_OPTIONS = [...languages]
@@ -41,6 +42,7 @@ export class NewReleaseGeneral102035 extends StateLitElement implements NewRelea
   @property({ type: String, attribute: 'module-name' }) moduleName = '';
   @property({ type: String }) version: NewReleaseVersion = 'asis';
   @property({ attribute: false }) catalogVersion?: NewReleaseVersion;
+  @property({ attribute: false }) originOutsideRevision = false;
   @property({ attribute: false }) data: NewReleaseModuleData | null = null;
   @property({ attribute: false }) t: NewReleaseTranslate = key => key;
   @property({ type: String }) mode: NewReleaseEditMode = 'view';
@@ -471,6 +473,12 @@ export class NewReleaseGeneral102035 extends StateLitElement implements NewRelea
       <section class="nr-general" aria-label=${this.t('general.title', { module: module.title || module.moduleName })}>
         <div class="nr-general__foundation">
           ${this.renderLanguagePanel(module)}
+          ${this.originOutsideRevision ? nothing : keyed(JSON.stringify([this.project, this.moduleName]), html`
+            <new-release--origin-panel-102035
+              .project=${this.project}
+              .moduleName=${this.moduleName}
+              .language=${document.documentElement.lang}
+            ></new-release--origin-panel-102035>`)}
           ${catalogVersion !== 'tobe' ? keyed(JSON.stringify([this.project, this.moduleName, catalogVersion]), html`
             <new-release--catalog-panel-102035
               .project=${this.project}
