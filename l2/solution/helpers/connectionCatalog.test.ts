@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  readNs5ConnectionSources,
   ns5ConnectionCatalogs,
   ns5ConnectionArrivals,
   ns5ConnectionExists,
@@ -69,6 +70,30 @@ test('the test copy of cm has the same operations as the real catalog (drift gua
   const pairs = (operations: readonly { operationId: string; direction: string; reply: string }[]) =>
     operations.map(item => `${item.operationId}:${item.direction}:${item.reply}`).sort();
   assert.deepEqual(pairs(fixtureCm.operations), pairs(real.operations));
+});
+
+test('readNs5ConnectionSources keeps request order when a later file returns first and reports a failed file', async () => {
+  const before = { files: mls.stor.files, getKey: mls.stor.getKeyToFile };
+  const files: Record<string, { getContent: () => Promise<string> }> = {};
+  mls.stor.files = files as unknown as typeof mls.stor.files;
+  mls.stor.getKeyToFile = ((info: { project?: number; level?: number; folder?: string; shortName?: string; extension?: string }) =>
+    [info.project, info.level, info.folder, info.shortName, info.extension].join('|')) as typeof mls.stor.getKeyToFile;
+  const key = (id: string) => `102034|2|shared/contracts/connections|${id}|.ts`;
+  files[key('platform')] = { getContent: () => new Promise(resolve => setTimeout(() => resolve('export const platform = { id: "platform" };\n'), 30)) };
+  files[key('cm')] = { getContent: async () => { throw new Error('catalog unreadable'); } };
+  const logged: string[] = [];
+  const write = console.error;
+  console.error = (...args: unknown[]) => { logged.push(args.map(String).join(' ')); };
+  try {
+    const sources = await readNs5ConnectionSources(['platform', 'cm', 'platform', 'invented']);
+    assert.deepEqual(Object.keys(sources), ['platform']);
+    assert.match(sources.platform, /platform/);
+    assert.match(logged.join('\n'), /shared\/contracts\/connections\/cm\.ts: catalog unreadable/);
+  } finally {
+    console.error = write;
+    mls.stor.files = before.files;
+    mls.stor.getKeyToFile = before.getKey;
+  }
 });
 
 test('platform releaseCatalogChanged is a serve command hidden from agents', () => {

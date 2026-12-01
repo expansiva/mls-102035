@@ -30,6 +30,8 @@ import type {
 import { sha256Tobe, tobeDiff, type NewReleaseDiffEntry } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { validateNs5Overlay } from '/_102035_/l2/solution/candidate/overlayValidation.js';
 import type { Ns4SolutionRegistryArtifact } from '/_102035_/l2/solution/helpers/organizationTypes.js';
+import { readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
+import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
 import {
   assertProject,
   isNs5OntologyV3,
@@ -164,10 +166,11 @@ export async function saveTobeArtifact(
   const path = normalizeTobeArtifactPath(pathValue);
   const active = await readActiveL4Change(project, moduleName);
   const reading = active ? 'tobe' : 'asis';
-  const currentOverlay = await readNs5Overlay(project, moduleName, reading);
+  const siblingContext = path === 'integration.defs.ts' ? await integrationSiblingContext(moduleName) : undefined;
+  const currentOverlay = await readNs5Overlay(project, moduleName, reading, siblingContext);
   const currentArtifact = currentOverlay.sources.all.find(artifact => artifact.path === path);
   if (!currentArtifact) throw new NewReleaseSaveValidationError('missing', []);
-  const proposedOverlay = await readNs5Overlay(project, moduleName, reading, undefined, { path, value });
+  const proposedOverlay = await readNs5Overlay(project, moduleName, reading, siblingContext, { path, value });
   const validation = proposedOverlay.validation;
   const unsupported = Object.entries(validation.coverage)
     .filter(([, area]) => area.status === 'unsupported')
@@ -395,11 +398,22 @@ async function readOverlaySourceBundle(
   return { sources, errors };
 }
 
+async function integrationSiblingContext(moduleName: string): Promise<{ siblingSystems: readonly Ns5IntegrationExternalSystem[] }> {
+  const read = await readNs5SiblingSystems(await readNs5Siblings(moduleName));
+  const first = read.errors[0];
+  if (first) throw new Error(`${first.path}: ${first.message}`);
+  return { siblingSystems: read.groups.flatMap(group => group.systems) };
+}
+
 export async function readNs5Overlay(
   project: number,
   moduleName: string,
   version: NewReleaseVersion = 'asis',
-  context?: { pipeline?: Ns5PipelineState | null; registryModuleNames?: string[] },
+  context?: {
+    pipeline?: Ns5PipelineState | null;
+    registryModuleNames?: string[];
+    siblingSystems?: readonly Ns5IntegrationExternalSystem[] | null;
+  },
   proposed?: { path: Ns5TobeArtifactPath; value: unknown },
 ): Promise<NewReleaseOverlayResult> {
   const historicalId = historicalReleaseId(version);
@@ -443,7 +457,11 @@ export async function readNs5Overlay(
   await registryPromise;
   return { sources, manifest, sealedRevision, changeId: active?.changeId ?? null, revisionId: active?.activeRevisionId ?? null,
     confirmedRound: historicalRelease?.confirmedRound, stalePaths, diffs,
-    validation: await validateNs5Overlay(sources, { ...context, siblingSystems: null, ontologyPlan }, baseline), errors };
+    validation: await validateNs5Overlay(sources, {
+      ...context,
+      siblingSystems: context?.siblingSystems !== undefined ? context.siblingSystems : null,
+      ontologyPlan,
+    }, baseline), errors };
 }
 
 function sameArtifactFile(left: Ns5FileInfo, right: Ns5FileInfo): boolean {

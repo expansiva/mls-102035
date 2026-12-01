@@ -40,9 +40,12 @@ const PLATFORM_CATALOG_PROJECT = 102034;
 
 export async function readNs5ConnectionSources(connectionIds: readonly string[]): Promise<Record<string, string>> {
   const known = new Set(ns5ConnectionCatalogs().map(item => item.connectionId));
-  const sources: Record<string, string> = {};
+  const pending: string[] = [];
   for (const connectionId of connectionIds) {
-    if (!known.has(connectionId) || sources[connectionId] !== undefined) continue;
+    if (!known.has(connectionId) || pending.includes(connectionId)) continue;
+    pending.push(connectionId);
+  }
+  const read = await Promise.all(pending.map(async connectionId => {
     const fileInfo: Ns5FileInfo = {
       project: PLATFORM_CATALOG_PROJECT,
       level: 2,
@@ -50,16 +53,18 @@ export async function readNs5ConnectionSources(connectionIds: readonly string[])
       shortName: connectionId,
       extension: '.ts',
     };
-    let text = '';
     try {
-      text = await readSourceText(fileInfo);
+      return { connectionId, text: await readSourceText(fileInfo) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[connectionCatalog] catalog ${connectionId} not read: ${message}`);
-      continue;
+      console.error(`[connectionCatalog] catalog ${connectionId} not read: ${fileInfo.folder}/${connectionId}${fileInfo.extension}: ${message}`);
+      return { connectionId, text: '' };
     }
-    if (!text.trim()) continue;
-    sources[connectionId] = text;
+  }));
+  const sources: Record<string, string> = {};
+  for (const item of read) {
+    if (!item.text.trim()) continue;
+    sources[item.connectionId] = item.text;
   }
   return sources;
 }

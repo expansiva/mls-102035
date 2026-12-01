@@ -53,20 +53,30 @@ export interface Ns5SiblingSystemsRead {
 export async function readNs5SiblingSystems(
   siblings: readonly Ns5SiblingModule[],
 ): Promise<Ns5SiblingSystemsRead> {
-  const groups: Ns5SiblingSystemsRead['groups'] = [];
-  const errors: Ns5SiblingSystemsRead['errors'] = [];
-  for (const sibling of siblings) {
+  const pending = siblings.flatMap(sibling => {
     const file = integrationFile(sibling.moduleName);
     const indexed = indexedFile(file);
-    if (!indexed || indexed.status === 'deleted') continue;
-    const path = `l4/${file.folder}/integration.defs.ts`;
+    if (!indexed || indexed.status === 'deleted') return [];
+    return [{ moduleName: sibling.moduleName, file, path: `l4/${file.folder}/integration.defs.ts` }];
+  });
+  const read = await Promise.all(pending.map(async item => {
     try {
-      const value = await readDefsJson<Ns5IntegrationArtifact>(file);
+      const value = await readDefsJson<Ns5IntegrationArtifact>(item.file);
       if (!value) throw new Error('Invalid integration artifact');
-      groups.push({ moduleName: sibling.moduleName, systems: value.externalSystems || [] });
+      return { moduleName: item.moduleName, systems: value.externalSystems || [], error: null };
     } catch (error) {
-      errors.push({ path, message: error instanceof Error ? error.message : String(error) });
+      return {
+        moduleName: item.moduleName,
+        systems: null,
+        error: { path: item.path, message: error instanceof Error ? error.message : String(error) },
+      };
     }
+  }));
+  const groups: Ns5SiblingSystemsRead['groups'] = [];
+  const errors: Ns5SiblingSystemsRead['errors'] = [];
+  for (const item of read) {
+    if (item.error) errors.push(item.error);
+    else if (item.systems) groups.push({ moduleName: item.moduleName, systems: item.systems });
   }
   return { groups, errors };
 }

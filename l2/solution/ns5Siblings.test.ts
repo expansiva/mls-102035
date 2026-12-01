@@ -57,6 +57,23 @@ void test('readNs5SiblingSystems skips a missing sibling, errors on an unreadabl
     put('gone', 'export const goneIntegration = { "externalSystems": [] };\n', 'deleted');
     const skipped = await readNs5SiblingSystems([sibling('conteudo'), sibling('gone')]);
     assert.deepEqual(skipped, { groups: [], errors: [] });
+    const slow = integrationFile('slowMod');
+    files[mls.stor.getKeyToFile(slow)] = {
+      ...slow,
+      status: 'changed',
+      getContent: () => new Promise(resolve => setTimeout(() => resolve(
+        'export const slowModIntegration = { "externalSystems": [{ "id": "slowSystem", "description": "Slow", "operations": [] }] };\n',
+      ), 40)),
+    };
+    const fast = integrationFile('fastMod');
+    files[mls.stor.getKeyToFile(fast)] = {
+      ...fast,
+      status: 'changed',
+      getContent: async () => 'export const fastModIntegration = { "externalSystems": [{ "id": "fastSystem", "description": "Fast", "operations": [] }] };\n',
+    };
+    const ordered = await readNs5SiblingSystems([sibling('slowMod'), sibling('broken'), sibling('fastMod')]);
+    assert.deepEqual(ordered.groups.map(group => group.moduleName), ['slowMod', 'fastMod']);
+    assert.deepEqual(ordered.errors.map(item => item.path), ['l4/broken/integration.defs.ts']);
   } finally {
     mls.stor.files = before.files;
     mls.stor.getKeyToFile = before.getKey;
