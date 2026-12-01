@@ -28,7 +28,8 @@ export interface CandidateV3Context {
   ddm?: DataFamilyOntology;
   ontologyPlan?: Ns5OntologyV3PlanDraft | null;
   registryModuleNames?: string[];
-  siblingSystems: readonly Ns5IntegrationExternalSystem[];
+  /** `null`: sibling modules were not read. `[]`: they were read and declare nothing. */
+  siblingSystems: readonly Ns5IntegrationExternalSystem[] | null;
   /** Platform catalog source, keyed by connectionId. Absent means the field check was not run. */
   connectionSources?: Record<string, string>;
 }

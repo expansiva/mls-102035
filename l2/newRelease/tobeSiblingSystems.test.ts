@@ -56,8 +56,8 @@ test('conteudo candidate accepts ContentFile on the system repoHost declares', a
   assert.equal(codes.includes('NS5_INTEGRATION_ENTITY_SYSTEM_MISSING'), false, codes.join(','));
 });
 
-test('conteudo candidate reports the missing system when repoHost is not in the registry', async () => {
+test('opening conteudo does not judge a sibling system that was not read', async () => {
   installFrozen(registryWithoutRepoHost());
   const overlay = await readNs5Overlay(project, 'conteudo');
-  assert.equal(overlay.validation.issues.some(issue => issue.code === 'NS5_INTEGRATION_ENTITY_SYSTEM_MISSING'), true);
+  assert.equal(overlay.validation.issues.some(issue => issue.code === 'NS5_INTEGRATION_ENTITY_SYSTEM_MISSING'), false);
 });

@@ -47,8 +47,11 @@ export interface Ns5IntegrationGateContext {
   journeySteps?: readonly Ns5IntegrationJourneyView[];
   processTasks?: readonly Ns5IntegrationProcessView[];
   platformEventIds?: readonly string[];
-  /** `externalSystems` the sibling modules declare in their own L4 (read by the caller, never from a written list). */
-  siblingSystems?: readonly Ns5IntegrationExternalSystem[];
+  /**
+   * `externalSystems` the sibling modules declare in their own L4 (read by the caller, never from a written list).
+   * `null`: those files were not read, so checks that need them do not run. Absent or `[]`: they were read and none exist.
+   */
+  siblingSystems?: readonly Ns5IntegrationExternalSystem[] | null;
 }
 
 export function validateNs5Integration(
@@ -67,7 +70,8 @@ export function validateNs5Integration(
   const pluginIds = new Set<string>();
   const connectionPairs = new Set<string>();
   const siblings = context.siblings || [];
-  const siblingSystems = context.siblingSystems || [];
+  const siblingsLoaded = context.siblingSystems !== null;
+  const siblingSystems = context.siblingSystems ?? [];
   const signals = collectNs5IntegrationSignals(context.actors, context.sourcePrompt, siblings, {
     entities: context.entities,
     siblingSystems,
@@ -97,10 +101,11 @@ export function validateNs5Integration(
       processTasks: context.processTasks || [],
     });
   });
-  validateExternalSystems(externalSystems, siblingSystems, issues);
+  validateExternalSystems(externalSystems, siblingSystems, siblingsLoaded, issues);
   connections.forEach((connection, index) => {
     validateConnection(connection, `connections[${index}]`, {
       systems,
+      siblingsLoaded,
       connectionPairs,
       entityIds,
       issues,
@@ -116,6 +121,7 @@ export function validateNs5Integration(
     const id = entity.externalConnectionId;
     if (!id) continue;
     if (catalogIds.has(id) || siblingIds.has(id) || declaredIds.has(id)) continue;
+    if (!siblingsLoaded) continue;
     error(
       issues,
       'NS5_INTEGRATION_ENTITY_SYSTEM_MISSING',
@@ -135,7 +141,8 @@ export function validateNs5Integration(
       || systems.some(system => system.id === ref.moduleName && system.operations.some(operation => operation.operationId === ref.eventId && operation.direction === 'serve'))
       || connections.some(connection => connection.direction === 'serve' && connection.connectionId === ref.moduleName && connection.operationId === ref.eventId)
       || inbound.some(item => (item.from || '') === ref.moduleName && inboundEventId(item) === ref.eventId);
-    if (!delivers) {
+    const knownHere = catalogIds.has(ref.moduleName) || declaredIds.has(ref.moduleName);
+    if (!delivers && (siblingsLoaded || knownHere)) {
       error(
         issues,
         'NS5_INTEGRATION_PROCESS_ARRIVAL_NOT_DECLARED',
@@ -427,6 +434,7 @@ function validateConnection(
   path: string,
   ctx: {
     systems: readonly Ns5IntegrationExternalSystem[];
+    siblingsLoaded: boolean;
     connectionPairs: Set<string>;
     entityIds: Set<string>;
     issues: Ns5IntegrationGateIssue[];
@@ -436,7 +444,10 @@ function validateConnection(
 ): void {
   const { issues } = ctx;
   const operation = ns5ConnectionOperation(connection.connectionId, connection.operationId, ctx.systems);
-  if (!operation) {
+  const resolvedHere = !connection.connectionId
+    || ns5ConnectionCatalogs().some(catalog => catalog.connectionId === connection.connectionId)
+    || ctx.systems.some(system => system.id === connection.connectionId);
+  if (!operation && (ctx.siblingsLoaded || resolvedHere)) {
     error(
       issues,
       'NS5_INTEGRATION_CONNECTION_UNKNOWN',
@@ -512,6 +523,7 @@ function validateConnection(
 function validateExternalSystems(
   systems: readonly Ns5IntegrationExternalSystem[],
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
+  siblingsLoaded: boolean,
   issues: Ns5IntegrationGateIssue[],
 ): void {
   const platformIds = new Set(ns5ConnectionCatalogs().map(catalog => catalog.connectionId));
@@ -523,7 +535,7 @@ function validateExternalSystems(
       error(issues, 'NS5_INTEGRATION_SYSTEM_ID', 'external system ids must be lowerCamel.', `${path}.id`);
     } else if (platformIds.has(system.id)) {
       error(issues, 'NS5_INTEGRATION_SYSTEM_ID', `${system.id} is a connection of the platform catalog; a module cannot declare it again.`, `${path}.id`);
-    } else if (siblingIds.has(system.id)) {
+    } else if (siblingsLoaded && siblingIds.has(system.id)) {
       error(issues, 'NS5_INTEGRATION_SYSTEM_ID', `${system.id} is already declared by a sibling module; use that system, do not declare it again.`, `${path}.id`);
     } else if (systemIds.has(system.id)) {
       error(issues, 'NS5_INTEGRATION_SYSTEM_ID', `Duplicate external system ${system.id}.`, `${path}.id`);

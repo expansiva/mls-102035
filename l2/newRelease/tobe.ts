@@ -27,13 +27,9 @@ import type {
   Ns5RulesArtifact,
   Ns5WorkflowsArtifact,
 } from '/_102035_/l2/solution/types.js';
-import { withActualProject } from '/_102035_/l2/solution/helpers/withActualProject.js';
 import { sha256Tobe, tobeDiff, type NewReleaseDiffEntry } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { validateNs5Overlay } from '/_102035_/l2/solution/candidate/overlayValidation.js';
 import type { Ns4SolutionRegistryArtifact } from '/_102035_/l2/solution/helpers/organizationTypes.js';
-import { ns5ConnectionCatalogs, readNs5ConnectionSources } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
-import { readNs5SiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
-import { siblingsFromRegistry } from '/_102035_/l2/newRelease/integrationRequests.js';
 import {
   assertProject,
   isNs5OntologyV3,
@@ -288,7 +284,10 @@ async function readArtifact<T>(
   try {
     const value = await readDefsJson<T>(info);
     const originalValue = hasPlanned ? await readDefsJson<T>(original) : value;
-    const published = path === 'module.defs.ts' ? await readDefsJson<Ns5ModuleArtifact>(tobeArtifactFileInfo(project, moduleName, path, 'asis')) : null;
+    const publishedInfo = tobeArtifactFileInfo(project, moduleName, 'module.defs.ts', 'asis');
+    const published = path !== 'module.defs.ts' ? null
+      : sameArtifactFile(info, publishedInfo) ? value as Ns5ModuleArtifact | null
+      : await readDefsJson<Ns5ModuleArtifact>(publishedInfo);
     const source = hasPlanned && value !== null && await sha256Tobe(value) !== await sha256Tobe(moduleLanguageBaseline(originalValue, value, published)) ? 'tobe' : 'asis';
     if (hasPlanned && value === null) errors.push({ path, message: 'Prepared artifact is unreadable; captured data was not substituted.' });
     return { path, source, value };
@@ -370,19 +369,21 @@ async function readOverlaySourceBundle(
   proposed?: { path: Ns5TobeArtifactPath; value: unknown },
 ): Promise<{ sources: NewReleaseOverlaySources; errors: Array<{ path: string; message: string }> }> {
   const errors: Array<{ path: string; message: string }> = [];
-  const module = await readArtifact<Ns5ModuleArtifact>(project, moduleName, 'module.defs.ts', reading, errors, baseId);
-  const journeyIndex = await readArtifact<Ns5JourneyIndexArtifact>(project, moduleName, 'journeys/index.defs.ts', reading, errors, baseId);
-  const journeyIds = journeyIndex.value?.journeys.map(item => item.journeyId) || idsFromFiles(project, moduleName, 'journeys', reading);
-  const journeys = await Promise.all(journeyIds.map(id => readArtifact<Ns5JourneyArtifact>(project, moduleName, `journeys/${id}.defs.ts`, reading, errors, baseId)));
-  const ontologyIndex = await readArtifact<Ns5OntologyIndexArtifact | Ns5OntologyIndexV3>(project, moduleName, 'ontology/index.defs.ts', reading, errors, baseId);
-  const entityIds = ns5OntologyEntityIds(ontologyIndex.value);
-  const resolvedEntityIds = entityIds.length ? entityIds : idsFromFiles(project, moduleName, 'ontology', reading);
-  const entities = await Promise.all(resolvedEntityIds.map(id => readArtifact<Ns5OntologyAnyEntity>(project, moduleName, `ontology/${id}.defs.ts`, reading, errors, baseId)));
-  const [rules, workflows, access, integration] = await Promise.all([
+  const [module, journeyIndex, ontologyIndex, rules, workflows, access, integration] = await Promise.all([
+    readArtifact<Ns5ModuleArtifact>(project, moduleName, 'module.defs.ts', reading, errors, baseId),
+    readArtifact<Ns5JourneyIndexArtifact>(project, moduleName, 'journeys/index.defs.ts', reading, errors, baseId),
+    readArtifact<Ns5OntologyIndexArtifact | Ns5OntologyIndexV3>(project, moduleName, 'ontology/index.defs.ts', reading, errors, baseId),
     readArtifact<Ns5RulesArtifact>(project, moduleName, 'rules.defs.ts', reading, errors, baseId),
     readArtifact<Ns5WorkflowsArtifact>(project, moduleName, 'workflows.defs.ts', reading, errors, baseId),
     readArtifact<Ns5AccessArtifact>(project, moduleName, 'access.defs.ts', reading, errors, baseId),
     readArtifact<Ns5IntegrationArtifact>(project, moduleName, 'integration.defs.ts', reading, errors, baseId),
+  ]);
+  const journeyIds = journeyIndex.value?.journeys.map(item => item.journeyId) || idsFromFiles(project, moduleName, 'journeys', reading);
+  const entityIds = ns5OntologyEntityIds(ontologyIndex.value);
+  const resolvedEntityIds = entityIds.length ? entityIds : idsFromFiles(project, moduleName, 'ontology', reading);
+  const [journeys, entities] = await Promise.all([
+    Promise.all(journeyIds.map(id => readArtifact<Ns5JourneyArtifact>(project, moduleName, `journeys/${id}.defs.ts`, reading, errors, baseId))),
+    Promise.all(resolvedEntityIds.map(id => readArtifact<Ns5OntologyAnyEntity>(project, moduleName, `ontology/${id}.defs.ts`, reading, errors, baseId))),
   ]);
   if (proposed) {
     const candidates: NewReleaseArtifact<unknown>[] = [module, journeyIndex, ...journeys, ontologyIndex, ...entities, rules, workflows, access, integration];
@@ -408,8 +409,11 @@ export async function readNs5Overlay(
   if (version === 'tobe' && !active) active = (await prepareL4Change(project, moduleName, await readManifest(project, moduleName))).change;
   const baseId = historicalId ?? active?.baseId;
   const reading = version === 'tobe' ? 'tobe' : 'asis';
+  const errors: Array<{ path: string; message: string }> = [];
+  const registryPromise = readModuleRegistry(project, errors);
   const loaded = await readOverlaySourceBundle(project, moduleName, reading, baseId, proposed);
-  const { sources, errors } = loaded;
+  const { sources } = loaded;
+  errors.push(...loaded.errors);
   let baseline: NewReleaseOverlaySources | undefined;
   const comparisonBaseId = historicalRelease?.confirmedRound?.sourceBaseId ?? (version === 'tobe' ? baseId : undefined);
   if (comparisonBaseId) {
@@ -436,21 +440,29 @@ export async function readNs5Overlay(
     staleManifestPaths(project, moduleName, manifest),
     overlayDiffs(project, moduleName, sources, comparisonBaseId ?? baseId, baseline, !!historicalRelease?.confirmedRound && !!baseline),
   ]);
-  let registry: Ns4SolutionRegistryArtifact | null = null;
-  try {
-    registry = await readDefsJson<Ns4SolutionRegistryArtifact>({
-      project, level: 4, folder: 'organization', shortName: 'registry', extension: '.defs.ts',
-    });
-  } catch (error) {
-    errors.push({ path: 'l4/organization/registry.defs.ts', message: error instanceof Error ? error.message : String(error) });
-  }
-  const siblingRead = await withActualProject(project, () => readNs5SiblingSystems(siblingsFromRegistry(registry, moduleName)));
-  errors.push(...siblingRead.errors);
-  const siblingSystems = siblingRead.groups.flatMap(group => group.systems);
-  const connectionSources = await readNs5ConnectionSources(ns5ConnectionCatalogs().map(catalog => catalog.connectionId));
+  await registryPromise;
   return { sources, manifest, sealedRevision, changeId: active?.changeId ?? null, revisionId: active?.activeRevisionId ?? null,
     confirmedRound: historicalRelease?.confirmedRound, stalePaths, diffs,
-    validation: await validateNs5Overlay(sources, { ...context, siblingSystems, ontologyPlan, connectionSources }, baseline), errors };
+    validation: await validateNs5Overlay(sources, { ...context, siblingSystems: null, ontologyPlan }, baseline), errors };
+}
+
+function sameArtifactFile(left: Ns5FileInfo, right: Ns5FileInfo): boolean {
+  return left.project === right.project && left.level === right.level
+    && (left.folder || '') === (right.folder || '')
+    && left.shortName === right.shortName && left.extension === right.extension;
+}
+
+/** The organization module list. Opening reads it and does not open any sibling module. */
+function readModuleRegistry(
+  project: number,
+  errors: Array<{ path: string; message: string }>,
+): Promise<Ns4SolutionRegistryArtifact | null> {
+  return readDefsJson<Ns4SolutionRegistryArtifact>({
+    project, level: 4, folder: 'organization', shortName: 'registry', extension: '.defs.ts',
+  }).catch(error => {
+    errors.push({ path: 'l4/organization/registry.defs.ts', message: error instanceof Error ? error.message : String(error) });
+    return null;
+  });
 }
 
 /** Retire only the successfully applied revision, keeping its immutable history. */

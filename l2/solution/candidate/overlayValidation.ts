@@ -38,6 +38,16 @@ interface GateIssue {
   path?: string;
 }
 
+/** Opening the New Release does not read catalog `.ts`. The unread-catalog warning belongs to the L4 generator, which does read them. */
+function dropUnreadCatalogWarnings<T extends { issues: NewReleaseValidationIssue[] }>(
+  validation: T,
+  connectionSources: Record<string, string> | undefined,
+): T {
+  if (connectionSources) return validation;
+  const issues = validation.issues.filter(issue => issue.code !== 'EXTERNAL_FIELDS_NOT_CHECKED');
+  return issues.length === validation.issues.length ? validation : { ...validation, issues };
+}
+
 function missingIssue(path: Ns5TobeArtifactPath): NewReleaseValidationIssue {
   return { artifact: path, path: '$', severity: 'error', code: 'NR_ARTIFACT_MISSING', message: `Required artifact ${path} is missing.`, source: 'gate' };
 }
@@ -52,7 +62,8 @@ export async function validateNs5Overlay(
     pipeline?: Ns5PipelineState | null;
     registryModuleNames?: string[];
     ontologyPlan?: Ns5OntologyV3PlanDraft | null;
-    siblingSystems: readonly Ns5IntegrationExternalSystem[];
+    /** `null`: sibling modules were not read, so checks that need them do not run. `[]`: they were read and declare nothing. */
+    siblingSystems: readonly Ns5IntegrationExternalSystem[] | null;
     connectionSources?: Record<string, string>;
   },
   base?: NewReleaseOverlaySources,
@@ -62,10 +73,10 @@ export async function validateNs5Overlay(
   const journeys = sources.journeys.map(item => item.value).filter((value): value is Ns5JourneyArtifact => !!value);
   const ontologyIndex = sources.ontologyIndex.value;
   if (isNs5OntologyV3(ontologyIndex)) {
-    return validateV3Candidate(sources, {
+    return dropUnreadCatalogWarnings(await validateV3Candidate(sources, {
       mdm, tdm, ddm, ontologyPlan: context.ontologyPlan, registryModuleNames: context.registryModuleNames, siblingSystems: context.siblingSystems,
       ...(context.connectionSources ? { connectionSources: context.connectionSources } : {}),
-    }, base);
+    }, base), context.connectionSources);
   }
   const issues: NewReleaseValidationIssue[] = [];
   const entities = sources.entities.map(item => item.value).filter((value): value is Ns5OntologyEntityArtifact => !!value);
@@ -177,7 +188,10 @@ export async function validateNs5Overlay(
     for (const issue of matched) blame.push({ area, key: screenIssueKey(issue) });
     if (matched.length) coverage[area] = { status: 'error' };
   }
-  const validation = { ok: Object.values(coverage).every(item => item.status === 'checked') && !issues.some(issue => issue.severity === 'error'), issues, oracle, coverage };
+  const validation = dropUnreadCatalogWarnings(
+    { ok: Object.values(coverage).every(item => item.status === 'checked') && !issues.some(issue => issue.severity === 'error'), issues, oracle, coverage },
+    context.connectionSources,
+  );
   if (!base) return validation;
   const baseline = await validateNs5Overlay(base, context);
   return applyScreenBaseline(validation, baseline.issues, blame);
