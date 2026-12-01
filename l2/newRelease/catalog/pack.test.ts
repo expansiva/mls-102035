@@ -1,0 +1,73 @@
+/// <mls fileReference="_102035_/l2/newRelease/catalog/pack.test.ts" enhancement="_blank"/>
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { decodeStoredZip } from '/_102035_/l2/agentExportSolution/helpers/storedZip.js';
+import {
+  CATALOG_GENERATION_CHANGE_OPEN,
+  CatalogPackRefusal,
+  packCatalogModule,
+  type CatalogPackFile,
+} from '/_102035_/l2/newRelease/catalog/pack.js';
+
+const FILES: CatalogPackFile[] = [
+  {
+    relativePath: 'module.defs.ts',
+    content: '/// <mls fileReference="_102099_/l4/sample/module.defs.ts" enhancement="_blank"/>\nexport {}\n',
+  },
+  { relativePath: 'rules/keep.defs.ts', content: 'kept\n' },
+  { relativePath: 'pipeline/catalog/card.json', content: '{"slug":"no"}\n' },
+  { relativePath: 'pipeline/runs/1.json', content: 'history\n' },
+  { relativePath: 'pool/l2/web/menu.json', content: 'pool\n' },
+  { relativePath: 'tobe/plan/draft.defs.ts', content: 'draft\n' },
+  { relativePath: 'notes/pipeline.txt', content: 'name only\n' },
+];
+
+test('the pack drops pipeline, pool and tobe and rewrites the project marker', () => {
+  const packed = packCatalogModule({
+    projectId: 102099,
+    moduleName: 'sample',
+    files: FILES,
+    generationChangeOpen: false,
+  });
+  const decoded = decodeStoredZip(packed.bytes);
+  const paths = decoded.map(file => file.path).sort();
+  assert.deepEqual(paths, [
+    'l4/sample/module.defs.ts',
+    'l4/sample/notes/pipeline.txt',
+    'l4/sample/rules/keep.defs.ts',
+  ]);
+  const text = decoded.map(file => new TextDecoder().decode(file.content)).join('\n');
+  assert.equal(text.includes('_{project}_/l4/'), true);
+  assert.equal(/_\d+_\/l4\//.test(text), false);
+  assert.equal(paths.some(path => /_\d+_\/l4\//.test(path)), false);
+});
+
+test('the same input produces the same bytes', () => {
+  const input = {
+    projectId: 102099,
+    moduleName: 'sample',
+    files: [...FILES].reverse(),
+    generationChangeOpen: false,
+  };
+  const first = packCatalogModule(input);
+  const second = packCatalogModule(input);
+  assert.deepEqual(first.bytes, second.bytes);
+});
+
+test('an open generation change is refused with its own code', () => {
+  assert.throws(
+    () => packCatalogModule({
+      projectId: 102099,
+      moduleName: 'sample',
+      files: FILES,
+      generationChangeOpen: true,
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof CatalogPackRefusal);
+      assert.equal(error.code, CATALOG_GENERATION_CHANGE_OPEN);
+      return true;
+    },
+  );
+});
