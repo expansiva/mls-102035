@@ -1,0 +1,144 @@
+/// <mls fileReference="_102035_/l2/solution/helpers/ns4OptionalNeutral.test.ts" enhancement="_blank" />
+
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parseNs4ClassicDefsSource } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
+import { createNs4FlexibleWorkerTool, optionalClosedWithoutNeutral, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+
+const SENTENCE = 'An optional property with a "none" value takes "none" when nothing in the request asks for another value.';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const NS5_SCHEMAS = path.resolve(HERE, '../../agentNewSolution5/schemas');
+const NS5_STEPS = path.resolve(HERE, '../../agentNewSolution5');
+const NRP_ROOT = path.resolve(HERE, '../../agentNewReleasePrompt');
+const TELEGRAM = path.resolve(HERE, '../../../../mls-102047/l4/telegram/ontology');
+
+function load(name: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(path.join(NS5_SCHEMAS, name), 'utf8')) as Record<string, unknown>;
+}
+
+function readCalls(dir: string): string[] {
+  const names: string[] = [];
+  const walk = (folder: string): void => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === 'node_modules') continue;
+        walk(full);
+      } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+        const text = readFileSync(full, 'utf8');
+        for (const match of text.matchAll(/readAgentJson(?:<[^'"]*>)?\(\s*'schemas'\s*,\s*'([^']+)'/g)) names.push(match[1]);
+      }
+    }
+  };
+  walk(dir);
+  return [...new Set(names)].sort();
+}
+
+function artifactOf(tool: mls.msg.LLMTool): Record<string, unknown> {
+  const parameters = tool.function.parameters as { properties: { result: Record<string, unknown> }; $defs?: Record<string, unknown> };
+  const result = structuredClone(parameters.properties.result);
+  if (parameters.$defs) result.$defs = structuredClone(parameters.$defs);
+  return result;
+}
+
+function enumsNamed(value: unknown, name: string, found: unknown[][] = []): unknown[][] {
+  if (Array.isArray(value)) {
+    value.forEach(item => enumsNamed(item, name, found));
+    return found;
+  }
+  if (!value || typeof value !== 'object') return found;
+  const record = value as Record<string, unknown>;
+  const properties = record.properties;
+  if (properties && typeof properties === 'object' && !Array.isArray(properties)) {
+    const property = (properties as Record<string, unknown>)[name];
+    if (property && typeof property === 'object' && Array.isArray((property as { enum?: unknown }).enum)) {
+      found.push([...(property as { enum: unknown[] }).enum]);
+    }
+  }
+  for (const child of Object.values(record)) enumsNamed(child, name, found);
+  return found;
+}
+
+const ns5Read = readCalls(NS5_STEPS);
+const nrpRead = readCalls(NRP_ROOT);
+
+void test('NS5 reads the v3 schemas through readAgentJson; the v2 ontology schemas are not read', () => {
+  assert.deepEqual(ns5Read, [
+    'access.schema',
+    'integration.schema',
+    'journey.schema',
+    'judge.schema',
+    'module.schema',
+    'ontology-entity-v3.schema',
+    'ontology-plan-v3.schema',
+    'rules.schema',
+    'workflows.schema',
+  ]);
+  assert.equal(ns5Read.includes('ontology-plan.schema'), false);
+  assert.equal(ns5Read.includes('ontology-entity.schema'), false);
+  assert.deepEqual(nrpRead, []);
+});
+
+void test('the mounted tool gains "none" on the four optional enums and not on display', () => {
+  const sent = ns5Read.map(name => load(`${name}.json`));
+  for (const schema of sent) {
+    const tool = createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', schema);
+    assert.equal(tool.function.description.endsWith(SENTENCE), true);
+    assert.deepEqual(optionalClosedWithoutNeutral(artifactOf(tool)), []);
+  }
+  const entity = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('ontology-entity-v3.schema.json')));
+  const plan = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('ontology-plan-v3.schema.json')));
+  const journey = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('journey.schema.json')));
+  const integration = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('integration.schema.json')));
+  assert.deepEqual(enumsNamed(entity, 'of'), [['Address', 'GeoPoint', 'PrivacyConsent', 'ContactSummary', 'none']]);
+  assert.deepEqual(enumsNamed(entity, 'display'), [['normal', 'onRequest', 'never']]);
+  assert.ok(enumsNamed(plan, 'class').some(values => values.includes('none') && values.includes('core')));
+  assert.ok(enumsNamed(journey, 'effect').some(values => values.includes('none') && values.includes('create')));
+  assert.ok(enumsNamed(integration, 'effect').some(values => values.includes('none') && values.includes('list')));
+});
+
+void test('an added "none" is dropped on read; a domain "none" and a response without it stay', () => {
+  createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('ontology-plan.schema.json'));
+  createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('workflows.schema.json'));
+  const read = unwrapNs4FlexibleWorkerPayload({
+    type: 'flexible',
+    result: {
+      of: 'none',
+      class: 'none',
+      effect: 'none',
+      display: 'normal',
+      party: 'none',
+      mode: 'none',
+      kept: { of: 'Address', effect: 'create', class: 'core' },
+      fields: [{ of: 'none', display: 'onRequest' }],
+    },
+  });
+  assert.deepEqual(read, {
+    display: 'normal',
+    party: 'none',
+    mode: 'none',
+    kept: { of: 'Address', effect: 'create', class: 'core' },
+    fields: [{ display: 'onRequest' }],
+  });
+});
+
+void test('the guard names an optional closed value that has no neutral', () => {
+  const schema = {
+    type: 'object',
+    properties: { hue: { type: 'string', enum: ['red', 'blue'] } },
+  };
+  assert.deepEqual(optionalClosedWithoutNeutral(schema), ['/hue']);
+});
+
+void test('the telegram ontology reads the same after the neutral is stripped', () => {
+  const files = readdirSync(TELEGRAM).filter(name => name.endsWith('.defs.ts')).sort();
+  assert.ok(files.length >= 5);
+  for (const name of files) {
+    const parsed = parseNs4ClassicDefsSource(readFileSync(path.join(TELEGRAM, name), 'utf8'));
+    assert.ok(parsed, name);
+    assert.deepEqual(unwrapNs4FlexibleWorkerPayload(parsed), parsed);
+  }
+});
