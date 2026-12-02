@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { ddm } from '/_102034_/l4/ontology/ddm.defs.js';
 import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
 import { tdm } from '/_102034_/l4/ontology/tdm.defs.js';
+import { readAgentText } from '/_102035_/l2/solution/fs.js';
+import { withNs5LifecycleForm } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import {
   normalizeNs5OntologyEntityV3,
@@ -84,6 +86,28 @@ void test('l4_p4_243: onRequest on a derived field is still refused', () => {
   const onDerived = structuredClone(marked.built);
   onDerived.record.fields.accessKey = { ...onDerived.record.fields.accessKey!, derived: true };
   assert.ok(marked.issues(onDerived).includes('NS5_ONTOLOGY_DISPLAY_DERIVED'));
+});
+
+void test('l4_p4_244: display says what the server gives back, once, right after normal', async () => {
+  const saved = globalThis.mls;
+  const key = 'promptEntity';
+  globalThis.mls = {
+    stor: {
+      files: { [key]: { getContent: async () => readFileSync(path.join(HERE, 'promptEntity.md'), 'utf8') } },
+      getKeyToFile: () => key,
+    },
+  } as typeof mls;
+  try {
+    const prompt = withNs5LifecycleForm(await readAgentText('steps/ontology30', 'promptEntity', '.md'));
+    const normal = 'Every other field is `display: "normal"`.';
+    const added = '`display` says what the server gives back, not what a screen shows: a reference, an id or a key this module reads back to work is `display: "normal"`, even when no screen shows it.';
+    assert.equal(prompt.split(added).length - 1, 1);
+    const at = prompt.indexOf(normal);
+    assert.ok(at >= 0);
+    assert.ok(prompt.slice(at + normal.length).trimStart().startsWith(added));
+  } finally {
+    globalThis.mls = saved;
+  }
 });
 
 void test('l4_p4_243: an existing module with display still reads the same', () => {
