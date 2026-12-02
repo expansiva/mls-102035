@@ -17,7 +17,6 @@ function installStor() {
   const remote: Record<string, string | Blob | null> = {};
   const writes: Array<{ comment: string | null; contents: Record<string, string | Blob | null> }> = [];
   const driver = { save: async (_contents: typeof writes[number]['contents']): Promise<mls.stor.ISetContentsResult[]> => [{ project: PROJECT, result: true }] };
-  const local = { remove: (_key: string): boolean => true };
   const keyOf = (info: { project: number; level: number; folder?: string; shortName: string; extension: string }) =>
     `${info.project}:${info.level}:${info.folder || ''}:${info.shortName}${info.extension}`;
   (globalThis as any).mls = {
@@ -55,17 +54,14 @@ function installStor() {
           if (String(value.content).includes('FAIL_WRITE')) throw new Error('disk full');
           file.inLocalStorage = Boolean(value.content);
           if (value.content) files[keyOf(file)].content = value.content;
-          else {
-            if (!local.remove(keyOf(file))) return false;
-            delete files[keyOf(file)].content;
-          }
+          else delete files[keyOf(file)].content;
           return true;
         },
         deleteFile: async (file: any) => { delete files[keyOf(file)]; },
       },
     },
   };
-  return { files, remote, writes, driver, local, windowEvents };
+  return { files, remote, writes, driver, windowEvents };
 }
 
 function zip(files: Array<{ relativePath: string; content: string }>): Uint8Array {
@@ -86,7 +82,7 @@ const INTEGRATION = [
   '};',
 ].join('\n');
 
-test('only the new files and their origin are saved to the draft', async () => {
+test('only the new files are saved to the draft and remain indexed locally after reload', async () => {
   const { files, remote, writes, windowEvents } = installStor();
   const recounted: number[] = [];
   windowEvents.addEventListener('collabDraftRecount', event => recounted.push((event as CustomEvent<{ project: number }>).detail.project));
@@ -117,14 +113,14 @@ test('only the new files and their origin are saved to the draft', async () => {
     },
   }]);
   assert.deepEqual(collectEditedFiles(files, PROJECT), [files[`${PROJECT}:4:other:notes.md`]]);
-  const reloaded = { ...files };
-  for (const key of Object.keys(remote)) {
-    assert.equal(files[key].status, 'nochange');
-    assert.equal(files[key].inLocalStorage, false);
-    assert.equal(files[key].content, undefined);
-    reloaded[key] = { ...files[key], inLocalStorage: Object.hasOwn(files[key], 'content') };
+  assert.deepEqual(remote, writes[0].contents);
+  // The fresh index only sees locally persisted records for a module still in draft.
+  const reloaded = Object.fromEntries(Object.entries(files).filter(([, file]) => Object.hasOwn(file, 'content')));
+  for (const [key, content] of Object.entries(remote)) {
+    assert.equal(reloaded[key]?.inLocalStorage, true, key);
+    const local = await reloaded[key].getContent();
+    assert.equal(local instanceof Blob ? await local.text() : local, content, key);
   }
-  assert.deepEqual(collectEditedFiles(reloaded, PROJECT), [files[`${PROJECT}:4:other:notes.md`]]);
   assert.deepEqual(recounted, [PROJECT]);
 });
 
@@ -182,7 +178,7 @@ test('a refused, unconfirmed, or interrupted draft write leaves the complete cop
     [],
     undefined,
   ]) {
-    const { files, writes, driver } = installStor();
+    const { files, remote, writes, driver } = installStor();
     driver.save = async () => {
       if (!results) throw new Error('Connection lost after the first batch');
       return results;
@@ -197,6 +193,7 @@ test('a refused, unconfirmed, or interrupted draft write leaves the complete cop
       (error: unknown) => error instanceof CatalogImportRefusal && error.code === CATALOG_IMPORT_DRAFT_SAVE_FAILED,
     );
     assert.equal(writes.length, 1);
+    assert.deepEqual(remote, {});
     assert.equal(Object.keys(files).length, 3);
     assert.equal(files[`${PROJECT}:4:sample:module.defs.ts`].content, MODULE);
     assert.equal(files[`${PROJECT}:4:sample/pipeline/catalog:origin.json`].inLocalStorage, true);
@@ -206,14 +203,14 @@ test('a refused, unconfirmed, or interrupted draft write leaves the complete cop
   }
 });
 
-test('a local removal failure keeps that local file and does not undo the confirmed draft copy', async t => {
-  const { files, remote, writes, local } = installStor();
+test('local bookkeeping errors do not undo a confirmed draft copy', async t => {
+  const { files, remote, writes } = installStor();
   const logged = t.mock.method(console, 'error', () => {});
   const moduleKey = `${PROJECT}:4:persistedCopy:module.defs.ts`;
   const originKey = `${PROJECT}:4:persistedCopy/pipeline/catalog:origin.json`;
-  local.remove = key => {
-    if (key === moduleKey) throw new Error('IndexedDB unavailable');
-    return true;
+  (globalThis as any).mls.editor = {
+    getKeyModel: () => 'broken-model',
+    models: new Proxy({}, { get() { throw new Error('Model unavailable'); } }),
   };
 
   const result = await importModule(PROJECT, zip([{ relativePath: 'module.defs.ts', content: MODULE }]), {
@@ -224,16 +221,21 @@ test('a local removal failure keeps that local file and does not undo the confir
   assert.equal(writes.length, 1);
   assert.equal(files[moduleKey].inLocalStorage, true);
   assert.equal(files[moduleKey].content, remote[moduleKey]);
-  assert.equal(files[originKey].inLocalStorage, false);
+  assert.equal(files[originKey].inLocalStorage, true);
   assert.equal(await files[originKey].getContent(), remote[originKey]);
   assert.equal(logged.mock.callCount(), 1);
 });
 
-test('a local edit made during the remote save is kept', async () => {
+test('a local edit made during the remote save is kept', async t => {
+  t.mock.method(console, 'warn', () => {});
   const { files, remote, driver } = installStor();
   const moduleKey = `${PROJECT}:4:sample:module.defs.ts`;
   driver.save = async () => {
     files[moduleKey].content = 'Concurrent local edit';
+    (globalThis as any).mls.editor = {
+      getKeyModel: () => moduleKey,
+      models: { [moduleKey]: { defs: { model: { getValue: () => files[moduleKey].content } } } },
+    };
     return [{ project: PROJECT, result: true }];
   };
   await importModule(PROJECT, zip([{ relativePath: 'module.defs.ts', content: MODULE }]), {

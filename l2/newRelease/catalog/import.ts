@@ -1,8 +1,8 @@
 /// <mls fileReference="_102035_/l2/newRelease/catalog/import.ts" enhancement="_blank"/>
 
-import { modelTextDiffers } from '/_102020_/l2/aura/studio/studioAutoSave.js';
+import { afterDraftSave, holdCapturedDraftText } from '/_102020_/l2/aura/helpers/draftPanelCore.js';
 import { createStorFile, deleteFile } from '/_102027_/l2/libStor.js';
-import { rememberDraftPaths, requestDraftRecount } from '/_102033_/l2/cbe/studioDraftFiles.js';
+import { requestDraftRecount } from '/_102033_/l2/cbe/studioDraftFiles.js';
 import { catalogCardInputFromL4 } from '/_102035_/l2/newRelease/catalog/card.js';
 import { unpackCatalogModule } from '/_102035_/l2/newRelease/catalog/unpack.js';
 import { fileExists, liveFiles, type Ns5FileInfo, type Ns5LiveFileRecord } from '/_102035_/l2/solution/fs.js';
@@ -87,20 +87,14 @@ export async function importModule(project: number, zip: Uint8Array, meta: Catal
     console.error('[catalog] could not save the copy to the project draft', error);
     throw new CatalogImportRefusal(CATALOG_IMPORT_DRAFT_SAVE_FAILED, 'The catalog copy was kept in the browser.');
   }
-  rememberDraftPaths(project, copy.map(({ path }) => path));
+  // The module loader needs the local records for a new draft module, including after reload.
   for (const { file, content } of written) {
     if (!file.inLocalStorage) continue;
     try {
-      const local = await file.getContent();
-      const text = local instanceof Blob ? await local.text() : local;
-      if (text !== content || file.status !== 'new' || modelTextDiffers(file, content)) continue;
-      // The local API changes inLocalStorage before the database confirms the removal.
-      const cleared = await mls.stor.localStor.setContent({ ...file }, { content: null, contentType: 'string' });
-      if (!cleared) throw new Error('Local storage did not confirm removal.');
-      file.inLocalStorage = false;
-      file.status = 'nochange';
+      holdCapturedDraftText(file, content);
+      await afterDraftSave(file);
     } catch (error) {
-      console.error('[catalog] could not clear a saved draft file from local storage', error);
+      console.error('[catalog] could not update local state for a saved draft file', error);
     }
   }
   requestDraftRecount(project);
