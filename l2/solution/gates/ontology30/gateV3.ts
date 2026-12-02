@@ -584,7 +584,7 @@ export function validateNs5OntologyEntityV3(
 
 /**
  * l4_p4_187: `secret` marks a field the module itself keeps (a password, an access key, a token). It is a field of a table of
- * the module or a branch of its `details`; never the id, `version` or a derived field (the engine writes those), and never a field of
+ * the module or a branch of its `details`; never the id, `version` (the engine writes those) or a derived field (it is calculated when the row is read, not stored), and never a field of
  * an outside record or a role (the module stores nothing there).
  */
 function checkSecretFields(entity: Ns5OntologyEntityV3, path: string): Ns5OntologyV3Issue[] {

@@ -46,8 +46,7 @@ own, prefixed with the module name — a number a person quotes comes from `sequ
 from `attach.document`, a note from `comment`. Never invent an id for something the catalog already has,
 and never declare an id of another family.
 
-A column the system fills — the number `sequence.next` issues, the moment the row is created or received — is
-`derived: true`: no person types it, and it is still `required` when every row has it.
+A column whose value is calculated when the row is read, from other data, is `derived: true`, and its `description` says the calculation; so is the number `sequence.next` issues. The moment or the data of something that happened — when a bot was paused, when it was checked, the last message of a conversation, when a row was written — is an ordinary field, `required: false` when not every row has it, that no action asks of a person. A rule of the module says when the system fills it: its id goes in the `rules` of the entity, and in the `ruleRefs` of the transition that writes it; when an arrival or a process writes it, the id names that operation. The rules step writes the text and keeps the id.
 
 A field is a **column** only when something filters, sorts, deduplicates or searches by it. Everything
 else goes inside `details`, as a tree, however deep the business needs.
