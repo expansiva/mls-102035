@@ -16,6 +16,7 @@ import { usesSiblingSystemIntegration } from '/_102035_/l2/agentNewSolution5/ste
 import { agendaClinicaIntegration } from '/_102035_/l2/solution/fixtures/integration70/agendaClinica-integration.defs.js';
 import { buildNs5IntegrationHumanPrompt, buildNs5IntegrationTool } from '/_102035_/l2/agentNewSolution5/steps/integration70/agentNs5Integration.js';
 import { readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
+import { readAgentText } from '/_102035_/l2/solution/fs.js';
 import {
   NS5_INTEGRATION_DROP_TRANSITION_REF,
   NS5_PLUGIN_CATALOG,
@@ -938,4 +939,26 @@ void test('l4_p4_161: a process triggered by <system>.<operation> needs a system
   assert.equal(run('cm.sendChannelMessage').includes(CODE), false);
   assert.ok(run('cm.noSuchOperation').includes(CODE));
   assert.equal(run('Produto.approve').includes(CODE), false);
+});
+
+void test('l4_p4_246: the prompt counts an outside entity the module declares, once, right after the entityRefs rule', async () => {
+  const saved = globalThis.mls;
+  const key = 'integration70-prompt';
+  globalThis.mls = {
+    stor: {
+      files: { [key]: { getContent: async () => readFileSync(path.join(HERE, 'prompt.md'), 'utf8') } },
+      getKeyToFile: () => key,
+    },
+  } as typeof mls;
+  try {
+    const prompt = await readAgentText('steps/integration70', 'prompt', '.md');
+    const rule = 'does not. `entityEffects` is `[]`.';
+    const added = 'An entity that lives outside this module but that this module declares in its ontology counts here: the call that lists or reads it names it in `entityRefs`, with `effect` `list` or `read`.';
+    assert.equal(prompt.split(added).length - 1, 1);
+    const at = prompt.indexOf(rule);
+    assert.ok(at >= 0);
+    assert.ok(prompt.slice(at + rule.length).trimStart().startsWith(added));
+  } finally {
+    globalThis.mls = saved;
+  }
 });
