@@ -4,45 +4,59 @@
  * Shared mechanics for strict artifact workers.  Step-specific artifact schemas stay under
  * `schemas/`; this helper only makes their result a payload that collab-messages can schedule.
  *
- * An optional closed value (enum or const, not a boolean) with no neutral gains `"none"` on the
- * tool only. The same helper drops that added value when the payload is read, so it never reaches
- * a written file. A `"none"` that already belongs to the schema is left in place. `display` keeps
- * `normal` (see DECLARED_NEUTRAL) and does not gain a second neutral.
+ * An optional closed value (enum or const, not a boolean) is one of two kinds, and every one of them is
+ * classified by name below, with the reason (`l4_p4_247`):
+ *  - optional for real (OPTIONAL_WITH_NEUTRAL): the property is left out in most cases. The tool gains
+ *    `"none"` as the way out, and the read drops it, so it never reaches a written file.
+ *  - required when it applies (REQUIRED_WHEN_APPLIES): the schema leaves it optional only because it does
+ *    not apply to every item. Where it applies the model must choose a real value, so the tool gets no
+ *    neutral: a way out there is an easy exit (the integration calls lost `effect` and `entityRefs`).
+ * `display` keeps `normal` as its own neutral (DECLARED_NEUTRAL) and gains no second one. An optional
+ * closed value that is in none of the lists fails the guard tests, so the next one is classified before it ships.
  */
 const ADDED_NEUTRAL = 'none';
 const NEUTRAL_SENTENCE = 'An optional property with a "none" value takes "none" when nothing in the request asks for another value.';
 /** Property name → value that is already the neutral, so the tool must not gain `"none"`. */
 const DECLARED_NEUTRAL: Record<string, string> = { display: 'normal' };
-
-/**
- * The property names the tool builder opens with `"none"`, and the names whose own schema already has a
- * `"none"` (a domain value that is never dropped), over every schema the NS5 and the prompt edit send.
- * A payload saved by one session is read by another that never mounted the tool, so the read cannot depend
- * on the builder having run in the process: these two lists are fixed here, and the guard test
- * (`ns4OptionalNeutral.test.ts`, `optionalNeutral.test.ts` of the prompt edit) fails when the schemas on disk
- * need a name that is not listed. The builder still adds what it meets, for a schema this list does not know.
- */
-const ADDED_NEUTRAL_NAMES: readonly string[] = ['class', 'effect', 'of', 'subtype'];
+/** Optional for real: gains `"none"`. Name → why it is optional for real. */
+const OPTIONAL_WITH_NEUTRAL: Readonly<Record<string, string>> = {
+  of: 'only a field of a platform type carries it; every other field leaves it out',
+};
+/** Required when it applies: no neutral. Name → where it applies. */
+const REQUIRED_WHEN_APPLIES: Readonly<Record<string, string>> = {
+  class: 'every entity of kind `entity` has it and an external one never does',
+  subtype: 'every entity of kind `role` has it and no other kind does',
+  effect: 'every `act` step of a journey has it, and so has every integration call that touches a record of the module',
+};
+/** Names whose own schema already has a `"none"` (a domain value): never dropped on a read. */
 const ORIGINAL_NEUTRAL_NAMES: readonly string[] = ['mode'];
 
-const addedNeutralNames = new Set<string>(ADDED_NEUTRAL_NAMES);
+const addedNeutralNames = new Set<string>(Object.keys(OPTIONAL_WITH_NEUTRAL));
 const originalNeutralNames = new Set<string>(ORIGINAL_NEUTRAL_NAMES);
 
-/** What the builder does with `schema`: the names it opens with `"none"` and the names that already carry one. */
-export function optionalNeutralNamesOf(schema: Record<string, unknown>): { added: string[]; original: string[] } {
-  const added = new Set<string>();
+/** The classification the guard tests check the schemas against. */
+export function optionalNeutralClassification(): { optional: string[]; required: string[]; original: string[] } {
+  return {
+    optional: Object.keys(OPTIONAL_WITH_NEUTRAL).sort(),
+    required: Object.keys(REQUIRED_WHEN_APPLIES).sort(),
+    original: [...ORIGINAL_NEUTRAL_NAMES].sort(),
+  };
+}
+
+/** What `schema` has, by name: the optional closed values per class, the domain `"none"`s, and the unclassified paths. */
+export function optionalNeutralNamesOf(schema: Record<string, unknown>): { optional: string[]; required: string[]; original: string[]; unclassified: string[] } {
+  const optional = new Set<string>();
+  const required = new Set<string>();
   const original = new Set<string>();
+  const unclassified: string[] = [];
   forEachClosed(structuredClone(schema), info => {
     if (info.values.includes(ADDED_NEUTRAL)) original.add(info.name);
     if (info.required || hasNeutral(info.name, info.values)) return;
-    added.add(info.name);
+    if (info.name in OPTIONAL_WITH_NEUTRAL) optional.add(info.name);
+    else if (info.name in REQUIRED_WHEN_APPLIES) required.add(info.name);
+    else unclassified.push(info.path);
   });
-  return { added: [...added].sort(), original: [...original].sort() };
-}
-
-/** The fixed lists above, for the guard tests. */
-export function fixedOptionalNeutralNames(): { added: string[]; original: string[] } {
-  return { added: [...ADDED_NEUTRAL_NAMES].sort(), original: [...ORIGINAL_NEUTRAL_NAMES].sort() };
+  return { optional: [...optional].sort(), required: [...required].sort(), original: [...original].sort(), unclassified };
 }
 
 export function createNs4FlexibleWorkerTool(
@@ -51,7 +65,7 @@ export function createNs4FlexibleWorkerTool(
   artifactSchema: Record<string, unknown>,
 ): mls.msg.LLMTool {
   const schema = structuredClone(artifactSchema);
-  rememberNeutrals(schema);
+  const widened = rememberNeutrals(schema);
   const result: Record<string, unknown> = { ...schema };
   const defs = result.$defs;
   delete result.$defs;
@@ -67,17 +81,8 @@ export function createNs4FlexibleWorkerTool(
     },
   };
   if (isRecord(defs)) parameters.$defs = defs;
-  const text = description.includes(NEUTRAL_SENTENCE) ? description : `${description} ${NEUTRAL_SENTENCE}`;
+  const text = !widened || description.includes(NEUTRAL_SENTENCE) ? description : `${description} ${NEUTRAL_SENTENCE}`;
   return { type: 'function', function: { name: toolName, description: text, parameters } } as mls.msg.LLMTool;
-}
-
-/** Paths of optional closed values that still have no neutral. Empty when the tool builder covered the schema. */
-export function optionalClosedWithoutNeutral(schema: Record<string, unknown>): string[] {
-  const missing: string[] = [];
-  forEachClosed(schema, info => {
-    if (!info.required && !hasNeutral(info.name, info.values)) missing.push(info.path);
-  });
-  return missing;
 }
 
 /** Keeps already persisted raw worker payloads resumable while new workers use the envelope. */
@@ -96,13 +101,17 @@ export function unwrapNs4FlexibleWorkerPayload(value: unknown): unknown {
   return dropAddedNeutral(read);
 }
 
-function rememberNeutrals(schema: Record<string, unknown>): void {
+function rememberNeutrals(schema: Record<string, unknown>): boolean {
+  let widened = false;
   forEachClosed(schema, info => {
     if (info.values.includes(ADDED_NEUTRAL)) originalNeutralNames.add(info.name);
     if (info.required || hasNeutral(info.name, info.values)) return;
+    if (!(info.name in OPTIONAL_WITH_NEUTRAL)) return;
     addedNeutralNames.add(info.name);
     widenWithNone(info);
+    widened = true;
   });
+  return widened;
 }
 
 function hasNeutral(name: string, values: readonly unknown[]): boolean {

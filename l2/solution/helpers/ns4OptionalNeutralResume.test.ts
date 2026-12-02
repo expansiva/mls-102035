@@ -6,14 +6,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 
-void test('a saved payload read with no tool mounted loses the added none and keeps the domain none', () => {
+void test('a saved payload read with no tool mounted loses the added none (of) and keeps the domain none', () => {
   const saved = JSON.stringify({
     type: 'flexible',
     result: {
       of: 'none',
-      class: 'none',
-      effect: 'none',
-      subtype: 'none',
       mode: 'none',
       display: 'normal',
       kept: { of: 'Address', effect: 'create', class: 'core' },
@@ -29,6 +26,6 @@ void test('a saved payload read with no tool mounted loses the added none and ke
 });
 
 void test('the same payload read as raw tool arguments (resumed worker) is cleaned too', () => {
-  const raw = { tool_calls: [{ function: { arguments: JSON.stringify({ type: 'flexible', result: { effect: 'none', id: 'x' } }) } }] };
+  const raw = { tool_calls: [{ function: { arguments: JSON.stringify({ type: 'flexible', result: { of: 'none', id: 'x' } }) } }] };
   assert.deepEqual(unwrapNs4FlexibleWorkerPayload(raw), { id: 'x' });
 });

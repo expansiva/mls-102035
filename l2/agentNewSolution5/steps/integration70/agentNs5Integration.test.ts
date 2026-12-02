@@ -962,3 +962,25 @@ void test('l4_p4_246: the prompt counts an outside entity the module declares, o
     globalThis.mls = saved;
   }
 });
+
+void test('l4_p4_247: the prompt says when a call sends entityRefs and effect, once, after the outside-entity sentence', async () => {
+  const saved = globalThis.mls;
+  const key = 'integration70-prompt-247';
+  globalThis.mls = {
+    stor: {
+      files: { [key]: { getContent: async () => readFileSync(path.join(HERE, 'prompt.md'), 'utf8') } },
+      getKeyToFile: () => key,
+    },
+  } as typeof mls;
+  try {
+    const prompt = await readAgentText('steps/integration70', 'prompt', '.md');
+    const before = 'the call that lists or reads it names it in `entityRefs`, with `effect` `list` or `read`.';
+    const added = 'A call whose input is read from, or whose answer is kept in, a record of an entity of this module (or of the outside entity it declares) names those entities in `entityRefs` and sends the `effect` on them; a call that touches no such record sends neither.';
+    assert.equal(prompt.split(added).length - 1, 1);
+    const at = prompt.indexOf(before);
+    assert.ok(at >= 0);
+    assert.ok(prompt.slice(at + before.length).trimStart().startsWith(added));
+  } finally {
+    globalThis.mls = saved;
+  }
+});

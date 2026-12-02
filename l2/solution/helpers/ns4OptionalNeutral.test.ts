@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseNs4ClassicDefsSource } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
-import { createNs4FlexibleWorkerTool, fixedOptionalNeutralNames, optionalClosedWithoutNeutral, optionalNeutralNamesOf, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+import { createNs4FlexibleWorkerTool, optionalNeutralClassification, optionalNeutralNamesOf, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 
 const SENTENCE = 'An optional property with a "none" value takes "none" when nothing in the request asks for another value.';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -82,33 +82,34 @@ void test('NS5 reads the v3 schemas through readAgentJson; the v2 ontology schem
   assert.deepEqual(nrpRead, []);
 });
 
-void test('the mounted tool gains "none" on the four optional enums and not on display', () => {
-  const sent = ns5Read.map(name => load(`${name}.json`));
-  for (const schema of sent) {
-    const tool = createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', schema);
-    assert.equal(tool.function.description.endsWith(SENTENCE), true);
-    assert.deepEqual(optionalClosedWithoutNeutral(artifactOf(tool)), []);
-  }
-  const entity = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('ontology-entity-v3.schema.json')));
-  const plan = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('ontology-plan-v3.schema.json')));
-  const journey = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('journey.schema.json')));
-  const integration = artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('integration.schema.json')));
+void test('l4_p4_247: the mounted tool gains "none" only on an optional for real (of); class, subtype and effect get none', () => {
+  const mount = (name: string) => artifactOf(createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load(name)));
+  const entityTool = createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('ontology-entity-v3.schema.json'));
+  assert.equal(entityTool.function.description.endsWith(SENTENCE), true);
+  const journeyTool = createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('journey.schema.json'));
+  assert.equal(journeyTool.function.description.includes(SENTENCE), false);
+  const entity = artifactOf(entityTool);
+  const plan = mount('ontology-plan-v3.schema.json');
+  const journey = artifactOf(journeyTool);
+  const integration = mount('integration.schema.json');
   assert.deepEqual(enumsNamed(entity, 'of'), [['Address', 'GeoPoint', 'PrivacyConsent', 'ContactSummary', 'none']]);
   assert.deepEqual(enumsNamed(entity, 'display'), [['normal', 'onRequest', 'never']]);
-  assert.ok(enumsNamed(plan, 'class').some(values => values.includes('none') && values.includes('core')));
-  assert.ok(enumsNamed(journey, 'effect').some(values => values.includes('none') && values.includes('create')));
-  assert.ok(enumsNamed(integration, 'effect').some(values => values.includes('none') && values.includes('list')));
+  for (const [name, artifact] of [['plan', plan], ['journey', journey], ['integration', integration]] as const) {
+    assert.equal(JSON.stringify(artifact).includes('"none"'), false, `${name} tool has no none (class, subtype and effect are required when they apply)`);
+  }
+  assert.deepEqual(optionalNeutralNamesOf(load('ontology-plan-v3.schema.json')).required, ['class', 'subtype']);
+  assert.ok(enumsNamed(plan, 'class').length > 0);
+  assert.ok(enumsNamed(journey, 'effect').some(values => values.includes('create')));
+  assert.ok(enumsNamed(integration, 'effect').some(values => values.includes('list')));
 });
 
-void test('an added "none" is dropped on read; a domain "none" and a response without it stay', () => {
+void test('an added "none" (of) is dropped on read; a domain "none" and a response without it stay', () => {
   createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('ontology-plan.schema.json'));
   createNs4FlexibleWorkerTool('submit', 'Submit the artifact.', load('workflows.schema.json'));
   const read = unwrapNs4FlexibleWorkerPayload({
     type: 'flexible',
     result: {
       of: 'none',
-      class: 'none',
-      effect: 'none',
       display: 'normal',
       party: 'none',
       mode: 'none',
@@ -125,12 +126,12 @@ void test('an added "none" is dropped on read; a domain "none" and a response wi
   });
 });
 
-void test('the guard names an optional closed value that has no neutral', () => {
+void test('the guard names an optional closed value that is in neither list', () => {
   const schema = {
     type: 'object',
     properties: { hue: { type: 'string', enum: ['red', 'blue'] } },
   };
-  assert.deepEqual(optionalClosedWithoutNeutral(schema), ['/hue']);
+  assert.deepEqual(optionalNeutralNamesOf(schema).unclassified, ['/hue']);
 });
 
 void test('the telegram ontology reads the same after the neutral is stripped', () => {
@@ -143,14 +144,17 @@ void test('the telegram ontology reads the same after the neutral is stripped', 
   }
 });
 
-void test('l4_p4_246 s3: the fixed lists cover every schema the NS5 sends, so a read needs no mounted tool', () => {
-  const added = new Set<string>();
-  const original = new Set<string>();
+void test('l4_p4_247: every optional closed value of the NS5 schemas is classified, and the lists name nothing the schemas do not have', () => {
+  const found = { optional: new Set<string>(), required: new Set<string>(), original: new Set<string>() };
   for (const name of ns5Read) {
     const names = optionalNeutralNamesOf(load(`${name}.json`));
-    names.added.forEach(item => added.add(item));
-    names.original.forEach(item => original.add(item));
+    assert.deepEqual(names.unclassified, [], `${name} has an optional closed value in neither list`);
+    names.optional.forEach(item => found.optional.add(item));
+    names.required.forEach(item => found.required.add(item));
+    names.original.forEach(item => found.original.add(item));
   }
-  assert.deepEqual([...added].sort(), fixedOptionalNeutralNames().added);
-  assert.deepEqual([...original].sort(), fixedOptionalNeutralNames().original);
+  const listed = optionalNeutralClassification();
+  assert.deepEqual([...found.optional].sort(), listed.optional);
+  assert.deepEqual([...found.required].sort(), listed.required);
+  assert.deepEqual([...found.original].sort(), listed.original);
 });

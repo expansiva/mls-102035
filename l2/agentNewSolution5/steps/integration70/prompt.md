@@ -98,6 +98,7 @@ A `call` made because an arrival came is used by a stage of the process that arr
 reads or writes an entity of this module. Send both, or neither. Leave `entityRefs` empty when it
 does not. `entityEffects` is `[]`.
 An entity that lives outside this module but that this module declares in its ontology counts here: the call that lists or reads it names it in `entityRefs`, with `effect` `list` or `read`.
+A call whose input is read from, or whose answer is kept in, a record of an entity of this module (or of the outside entity it declares) names those entities in `entityRefs` and sends the `effect` on them; a call that touches no such record sends neither.
 
 On a `serve`, `usedBy` is a short sentence of what the arrival does. Each entity the arrival touches
 comes in `entityEffects` with the effects of that entity (`list`, `read`, `create`, `update` or
