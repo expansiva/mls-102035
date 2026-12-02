@@ -570,6 +570,29 @@ void test('p4_242: an unchanged sealed revision adds no module.defs.ts item', as
   }
 });
 
+void test('a changed catalog card generates no implementation item', async () => {
+  const files = loadFixtureFiles();
+  files.set('catalog.defs.ts', 'export const definition = {"title": "Old title"};');
+  const { host, sealed, root } = await sealFromCanonical(files, current => {
+    seedTree(current, `${MODULE}/tobe/plan`, new Map([
+      ['catalog.defs.ts', 'export const definition = {"title": "New title"};'],
+    ]));
+  });
+  assert.deepEqual(sealed.changedPaths, []);
+  const manifest = host.files[keyOf({
+    project: PROJECT, level: 4, folder: `${MODULE}/pipeline/changes/${sealed.changeId}/revisions/${sealed.revisionId}`,
+    shortName: 'manifest', extension: '.json',
+  })]!;
+  // Also exercise the fallback used when an older manifest lists a metadata-only path.
+  manifest.content = JSON.stringify({ ...JSON.parse(manifest.content), changedPaths: ['catalog.defs.ts'] });
+  try {
+    setModuleRoot(MODULE, root);
+    assert.deepEqual((await runPlDiff(MODULE)).items, []);
+  } finally {
+    setModuleRoot(MODULE, null);
+  }
+});
+
 void test('p4_38: a revision manifest without changedPaths is refused', async () => {
   const files = loadFixtureFiles();
   const { host, sealed, root } = await sealFromCanonical(files);

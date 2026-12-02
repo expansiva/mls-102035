@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { catalogExport } from '../../newRelease/catalog/client.js';
+import { buildCatalogCard, catalogCardInputFromL4, renderCatalogDefinition } from '../../newRelease/catalog/card.js';
+import { catalogExport, loadCatalogCard, saveCatalogCard } from '../../newRelease/catalog/client.js';
 import { adoptL4ReviewResult, L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, readActiveSealedL4Candidate, readCurrentL4ReleaseId, readL4Revision, sealL4Revision, writeL4OutputRevision } from './moduleRevision.js';
 import type { Ns5FileInfo } from '../fs.js';
 import type { Ns5TobeArtifactPath } from './tobePaths.js';
@@ -91,6 +92,10 @@ test('the current L4 identity is stable, read-only, and matches the base capture
     assert.equal(fixture.writes(), 0);
     assert.equal(await readActiveL4Change(project, moduleName), null);
 
+    fixture.add({ project, level: 4, folder: moduleName, shortName: 'catalog', extension: '.defs.ts' }, 'export const definition = {};');
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), first);
+    assert.equal(fixture.writes(), 0);
+
     const { path, source } = fixture.sources[0]!;
     fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), `${source}// current edit\n`);
     const changed = await readCurrentL4ReleaseId(project, moduleName);
@@ -119,7 +124,12 @@ test('catalog export records the latest matching confirmed snapshot and the uplo
     assert.match(fallback, /^base-[0-9a-f]{16}$/);
 
     fixture.json('pipeline/changes/change1', 'confirmation', { revisionId: 'rev1' });
-    fixture.json('pipeline/catalog', 'card', { category: 'operations' });
+    const card = buildCatalogCard({
+      ...catalogCardInputFromL4(fixture.sources.map(item => ({ relativePath: item.path, content: item.source }))),
+      card: { category: 'operations' },
+    }).card;
+    fixture.add({ project, level: 4, folder: moduleName, shortName: 'catalog', extension: '.defs.ts' },
+      renderCatalogDefinition(project, moduleName, card));
     const before = [...fixture.contents];
     assert.equal(await readCurrentL4ReleaseId(project, moduleName), snapId);
     assert.deepEqual([...fixture.contents], before);
@@ -149,6 +159,23 @@ test('catalog export records the latest matching confirmed snapshot and the uplo
     fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
     assert.match(await readCurrentL4ReleaseId(project, moduleName), /^base-[0-9a-f]{16}$/);
     assert.equal(fixture.writes(), writesAfterExport);
+  } finally { fixture.restore(); }
+});
+
+test('metadata can be saved during an accepted implementation while export stays locked', async t => {
+  const fixture = installStorFixture();
+  try {
+    installActiveChange(fixture);
+    fixture.json('pipeline/changes/change1', 'implementation', { status: 'accepted' });
+    const card = buildCatalogCard({
+      ...catalogCardInputFromL4(fixture.sources.map(item => ({ relativePath: item.path, content: item.source }))),
+      card: { title: 'New title during implementation', category: 'operations' },
+    }).card;
+    const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected /exec'); });
+    await saveCatalogCard(project, moduleName, card);
+    assert.equal((await loadCatalogCard(project, moduleName)).draft.title, card.title);
+    await assert.rejects(catalogExport(project, moduleName), { code: 'CATALOG_GENERATION_CHANGE_OPEN' });
+    assert.equal(fetch.mock.callCount(), 0);
   } finally { fixture.restore(); }
 });
 

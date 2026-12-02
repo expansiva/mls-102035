@@ -69,18 +69,18 @@ function templateText(value: unknown): string {
 }
 
 test('panel actions use the real version and block sharing during an implementation', () => {
-  assert.deepEqual(catalogPanelActions('asis', false), { share: true, history: true });
-  assert.deepEqual(catalogPanelActions('asis', true), { share: false, history: true });
-  assert.deepEqual(catalogPanelActions('tobe', false), { share: false, history: false });
-  assert.deepEqual(catalogPanelActions('tobe', true), { share: false, history: false });
-  assert.deepEqual(catalogPanelActions('release:snap-exported', false), { share: false, history: true });
+  assert.deepEqual(catalogPanelActions('asis', false), { edit: true, share: true, history: true });
+  assert.deepEqual(catalogPanelActions('asis', true), { edit: true, share: false, history: true });
+  assert.deepEqual(catalogPanelActions('tobe', false), { edit: false, share: false, history: false });
+  assert.deepEqual(catalogPanelActions('tobe', true), { edit: false, share: false, history: false });
+  assert.deepEqual(catalogPanelActions('release:snap-exported', false), { edit: false, share: false, history: true });
 
   const view = new CatalogPanel102035();
-  assert.match(templateText(view.render()), /Export module to share/);
+  assert.match(templateText(view.render()), /Catalog card/);
   view.language = 'pt-BR';
   view.implementationActive = true;
   assert.match(templateText(view.render()), /Ver módulo exportado/);
-  assert.doesNotMatch(templateText(view.render()), /Exportar módulo para compartilhar/);
+  assert.match(templateText(view.render()), /Ficha do catálogo/);
   view.version = 'tobe';
   assert.equal(templateText(view.render()), '');
   view.language = 'es';
@@ -127,41 +127,83 @@ test('server refusals retain their reason and malformed responses do not look li
   await assert.rejects(catalogExportHistory(102047, 'fieldDesk', 'asis', []), { code: 'catalog.invalid_body' });
 });
 
-test('the card reads and saves the module pipeline override and blocks an incomplete submission', async t => {
+test('the card starts from the legacy draft, saves during implementation, and reloads the L4 definition', async t => {
   const view = new CatalogPanel102035();
   view.project = 102047;
   view.moduleName = 'fieldDesk';
-  Object.assign(view, { module: { title: 'Field desk', productLanguages: ['en'] } });
+  view.module = { title: 'Field desk', sourcePrompt: 'Tracks visits. More details.', productLanguages: ['en'] } as typeof view.module;
   Object.defineProperty(view, 'isConnected', { value: true });
-  const editor = view as unknown as {
+  type Editor = {
     openCard(event: Event): Promise<void>;
-    saveCard(send: boolean): Promise<void>;
+    saveCard(): Promise<void>;
+    exportCard(): Promise<void>;
     updateCard(change: { category: 'operations' }): void;
+    canExport: boolean;
   };
-  const cardKey = '102047/4/fieldDesk/pipeline/catalog/card.json';
-  let card = '{ "title": "Desk visits" }';
-  const indexedCard = { getContent: async () => card };
+  const editor = view as unknown as Editor;
+  const legacyKey = '102047/4/fieldDesk/pipeline/catalog/card.json';
+  const defsKey = '102047/4/fieldDesk/catalog.defs.ts';
+  const legacy = t.mock.fn(async () => '{ "title": "Desk visits", "slug": "ignored" }');
+  type File = { getContent(): Promise<string>; content?: string };
+  const files: Record<string, File> = { [legacyKey]: { getContent: legacy } };
+  const keyOf = (file: { project: number; level: number; folder: string; shortName: string; extension: string }) =>
+    `${file.project}/${file.level}/${file.folder}/${file.shortName}${file.extension}`;
   const previous = mls.stor;
   t.after(() => { mls.stor = previous; });
   Object.assign(mls, { stor: {
-    files: { [cardKey]: indexedCard },
-    getKeyToFile: (file: { project: number; level: number; folder: string; shortName: string; extension: string }) =>
-      `${file.project}/${file.level}/${file.folder}/${file.shortName}${file.extension}`,
-    localStor: { setContent: async (file: unknown, value: { content: string }) => {
-      assert.equal(file, indexedCard);
-      card = value.content;
+    files,
+    getKeyToFile: keyOf,
+    addOrUpdateFile: async (info: Parameters<typeof keyOf>[0]) => {
+      const file: File = { getContent: async () => file.content ?? '' };
+      files[keyOf(info)] = file;
+      return file;
+    },
+    localStor: { setContent: async (file: File, value: { content: string }) => {
+      assert.equal(file, files[defsKey]);
+      file.content = value.content;
     } },
   } });
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected /exec'); });
+  const opened = { currentTarget: { open: true } } as unknown as Event;
 
-  await editor.openCard({ currentTarget: { open: true } } as unknown as Event);
-  await editor.saveCard(true);
-  assert.match(templateText(view.render()), /Choose a category\./);
+  await editor.openCard(opened);
+  await editor.exportCard();
+  assert.match(templateText(view.render()), /General tab to export/);
+  assert.equal(editor.canExport, false);
   assert.equal(fetch.mock.callCount(), 0);
-  assert.deepEqual(JSON.parse(card), { title: 'Desk visits' });
+  assert.equal(files[defsKey], undefined);
+  await editor.saveCard();
+  assert.doesNotMatch(files[defsKey].content!, /"category"/);
+  assert.equal(editor.canExport, false);
 
+  view.implementationActive = true;
   editor.updateCard({ category: 'operations' });
-  await editor.saveCard(false);
-  assert.deepEqual(JSON.parse(card), { title: 'Desk visits', category: 'operations' });
+  await editor.saveCard();
+  assert.match(files[defsKey].content!, /^\/\/\/ <mls fileReference="_102047_\/l4\/fieldDesk\/catalog.defs.ts"/);
+  assert.deepEqual(JSON.parse(files[defsKey].content!.split('export const definition = ')[1]!.replace(/;\s*$/, '')), {
+    schemaVersion: '2026-12-02-l4-catalog-v1',
+    moduleName: 'fieldDesk',
+    title: 'Desk visits',
+    summary: 'Tracks visits.',
+    description: 'Tracks visits. More details.',
+    keywords: [],
+    category: 'operations',
+    countries: ['INTL'],
+    languages: ['en'],
+  });
   assert.match(templateText(view.render()), /Card saved\./);
+  assert.equal(editor.canExport, false);
+  await editor.exportCard();
+  assert.equal(fetch.mock.callCount(), 0);
+
+  const reopened = new CatalogPanel102035();
+  reopened.project = 102047;
+  reopened.moduleName = 'fieldDesk';
+  await (reopened as unknown as Editor).openCard(opened);
+  assert.equal(legacy.mock.callCount(), 1);
+  assert.deepEqual((reopened as unknown as { draft: unknown }).draft, {
+    title: 'Desk visits', summary: 'Tracks visits.', description: 'Tracks visits. More details.',
+    keywords: [], category: 'operations', countries: ['INTL'], languages: ['en'],
+  });
+  assert.equal((reopened as unknown as Editor).canExport, true);
 });

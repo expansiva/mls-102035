@@ -773,7 +773,7 @@ export async function runPlDiff(moduleName: string): Promise<L4Diff> {
     // changedPaths and item.source are both paths relative to the module L4 root (e.g. rules.defs.ts).
     const covered = new Set(items.map(item => item.source));
     for (const path of manifest.changedPaths) {
-      if (covered.has(path)) continue;
+      if (path === 'catalog.defs.ts' || covered.has(path)) continue;
       // sourcePrompt is the recorded request. It does not generate work, same as a derived hash.
       if (path === 'module.defs.ts' && await moduleDefsOnlySourcePrompt(project, resolved.root, candidate)) continue;
       covered.add(path);

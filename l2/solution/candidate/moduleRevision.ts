@@ -228,6 +228,7 @@ async function inventory(project: number, moduleName: string, area: 'asis' | 're
     const folder = String(file.folder || '');
     if (folder !== root && folder !== `${root}/journeys` && folder !== `${root}/ontology` && folder !== `${root}/workspaces`) continue;
     const relative = `${folder === root ? '' : `${folder.slice(root.length + 1)}/`}${file.shortName}${file.extension}`;
+    if (relative === 'catalog.defs.ts') continue;
     if (!paths.has(normalizeTobeArtifactPath(relative))) throw new Error(`Unindexed L4 source: ${relative}`);
   }
   // A schema's indexes define the complete source set; never enumerate pool/pipeline/tobe.
@@ -369,8 +370,10 @@ export async function prepareL4Change(project: number, moduleName: string, oldMa
       // A candidate that already holds files was copied from the base when the change was prepared: an indexed file (journey,
       // entity) missing from it was REMOVED by the request, and the seal records that. Only a candidate that holds nothing yet
       // is still to be copied, and a fixed file is always put back (the seal refuses a candidate without it).
+      const planRoot = `${moduleName}/tobe/plan`;
       const copied = Object.values(mls.stor.files).some(file => !!file && file.project === project && file.level === 4
-        && file.status !== 'deleted' && file.extension === '.defs.ts' && String(file.folder || '').startsWith(`${moduleName}/tobe/plan`));
+        && file.status !== 'deleted' && file.extension === '.defs.ts' && String(file.folder || '').startsWith(planRoot)
+        && !(file.folder === planRoot && file.shortName === 'catalog'));
       for (const rawPath of Object.keys(release.files)) {
         const path = normalizeTobeArtifactPath(rawPath);
         const temporary = artifactInfo(project, moduleName, path, 'tobe');
@@ -389,6 +392,7 @@ export async function prepareL4Change(project: number, moduleName: string, oldMa
       const folder = String(file.folder || '');
       if (folder !== planRoot && !folder.startsWith(`${planRoot}/`)) continue;
       const relative = `${folder === planRoot ? '' : `${folder.slice(planRoot.length + 1)}/`}${file.shortName}${file.extension}`;
+      if (relative === 'catalog.defs.ts') continue;
       if (!paths.includes(normalizeTobeArtifactPath(relative))) throw new Error(`Unsupported prepared artifact: ${relative}`);
     }
     if (!oldManifest) {
@@ -585,6 +589,7 @@ async function sealL4RevisionInsideWriter(project: number, moduleName: string, e
       const folder = String(file.folder || '');
       if (folder !== planRoot && !folder.startsWith(`${planRoot}/`)) continue;
       const relative = `${folder === planRoot ? '' : `${folder.slice(planRoot.length + 1)}/`}${file.shortName}${file.extension}`;
+      if (relative === 'catalog.defs.ts') continue;
       if (!(CORE_PATHS as readonly string[]).includes(relative) && !isIndexedLeaf(relative) && !releaseSet.has(relative as Ns5TobeArtifactPath)) {
         throw new Error(`new-release.candidate_path_refused:${relative}`);
       }

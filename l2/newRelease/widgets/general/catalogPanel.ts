@@ -4,18 +4,17 @@ import { html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { StateLitElement } from '/_102029_/l2/stateLitElement.js';
-import { buildCatalogCard, CATALOG_CATEGORIES, type CatalogCardInput, type CatalogCardOverride } from '/_102035_/l2/newRelease/catalog/card.js';
-import { catalogExport, CatalogExportError, type CatalogExportRecord } from '/_102035_/l2/newRelease/catalog/client.js';
+import { buildCatalogCard, CATALOG_CATEGORIES, type CatalogCardInput, type CatalogCardOverride, type CatalogCategory } from '/_102035_/l2/newRelease/catalog/card.js';
+import { catalogExport, CatalogExportError, loadCatalogCard, saveCatalogCard, type CatalogExportRecord } from '/_102035_/l2/newRelease/catalog/client.js';
 import { CatalogPackRefusal } from '/_102035_/l2/newRelease/catalog/pack.js';
 import { historicalReleaseId, type NewReleaseVersion } from '/_102035_/l2/newRelease/helpers/context.js';
-import { readJson, writeJson } from '/_102035_/l2/solution/fs.js';
-import { readL4Implementation } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
-import { withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readJson } from '/_102035_/l2/solution/fs.js';
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 
 const messages = {
   title: ['Module catalog', 'Catálogo de módulos', 'Catálogo de módulos'],
-  share: ['Export module to share', 'Exportar módulo para compartilhar', 'Exportar módulo para compartir'],
+  edit: ['Catalog card', 'Ficha do catálogo', 'Ficha del catálogo'],
+  fillCard: ['Fill in, choose a category and save the card in the General tab to export.', 'Preencha a ficha, escolha uma categoria e salve na aba Geral para exportar.', 'Completa la ficha, elige una categoría y guárdala en la pestaña General para exportar.'],
   view: ['View exported module', 'Ver módulo exportado', 'Ver módulo exportado'],
   send: ['Send for approval', 'Enviar para aprovação', 'Enviar para aprobación'],
   save: ['Save card', 'Salvar ficha', 'Guardar ficha'],
@@ -28,8 +27,7 @@ const messages = {
   invalidData: ['The catalog returned an invalid response.', 'O catálogo devolveu uma resposta inválida.', 'El catálogo devolvió una respuesta no válida.'],
   historyFailed: ['Could not load export history.', 'Não foi possível carregar o histórico de exportação.', 'No se pudo cargar el historial de exportación.'],
   locked: ['Sharing is unavailable during implementation.', 'O compartilhamento fica indisponível durante a implementação.', 'No se puede compartir durante la implementación.'],
-  slug: ['Catalog address', 'Endereço no catálogo', 'Dirección en el catálogo'],
-  badSlug: ['Enter a catalog address with 2–64 lowercase letters, digits or hyphens.', 'Informe um endereço com 2 a 64 letras minúsculas, números ou hífens.', 'Introduce una dirección de 2 a 64 letras minúsculas, números o guiones.'],
+  badSlug: ['The module name must produce a catalog address with 2–64 lowercase letters, digits or hyphens.', 'O nome do módulo deve gerar um endereço com 2 a 64 letras minúsculas, números ou hífens.', 'El nombre del módulo debe generar una dirección de 2 a 64 letras minúsculas, números o guiones.'],
   chooseCategory: ['Choose a category.', 'Escolha uma categoria.', 'Elige una categoría.'],
   titleRequired: ['Enter a title.', 'Informe um título.', 'Introduce un título.'],
   countriesRequired: ['Enter at least one country.', 'Informe pelo menos um país.', 'Introduce al menos un país.'],
@@ -80,7 +78,7 @@ const messages = {
 
 type Message = keyof typeof messages;
 const missingFieldMessage = { category: 'chooseCategory', slug: 'badSlug' } as const;
-type TextField = 'slug' | 'title' | 'summary' | 'description';
+type TextField = 'title' | 'summary' | 'description';
 type ListField = 'keywords' | 'countries' | 'languages';
 
 interface CatalogRequest {
@@ -105,7 +103,7 @@ interface CatalogMine {
 }
 
 export function catalogPanelActions(version: NewReleaseVersion, implementationActive: boolean) {
-  return { share: version === 'asis' && !implementationActive, history: version !== 'tobe' };
+  return { edit: version === 'asis', share: version === 'asis' && !implementationActive, history: version !== 'tobe' };
 }
 
 export async function catalogExportHistory(
@@ -147,7 +145,7 @@ export async function catalogExportHistory(
 
 type History = NonNullable<Awaited<ReturnType<typeof catalogExportHistory>>>;
 
-function fileInfo(project: number, moduleName: string, shortName: 'card' | 'exports') {
+function fileInfo(project: number, moduleName: string, shortName: 'exports') {
   return { project, level: 4 as const, folder: `${moduleName}/pipeline/catalog`, shortName, extension: '.json' };
 }
 
@@ -160,6 +158,8 @@ export class CatalogPanel102035 extends StateLitElement {
   @property({ attribute: false }) implementationActive = false;
   @property({ attribute: false }) language = 'en';
   @state() private draft?: CatalogCardOverride;
+  @state() private savedCategory?: CatalogCategory;
+  @state() private dirty = false;
   @state() private cardFeedback?: { key: Message; reason?: string; status?: string };
   @state() private missing: Message[] = [];
   @state() private cardBusy = false;
@@ -207,7 +207,9 @@ export class CatalogPanel102035 extends StateLitElement {
     this.cardBusy = true;
     this.cardFeedback = undefined;
     try {
-      this.draft = await readJson<CatalogCardOverride>(fileInfo(this.project, this.moduleName, 'card')) ?? {};
+      const { draft, savedCategory } = await loadCatalogCard(this.project, this.moduleName);
+      this.draft = draft;
+      this.savedCategory = savedCategory;
     } catch {
       this.cardFeedback = { key: 'cardFailed' };
     } finally {
@@ -215,39 +217,45 @@ export class CatalogPanel102035 extends StateLitElement {
     }
   }
 
-  private async saveCard(send: boolean) {
-    if (!this.draft || this.cardBusy || !catalogPanelActions(this.version, this.implementationActive).share) return;
+  private get canExport() {
+    return catalogPanelActions(this.version, this.implementationActive).share && !!this.savedCategory && !this.dirty;
+  }
+
+  private async saveCard() {
+    if (!this.draft || this.cardBusy || !this.isConnected || !catalogPanelActions(this.version, this.implementationActive).edit) return;
     this.cardFeedback = undefined;
-    const card = this.draft;
-    if (send) {
-      const { card: built, missing } = buildCatalogCard(this.cardInput);
-      this.missing = missing.map(field => missingFieldMessage[field]);
-      if (!built.title.trim()) this.missing.push('titleRequired');
-      if (!built.countries.length) this.missing.push('countriesRequired');
-      if (!built.languages.length) this.missing.push('languagesRequired');
-      if (this.missing.length) return;
-    } else {
-      this.missing = [];
-    }
+    this.missing = [];
     this.cardBusy = true;
-    const project = this.project;
-    const moduleName = this.moduleName;
+    const card = buildCatalogCard(this.cardInput).card;
     try {
-      await withModuleWriter(project, moduleName, async () => {
-        if (!this.isConnected || this.implementationActive || await readL4Implementation(project, moduleName)) throw new CatalogPackRefusal();
-        await writeJson(fileInfo(project, moduleName, 'card'), card);
-      });
-      if (send) {
-        if (!this.isConnected || this.implementationActive) return;
-        const record = await catalogExport(project, moduleName);
-        this.cardFeedback = { key: 'sent', status: record.status };
-        if (this.history) void this.loadHistory();
-      } else {
-        this.cardFeedback = { key: 'saved' };
-      }
+      await saveCatalogCard(this.project, this.moduleName, card);
+      this.savedCategory = card.category;
+      this.dirty = false;
+      this.cardFeedback = { key: 'saved' };
+    } catch {
+      this.cardFeedback = { key: 'saveFailed' };
+    } finally {
+      this.cardBusy = false;
+    }
+  }
+
+  private async exportCard() {
+    if (!this.canExport || this.cardBusy || !this.isConnected) return;
+    this.cardFeedback = undefined;
+    const { card, missing } = buildCatalogCard(this.cardInput);
+    this.missing = missing.map(field => missingFieldMessage[field]);
+    if (!card.title.trim()) this.missing.push('titleRequired');
+    if (!card.countries.length) this.missing.push('countriesRequired');
+    if (!card.languages.length) this.missing.push('languagesRequired');
+    if (this.missing.length) return;
+    this.cardBusy = true;
+    try {
+      const record = await catalogExport(this.project, this.moduleName);
+      this.cardFeedback = { key: 'sent', status: record.status };
+      if (this.history) void this.loadHistory();
     } catch (error) {
       this.cardFeedback = error instanceof CatalogPackRefusal ? { key: 'locked' } : {
-        key: send ? 'exportFailed' : 'saveFailed',
+        key: 'exportFailed',
         reason: error instanceof CatalogExportError ? error.message : undefined,
       };
     } finally {
@@ -274,6 +282,7 @@ export class CatalogPanel102035 extends StateLitElement {
 
   private updateCard(change: CatalogCardOverride) {
     this.draft = { ...this.draft, ...change };
+    this.dirty = true;
     this.missing = [];
     this.cardFeedback = undefined;
   }
@@ -300,12 +309,11 @@ export class CatalogPanel102035 extends StateLitElement {
     const card = buildCatalogCard(this.cardInput).card;
     return html`
       <details @toggle=${this.openCard}>
-        <summary>${this.message('share')}</summary>
+        <summary>${this.message('edit')}</summary>
         ${this.draft ? html`
-          <form @submit=${(event: SubmitEvent) => { event.preventDefault(); void this.saveCard(true); }}>
+          <form @submit=${(event: SubmitEvent) => { event.preventDefault(); void this.exportCard(); }}>
             <fieldset ?disabled=${this.cardBusy}>
               ${this.textField('title', 'cardTitle', card.title)}
-              ${this.textField('slug', 'slug', card.slug)}
               ${this.textField('summary', 'summary', card.summary)}
               ${this.textField('description', 'description', card.description)}
               <label>${this.message('category')}
@@ -322,13 +330,15 @@ export class CatalogPanel102035 extends StateLitElement {
               ${this.listField('countries', card.countries)}
               ${this.listField('languages', card.languages)}
               <div class="catalog-panel__actions">
-                <button class="nr-button nr-button--secondary" type="button" @click=${() => void this.saveCard(false)}>${this.message('save')}</button>
-                <button class="nr-button nr-button--primary" type="submit">${this.message('send')}</button>
+                <button class="nr-button nr-button--secondary" type="button" @click=${() => void this.saveCard()}>${this.message('save')}</button>
+                <button class="nr-button nr-button--primary" type="submit" ?disabled=${!this.canExport}>${this.message('send')}</button>
               </div>
             </fieldset>
           </form>
         ` : nothing}
         <div role="status">
+          ${this.implementationActive ? html`<p>${this.message('locked')}</p>` : nothing}
+          ${this.draft && (!this.savedCategory || this.dirty) ? html`<p>${this.message('fillCard')}</p>` : nothing}
           ${this.missing.map(key => html`<p>${this.message(key)}</p>`)}
           ${this.cardBusy ? html`<p>${this.message('loading')}</p>` : nothing}
           ${this.cardFeedback ? html`<p>${this.message(this.cardFeedback.key)} ${this.cardFeedback.status ? this.status(this.cardFeedback.status) : ''} ${this.cardFeedback.reason}</p>` : nothing}
@@ -383,7 +393,7 @@ export class CatalogPanel102035 extends StateLitElement {
     return html`
       <section class="catalog-panel" aria-label=${this.message('title')}>
         <h3>${this.message('title')}</h3>
-        ${actions.share ? this.renderCard() : nothing}
+        ${actions.edit ? this.renderCard() : nothing}
         <details @toggle=${(event: Event) => {
           if ((event.currentTarget as HTMLDetailsElement).open) void this.loadHistory();
         }}>

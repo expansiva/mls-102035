@@ -31,18 +31,17 @@ test('defaults fill the card and category is the only gap', () => {
   assert.deepEqual(built.card.keywords, []);
 });
 
-test('card.json wins field by field and a chosen category clears the gap', () => {
+test('editable card fields take precedence and a chosen category clears the gap', () => {
   const built = buildCatalogCard({
     ...BASE,
     card: {
-      slug: 'desk',
       title: 'Desk',
       category: 'operations',
       keywords: ['visit'],
     },
   });
   assert.deepEqual(built.missing, []);
-  assert.equal(built.card.slug, 'desk');
+  assert.equal(built.card.slug, 'field-desk');
   assert.equal(built.card.title, 'Desk');
   assert.equal(built.card.category, 'operations');
   assert.deepEqual(built.card.keywords, ['visit']);

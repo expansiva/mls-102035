@@ -27,6 +27,7 @@ export async function effortMatchesCurrent(project: number, moduleName: string, 
         if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted' || file.extension !== '.defs.ts'
           || !(file.folder === prefix || file.folder.startsWith(`${prefix}/`))) continue;
         const relative = `${file.folder.slice(prefix.length).replace(/^\//u, '')}/${file.shortName}.defs.ts`.replace(/^\//u, '');
+        if (relative === 'catalog.defs.ts') continue;
         try { if (!expected.has(normalizeTobeArtifactPath(relative))) return false; } catch (cause) { console.error('[newRelease] effort freshness could not be verified', cause); return false; }
       }
     }

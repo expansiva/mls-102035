@@ -1,6 +1,9 @@
 /// <mls fileReference="_102035_/l2/newRelease/catalog/client.ts" enhancement="_blank"/>
 
-import { buildCatalogCard, catalogCardInputFromL4, type CatalogCardOverride } from '/_102035_/l2/newRelease/catalog/card.js';
+import {
+  buildCatalogCard, CATALOG_DEFS_PATH, catalogCardInputFromL4, readCatalogDefinition, renderCatalogDefinition,
+  type CatalogCard, type CatalogCardOverride,
+} from '/_102035_/l2/newRelease/catalog/card.js';
 import { CatalogPackRefusal, packCatalogModule, type CatalogPackFile } from '/_102035_/l2/newRelease/catalog/pack.js';
 
 /**
@@ -45,7 +48,6 @@ export interface CatalogExportRecord {
 export interface CatalogModuleSource {
   files: CatalogPackFile[];
   releaseId: string;
-  card: CatalogCardOverride | null;
   generationChangeOpen: boolean;
   exports: CatalogExportRecord[];
 }
@@ -76,7 +78,14 @@ export async function catalogExport(
     files: source.files,
     generationChangeOpen: source.generationChangeOpen,
   });
-  const built = buildCatalogCard({ ...catalogCardInputFromL4(source.files), card: source.card });
+  const definition = source.files.find(file => file.relativePath === CATALOG_DEFS_PATH);
+  if (!definition) {
+    throw new CatalogExportError('catalog.missing', 'Fill in and save the catalog card in the General tab.');
+  }
+  const built = buildCatalogCard({
+    ...catalogCardInputFromL4(source.files),
+    card: readCatalogDefinition(definition.content, moduleName),
+  });
   if (built.missing.length > 0) {
     throw new CatalogExportError('catalog.missing', `Catalog card is missing: ${built.missing.join(', ')}.`);
   }
@@ -217,33 +226,53 @@ async function postExec(body: Record<string, unknown>): Promise<CatalogExecRespo
 }
 
 async function loadCatalogModule(project: number, moduleName: string): Promise<CatalogModuleSource> {
-  const { readJson, readSourceText, moduleFolder } = await import('/_102035_/l2/solution/fs.js');
+  const { readJson, readSourceText } = await import('/_102035_/l2/solution/fs.js');
   const { readL4Implementation } = await import('/_102035_/l2/solution/candidate/moduleImplementation.js');
   const { readCurrentL4ReleaseId, withModuleWriter } = await import('/_102035_/l2/solution/candidate/moduleRevision.js');
   return withModuleWriter(project, moduleName, async () => {
     if (await readL4Implementation(project, moduleName)) throw new CatalogPackRefusal();
-    const root = moduleFolder(moduleName);
     const files: CatalogPackFile[] = [];
     const stor = (globalThis as { mls?: { stor?: { files?: Record<string, StorFile | undefined> } } }).mls?.stor?.files ?? {};
     for (const file of Object.values(stor)) {
       if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted') continue;
-      if (file.folder !== root && !file.folder.startsWith(`${root}/`)) continue;
-      const nested = file.folder === root ? '' : `${file.folder.slice(root.length + 1)}/`;
+      if (file.folder !== moduleName && !file.folder.startsWith(`${moduleName}/`)) continue;
+      const nested = file.folder === moduleName ? '' : `${file.folder.slice(moduleName.length + 1)}/`;
+      if (nested.split('/').some(folder => folder === 'pipeline' || folder === 'pool' || folder === 'tobe')) continue;
       files.push({
         relativePath: `${nested}${file.shortName}${file.extension}`,
         content: await readSourceText(file),
       });
     }
-    const card = await readJson<CatalogCardOverride>(catalogJson(project, moduleName, 'card'));
     const stored = await readJson<CatalogExportRecord[]>(catalogJson(project, moduleName, 'exports'));
     return {
       files,
-      card,
       releaseId: await readCurrentL4ReleaseId(project, moduleName),
       generationChangeOpen: false,
       exports: Array.isArray(stored) ? stored : [],
     };
   });
+}
+
+export async function loadCatalogCard(project: number, moduleName: string) {
+  const { fileExists, readJson, readSourceText } = await import('/_102035_/l2/solution/fs.js');
+  const file = catalogDefsFile(project, moduleName);
+  if (fileExists(file)) {
+    const card = readCatalogDefinition(await readSourceText(file), moduleName);
+    return { draft: card, savedCategory: card.category };
+  }
+  const draft = await readJson<CatalogCardOverride>(catalogJson(project, moduleName, 'card'));
+  return { draft: draft ?? {}, savedCategory: undefined };
+}
+
+export async function saveCatalogCard(project: number, moduleName: string, card: CatalogCard): Promise<void> {
+  const { writeSourceText } = await import('/_102035_/l2/solution/fs.js');
+  const { withModuleWriter } = await import('/_102035_/l2/solution/candidate/moduleRevision.js');
+  await withModuleWriter(project, moduleName, () =>
+    writeSourceText(catalogDefsFile(project, moduleName), renderCatalogDefinition(project, moduleName, card)));
+}
+
+function catalogDefsFile(project: number, folder: string) {
+  return { project, level: 4 as const, folder, shortName: 'catalog', extension: '.defs.ts' };
 }
 
 async function saveCatalogExports(project: number, moduleName: string, lines: CatalogExportRecord[]): Promise<void> {

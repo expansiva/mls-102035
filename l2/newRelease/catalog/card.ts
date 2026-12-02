@@ -15,9 +15,11 @@ export const CATALOG_CATEGORIES = [
 
 export type CatalogCategory = (typeof CATALOG_CATEGORIES)[number];
 
-/** Fields the person can store in `pipeline/catalog/card.json`. Each present field wins. */
+export const CATALOG_DEFS_PATH = 'catalog.defs.ts';
+const CATALOG_SCHEMA_VERSION = '2026-12-02-l4-catalog-v1';
+
+/** Editable fields. Legacy cards may supply only a subset. */
 export interface CatalogCardOverride {
-  slug?: string;
   title?: string;
   summary?: string;
   description?: string;
@@ -25,9 +27,6 @@ export interface CatalogCardOverride {
   category?: CatalogCategory;
   countries?: string[];
   languages?: string[];
-  sourceLanguage?: string;
-  dependencies?: string[];
-  l4SchemaVersion?: string;
 }
 
 export interface CatalogCardInput {
@@ -93,7 +92,7 @@ export function buildCatalogCard(input: CatalogCardInput): CatalogCardResult {
   const card = input.card ?? {};
   const description = cut(pick(card.description, input.description), DESCRIPTION_MAX);
   const category = pickCategory(card.category);
-  const slug = pick(card.slug, slugFromModuleName(input.moduleName));
+  const slug = slugFromModuleName(input.moduleName);
   const built: CatalogCard = {
     slug,
     title: cut(pick(card.title, input.title), TITLE_MAX),
@@ -102,15 +101,53 @@ export function buildCatalogCard(input: CatalogCardInput): CatalogCardResult {
     keywords: pick(card.keywords, []),
     countries: pick(card.countries, ['INTL']),
     languages: pick(card.languages, input.productLanguages),
-    sourceLanguage: pick(card.sourceLanguage, input.authorLanguage),
-    dependencies: pick(card.dependencies, input.dependencies),
-    l4SchemaVersion: pick(card.l4SchemaVersion, input.l4SchemaVersion),
+    sourceLanguage: input.authorLanguage,
+    dependencies: input.dependencies,
+    l4SchemaVersion: input.l4SchemaVersion,
   };
   if (category) built.category = category;
   const missing: Array<'category' | 'slug'> = [];
   if (!category) missing.push('category');
   if (!SLUG_OK.test(slug)) missing.push('slug');
   return { card: built, missing };
+}
+
+interface CatalogDefinition extends Required<Omit<CatalogCardOverride, 'category'>> {
+  schemaVersion: typeof CATALOG_SCHEMA_VERSION;
+  moduleName: string;
+  category?: CatalogCategory;
+}
+
+export function renderCatalogDefinition(project: number, moduleName: string, card: CatalogCard): string {
+  const definition: CatalogDefinition = {
+    schemaVersion: CATALOG_SCHEMA_VERSION,
+    moduleName,
+    title: card.title,
+    summary: card.summary,
+    description: card.description,
+    keywords: card.keywords,
+    category: card.category,
+    countries: card.countries,
+    languages: card.languages,
+  };
+  return `/// <mls fileReference="_${project}_/l4/${moduleName}/${CATALOG_DEFS_PATH}" enhancement="_blank"/>\n\n`
+    + `export const definition = ${JSON.stringify(definition, null, 2)};\n`;
+}
+
+export function readCatalogDefinition(content: string, moduleName: string): CatalogCardOverride {
+  const definition = readObject(content, CATALOG_DEFS_PATH);
+  if (definition.schemaVersion !== CATALOG_SCHEMA_VERSION || definition.moduleName !== moduleName) {
+    throw new Error('Catalog card: invalid schema or module name.');
+  }
+  return {
+    title: stringField(definition, 'title'),
+    summary: stringField(definition, 'summary'),
+    description: stringField(definition, 'description'),
+    keywords: stringList(definition.keywords),
+    category: pickCategory(definition.category),
+    countries: stringList(definition.countries),
+    languages: stringList(definition.languages),
+  };
 }
 
 export function slugFromModuleName(moduleName: string): string {
@@ -133,9 +170,8 @@ function pick<T>(override: T | undefined, fallback: T): T {
   return override === undefined ? fallback : override;
 }
 
-function pickCategory(value: CatalogCategory | undefined): CatalogCategory | undefined {
-  if (value === undefined) return undefined;
-  return (CATALOG_CATEGORIES as readonly string[]).includes(value) ? value : undefined;
+function pickCategory(value: unknown): CatalogCategory | undefined {
+  return CATALOG_CATEGORIES.find(category => category === value);
 }
 
 function cut(text: string, max: number): string {

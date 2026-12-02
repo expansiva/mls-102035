@@ -5,6 +5,8 @@ import test from 'node:test';
 import { crc32 } from 'node:zlib';
 
 import { collectEditedFiles } from '/_102020_/l2/aura/helpers/draftPanelCore.js';
+import { buildCatalogCard, catalogCardInputFromL4, renderCatalogDefinition } from '/_102035_/l2/newRelease/catalog/card.js';
+import { loadCatalogCard } from '/_102035_/l2/newRelease/catalog/client.js';
 import { packCatalogModule } from '/_102035_/l2/newRelease/catalog/pack.js';
 import { CATALOG_IMPORT_DRAFT_SAVE_FAILED, CATALOG_IMPORT_MODULE_EXISTS, CatalogImportRefusal, importModule } from '/_102035_/l2/newRelease/catalog/import.js';
 
@@ -45,6 +47,7 @@ function installStor() {
           ...info,
           status: 'new',
           getContent: async () => file.inLocalStorage ? file.content : remote[key],
+        getValueInfo: async () => ({ content: file.inLocalStorage ? file.content : remote[key] }),
         };
         files[key] = file;
         return file;
@@ -122,6 +125,26 @@ test('only the new files are saved to the draft and remain indexed locally after
     assert.equal(local instanceof Blob ? await local.text() : local, content, key);
   }
   assert.deepEqual(recounted, [PROJECT]);
+});
+
+test('the package copies the catalog definition to the renamed module and the card can be read', async () => {
+  const { files } = installStor();
+  const card = buildCatalogCard({
+    ...catalogCardInputFromL4([{ relativePath: 'module.defs.ts', content: MODULE }]),
+    card: { category: 'operations', keywords: ['copy'], languages: ['en'] },
+  }).card;
+  await importModule(PROJECT, zip([
+    { relativePath: 'module.defs.ts', content: MODULE },
+    { relativePath: 'catalog.defs.ts', content: renderCatalogDefinition(102099, 'sample', card) },
+  ]), { module: 'sampleCopy', itemId: 'item-1', version: 'v1', title: 'Sample' });
+  const restored = await files[`${PROJECT}:4:sampleCopy:catalog.defs.ts`].getContent();
+  assert.match(restored, /_102050_\/l4\/sampleCopy\/catalog.defs.ts/);
+  assert.match(restored, /"moduleName": "sampleCopy"/);
+  assert.deepEqual(await loadCatalogCard(PROJECT, 'sampleCopy'), {
+    draft: { title: 'Sample', description: 'A sample.', summary: 'A sample.', category: 'operations',
+      keywords: ['copy'], countries: ['INTL'], languages: ['en'] },
+    savedCategory: 'operations',
+  });
 });
 
 test('a dependency already declared in the project is not missing', async () => {

@@ -159,6 +159,7 @@ export async function readReviewEntrySnapshot(invocation: ReviewInvocation): Pro
     const folder = String(file.folder || '');
     if (folder !== root && !folder.startsWith(`${root}/`)) continue;
     const relative = `${folder === root ? '' : `${folder.slice(root.length + 1)}/`}${file.shortName}${file.extension}`;
+    if (relative === 'catalog.defs.ts') continue;
     const path = normalizeTobeArtifactPath(relative);
     if (!(path in revision.files)) throw new Error(`Unexpected temporary L4 artifact: ${path}`);
   }

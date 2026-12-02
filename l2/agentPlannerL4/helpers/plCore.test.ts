@@ -260,10 +260,11 @@ void test('applyL5PlannerDeps leaves a complete config byte-identical', async ()
   assert.equal(configFile.content, raw);
 });
 
-void test('listPlArtifacts excludes pipeline/, tobe/ and pool/', () => {
+void test('listPlArtifacts excludes pipeline/, tobe/, pool/ and the catalog card', () => {
   const host = installHost();
   seed(host, { level: 4, folder: 'mensalidadesAcademia', shortName: 'module', extension: '.defs.ts' }, '');
   seed(host, { level: 4, folder: 'mensalidadesAcademia', shortName: 'access', extension: '.defs.ts' }, '');
+  seed(host, { level: 4, folder: 'mensalidadesAcademia', shortName: 'catalog', extension: '.defs.ts' }, '');
   seed(host, { level: 4, folder: 'mensalidadesAcademia/journeys', shortName: 'index', extension: '.defs.ts' }, '');
   seed(host, { level: 4, folder: 'mensalidadesAcademia/pipeline', shortName: 'pipeline', extension: '.json' }, '{}');
   seed(host, { level: 4, folder: 'mensalidadesAcademia/tobe', shortName: 'draft', extension: '.json' }, '{}');

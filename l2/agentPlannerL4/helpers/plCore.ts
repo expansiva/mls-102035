@@ -442,7 +442,7 @@ function artifactRelPath(file: { folder?: string; shortName?: string; extension?
   return rest ? `${rest}/${name}` : name;
 }
 
-/** Every file under the module root (canonical or `/candidate`) except `pipeline/`, `tobe/`, `pool/`. */
+/** Module artifacts sent to the L1/L2 planners. */
 export function listPlArtifacts(moduleName: string): string[] {
   const root = moduleFolder(moduleName);
   const project = moduleFile(moduleName).project;
@@ -455,7 +455,7 @@ export function listPlArtifacts(moduleName: string): string[] {
     const top = topSegmentAfterModule(folder, root);
     if ((PL_EXCLUDED_TOP as readonly string[]).includes(top)) return;
     const rel = artifactRelPath(file, root);
-    if (rel) found.set(rel, true);
+    if (rel && rel !== 'catalog.defs.ts') found.set(rel, true);
   };
 
   for (const file of Object.values(files)) {
