@@ -82,10 +82,10 @@ function fieldIssues(entityId: string, fields: unknown, path: string, out: Entit
     const where = `${path}.${id}`;
     keyIssues(entityId, `the field ${id}`, field, FIELD_V3_KEYS, where, out);
     if (isRecord(field)) {
-      if ('display' in field && field.display !== 'onRequest' && field.display !== 'never') {
+      if ('display' in field && field.display !== 'normal' && field.display !== 'onRequest' && field.display !== 'never') {
         out.push({
           path: `${where}.display`,
-          message: `display of the field ${id} of the entity ${entityId} is "onRequest" or "never"; found ${JSON.stringify(field.display)}.`,
+          message: `display of the field ${id} of the entity ${entityId} is "normal", "onRequest" or "never"; found ${JSON.stringify(field.display)}.`,
         });
       }
       fieldIssues(entityId, field.fields, `${where}.fields`, out);

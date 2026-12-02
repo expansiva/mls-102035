@@ -49,7 +49,7 @@
         "unique": { "type": "boolean" },
         "derived": { "type": "boolean" },
         "secret": { "type": "boolean" },
-        "display": { "type": "string", "enum": ["onRequest", "never"] },
+        "display": { "type": "string", "enum": ["normal", "onRequest", "never"] },
         "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"] },
         "to": { "type": "array", "items": { "type": "string" } },
         "values": { "type": "array", "items": { "$ref": "#/$defs/value" } },
