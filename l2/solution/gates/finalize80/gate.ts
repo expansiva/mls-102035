@@ -445,6 +445,13 @@ function checkI4(sources: Ns5OracleSources, error: IssueFn): void {
         );
       });
     });
+    // An id in `entity.rules` that is neither a rule of the platform nor defined in `rules.defs.ts` is the same mistake as an unknown `ruleRef`.
+    if (isNs5OntologyV3Entity(entity.source)) {
+      entity.source.rules.forEach((ruleId, index) => {
+        if (!ruleId || platformRuleIdOf(ruleId) || ruleIds.has(ruleId)) return;
+        error('I4', `ontology.${entity.entityId}.rules[${index}]`, `Unknown rule ${ruleId}.`);
+      });
+    }
   }
   const hasV3 = sources.entities.some(entity => isNs5OntologyV3Entity(entity.source));
   if (!hasV3) return;

@@ -10,6 +10,7 @@ import {
   loadNs5Journeys, loadNs5Module, loadNs5OntologyIndex, loadNs5Rules, loadNs5Workflows,
 } from '/_102035_/l2/solution/testing/ns5RealFixtures.test.js';
 import type { Ns5AccessArtifact, Ns5OntologyAnyEntity, Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
+import { platformRuleIdOf } from '/_102035_/l2/solution/gates/rules40/contracts.js';
 import { validate40Private } from './validate40.js';
 
 function clone<T>(value: T): T { return JSON.parse(JSON.stringify(value)) as T; }
@@ -41,6 +42,18 @@ function v3Inventory(): Record<string, unknown> {
   const access = clone(inventory['access.defs.ts'] as Ns5AccessArtifact);
   access.grants[0].disclosure = { mode: 'fullRecord', description: 'Full operational record for this fixture.' };
   inventory['access.defs.ts'] = access;
+  // Same for the rules: the recorded catalog predates this v3 ontology, whose entities cite rules it does not define (I4 now charges them).
+  const rules = clone(inventory['rules.defs.ts'] as ReturnType<typeof loadNs5Rules>);
+  const defined = new Set(rules.rules.map(rule => rule.ruleId));
+  for (const row of index.entities) {
+    const entity = inventory[`ontology/${row.entityId}.defs.ts`] as { rules?: string[] };
+    for (const id of entity.rules ?? []) {
+      if (defined.has(id) || platformRuleIdOf(id)) continue;
+      defined.add(id);
+      rules.rules.push({ ...rules.rules[0], ruleId: id, description: `Fixture rule ${id}.` });
+    }
+  }
+  inventory['rules.defs.ts'] = rules;
   return inventory;
 }
 
