@@ -34,6 +34,10 @@ export class CatalogExportError extends Error {
   }
 }
 
+export interface CatalogProposedCard extends Omit<CatalogCard, 'dependencies'> {
+  dependencies: { references: string[] };
+}
+
 export interface CatalogExportRecord {
   requestId: string;
   status: string;
@@ -43,6 +47,8 @@ export interface CatalogExportRecord {
   /** L4 release identity. Older export records omit it. */
   releaseId?: string;
   itemId?: string;
+  /** Card sent to the catalog. Older export records omit it. */
+  proposed?: CatalogProposedCard;
 }
 
 export interface CatalogModuleSource {
@@ -110,12 +116,13 @@ export async function catalogExport(
   }
 
   const itemId = lastApprovedItemId(source.exports);
+  const proposed: CatalogProposedCard = { ...built.card, dependencies: { references: built.card.dependencies } };
   const call: Record<string, unknown> = {
     action: 'catalogExport',
     project,
     module: moduleName,
     uploadId,
-    proposed: { ...built.card, dependencies: { references: built.card.dependencies } },
+    proposed,
     exportedAt,
   };
   if (itemId) call.itemId = itemId;
@@ -129,7 +136,7 @@ export async function catalogExport(
     throw new CatalogExportError('catalog.invalid_body', 'The catalog export response has no request id or status.', result.status);
   }
   const line = {
-    requestId, status, exportedAt, snapshot: await sha256Hex(packed.bytes), releaseId: source.releaseId,
+    requestId, status, exportedAt, snapshot: await sha256Hex(packed.bytes), releaseId: source.releaseId, proposed,
     ...(itemId ? { itemId } : {}),
   };
   await deps.save(project, moduleName, [...source.exports, line]);

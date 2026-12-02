@@ -5,7 +5,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { StateLitElement } from '/_102029_/l2/stateLitElement.js';
 import { buildCatalogCard, CATALOG_CATEGORIES, type CatalogCardInput, type CatalogCardOverride, type CatalogCategory } from '/_102035_/l2/newRelease/catalog/card.js';
-import { catalogExport, CatalogExportError, loadCatalogCard, saveCatalogCard, type CatalogExportRecord } from '/_102035_/l2/newRelease/catalog/client.js';
+import { catalogExport, CatalogExportError, loadCatalogCard, saveCatalogCard, type CatalogExportRecord, type CatalogProposedCard } from '/_102035_/l2/newRelease/catalog/client.js';
 import { CatalogPackRefusal } from '/_102035_/l2/newRelease/catalog/pack.js';
 import { historicalReleaseId, type NewReleaseVersion } from '/_102035_/l2/newRelease/helpers/context.js';
 import { readJson } from '/_102035_/l2/solution/fs.js';
@@ -39,6 +39,11 @@ const messages = {
   category: ['Category', 'Categoria', 'Categoría'],
   countries: ['Countries', 'Países', 'Países'],
   languages: ['Languages', 'Idiomas', 'Idiomas'],
+  slug: ['Catalog address', 'Endereço no catálogo', 'Dirección del catálogo'],
+  sourceLanguage: ['Source language', 'Idioma de origem', 'Idioma de origen'],
+  dependencies: ['Dependencies', 'Dependências', 'Dependencias'],
+  l4SchemaVersion: ['L4 schema version', 'Versão do esquema L4', 'Versión del esquema L4'],
+  rejectionReason: ['Rejection reason', 'Motivo da recusa', 'Motivo del rechazo'],
   commaSeparated: ['Separate values with commas.', 'Separe os valores por vírgulas.', 'Separa los valores con comas.'],
   communication: ['Communication', 'Comunicação', 'Comunicación'],
   finance: ['Finance', 'Finanças', 'Finanzas'],
@@ -127,10 +132,16 @@ export async function catalogExportHistory(
   }
   if (!Array.isArray(body?.modules)) throw new CatalogExportError('catalog.invalid_body', '');
   const mine = body.modules.find(entry => entry.module === moduleName);
-  const requests = [...(mine?.requests ?? [])];
+  const localById = new Map(records.map(record => [record.requestId, record]));
+  const requests = (mine?.requests ?? []).map(request => ({
+    ...request,
+    proposed: localById.get(request.id)?.proposed,
+  }));
   const onServer = new Map(requests.map(request => [request.id, request]));
   for (const record of records) {
-    if (!onServer.has(record.requestId)) requests.push({ id: record.requestId, status: record.status, createdAt: record.exportedAt });
+    if (!onServer.has(record.requestId)) requests.push({
+      id: record.requestId, status: record.status, createdAt: record.exportedAt, proposed: record.proposed,
+    });
   }
   const releaseId = historicalReleaseId(version);
   const snapshot = releaseId === null ? null : records
@@ -360,10 +371,30 @@ export class CatalogPanel102035 extends StateLitElement {
       ${requests.length ? html`<ul>${requests.map(request => html`<li>
         ${this.date(request.createdAt)} · ${this.status(request.status)}
         ${request.version == null ? nothing : html` · ${this.message('version', { number: request.version })}`}
-        ${request.reason ? html`<div>${request.reason}</div>` : nothing}
+        ${request.status === 'rejected' && request.reason ? html`<p><strong>${this.message('rejectionReason')}</strong> ${request.reason}</p>` : nothing}
+        ${request.proposed ? this.renderSentCard(request.proposed) : nothing}
       </li>`)}</ul>` : html`<p>${this.message('noRequests')}</p>`}
       ${item ? this.renderListing(item) : nothing}
     `;
+  }
+
+  private renderSentCard(card: CatalogProposedCard) {
+    const fields: [Message, string][] = [
+      ['cardTitle', card.title],
+      ['summary', card.summary],
+      ['description', card.description],
+      ['keywords', card.keywords.join(', ')],
+      ['category', card.category ? this.message(card.category) : ''],
+      ['countries', card.countries.join(', ')],
+      ['languages', card.languages.join(', ')],
+      ['slug', card.slug],
+      ['sourceLanguage', card.sourceLanguage],
+      ['dependencies', card.dependencies.references.join(', ')],
+      ['l4SchemaVersion', card.l4SchemaVersion],
+    ];
+    return html`<dl>${fields.map(([label, value]) => html`
+      <dt>${this.message(label)}</dt><dd>${value || this.message('none')}</dd>
+    `)}</dl>`;
   }
 
   private renderListing(item: CatalogListing) {

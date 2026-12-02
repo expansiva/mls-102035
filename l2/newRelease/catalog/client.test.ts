@@ -89,6 +89,13 @@ function harness(behavior: (body: Record<string, unknown>) => CatalogExecRespons
 test('an accepted export writes the line and sends the last approved item', async () => {
   const run = harness(() => ({ ok: true, status: 201, body: { statusCode: 201, id: 'req-9', status: 'pending' } }));
   const line = await catalogExport(102099, 'fieldDesk', run.deps);
+  const proposed = {
+    ...card,
+    slug: 'field-desk',
+    sourceLanguage: 'en',
+    dependencies: { references: ['accounting', 'directory'] },
+    l4SchemaVersion: '2026-09-10-ns5',
+  };
   assert.deepEqual(line, {
     requestId: 'req-9',
     status: 'pending',
@@ -96,10 +103,12 @@ test('an accepted export writes the line and sends the last approved item', asyn
     snapshot: createHash('sha256').update(Buffer.from(String(run.posts[0]?.data), 'base64')).digest('hex'),
     releaseId: 'snap-current',
     itemId: 'item-7',
+    proposed,
   });
   assert.match(line.snapshot, /^[0-9a-f]{64}$/);
   assert.deepEqual(run.saved()?.at(-1), line);
   assert.equal(run.saved()?.[0]?.releaseId, undefined);
+  assert.equal(run.saved()?.[0]?.proposed, undefined);
   const actions = run.posts.map(body => body.action);
   assert.deepEqual(actions, ['setContentsPart', 'catalogExport']);
   const call = run.posts[1]!;
@@ -107,13 +116,7 @@ test('an accepted export writes the line and sends the last approved item', asyn
   assert.equal(call.module, 'fieldDesk');
   assert.equal(call.itemId, 'item-7');
   assert.equal(call.exportedAt, '2026-12-01T15:04:05.000Z');
-  assert.deepEqual(call.proposed, {
-    ...card,
-    slug: 'field-desk',
-    sourceLanguage: 'en',
-    dependencies: { references: ['accounting', 'directory'] },
-    l4SchemaVersion: '2026-09-10-ns5',
-  });
+  assert.deepEqual(call.proposed, proposed);
   const part = run.posts[0]!;
   assert.equal(part.total, 1);
   assert.equal(part.index, 0);

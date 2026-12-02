@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { CatalogExportRecord } from '/_102035_/l2/newRelease/catalog/client.js';
+import type { CatalogExportRecord, CatalogProposedCard } from '/_102035_/l2/newRelease/catalog/client.js';
 
 const documentStub = globalThis.document as Document;
 documentStub.createTreeWalker = (() => ({ nextNode: () => null })) as never;
@@ -32,9 +32,16 @@ try {
 
 const { catalogExportHistory, catalogPanelActions, CatalogPanel102035 } = panel;
 const date = '2026-12-01T12:00:00.000Z';
+const approvedCard: CatalogProposedCard = {
+  title: 'Desk visits', summary: 'Track field visits.', description: 'Coordinate recurring field visits.',
+  keywords: ['fieldwork', 'scheduling'], category: 'operations', countries: ['BR', 'PT'], languages: ['pt-BR', 'en-US'],
+  slug: 'field-desk', sourceLanguage: 'pt-PT', dependencies: { references: ['directory', 'accounting'] },
+  l4SchemaVersion: '2026-09-10-ns5',
+};
+const rejectedCard = { ...approvedCard, title: 'Earlier desk visits' };
 const records: CatalogExportRecord[] = [
-  { requestId: 'req-a', status: 'pending', exportedAt: date, snapshot: 'zip-1', releaseId: 'snap-exported' },
-  { requestId: 'req-b', status: 'pending', exportedAt: date, snapshot: 'zip-1', releaseId: 'snap-other' },
+  { requestId: 'req-a', status: 'pending', exportedAt: date, snapshot: 'zip-1', releaseId: 'snap-exported', proposed: approvedCard },
+  { requestId: 'req-b', status: 'pending', exportedAt: date, snapshot: 'zip-1', releaseId: 'snap-other', proposed: rejectedCard },
   { requestId: 'req-older', status: 'superseded', exportedAt: date, snapshot: 'zip-1' },
 ];
 const result = {
@@ -43,8 +50,9 @@ const result = {
     {
       module: 'fieldDesk',
       requests: [
-        { id: 'req-a', status: 'approved', version: 3, createdAt: date },
+        { id: 'req-a', status: 'approved', version: 3, createdAt: date, proposed: { title: 'Server copy of the approved title' } },
         { id: 'req-b', status: 'rejected', reason: 'Please revise the card.', createdAt: date },
+        { id: 'req-older', status: 'superseded', createdAt: date, proposed: { title: 'Legacy server card' } },
       ],
       item: {
         id: 'item-id',
@@ -101,6 +109,7 @@ test('catalogExported combines server history with local release ids and renders
   const asis = await catalogExportHistory(102047, 'fieldDesk', 'asis', records);
   assert.equal(asis?.snapshot, null);
   assert.deepEqual(asis?.requests.map(request => request.status), ['approved', 'rejected', 'superseded']);
+  assert.deepEqual(asis?.requests.map(request => request.proposed), [approvedCard, rejectedCard, undefined]);
   assert.equal(await catalogExportHistory(102047, 'fieldDesk', 'tobe', records), null);
   const exported = await catalogExportHistory(102047, 'fieldDesk', 'release:snap-exported', records);
   const unexported = await catalogExportHistory(102047, 'fieldDesk', 'release:snap-never', records);
@@ -115,6 +124,15 @@ test('catalogExported combines server history with local release ids and renders
   for (const text of ['exported as version 3', 'Please revise the card.', 'Copies', '5', '5★ (2)', 'Helpful module.', 'Incorrect content']) {
     assert.ok(markup.includes(text), text);
   }
+  const [approved, rejected, legacy] = [...markup.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(match => match[1]);
+  for (const text of [
+    'Approved', 'Desk visits', 'Track field visits.', 'Coordinate recurring field visits.', 'fieldwork, scheduling',
+    'Operations', 'BR, PT', 'pt-BR, en-US', 'field-desk', 'pt-PT', 'directory, accounting', '2026-09-10-ns5',
+  ]) assert.ok(approved?.includes(text), text);
+  assert.match(rejected!, /Rejected[\s\S]*Rejection reason<\/strong> Please revise the card\.[\s\S]*Earlier desk visits/);
+  assert.match(legacy!, /Replaced by a newer request/);
+  assert.doesNotMatch(legacy!, /<dl>/);
+  assert.doesNotMatch(markup, /Server copy of the approved title|Legacy server card/);
   assert.doesNotMatch(markup, /req-a|item-id|snap-exported|zip-1/);
   Object.assign(view, { history: unexported });
   assert.match(templateText(view.render()), /This snapshot has not been exported/);
