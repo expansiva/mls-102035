@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseNs4ClassicDefsSource } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
-import { createNs4FlexibleWorkerTool, optionalClosedWithoutNeutral, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+import { createNs4FlexibleWorkerTool, fixedOptionalNeutralNames, optionalClosedWithoutNeutral, optionalNeutralNamesOf, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 
 const SENTENCE = 'An optional property with a "none" value takes "none" when nothing in the request asks for another value.';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -141,4 +141,16 @@ void test('the telegram ontology reads the same after the neutral is stripped', 
     assert.ok(parsed, name);
     assert.deepEqual(unwrapNs4FlexibleWorkerPayload(parsed), parsed);
   }
+});
+
+void test('l4_p4_246 s3: the fixed lists cover every schema the NS5 sends, so a read needs no mounted tool', () => {
+  const added = new Set<string>();
+  const original = new Set<string>();
+  for (const name of ns5Read) {
+    const names = optionalNeutralNamesOf(load(`${name}.json`));
+    names.added.forEach(item => added.add(item));
+    names.original.forEach(item => original.add(item));
+  }
+  assert.deepEqual([...added].sort(), fixedOptionalNeutralNames().added);
+  assert.deepEqual([...original].sort(), fixedOptionalNeutralNames().original);
 });

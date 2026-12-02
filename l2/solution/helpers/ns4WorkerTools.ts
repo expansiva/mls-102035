@@ -14,8 +14,36 @@ const NEUTRAL_SENTENCE = 'An optional property with a "none" value takes "none" 
 /** Property name → value that is already the neutral, so the tool must not gain `"none"`. */
 const DECLARED_NEUTRAL: Record<string, string> = { display: 'normal' };
 
-const addedNeutralNames = new Set<string>();
-const originalNeutralNames = new Set<string>();
+/**
+ * The property names the tool builder opens with `"none"`, and the names whose own schema already has a
+ * `"none"` (a domain value that is never dropped), over every schema the NS5 and the prompt edit send.
+ * A payload saved by one session is read by another that never mounted the tool, so the read cannot depend
+ * on the builder having run in the process: these two lists are fixed here, and the guard test
+ * (`ns4OptionalNeutral.test.ts`, `optionalNeutral.test.ts` of the prompt edit) fails when the schemas on disk
+ * need a name that is not listed. The builder still adds what it meets, for a schema this list does not know.
+ */
+const ADDED_NEUTRAL_NAMES: readonly string[] = ['class', 'effect', 'of', 'subtype'];
+const ORIGINAL_NEUTRAL_NAMES: readonly string[] = ['mode'];
+
+const addedNeutralNames = new Set<string>(ADDED_NEUTRAL_NAMES);
+const originalNeutralNames = new Set<string>(ORIGINAL_NEUTRAL_NAMES);
+
+/** What the builder does with `schema`: the names it opens with `"none"` and the names that already carry one. */
+export function optionalNeutralNamesOf(schema: Record<string, unknown>): { added: string[]; original: string[] } {
+  const added = new Set<string>();
+  const original = new Set<string>();
+  forEachClosed(structuredClone(schema), info => {
+    if (info.values.includes(ADDED_NEUTRAL)) original.add(info.name);
+    if (info.required || hasNeutral(info.name, info.values)) return;
+    added.add(info.name);
+  });
+  return { added: [...added].sort(), original: [...original].sort() };
+}
+
+/** The fixed lists above, for the guard tests. */
+export function fixedOptionalNeutralNames(): { added: string[]; original: string[] } {
+  return { added: [...ADDED_NEUTRAL_NAMES].sort(), original: [...ORIGINAL_NEUTRAL_NAMES].sort() };
+}
 
 export function createNs4FlexibleWorkerTool(
   toolName: string,
