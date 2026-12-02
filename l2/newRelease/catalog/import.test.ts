@@ -1,7 +1,9 @@
 /// <mls fileReference="_102035_/l2/newRelease/catalog/import.test.ts" enhancement="_blank"/>
 
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 
 import { collectEditedFiles } from '/_102020_/l2/aura/helpers/draftPanelCore.js';
@@ -9,8 +11,16 @@ import { buildCatalogCard, catalogCardInputFromL4, renderCatalogDefinition } fro
 import { loadCatalogCard } from '/_102035_/l2/newRelease/catalog/client.js';
 import { packCatalogModule } from '/_102035_/l2/newRelease/catalog/pack.js';
 import { CATALOG_IMPORT_DRAFT_SAVE_FAILED, CATALOG_IMPORT_MODULE_EXISTS, CatalogImportRefusal, importModule } from '/_102035_/l2/newRelease/catalog/import.js';
+import { unpackCatalogModule } from '/_102035_/l2/newRelease/catalog/unpack.js';
+import { integrationFile, journeyFile, moduleFile, ontologyEntityFile, ontologyIndexFile, readDefsJson, readOntologyEntityAny, readSourceText } from '/_102035_/l2/solution/fs.js';
+import { isNs5OntologyV3Entity, ns5OntologyEntityIds, ns5OntologyEntityViews, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
+import { readNs5SiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
+import { isNs5IntegrationSchemaVersion, type Ns5IntegrationArtifact, type Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
 
 const PROJECT = 102050;
+const SAMPLE_PROJECT = 102047;
+// Frozen byte-for-byte from project 102047, l4/{telegram,agendaClinica}, at 4d088fa5d946d68edd36de190fff5aaf740e60f2.
+const SAMPLE_L4 = new URL('./fixtures/', import.meta.url);
 
 function installStor() {
   const windowEvents = new EventTarget();
@@ -146,6 +156,75 @@ test('the package copies the catalog definition to the renamed module and the ca
     savedCategory: 'operations',
   });
 });
+
+for (const [source, title, integrationVersion] of [
+  ['telegram', 'Telegram', '2026-11-20-ns5-integration-v5'],
+  ['agendaClinica', 'Agenda clínica', '2026-09-12-ns5-integration-v2'],
+]) {
+  test(`the catalog round-trips the real ${source} L4 through the NS5 readers`, async () => {
+    const { remote } = installStor();
+    const moduleName = `${source}Copy`;
+    const folder = new URL(`${source}/`, SAMPLE_L4);
+    const original = globSync('**/*.defs.ts.txt', { cwd: fileURLToPath(folder) })
+      .map(file => ({ relativePath: file.slice(0, -'.txt'.length), content: readFileSync(new URL(file, folder), 'utf8') }));
+    const { bytes } = packCatalogModule({ projectId: SAMPLE_PROJECT, moduleName: source, files: original, generationChangeOpen: false });
+    const unpacked = unpackCatalogModule({ bytes, projectId: PROJECT, moduleName }).files;
+    assert.deepEqual(
+      unpacked.map(file => file.path).sort(),
+      original.map(file => `l4/${moduleName}/${file.relativePath}`).sort(),
+    );
+    await importModule(PROJECT, bytes, { module: moduleName, itemId: 'item-1', version: 'v1', title });
+    for (const { path, content } of unpacked) {
+      const key = `${PROJECT}:4:${path.slice(3, path.lastIndexOf('/'))}:${path.slice(path.lastIndexOf('/') + 1)}`;
+      assert.equal(remote[key], content, path);
+    }
+
+    const cardInput = catalogCardInputFromL4([
+      { relativePath: 'module.defs.ts', content: await readSourceText(moduleFile(moduleName)) },
+      { relativePath: 'integration.defs.ts', content: await readSourceText(integrationFile(moduleName)) },
+    ]);
+    assert.equal(cardInput.moduleName, moduleName);
+    assert.equal(cardInput.title, title);
+    assert.ok(cardInput.description);
+
+    const index = await readDefsJson<Ns5OntologyAnyIndex>(ontologyIndexFile(moduleName));
+    assert.ok(index);
+    const ids = ns5OntologyEntityIds(index);
+    assert.ok(ids.length);
+    const entities = await Promise.all(ids.map(async id => {
+      const entity = await readOntologyEntityAny(ontologyEntityFile(moduleName, id));
+      assert.ok(entity, id);
+      return entity;
+    }));
+    assert.deepEqual(ns5OntologyEntityViews(entities).map(entity => entity.entityId), ids);
+
+    const integration = await readDefsJson<Ns5IntegrationArtifact>(integrationFile(moduleName));
+    assert.ok(integration);
+    assert.equal(integration.moduleName, moduleName);
+    assert.equal(integration.schemaVersion, integrationVersion);
+    assert.ok(isNs5IntegrationSchemaVersion(integration.schemaVersion));
+    assert.deepEqual(await readNs5SiblingSystems([{ moduleName, roles: [], entities: [], events: [] }]), {
+      groups: [{ moduleName, systems: integration.externalSystems ?? [] }],
+      errors: [],
+    });
+
+    if (source === 'telegram') {
+      const bot = entities.find(entity => entity.entityId === 'TelegramBot');
+      assert.ok(bot && isNs5OntologyV3Entity(bot));
+      assert.equal(bot.record.fields.details?.fields?.accessKey?.display, 'onRequest');
+      assert.equal(Object.hasOwn(bot, 'businessHash'), false);
+      assert.equal(Object.hasOwn(integration, 'businessHash'), false);
+      assert.ok(integration.connections?.some(connection => connection.connectionId === 'telegram'));
+    } else {
+      const journey = await readDefsJson<Ns5JourneyArtifact & { businessHash?: string }>(journeyFile(moduleName, 'agendarConsulta'));
+      const legacySource = original.find(file => file.relativePath === 'journeys/agendarConsulta.defs.ts')?.content;
+      const legacyHash = legacySource?.match(/"businessHash": "(sha256:[a-f0-9]{64})"/u)?.[1];
+      assert.ok(legacyHash);
+      assert.equal(journey?.businessHash, legacyHash);
+      assert.ok(integration.outbound.some(item => item.id === 'confirmarConsulta'));
+    }
+  });
+}
 
 test('a dependency already declared in the project is not missing', async () => {
   const { files } = installStor();

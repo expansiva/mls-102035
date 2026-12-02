@@ -1,0 +1,243 @@
+/// <mls fileReference="_102047_/l4/telegram/integration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5IntegrationArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const telegramIntegration = {
+  "schemaVersion": "2026-11-20-ns5-integration-v5",
+  "moduleName": "telegram",
+  "inbound": [],
+  "outbound": [],
+  "plugins": [],
+  "connections": [
+    {
+      "connectionId": "cm",
+      "operationId": "listAgents",
+      "direction": "call",
+      "usedBy": [
+        "registerBot.createBot",
+        "changeBotAgent.changeAgent"
+      ],
+      "description": "Lists the cm agents so the admin can choose the one that answers a bot's conversations.",
+      "entityRefs": [
+        "CmAgent"
+      ],
+      "effect": "list"
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "channelMessageReceived",
+      "direction": "call",
+      "usedBy": [
+        "deliverIncomingMessage.deliverToCm"
+      ],
+      "description": "Delivers each accepted incoming text to the cm. No bot reference is sent to the cm: it receives the conversation reference, the bot's audience (employees sent as member, meetings as room, external customers as external), whether the chat is a person or a group, the author's Telegram account and name, the written time, which is the time Telegram gives the message, and the text. The author is never empty: when Telegram reports neither a person nor a sender chat, the author is the chat itself, with the chat identifier as its account and the conversation name as its name; when the author has no first or last name, user name or title, its name is the account identifier as text. The agent that answers goes in the context of the call, not inside the message. The cm recognises a repeated delivery by the bot together with the identifier Telegram gave to the message. The cm answers with its room and its reference for the message: the room is kept on the conversation the first time the cm answers, and the reference is kept in the audit record of that message as its cm reference, not on the conversation. That audit record keeps the same author, is written once, after the cm answers, and is never changed. When the cm cannot be reached or does not accept the delivery, the entry does not fail: the audit record is written with the result failed and the reason and no cm reference, Telegram gets the same empty acknowledgement, and the message is not delivered again.",
+      "entityRefs": [
+        "TelegramConversation"
+      ],
+      "effect": "update"
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "sendChannelMessage",
+      "direction": "serve",
+      "usedBy": [
+        "The cm asks to send a text to a conversation. The module sends it through that conversation's bot to that chat only. Whenever the text is not sent, the cm is answered as refused, with the reason: when there is no conversation, the conversation is blocked or the bot is not active, and also when Telegram refuses the text or cannot be reached, in which case the reason is the one Telegram gave. There is no other answer for a request that will not be sent, and the cm must not repeat such a request. Only the audit record of the attempt differs: its result is refused when a rule of the module refused the text, and failed, with Telegram's reason, when Telegram refused the text or could not be reached. Every attempt adds one audit record with its result; whenever a bot is known, that audit record stays recorded: answering refused does not undo it. A repeated request with the same cm reference whose first attempt has an audit record gets the same answer as the first one and nothing is sent: the same identifier, or the same refusal. A request refused without an audit record (no conversation and no known bot) keeps no answer, and a repeat of it is evaluated again."
+      ],
+      "description": "The cm's request to send a text to a conversation, either as an answer or at any time (process sendCmMessage).",
+      "entityEffects": [
+        {
+          "entityId": "TelegramConversation",
+          "effects": [
+            "read"
+          ]
+        },
+        {
+          "entityId": "TelegramBot",
+          "effects": [
+            "read"
+          ]
+        },
+        {
+          "entityId": "MessageAudit",
+          "effects": [
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "setChannelConversationIdentity",
+      "direction": "serve",
+      "usedBy": [
+        "Sets the e-mail or platform record and the name to show that the cm reports on the conversation, or clears them so the conversation shows as Anonymous."
+      ],
+      "description": "The cm reports who the person of a conversation is, or clears it (process applyCmIdentity).",
+      "entityEffects": [
+        {
+          "entityId": "TelegramConversation",
+          "effects": [
+            "update"
+          ]
+        }
+      ]
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "disableChannel",
+      "direction": "serve",
+      "usedBy": [
+        "Blocks the named conversation or pauses the named bot, and records that the cm did it, when and why. Only the admin can undo it."
+      ],
+      "description": "The cm asks, in an extreme case, to block a conversation or pause a bot, giving the reason (process applyCmDisable).",
+      "entityEffects": [
+        {
+          "entityId": "TelegramConversation",
+          "effects": [
+            "update"
+          ]
+        },
+        {
+          "entityId": "TelegramBot",
+          "effects": [
+            "update"
+          ]
+        }
+      ]
+    },
+    {
+      "connectionId": "telegram",
+      "operationId": "checkBotIdentity",
+      "direction": "call",
+      "usedBy": [
+        "checkAndActivateBot.checkBot",
+        "checkAndActivateBot.activateBot",
+        "changeBotAccessKey.changeKey"
+      ],
+      "description": "Uses Telegram getMe to check who the bot is. The separate check action and activation save on the bot the name Telegram reports, the date of the check and its result (details.lastCheck); if the activation check fails, the bot is not activated and the reason is shown. In changeBotAccessKey, enterNewKey only extracts exactly one access key from the pasted text. It rejects text containing no access key or more than one, explains which case occurred, and does not call Telegram. changeKey calls getMe with the extracted new key before saving it. If validation fails, changeKey shows the reason, leaves the bot and its stored key unchanged, and does not call setWebhook. If validation succeeds, changeKey replaces the stored access key and calls setWebhook with the new key only if the bot is active. No other bot fields are changed by the key replacement.",
+      "entityRefs": [
+        "TelegramBot"
+      ],
+      "effect": "update"
+    },
+    {
+      "connectionId": "telegram",
+      "operationId": "setMessageDelivery",
+      "direction": "call",
+      "usedBy": [
+        "checkAndActivateBot.activateBot",
+        "changeBotAccessKey.changeKey"
+      ],
+      "description": "Activating a bot calls this operation. When changing an access key, changeKey calls it only after getMe successfully validates the new key and only if the bot is active. It receives the bot's identifier and access key (the new key for changeKey) and uses Telegram setWebhook to tell Telegram where to deliver the text messages people send to the bot. That delivery address carries the bot's identifier as its only parameter. The platform generates the incoming-message check value on the first activation of a bot and keeps it in the outside systems configuration. To change it, the admin deletes it there and activates a bot again.",
+      "entityRefs": [
+        "TelegramBot"
+      ],
+      "effect": "update"
+    },
+    {
+      "connectionId": "telegram",
+      "operationId": "sendText",
+      "direction": "call",
+      "usedBy": [
+        "sendCmMessage.sendAndRecord"
+      ],
+      "description": "Sends the cm's text through the conversation's bot to that conversation's chat, in parts when it is too long, and records the result in the audit. When Telegram refuses the text or cannot be reached, the cm is answered as refused with the reason Telegram gave, the audit record stays with the result failed and Telegram's reason, and the cm must not repeat the request.",
+      "entityRefs": [
+        "MessageAudit",
+        "TelegramBot"
+      ],
+      "effect": "create"
+    },
+    {
+      "connectionId": "telegram",
+      "operationId": "messageArrived",
+      "direction": "serve",
+      "usedBy": [
+        "Finds the bot only from the bot parameter of the address the message arrived on. An arrival whose address has no bot parameter, or names a bot the module does not have, is refused: no conversation is created, nothing goes to the cm and no audit record is written. A notice from Telegram that carries no message is answered with the empty acknowledgement and ignored: nothing is recorded. Otherwise finds or creates the conversation: a private chat is a person, any other chat is a group; its name is the chat title, without it the first and last name, without them the user name, without any of them the chat identifier as text. The author is never empty: it is the person Telegram reports as sender, or the sender chat when there is no person: the account is that identifier and the name is the first and last name, without them the user name, without them the title; when Telegram reports neither a person nor a sender chat, the author is the chat itself, its account is the chat identifier and its name is the name of the conversation; when the author has no first or last name, user name or title, its name is the account identifier as text. The audit record keeps the same author. The written time is the time Telegram gives the message, so the same message always arrives with the same written time. The dates of the first and last message of a conversation are derived from its messages and never written. An accepted text goes to the cm, and its audit record is written once, after the cm answers, with the reference the cm returned, and is never changed. A repeated message is recognised by the audit unique key (bot, incoming direction, Telegram message identifier, written time): when an audit record of the same message already exists, or the store refuses a second record with that key, the delivery ends as an acknowledged repeat. If two deliveries of the same message happen at once, both may call the cm, the cm gives the same answer, the audit key refuses the second record, and that delivery ends as an acknowledged repeat. When the cm cannot be reached or does not accept the delivery, the entry does not fail: it writes the audit record with the result failed and the reason and no cm reference, answers Telegram with the same empty acknowledgement, and the message is not delivered again. A message that is not text, or that comes to an inactive bot or a blocked conversation, is recorded as refused with the reason."
+      ],
+      "description": "A message a person or a group sent to one of the company's bots, delivered by Telegram to that bot's delivery address and checked against the incoming-message check value. The bot is known only from the bot parameter of that address, because Telegram does not say it in the message.",
+      "entityEffects": [
+        {
+          "entityId": "TelegramConversation",
+          "effects": [
+            "create",
+            "update"
+          ]
+        },
+        {
+          "entityId": "TelegramBot",
+          "effects": [
+            "read"
+          ]
+        },
+        {
+          "entityId": "MessageAudit",
+          "effects": [
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "connectionId": "telegram",
+      "operationId": "getDeliveryStatus",
+      "direction": "call",
+      "usedBy": [
+        "viewBotDeliveryStatus.reviewDeliveryStatus"
+      ],
+      "description": "Only a company admin can review delivery status. The screen sends only the reference of the opened bot. The module uses that reference to load the bot and read its stored details.accessKey server-side, then uses the key to read the current TelegramDeliveryStatus from Telegram on demand. The review returns only whether a delivery address is registered, how many messages are waiting, and the last delivery error with its date, if any. The company admin sees the last delivery error text exactly as Telegram reports it, without cleaning, masking, shortening, or replacement. No delivery status is stored on the bot or anywhere else in the module.",
+      "entityRefs": [
+        "TelegramDeliveryStatus",
+        "TelegramBot"
+      ],
+      "effect": "read"
+    }
+  ],
+  "externalSystems": [
+    {
+      "id": "telegram",
+      "title": "Telegram",
+      "description": "Telegram's messaging service, which hosts the company's bots. The module asks Telegram who a bot is, tells Telegram where to deliver the text messages people send to a bot, sends texts to the chat of a conversation, and receives the text messages people write to the bots. Each bot's access key is its Telegram bot token. The module stores it with the bot and uses it on the server to call Telegram.",
+      "settings": [
+        {
+          "id": "incomingMessageSecret",
+          "title": "Incoming-message check value",
+          "description": "The incoming-message check value is shared across the module and used to check that incoming messages come from Telegram. The platform generates it on the first activation of a bot and keeps it in the outside systems configuration. To change it, the admin deletes it there and activates a bot again.",
+          "secret": true,
+          "generated": true
+        }
+      ],
+      "operations": [
+        {
+          "operationId": "checkBotIdentity",
+          "direction": "call",
+          "description": "Asks Telegram who the bot is, using the bot's access key. Telegram answers with the name it has for the bot, or says the check failed."
+        },
+        {
+          "operationId": "setMessageDelivery",
+          "direction": "call",
+          "description": "Using the bot's access key, tells Telegram where to deliver the messages people send to this bot (text messages only). The delivery address carries the bot's identifier as its only parameter."
+        },
+        {
+          "operationId": "sendText",
+          "direction": "call",
+          "description": "Sends a text through a bot to one Telegram chat. A long text is sent in parts, in order. It returns, in the order of sending, the identifier Telegram gave to each part sent, and the reason when a part fails (the parts after it are not attempted)."
+        },
+        {
+          "operationId": "messageArrived",
+          "direction": "serve",
+          "description": "Telegram delivers a message a person or a group sent to one of the bots, to that bot's delivery address: the chat, the author, when it was written, the text and the identifier Telegram gave to the message. The message does not name the bot; the bot parameter of the address does. A notice that carries no message is answered with the empty acknowledgement and nothing is recorded."
+        },
+        {
+          "operationId": "getDeliveryStatus",
+          "direction": "call",
+          "description": "Using the bot's access key, asks Telegram for the bot's delivery status: whether a delivery address is registered, how many messages are waiting, and the last delivery error with its date."
+        }
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5IntegrationArtifact>;
+
+export type TelegramIntegrationType = typeof telegramIntegration;
+
+export default telegramIntegration;
