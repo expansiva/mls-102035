@@ -42,6 +42,16 @@ export interface ExternalEntityCheckResult {
 interface ParsedField {
   name: string;
   typeText: string;
+  /** Declared with `?`: the outside system may leave it out. */
+  optional: boolean;
+}
+
+/** One field an operation of a catalog returns, as `parseCatalogOutputFieldDetails` reads it from the catalog source. */
+export interface CatalogOutputField {
+  name: string;
+  /** The type as written in the source, with no trailing `;` or `,`. */
+  type: string;
+  optional: boolean;
 }
 
 interface ParsedInterface {
@@ -50,6 +60,14 @@ interface ParsedInterface {
 }
 
 export function parseCatalogOutputFields(sourceText: string): Record<string, string[]> {
+  const details = parseCatalogOutputFieldDetails(sourceText);
+  const fieldsByType: Record<string, string[]> = {};
+  for (const [name, fields] of Object.entries(details)) fieldsByType[name] = fields.map(field => field.name);
+  return fieldsByType;
+}
+
+/** The same fields as `parseCatalogOutputFields`, in the same order, with the type and whether the field is optional. One parser. */
+export function parseCatalogOutputFieldDetails(sourceText: string): Record<string, CatalogOutputField[]> {
   const interfaces = new Map<string, ParsedInterface>();
   const typeNames: string[] = [];
   const scanner = new SourceScanner(sourceText);
@@ -77,8 +95,14 @@ export function parseCatalogOutputFields(sourceText: string): Record<string, str
     scanner.stepTopLevel();
   }
 
-  const fieldsByType: Record<string, string[]> = {};
-  for (const name of interfaces.keys()) fieldsByType[name] = resolveFields(name, interfaces, new Set(), true);
+  const fieldsByType: Record<string, CatalogOutputField[]> = {};
+  for (const name of interfaces.keys()) {
+    fieldsByType[name] = resolveFields(name, interfaces, new Set(), true).map(field => ({
+      name: field.name,
+      type: field.typeText.trim().replace(/[;,]$/, '').trim(),
+      optional: field.optional,
+    }));
+  }
   for (const name of typeNames) {
     if (fieldsByType[name] === undefined) fieldsByType[name] = [];
   }
@@ -133,7 +157,8 @@ export function checkExternalEntities(input: ExternalEntityCheckInput): External
   return { errors, warnings };
 }
 
-function unwrapOutputType(outputType: string): string {
+/** `Promise<X[]>`, `X[]` or `X` as the name of the type whose fields the operation returns. */
+export function unwrapOutputType(outputType: string): string {
   let name = outputType.trim();
   let previous = '';
   while (name !== previous) {
@@ -149,22 +174,22 @@ function resolveFields(
   interfaces: Map<string, ParsedInterface>,
   seen: Set<string>,
   followRefs: boolean,
-): string[] {
+): ParsedField[] {
   const item = interfaces.get(name);
   if (!item || seen.has(name)) return [];
   seen.add(name);
-  const names: string[] = [];
+  const fields: ParsedField[] = [];
   for (const parent of item.parents) {
-    for (const field of resolveFields(parent, interfaces, seen, followRefs)) pushUnique(names, field);
+    for (const field of resolveFields(parent, interfaces, seen, followRefs)) pushUnique(fields, field);
   }
   for (const field of item.fields) {
-    pushUnique(names, field.name);
+    pushUnique(fields, field);
     if (!followRefs) continue;
     const ref = referencedType(field.typeText);
     if (!ref || ref === name) continue;
-    for (const nested of resolveFields(ref, interfaces, new Set(), false)) pushUnique(names, nested);
+    for (const nested of resolveFields(ref, interfaces, new Set(), false)) pushUnique(fields, nested);
   }
-  return names;
+  return fields;
 }
 
 /** `X` or `X[]` (one or more). Anything else, including an object literal, is not a type in this text. */
@@ -176,8 +201,8 @@ function referencedType(typeText: string): string {
   return name;
 }
 
-function pushUnique(names: string[], field: string): void {
-  if (!names.includes(field)) names.push(field);
+function pushUnique(fields: ParsedField[], field: ParsedField): void {
+  if (!fields.some(item => item.name === field.name)) fields.push(field);
 }
 
 function readInterface(scanner: SourceScanner, interfaces: Map<string, ParsedInterface>): void {
@@ -355,13 +380,15 @@ class SourceScanner {
         name = this.readIdent();
         this.skipTrivia();
       }
+      let optional = false;
       if (this.peek() === '?') {
+        optional = true;
         this.advance();
         this.skipTrivia();
       }
       if (this.peek() === ':') {
         this.advance();
-        fields.push({ name, typeText: this.takeMemberType() });
+        fields.push({ name, typeText: this.takeMemberType(), optional });
         continue;
       }
       if (this.peek() === '(') this.skipMemberTail();

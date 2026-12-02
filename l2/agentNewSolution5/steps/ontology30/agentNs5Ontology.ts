@@ -10,7 +10,8 @@ import { resolvePlatformEntity } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import type { MdmSubtypeName } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { readNs5Actors } from '/_102035_/l2/agentNewSolution5/helpers/ns5Actors.js';
 import { formatNs5Siblings, readNs5Siblings, readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
-import { ns5ConnectionCatalogs } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
+import { ns5ConnectionCatalogs, readNs5ConnectionSources } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
+import { formatNs5ExternalCatalogFields } from '/_102035_/l2/solution/helpers/externalCatalogFields.js';
 import {
   NS5_AGENT_NAME,
   createNs5RetryStep,
@@ -222,6 +223,8 @@ export function buildNs5OntologyEntityHumanPrompt(input: {
   /** The catalog of the entity's family: the platform record on a role, `tdm`/`ddm` on a table. */
   startingPoint?: string;
   platformCatalog: string;
+  /** An external entity of a platform catalog: what the query operations of that connection return (`formatNs5ExternalCatalogFields`). */
+  externalCatalogFields?: string;
   gateFeedback?: string;
   previousDraft?: unknown;
 }): string {
@@ -262,6 +265,7 @@ export function buildNs5OntologyEntityHumanPrompt(input: {
       connectionId: item.connectionId,
     }))),
     '',
+    input.externalCatalogFields || '',
     input.startingPoint || '',
     // A role's starting point IS the platform record, so the catalog would repeat it. A table now has a
     // starting point of its own and still needs the catalog: the value types it may reuse (`of`) and the
@@ -411,10 +415,18 @@ async function buildEntityPrompt(
     entityId,
     startingPoint: startingPointFor(frozen, parsed.moduleName),
     platformCatalog: formatNs5PlatformCatalog(mdm),
+    externalCatalogFields: await externalCatalogFieldsFor(frozen),
     gateFeedback: ns5EntityGateFeedback(parsed, entityId),
     previousDraft: previous,
   });
   return promptReady(context, parentStep, hookSequential, args, await ontologySystemPrompt(prompt), humanPrompt, tool);
+}
+
+/** The delivered fields of the platform catalog an external entity reads from; empty for any other entity. */
+async function externalCatalogFieldsFor(entity: Ns5OntologyV3PlanDraft['entities'][number]): Promise<string> {
+  if (entity.kind !== 'external' || !entity.connectionId) return '';
+  const sources = await readNs5ConnectionSources([entity.connectionId]);
+  return formatNs5ExternalCatalogFields(entity.connectionId, sources[entity.connectionId] || '');
 }
 
 /**

@@ -19,3 +19,13 @@ void test('l4_p4_248: the external entity prompt says its record.fields has the 
   assert.ok(at >= 0);
   assert.ok(prompt.slice(at + view.length).trimStart().startsWith(added));
 });
+
+void test('l4_p4_251: the external entity prompt says the fields are named as the outside system delivers them, once, after the reference item', () => {
+  const prompt = withNs5LifecycleForm(readFileSync(path.join(HERE, 'promptEntity.md'), 'utf8'));
+  const before = 'That reference is `type: "string"`, kept exactly as the outside system gives it.';
+  const added = '- The fields of an outside record are named as the outside system delivers them, from the list of what its operations return; a field it does not deliver is not a field of the record.';
+  assert.equal(prompt.split(added).length - 1, 1);
+  const at = prompt.indexOf(before);
+  assert.ok(at >= 0);
+  assert.ok(prompt.slice(at + before.length).trimStart().startsWith(added));
+});
