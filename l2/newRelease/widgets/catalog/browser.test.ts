@@ -32,7 +32,12 @@ try {
       return { CATALOG_IMPORT_MODULE_EXISTS, CATALOG_IMPORT_DRAFT_SAVE_FAILED, CatalogImportRefusal, importModule: (...args: Parameters<ImportModule>) => importModule(...args) };
     }
     if (request === '/_102035_/l2/solution/fs.js') {
-      return { liveFiles: (files: Record<string, { status?: string }>) => Object.values(files).filter(file => file.status !== 'deleted') };
+      return {
+        liveFiles: (files: Record<string, { status?: string }>) => Object.values(files).filter(file => file.status !== 'deleted'),
+        fileExists: ({ project, level, folder, shortName, extension }: import('/_102035_/l2/solution/fs.js').Ns5FileInfo) =>
+          Object.values(mls.stor.files).some(file => file?.status !== 'deleted' && file?.project === project
+            && file.level === level && file.folder === folder && file.shortName === shortName && file.extension === extension),
+      };
     }
     if (request === '/_102027_/l2/serviceBase.js') return { ServiceBase: class { requestUpdate() {} } };
     if (request === '/_102035_/l2/newRelease/helpers/l4Reader.js') return { listNs5ModuleSummaries: () => listModules.current() };
@@ -216,6 +221,9 @@ test('suggests the catalog slug, downloads once, and selects the new module only
     started.resolve();
     await finish.promise;
     modules.push({ name: meta.module, title: meta.title, status: 'unknown', module: {} });
+    Object.assign(mls.stor.files, {
+      origin: { project, level: 4, folder: `${meta.module}/pipeline/catalog`, shortName: 'origin', extension: '.json', status: 'nochange' },
+    });
     return { missing: ['mail'] };
   };
   const operation = browser['copy']();

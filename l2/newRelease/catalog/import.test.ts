@@ -14,8 +14,10 @@ function installStor() {
   const windowEvents = new EventTarget();
   Object.defineProperty(globalThis, 'window', { value: windowEvents, configurable: true });
   const files: Record<string, any> = {};
+  const remote: Record<string, string | Blob | null> = {};
   const writes: Array<{ comment: string | null; contents: Record<string, string | Blob | null> }> = [];
   const driver = { save: async (_contents: typeof writes[number]['contents']): Promise<mls.stor.ISetContentsResult[]> => [{ project: PROJECT, result: true }] };
+  const local = { remove: (_key: string): boolean => true };
   const keyOf = (info: { project: number; level: number; folder?: string; shortName: string; extension: string }) =>
     `${info.project}:${info.level}:${info.folder || ''}:${info.shortName}${info.extension}`;
   (globalThis as any).mls = {
@@ -34,14 +36,16 @@ function installStor() {
           contents[keyOf(file)] = (await file.getValueInfo!()).content;
         }
         writes.push({ comment, contents });
-        return driver.save(contents);
+        const results = await driver.save(contents);
+        if (results.length === 1 && results[0].project === PROJECT && results[0].result) Object.assign(remote, contents);
+        return results;
       },
       addOrUpdateFile: async (info: any) => {
         const key = keyOf(info);
         const file = {
           ...info,
           status: 'new',
-          getContent: async () => files[key]?.content || '',
+          getContent: async () => file.inLocalStorage ? file.content : remote[key],
         };
         files[key] = file;
         return file;
@@ -51,13 +55,17 @@ function installStor() {
           if (String(value.content).includes('FAIL_WRITE')) throw new Error('disk full');
           file.inLocalStorage = Boolean(value.content);
           if (value.content) files[keyOf(file)].content = value.content;
-          else delete files[keyOf(file)].content;
+          else {
+            if (!local.remove(keyOf(file))) return false;
+            delete files[keyOf(file)].content;
+          }
+          return true;
         },
         deleteFile: async (file: any) => { delete files[keyOf(file)]; },
       },
     },
   };
-  return { files, writes, driver, windowEvents };
+  return { files, remote, writes, driver, local, windowEvents };
 }
 
 function zip(files: Array<{ relativePath: string; content: string }>): Uint8Array {
@@ -79,7 +87,7 @@ const INTEGRATION = [
 ].join('\n');
 
 test('only the new files and their origin are saved to the draft', async () => {
-  const { files, writes, windowEvents } = installStor();
+  const { files, remote, writes, windowEvents } = installStor();
   const recounted: number[] = [];
   windowEvents.addEventListener('collabDraftRecount', event => recounted.push((event as CustomEvent<{ project: number }>).detail.project));
   files[`${PROJECT}:4:other:notes.md`] = {
@@ -91,22 +99,32 @@ test('only the new files and their origin are saved to the draft', async () => {
     { relativePath: 'empty.md', content: '' },
   ]), { module: 'sample', itemId: 'item-1', version: 'v2', title: 'Sample title' });
   assert.deepEqual(result.missing, ['billing', 'stripe', 'telegram']);
-  const origin = JSON.parse(files[`${PROJECT}:4:sample/pipeline/catalog:origin.json`].content);
+  const originFile = files[`${PROJECT}:4:sample/pipeline/catalog:origin.json`];
+  const originText = await originFile.getContent();
+  const origin = JSON.parse(originText);
   assert.equal(origin.item, 'item-1');
   assert.equal(origin.version, 'v2');
   assert.equal(origin.title, 'Sample title');
   assert.match(origin.date, /^\d{4}-\d{2}-\d{2}T/);
-  assert.match(files[`${PROJECT}:4:sample:module.defs.ts`].content, /"moduleName": "sample"/);
+  assert.match(await files[`${PROJECT}:4:sample:module.defs.ts`].getContent(), /"moduleName": "sample"/);
   assert.deepEqual(writes, [{
     comment: 'Copy catalog module sample',
     contents: {
       [`${PROJECT}:4:sample:module.defs.ts`]: MODULE,
       [`${PROJECT}:4:sample:integration.defs.ts`]: INTEGRATION,
       [`${PROJECT}:4:sample:empty.md`]: '',
-      [`${PROJECT}:4:sample/pipeline/catalog:origin.json`]: files[`${PROJECT}:4:sample/pipeline/catalog:origin.json`].content,
+      [`${PROJECT}:4:sample/pipeline/catalog:origin.json`]: originText,
     },
   }]);
   assert.deepEqual(collectEditedFiles(files, PROJECT), [files[`${PROJECT}:4:other:notes.md`]]);
+  const reloaded = { ...files };
+  for (const key of Object.keys(remote)) {
+    assert.equal(files[key].status, 'nochange');
+    assert.equal(files[key].inLocalStorage, false);
+    assert.equal(files[key].content, undefined);
+    reloaded[key] = { ...files[key], inLocalStorage: Object.hasOwn(files[key], 'content') };
+  }
+  assert.deepEqual(collectEditedFiles(reloaded, PROJECT), [files[`${PROJECT}:4:other:notes.md`]]);
   assert.deepEqual(recounted, [PROJECT]);
 });
 
@@ -188,12 +206,14 @@ test('a refused, unconfirmed, or interrupted draft write leaves the complete cop
   }
 });
 
-test('local bookkeeping errors do not undo a confirmed draft copy', async t => {
-  const { files, writes } = installStor();
+test('a local removal failure keeps that local file and does not undo the confirmed draft copy', async t => {
+  const { files, remote, writes, local } = installStor();
   const logged = t.mock.method(console, 'error', () => {});
-  (globalThis as any).mls.editor = {
-    getKeyModel: () => 'broken-model',
-    models: new Proxy({}, { get() { throw new Error('Model unavailable'); } }),
+  const moduleKey = `${PROJECT}:4:persistedCopy:module.defs.ts`;
+  const originKey = `${PROJECT}:4:persistedCopy/pipeline/catalog:origin.json`;
+  local.remove = key => {
+    if (key === moduleKey) throw new Error('IndexedDB unavailable');
+    return true;
   };
 
   const result = await importModule(PROJECT, zip([{ relativePath: 'module.defs.ts', content: MODULE }]), {
@@ -202,6 +222,24 @@ test('local bookkeeping errors do not undo a confirmed draft copy', async t => {
 
   assert.deepEqual(result.missing, []);
   assert.equal(writes.length, 1);
-  assert.equal(files[`${PROJECT}:4:persistedCopy:module.defs.ts`].inLocalStorage, true);
+  assert.equal(files[moduleKey].inLocalStorage, true);
+  assert.equal(files[moduleKey].content, remote[moduleKey]);
+  assert.equal(files[originKey].inLocalStorage, false);
+  assert.equal(await files[originKey].getContent(), remote[originKey]);
   assert.equal(logged.mock.callCount(), 1);
+});
+
+test('a local edit made during the remote save is kept', async () => {
+  const { files, remote, driver } = installStor();
+  const moduleKey = `${PROJECT}:4:sample:module.defs.ts`;
+  driver.save = async () => {
+    files[moduleKey].content = 'Concurrent local edit';
+    return [{ project: PROJECT, result: true }];
+  };
+  await importModule(PROJECT, zip([{ relativePath: 'module.defs.ts', content: MODULE }]), {
+    module: 'sample', itemId: 'item-1', version: 'v1', title: 'Sample',
+  });
+  assert.equal(remote[moduleKey], MODULE);
+  assert.equal(await files[moduleKey].getContent(), 'Concurrent local edit');
+  assert.deepEqual(collectEditedFiles(files, PROJECT), [files[moduleKey]]);
 });
