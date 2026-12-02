@@ -3,7 +3,7 @@
 import { html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { StateLitElement } from '/_102029_/l2/stateLitElement.js';
-import { CATALOG_IMPORT_MODULE_EXISTS, CatalogImportRefusal, importModule } from '/_102035_/l2/newRelease/catalog/import.js';
+import { CATALOG_IMPORT_DRAFT_SAVE_FAILED, CATALOG_IMPORT_MODULE_EXISTS, CatalogImportRefusal, importModule } from '/_102035_/l2/newRelease/catalog/import.js';
 import { liveFiles } from '/_102035_/l2/solution/fs.js';
 import { appendPage, catalogRequest, emptyCatalogFilters, searchBody, type CatalogCard, type CatalogDetail, type CatalogFacets, type CatalogFilters, type CatalogPage } from './browserCore.js';
 
@@ -23,6 +23,7 @@ const copyWords = {
     transport: 'The catalog could not be reached.', download: 'Could not download the catalog package.',
     invalidPackage: 'The downloaded package is invalid.',
     importFailed: 'The module could not be imported. The download may already have counted a copy.',
+    draftSaveFailed: 'The full module is available only in this browser. The project draft did not confirm the save. The download may already have counted a copy.',
     importExists: 'The name was taken during the download. Choose another name.',
     selectFailed: 'The module was imported, but could not be selected.',
   },
@@ -35,6 +36,7 @@ const copyWords = {
     transport: 'Não foi possível conectar ao catálogo.', download: 'Não foi possível baixar o pacote do catálogo.',
     invalidPackage: 'O pacote baixado é inválido.',
     importFailed: 'Não foi possível importar o módulo. O download já pode ter contado uma cópia.',
+    draftSaveFailed: 'O módulo completo está disponível somente neste navegador. O rascunho do projeto não confirmou o salvamento. O download já pode ter contado uma cópia.',
     importExists: 'O nome foi ocupado durante o download. Escolha outro nome.',
     selectFailed: 'O módulo foi importado, mas não foi possível selecioná-lo.',
   },
@@ -47,6 +49,7 @@ const copyWords = {
     transport: 'No se pudo conectar con el catálogo.', download: 'No se pudo descargar el paquete del catálogo.',
     invalidPackage: 'El paquete descargado no es válido.',
     importFailed: 'No se pudo importar el módulo. Es posible que la descarga ya haya contabilizado una copia.',
+    draftSaveFailed: 'El módulo completo está disponible solo en este navegador. El borrador del proyecto no confirmó el guardado. Es posible que la descarga ya haya contabilizado una copia.',
     importExists: 'El nombre se ocupó durante la descarga. Elige otro nombre.',
     selectFailed: 'El módulo se importó, pero no se pudo seleccionar.',
   },
@@ -263,6 +266,8 @@ export class NewReleaseCatalogBrowser102035 extends StateLitElement {
         if (this.copyImported) this.copyError = w.selectFailed;
         else if (error instanceof CatalogImportRefusal && error.code === CATALOG_IMPORT_MODULE_EXISTS) {
           this.copyError = `${w.importExists} ${w.importFailed}`;
+        } else if (error instanceof CatalogImportRefusal && error.code === CATALOG_IMPORT_DRAFT_SAVE_FAILED) {
+          this.copyError = w.draftSaveFailed;
         } else this.copyError = w.importFailed;
       }
     } catch {

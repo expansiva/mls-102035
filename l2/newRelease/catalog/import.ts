@@ -1,11 +1,14 @@
 /// <mls fileReference="_102035_/l2/newRelease/catalog/import.ts" enhancement="_blank"/>
 
+import { afterDraftSave, holdCapturedDraftText } from '/_102020_/l2/aura/helpers/draftPanelCore.js';
 import { createStorFile, deleteFile } from '/_102027_/l2/libStor.js';
+import { requestDraftRecount } from '/_102033_/l2/cbe/studioDraftFiles.js';
 import { catalogCardInputFromL4 } from '/_102035_/l2/newRelease/catalog/card.js';
 import { unpackCatalogModule } from '/_102035_/l2/newRelease/catalog/unpack.js';
 import { fileExists, liveFiles, type Ns5FileInfo, type Ns5LiveFileRecord } from '/_102035_/l2/solution/fs.js';
 
 export const CATALOG_IMPORT_MODULE_EXISTS = 'CATALOG_IMPORT_MODULE_EXISTS';
+export const CATALOG_IMPORT_DRAFT_SAVE_FAILED = 'CATALOG_IMPORT_DRAFT_SAVE_FAILED';
 
 const COMPOUND_EXTENSIONS = ['.defs.ts', '.test.ts', '.d.ts', '.json', '.ts', '.md', '.less', '.html'];
 
@@ -37,7 +40,7 @@ export class CatalogImportRefusal extends Error {
   }
 }
 
-/** Writes an unpacked catalog module and records where the copy came from. */
+/** Writes an unpacked catalog module and its origin to the project draft. */
 export async function importModule(project: number, zip: Uint8Array, meta: CatalogImportMeta): Promise<CatalogImportResult> {
   if (!Number.isInteger(project) || project <= 0) {
     throw new Error('Catalog import needs a positive project id.');
@@ -48,33 +51,64 @@ export async function importModule(project: number, zip: Uint8Array, meta: Catal
   }
   const card = catalogCardInputFromL4(unpacked.files.map(file => ({ relativePath: file.path, content: file.content })));
   const present = await dependenciesPresent(project);
-  const written: mls.stor.IFileInfo[] = [];
+  const written: Array<{ file: mls.stor.IFileInfo; content: string }> = [];
+  const origin: CatalogOrigin = {
+    item: meta.itemId,
+    version: meta.version,
+    title: meta.title,
+    date: new Date().toISOString(),
+  };
+  const copy = [...unpacked.files, {
+    path: `l4/${meta.module.trim()}/pipeline/catalog/origin.json`,
+    content: `${JSON.stringify(origin, null, 2)}\n`,
+  }];
   try {
-    for (const file of unpacked.files) {
-      written.push(await writeOne(project, file.path, file.content));
+    for (const { path, content } of copy) {
+      written.push({ file: await writeOne(project, path, content), content });
     }
-    const origin: CatalogOrigin = {
-      item: meta.itemId,
-      version: meta.version,
-      title: meta.title,
-      date: new Date().toISOString(),
-    };
-    written.push(await writeOne(
-      project,
-      `l4/${meta.module.trim()}/pipeline/catalog/origin.json`,
-      `${JSON.stringify(origin, null, 2)}\n`,
-    ));
   } catch (error) {
-    await rollback(written);
+    await rollback(written.map(({ file }) => file));
     throw error;
   }
+  // Route the copy to the draft and supply its exact text, including empty files.
+  // Keep the live file entries available locally even if the driver writes only part of the batch.
+  const payload = written.map(({ file, content }): mls.stor.IFileInfo => ({
+    ...file,
+    inLocalStorage: false,
+    getContent: async () => content,
+    getValueInfo: async () => ({ content, contentType: 'string' }),
+  }));
+  try {
+    const results = await mls.stor.setContents(payload, `Copy catalog module ${meta.module.trim()}`);
+    if (results.length !== 1 || results[0].project !== project || results[0].result !== true) {
+      throw new Error('The project draft did not confirm the catalog copy.');
+    }
+  } catch (error) {
+    console.error('[catalog] could not save the copy to the project draft', error);
+    throw new CatalogImportRefusal(CATALOG_IMPORT_DRAFT_SAVE_FAILED, 'The catalog copy was kept in the browser.');
+  }
+  for (const { file, content } of written) {
+    if (!file.inLocalStorage) continue;
+    try {
+      holdCapturedDraftText(file, content);
+      await afterDraftSave(file);
+    } catch (error) {
+      console.error('[catalog] could not update local state for a saved draft file', error);
+    }
+  }
+  requestDraftRecount(project);
   return { missing: card.dependencies.filter(id => !present.has(id)) };
 }
 
 async function writeOne(project: number, path: string, content: string): Promise<mls.stor.IFileInfo> {
   const info = fileInfo(project, path);
   try {
-    return await createStorFile({ ...info, source: content, status: 'new' }, false, false, false);
+    const file = await createStorFile({ ...info, source: content, status: 'new' }, false, false, false);
+    if (content === '') {
+      // Local storage treats an empty string as a deletion. Keep a zero-byte recovery copy.
+      await mls.stor.localStor.setContent(file, { content: new Blob([]), contentType: 'blob' });
+    }
+    return file;
   } catch (error) {
     const stored = mls.stor.files[mls.stor.getKeyToFile(info)];
     if (stored) {

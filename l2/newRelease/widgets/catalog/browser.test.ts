@@ -7,8 +7,10 @@ import { appendPage, catalogRequest, emptyCatalogFilters, searchBody, type Catal
 
 type ImportModule = typeof import('../../catalog/import.js').importModule;
 let importModule: ImportModule;
+const CATALOG_IMPORT_MODULE_EXISTS = 'CATALOG_IMPORT_MODULE_EXISTS';
+const CATALOG_IMPORT_DRAFT_SAVE_FAILED = 'CATALOG_IMPORT_DRAFT_SAVE_FAILED';
 class CatalogImportRefusal extends Error {
-  readonly code = 'CATALOG_IMPORT_MODULE_EXISTS';
+  constructor(readonly code = CATALOG_IMPORT_MODULE_EXISTS) { super(code); }
 }
 const listModules = { current: async () => [] as Array<{ name: string; title: string; status: string; module: object }> };
 
@@ -27,7 +29,7 @@ try {
       return { customElement: decorator, property: decorator, state: decorator };
     }
     if (request === '/_102035_/l2/newRelease/catalog/import.js') {
-      return { CATALOG_IMPORT_MODULE_EXISTS: 'CATALOG_IMPORT_MODULE_EXISTS', CatalogImportRefusal, importModule: (...args: Parameters<ImportModule>) => importModule(...args) };
+      return { CATALOG_IMPORT_MODULE_EXISTS, CATALOG_IMPORT_DRAFT_SAVE_FAILED, CatalogImportRefusal, importModule: (...args: Parameters<ImportModule>) => importModule(...args) };
     }
     if (request === '/_102035_/l2/solution/fs.js') {
       return { liveFiles: (files: Record<string, { status?: string }>) => Object.values(files).filter(file => file.status !== 'deleted') };
@@ -323,5 +325,17 @@ test('a local import failure warns that the download may already have counted a 
   importModule = async () => { throw new CatalogImportRefusal(); };
   await browser['copy']();
   assert.match(browser['copyError'], /ocupado.*já pode ter contado/);
+  assert.equal(selected(), undefined);
+});
+
+test('a draft write failure shows the browser recovery warning without selecting the module', async t => {
+  installMlsStub();
+  const { browser, start, selected } = copyBrowser();
+  start();
+  t.mock.method(globalThis, 'fetch', async () => Response.json(download));
+  importModule = async () => { throw new CatalogImportRefusal(CATALOG_IMPORT_DRAFT_SAVE_FAILED); };
+  await browser['copy']();
+  assert.match(browser['copyError'], /somente neste navegador.*rascunho.*já pode ter contado/);
+  assert.equal(browser['copyImported'], false);
   assert.equal(selected(), undefined);
 });
