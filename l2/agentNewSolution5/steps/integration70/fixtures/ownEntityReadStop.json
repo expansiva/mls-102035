@@ -1,0 +1,274 @@
+{
+  "note": "integration70 output of the stopped run (d83d5ac7), with the journey steps and entities it was checked against",
+  "connections": [
+    {
+      "connectionId": "cm",
+      "operationId": "listAgents",
+      "direction": "call",
+      "effect": "list",
+      "usedBy": [
+        "createTask.fillTask",
+        "taskLifecycleFlow.createTheTask"
+      ],
+      "entityRefs": [
+        "Agent"
+      ],
+      "description": "Lists the agents of the organization in the cm so an agent can be chosen as the creator of a task."
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "readAgent",
+      "direction": "call",
+      "effect": "read",
+      "usedBy": [
+        "workOnTask.sendToReview",
+        "reviewTask.openReviewTask",
+        "reviewTask.decideReview",
+        "taskLifecycleFlow.reviewTheTask"
+      ],
+      "entityRefs": [
+        "Agent"
+      ],
+      "description": "Reads the agent that created the task to learn the person responsible for it, who reviews the task and is told when it goes to review."
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "notifyPerson",
+      "direction": "call",
+      "effect": "read",
+      "usedBy": [
+        "createTask.fillTask",
+        "workOnTask.sendToReview",
+        "reviewTask.returnTask",
+        "creatorReassignOrCancel.creatorReassign",
+        "managerReassignOrCancel.managerReassign",
+        "taskLifecycleFlow.createTheTask",
+        "taskLifecycleFlow.workTheTask",
+        "taskLifecycleFlow.reviewTheTask",
+        "taskLifecycleFlow.creatorDecision",
+        "taskLifecycleFlow.managerDecision",
+        "dailyDueTasksNotice.reviewDueTasks"
+      ],
+      "entityRefs": [
+        "Task"
+      ],
+      "description": "Asks the cm to tell a person about a task: the responsible person when the task is created or reassigned, the reviewer when it goes to review, the responsible person when it is returned, and each responsible person every day at 8:00 with their open tasks due today or late."
+    }
+  ],
+  "steps": [
+    {
+      "journeyId": "configureParticipants",
+      "stepId": "locateUser",
+      "kind": "locate",
+      "entityId": "Participant"
+    },
+    {
+      "journeyId": "configureParticipants",
+      "stepId": "addParticipant",
+      "kind": "act",
+      "entityId": "Participant"
+    },
+    {
+      "journeyId": "configureParticipants",
+      "stepId": "setMarks",
+      "kind": "act",
+      "entityId": "Participant"
+    },
+    {
+      "journeyId": "maintainLists",
+      "stepId": "locateList",
+      "kind": "locate",
+      "entityId": "TaskList"
+    },
+    {
+      "journeyId": "maintainLists",
+      "stepId": "createList",
+      "kind": "act",
+      "entityId": "TaskList"
+    },
+    {
+      "journeyId": "maintainLists",
+      "stepId": "editList",
+      "kind": "act",
+      "entityId": "TaskList"
+    },
+    {
+      "journeyId": "createTask",
+      "stepId": "fillTask",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "createTask",
+      "stepId": "addChecklistItems",
+      "kind": "act",
+      "entityId": "ChecklistItem"
+    },
+    {
+      "journeyId": "workOnTask",
+      "stepId": "openAssignedTask",
+      "kind": "inspect",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "workOnTask",
+      "stepId": "startTask",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "workOnTask",
+      "stepId": "markChecklistResult",
+      "kind": "act",
+      "entityId": "ChecklistItem"
+    },
+    {
+      "journeyId": "workOnTask",
+      "stepId": "sendToReview",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "reviewTask",
+      "stepId": "openReviewTask",
+      "kind": "inspect",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "reviewTask",
+      "stepId": "decideReview",
+      "kind": "decide",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "reviewTask",
+      "stepId": "acceptTask",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "reviewTask",
+      "stepId": "returnTask",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "resumeReturnedTask",
+      "stepId": "openReturnedTask",
+      "kind": "inspect",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "resumeReturnedTask",
+      "stepId": "resumeTask",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "consultMyTasks",
+      "stepId": "listMyTasks",
+      "kind": "locate",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "consultMyTasks",
+      "stepId": "inspectMyTask",
+      "kind": "inspect",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "editTaskFields",
+      "stepId": "findTaskToEdit",
+      "kind": "locate",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "editTaskFields",
+      "stepId": "updateTask",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "creatorReassignOrCancel",
+      "stepId": "findCreatedTask",
+      "kind": "locate",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "creatorReassignOrCancel",
+      "stepId": "decideCreatorAction",
+      "kind": "decide",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "creatorReassignOrCancel",
+      "stepId": "creatorReassign",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "creatorReassignOrCancel",
+      "stepId": "creatorCancel",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "followAllTasks",
+      "stepId": "filterAllTasks",
+      "kind": "locate",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "followAllTasks",
+      "stepId": "inspectTask",
+      "kind": "inspect",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "managerReassignOrCancel",
+      "stepId": "findAnyTask",
+      "kind": "locate",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "managerReassignOrCancel",
+      "stepId": "decideManagerAction",
+      "kind": "decide",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "managerReassignOrCancel",
+      "stepId": "managerReassign",
+      "kind": "act",
+      "entityId": "Task"
+    },
+    {
+      "journeyId": "managerReassignOrCancel",
+      "stepId": "managerCancel",
+      "kind": "act",
+      "entityId": "Task"
+    }
+  ],
+  "entities": [
+    {
+      "entityId": "Agent",
+      "kind": "external"
+    },
+    {
+      "entityId": "ChecklistItem",
+      "kind": "entity"
+    },
+    {
+      "entityId": "Participant",
+      "kind": "role"
+    },
+    {
+      "entityId": "Task",
+      "kind": "entity"
+    },
+    {
+      "entityId": "TaskList",
+      "kind": "entity"
+    }
+  ]
+}

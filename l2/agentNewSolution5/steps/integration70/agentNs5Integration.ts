@@ -59,6 +59,7 @@ import {
   buildNs5IntegrationArtifact,
   collectNs5IntegrationSignals,
   parseNs5InboundEventRef,
+  dropOwnEntityReadsFromUsedBy,
   normalizeNs5IntegrationPayload,
 } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import {
@@ -318,7 +319,13 @@ export async function afterNs5IntegrationPromptStep(
       readCoverage(moduleName),
     ]);
     const siblingSystems = (await readSiblingSystems(siblings)).flatMap(item => item.systems);
-    const { inbound, outbound, plugins, connections, externalSystems, normalizations } = normalizeNs5IntegrationPayload(payload, siblingSystems);
+    const { inbound, outbound, plugins, connections: normalizedConnections, externalSystems, normalizations } = normalizeNs5IntegrationPayload(payload, siblingSystems);
+    const connections = dropOwnEntityReadsFromUsedBy(
+      normalizedConnections,
+      await readJourneyReadSteps(moduleName),
+      entities.map(entity => ({ entityId: entity.entityId, kind: entity.kind, ...(entity.writer ? { writer: entity.writer } : {}) })),
+      normalizations,
+    );
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
     let pipeline = await requirePipeline(moduleName);
     pipeline = await writeStepState(pipeline, {
@@ -470,6 +477,18 @@ async function readEntities(moduleName: string): Promise<Ns5OntologyEntityViewIt
     entities.push(artifact);
   }
   return ns5OntologyEntityViews(entities);
+}
+
+async function readJourneyReadSteps(moduleName: string): Promise<Array<{ journeyId: string; stepId: string; kind: string; entityId: string }>> {
+  const journeyIndex = await readDefsJson<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName));
+  const rows: Array<{ journeyId: string; stepId: string; kind: string; entityId: string }> = [];
+  for (const entry of journeyIndex?.journeys || []) {
+    const journey = await readDefsJson<Ns5JourneyArtifact>(journeyFile(moduleName, entry.journeyId));
+    for (const step of journey?.business.steps || []) {
+      rows.push({ journeyId: journey!.journeyId, stepId: step.stepId, kind: step.kind, entityId: step.entity || '' });
+    }
+  }
+  return rows;
 }
 
 async function readCoverage(moduleName: string): Promise<{

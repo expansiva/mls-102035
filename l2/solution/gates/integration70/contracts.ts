@@ -2,6 +2,7 @@
 
 import { ns5ArrivalEffects, type Ns5ArrivalEffect, type Ns5ArrivalEntityEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
+import { checkOwnEntityReads, type OwnEntityReadEntityRow, type OwnEntityReadStepRow } from '/_102035_/l2/solution/gates/ownEntityRead/contracts.js';
 import type { Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5ConnectionCatalogs, ns5ConnectionOperation, ns5ConnectionSignalHits } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import {
@@ -51,12 +52,17 @@ export const NS5_INTEGRATION_DROP_ARRIVAL_LEGACY_FIELDS = 'dropArrivalLegacyFiel
 /** Another arrival in the same artifact still used the old pair, so it was rewritten. */
 export const NS5_INTEGRATION_UPGRADE_ARRIVAL_FORM = 'upgradeArrivalForm' as const;
 
+/** A step that reads a table of the module was in the `usedBy` of a `call` that lists or reads; the module reads its own table. */
+export const NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY = 'dropOwnReadFromUsedBy' as const;
+
 export interface Ns5IntegrationFormNormalization {
   kind: typeof NS5_INTEGRATION_DROP_TRANSITION_REF
     | typeof NS5_INTEGRATION_INBOUND_MERGED_INTO_SERVE
     | typeof NS5_INTEGRATION_DROP_EFFECT_WITHOUT_WRITES
     | typeof NS5_INTEGRATION_DROP_ARRIVAL_LEGACY_FIELDS
-    | typeof NS5_INTEGRATION_UPGRADE_ARRIVAL_FORM;
+    | typeof NS5_INTEGRATION_UPGRADE_ARRIVAL_FORM
+    | typeof NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY;
+  /** The arrival id; for `dropOwnReadFromUsedBy`, the `connectionId.operationId` of the call row. */
   inboundId: string;
   detail: string;
 }
@@ -148,6 +154,44 @@ export function normalizeNs5IntegrationPayload(
     externalSystems,
     normalizations,
   };
+}
+
+/**
+ * A step that locates or inspects a table of the module is never in the `usedBy` of a `call` that lists or reads
+ * (`checkOwnEntityReads`, the same data): the module reads its own table, the call reads what lives outside. The model
+ * keeps such a step there when its journey text says the step needs something the call returns. This takes the step
+ * out of that `usedBy`, one normalization per step. Only the `usedBy` of the integration changes: the journey and the
+ * step stay as they are. A `usedBy` that would be left empty is not touched, and the oracle charges it as before.
+ */
+export function dropOwnEntityReadsFromUsedBy(
+  connections: readonly Ns5IntegrationConnection[],
+  steps: readonly OwnEntityReadStepRow[],
+  entities: readonly OwnEntityReadEntityRow[],
+  normalizations: Ns5IntegrationFormNormalization[],
+): Ns5IntegrationConnection[] {
+  const rows = connections.map(row => ({
+    connectionId: row.connectionId, operationId: row.operationId, direction: row.direction, effect: row.effect, usedBy: row.usedBy,
+  }));
+  const offending = new Map<number, Set<string>>();
+  for (const issue of checkOwnEntityReads(steps, entities, rows)) {
+    const index = Number(/connections\[(\d+)\]/.exec(issue.path)?.[1]);
+    if (!Number.isInteger(index)) continue;
+    offending.set(index, (offending.get(index) || new Set<string>()).add(issue.stepRef));
+  }
+  return connections.map((row, index) => {
+    const drop = offending.get(index);
+    if (!drop) return row;
+    const kept = row.usedBy.filter(use => !drop.has(use));
+    if (!kept.length) return row;
+    for (const use of row.usedBy.filter(item => drop.has(item))) {
+      normalizations.push({
+        kind: NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY,
+        inboundId: `${row.connectionId}.${row.operationId}`,
+        detail: `${use} reads a table of the module and was in the usedBy of the call ${row.connectionId}.${row.operationId}; removed.`,
+      });
+    }
+    return { ...row, usedBy: kept };
+  });
 }
 
 /** True when `from` names a connection of the closed catalog (`cm`, `platform`). */

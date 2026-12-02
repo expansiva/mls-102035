@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { lintToolSchema } from '/_102025_/l2/toolSchemaLint.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { ownerStepId } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
-import type { Ns5IntegrationExternalSystem, Ns5IntegrationItem, Ns5IntegrationPlugin } from '/_102035_/l2/solution/types.js';
+import type { Ns5IntegrationConnection, Ns5IntegrationExternalSystem, Ns5IntegrationItem, Ns5IntegrationPlugin } from '/_102035_/l2/solution/types.js';
 import { repoInsideModuleIntegration } from '/_102035_/l2/agentNewSolution5/steps/integration70/fixtures/repoInsideModule-integration.defs.js';
 import { integrationModuleIntegration } from '/_102035_/l2/agentNewSolution5/steps/integration70/fixtures/integrationModule-integration.defs.js';
 import { usesSiblingSystemIntegration } from '/_102035_/l2/agentNewSolution5/steps/integration70/fixtures/usesSiblingSystem-integration.defs.js';
@@ -17,11 +17,13 @@ import { agendaClinicaIntegration } from '/_102035_/l2/solution/fixtures/integra
 import { buildNs5IntegrationHumanPrompt, buildNs5IntegrationTool } from '/_102035_/l2/agentNewSolution5/steps/integration70/agentNs5Integration.js';
 import { readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
 import { readAgentText } from '/_102035_/l2/solution/fs.js';
+import { checkOwnEntityReads } from '/_102035_/l2/solution/gates/ownEntityRead/contracts.js';
 import {
   NS5_INTEGRATION_DROP_TRANSITION_REF,
   NS5_PLUGIN_CATALOG,
   NS5_PLUGIN_IDS,
   buildNs5IntegrationArtifact,
+  dropOwnEntityReadsFromUsedBy,
   collectNs5InboundPending,
   collectNs5IntegrationSignals,
   normalizeNs5IntegrationPayload,
@@ -983,4 +985,53 @@ void test('l4_p4_247: the prompt says when a call sends entityRefs and effect, o
   } finally {
     globalThis.mls = saved;
   }
+});
+
+void test('l4_p4_249 s1c: the stopped integration gets the step out of the usedBy of the reading call, and only the usedBy changes', () => {
+  const fx = JSON.parse(readFileSync(path.join(HERE, 'fixtures', 'ownEntityReadStop.json'), 'utf8')) as {
+    connections: Ns5IntegrationConnection[];
+    steps: Array<{ journeyId: string; stepId: string; kind: string; entityId: string }>;
+    entities: Array<{ entityId: string; kind: string; writer?: string }>;
+  };
+  const rowsOf = (connections: readonly Ns5IntegrationConnection[]) => connections.map(row => ({
+    connectionId: row.connectionId, operationId: row.operationId, direction: row.direction, effect: row.effect, usedBy: row.usedBy,
+  }));
+  // The stop: without the normalization the gate charges one usedBy.
+  const before = checkOwnEntityReads(fx.steps, fx.entities, rowsOf(fx.connections));
+  assert.equal(before.length, 1);
+  assert.equal(before[0].stepRef, 'reviewTask.openReviewTask');
+  const snapshot = JSON.stringify({ connections: fx.connections, steps: fx.steps });
+  const normalizations: Parameters<typeof dropOwnEntityReadsFromUsedBy>[3] = [];
+  const out = dropOwnEntityReadsFromUsedBy(fx.connections, fx.steps, fx.entities, normalizations);
+  // With it, the gate is empty.
+  assert.deepEqual(checkOwnEntityReads(fx.steps, fx.entities, rowsOf(out)), []);
+  // The call keeps the steps that decide or tell; only the offending step left.
+  const read = out.find(row => row.operationId === 'readAgent');
+  const was = fx.connections.find(row => row.operationId === 'readAgent');
+  assert.ok(read && was);
+  assert.deepEqual(read.usedBy, was.usedBy.filter(use => use !== 'reviewTask.openReviewTask'));
+  assert.ok(read.usedBy.includes('workOnTask.sendToReview'));
+  // Every removed step is on the list.
+  assert.equal(normalizations.length, 1);
+  assert.equal(normalizations[0].kind, 'dropOwnReadFromUsedBy');
+  assert.match(normalizations[0].detail, /reviewTask\.openReviewTask.*cm\.readAgent/);
+  // Only the usedBy of that row changed: the input and the other rows are the same, the steps (journeys) are untouched.
+  assert.equal(JSON.stringify({ connections: fx.connections, steps: fx.steps }), snapshot);
+  out.forEach((row, index) => {
+    if (row.operationId === 'readAgent') assert.deepEqual({ ...row, usedBy: [] }, { ...fx.connections[index], usedBy: [] });
+    else assert.equal(row, fx.connections[index]);
+  });
+});
+
+void test('l4_p4_249 s1c: a usedBy that would be left empty is not touched, and the gate still charges it', () => {
+  const entities = [{ entityId: 'Item', kind: 'entity' }, { entityId: 'Owner', kind: 'external' }];
+  const steps = [{ journeyId: 'review', stepId: 'open', kind: 'inspect', entityId: 'Item' }];
+  const connections: Ns5IntegrationConnection[] = [
+    { connectionId: 'sys', operationId: 'readOwner', direction: 'call', usedBy: ['review.open'], entityRefs: ['Owner'], effect: 'read', description: 'Reads the owner.' },
+  ];
+  const normalizations: Parameters<typeof dropOwnEntityReadsFromUsedBy>[3] = [];
+  const out = dropOwnEntityReadsFromUsedBy(connections, steps, entities, normalizations);
+  assert.equal(out[0], connections[0]);
+  assert.deepEqual(normalizations, []);
+  assert.equal(checkOwnEntityReads(steps, entities, out).length, 1);
 });
