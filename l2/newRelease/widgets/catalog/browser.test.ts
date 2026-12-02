@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { installMlsStub } from '../../../../../test/mlsStub.js';
 import { appendPage, catalogRequest, emptyCatalogFilters, searchBody, type CatalogCard, type CatalogPage, type CatalogPost } from './browserCore.js';
+
+type ImportModule = typeof import('../../catalog/import.js').importModule;
+let importModule: ImportModule;
+class CatalogImportRefusal extends Error {
+  readonly code = 'CATALOG_IMPORT_MODULE_EXISTS';
+}
+const listModules = { current: async () => [] as Array<{ name: string; title: string; status: string; module: object }> };
 
 // Load Lit's Node templates without the incomplete document from the shared L2 setup.
 const documentStub = Object.getOwnPropertyDescriptor(globalThis, 'document');
 const loader = require('node:module') as { _load: (request: string, ...args: unknown[]) => unknown };
 const previousLoad = loader._load;
 let browserModule: typeof import('./browser.js');
+let serviceModule: typeof import('../../../../../mls-102020/l2/aura/services/serviceBehavior.js');
 try {
   Reflect.deleteProperty(globalThis, 'document');
   loader._load = function (request, ...args) {
@@ -16,9 +26,23 @@ try {
       const decorator = () => () => undefined;
       return { customElement: decorator, property: decorator, state: decorator };
     }
+    if (request === '/_102035_/l2/newRelease/catalog/import.js') {
+      return { CATALOG_IMPORT_MODULE_EXISTS: 'CATALOG_IMPORT_MODULE_EXISTS', CatalogImportRefusal, importModule: (...args: Parameters<ImportModule>) => importModule(...args) };
+    }
+    if (request === '/_102035_/l2/solution/fs.js') {
+      return { liveFiles: (files: Record<string, { status?: string }>) => Object.values(files).filter(file => file.status !== 'deleted') };
+    }
+    if (request === '/_102027_/l2/serviceBase.js') return { ServiceBase: class { requestUpdate() {} } };
+    if (request === '/_102035_/l2/newRelease/helpers/l4Reader.js') return { listNs5ModuleSummaries: () => listModules.current() };
+    if (request === '/_102035_/l2/newRelease/helpers/revisionSelection.js') {
+      return { listReleaseChoices: async () => [], revisionsForKnob: () => ['asis'], selectedRevisionIndex: () => 1 };
+    }
+    if (request === '/_102035_/l2/newRelease/helpers/context.js') return { announceNewReleaseContext() {} };
+    if (/^\/_\d+_\//.test(request)) return {};
     return previousLoad.call(this, request, ...args);
   };
   browserModule = require('./browser.ts');
+  serviceModule = require('../../../../../mls-102020/l2/aura/services/serviceBehavior.ts');
 } finally {
   loader._load = previousLoad;
   if (documentStub) Object.defineProperty(globalThis, 'document', documentStub);
@@ -124,4 +148,180 @@ test('a facet failure stays visible when search restarts and after it succeeds',
   browser.updated(new Map([['project', 1]]));
   await setImmediate();
   assert.equal(facetAlertVisible(), false);
+});
+
+const archive = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xa2]);
+const download = {
+  encoding: 'base64',
+  data: archive.toString('base64'),
+  sizeBytes: archive.length,
+  sha256: createHash('sha256').update(archive).digest('hex'),
+  version: 2,
+};
+
+function copyBrowser(source?: string, slug = 'telegram') {
+  const browser = new NewReleaseCatalogBrowser102035();
+  browser.project = 102047;
+  browser.lang = 'pt-BR';
+  browser['detail'] = {
+    item: { ...first, slug, description: 'Full details' },
+    versions: [{ version: 2, createdAt: '', ...(source ? { source: { module: source } } : {}) }, { version: 1, createdAt: '' }],
+    comments: [],
+    starsDistribution: {},
+  };
+  let selected: import('./browser.js').CatalogCopySelection | undefined;
+  browser.onCopyImported = async result => { selected = result; };
+  return {
+    browser,
+    selected: () => selected,
+    start() {
+      const button = browser['renderCopy'](browser['detail']!);
+      assert.ok(typeof button === 'object');
+      button.values[0]();
+    },
+  };
+}
+
+test('suggests the catalog slug, downloads once, and selects the new module only after import', async t => {
+  installMlsStub();
+  const { browser, start } = copyBrowser();
+  const service = new serviceModule.ServiceBehavior102020();
+  service['_projects'] = [browser.project];
+  service['_eligibleProjects'] = [browser.project];
+  const modules = [{ name: 'a', title: 'Existing', status: 'unknown' as const, module: {} }];
+  service['_modules'] = [...modules] as unknown as typeof service['_modules'];
+  service['_moduleValue'] = 2;
+  service['_openModuleBlueprint'] = async () => {};
+  listModules.current = async () => modules;
+  browser.onCopyImported = service['_selectCatalogCopy'];
+  browser.onCopyBusy = busy => { service['_copying'] = busy; };
+  start();
+  assert.equal(browser['copyName'], 'telegram');
+
+  const calls: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, request: RequestInit) => {
+    assert.equal(url, '/exec');
+    assert.equal(request.method, 'POST');
+    calls.push(JSON.parse(String(request.body)));
+    return Response.json(download);
+  });
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  importModule = async (project, bytes, meta) => {
+    assert.equal(project, 102047);
+    assert.deepEqual(Buffer.from(bytes), archive);
+    assert.deepEqual(meta, { module: 'telegram', itemId: 'a', version: '2', title: 'Telegram' });
+    started.resolve();
+    await finish.promise;
+    modules.push({ name: meta.module, title: meta.title, status: 'unknown', module: {} });
+    return { missing: ['mail'] };
+  };
+  const operation = browser['copy']();
+  await browser['copy']();
+  await Promise.race([started.promise, operation.then(() => assert.fail(browser['copyError'] || 'Copy finished before importing'))]);
+  assert.deepEqual(calls, [{ action: 'catalogCopy', project: 102047, itemId: 'a', module: 'telegram' }]);
+  assert.equal(service['_isNewModule'], true);
+  assert.equal(service['_copying'], true);
+  finish.resolve();
+  await operation;
+  assert.equal(service['_module']?.name, 'telegram');
+  assert.equal(service['_version'], 'asis');
+  assert.equal(service['_catalogCopy']?.missing[0], 'mail');
+  assert.equal(service['_statusLabel'](), 'Not generated yet');
+  const card = service['_renderContextCard']();
+  assert.ok(typeof card === 'object');
+  const missing = card.values.find(value => value?.strings?.[0].includes('role="status"'));
+  assert.equal(missing.values[0], 'Missing dependencies');
+  assert.equal(missing.values[1][0].values[0], 'mail');
+  assert.equal(service['_copying'], false);
+});
+
+test('rejects a name that cannot be imported and an existing local L4 folder before /exec', async t => {
+  installMlsStub({ files: { nested: { project: 102047, level: 4, folder: 'telegramOriginal/folder' } } });
+  const { browser, start } = copyBrowser('telegramOriginal');
+  const post = t.mock.method(globalThis, 'fetch', async () => Response.json(download));
+  start();
+  assert.equal(browser['copyName'], 'telegramOriginal');
+  await browser['copy']();
+  assert.match(browser['copyError'], /já existe.*Nenhuma cópia/);
+  browser['copyName'] = 'legal-on-server';
+  await browser['copy']();
+  assert.match(browser['copyError'], /letra minúscula/);
+  assert.equal(post.mock.callCount(), 0);
+});
+
+test('leaves the suggested name blank when the catalog slug cannot be imported', async t => {
+  installMlsStub();
+  const { browser, start } = copyBrowser(undefined, 'telegram-public');
+  const post = t.mock.method(globalThis, 'fetch', async () => Response.json(download));
+  start();
+  assert.equal(browser['copyName'], '');
+  await browser['copy']();
+  assert.match(browser['copyError'], /letra minúscula/);
+  assert.equal(post.mock.callCount(), 0);
+});
+
+test('sends an explicit numeric version and explains API refusals before attempting import', async t => {
+  installMlsStub();
+  const { browser, start, selected } = copyBrowser();
+  start();
+  browser['copyVersion'] = 2;
+  importModule = async () => { assert.fail('A refused download must not be imported'); };
+  let reply: Response;
+  t.mock.method(globalThis, 'fetch', async (_url: string, request: RequestInit) => {
+    assert.equal(JSON.parse(String(request.body)).version, 2);
+    return reply;
+  });
+  for (const [status, code, msg, expected] of [
+    [409, 'catalog.module_exists', 'Already exists', /Escolha outro nome.*Nenhuma cópia/],
+    [413, 'catalog.package_too_large', 'The package exceeds 10 MB', /excede 10 MB/],
+    [502, 'catalog.package_unavailable', 'Expired link', /indisponível.*Expired link/],
+    [503, 'catalog.credential_rejected', '', /projeto não conseguiu acessar/],
+    [503, 'catalog.not_configured', '', /indisponível para este projeto/],
+    [503, 'catalog.transport_unavailable', '', /conectar ao catálogo/],
+    [403, 'catalog.denied', 'Access denied', /Access denied/],
+  ] as const) {
+    reply = Response.json({ code, msg }, { status });
+    await browser['copy']();
+    assert.match(browser['copyError'], expected);
+    assert.doesNotMatch(browser['copyError'], /já pode ter contado/);
+  }
+  assert.equal(selected(), undefined);
+});
+
+test('rejects malformed base64, wrong byte length, checksum, or version before import', async t => {
+  installMlsStub();
+  const { browser, start, selected } = copyBrowser();
+  start();
+  browser['copyVersion'] = 2;
+  let reply: unknown;
+  t.mock.method(globalThis, 'fetch', async () => Response.json(reply));
+  const attempted = t.mock.fn<ImportModule>(async () => ({ missing: [] }));
+  importModule = attempted;
+  for (const fields of [
+    { encoding: 'binary' }, { data: '????????' }, { sizeBytes: 4 }, { sha256: '0'.repeat(64) },
+    { version: '2' }, { version: 1 },
+  ]) {
+    reply = { ...download, ...fields };
+    await browser['copy']();
+    assert.match(browser['copyError'], /pacote baixado é inválido/);
+  }
+  assert.equal(attempted.mock.callCount(), 0);
+  assert.equal(selected(), undefined);
+});
+
+test('a local import failure warns that the download may already have counted a copy', async t => {
+  installMlsStub();
+  const { browser, start, selected } = copyBrowser();
+  start();
+  t.mock.method(globalThis, 'fetch', async () => Response.json(download));
+  importModule = async () => { throw new Error('Storage failure'); };
+  await browser['copy']();
+  assert.match(browser['copyError'], /importar.*já pode ter contado/);
+  assert.equal(selected(), undefined);
+
+  importModule = async () => { throw new CatalogImportRefusal(); };
+  await browser['copy']();
+  assert.match(browser['copyError'], /ocupado.*já pode ter contado/);
+  assert.equal(selected(), undefined);
 });
