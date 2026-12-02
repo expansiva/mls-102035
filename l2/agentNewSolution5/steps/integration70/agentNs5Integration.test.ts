@@ -17,7 +17,6 @@ import { agendaClinicaIntegration } from '/_102035_/l2/solution/fixtures/integra
 import { buildNs5IntegrationHumanPrompt, buildNs5IntegrationTool } from '/_102035_/l2/agentNewSolution5/steps/integration70/agentNs5Integration.js';
 import { readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
 import { readAgentText } from '/_102035_/l2/solution/fs.js';
-import { checkOwnEntityReads } from '/_102035_/l2/solution/gates/ownEntityRead/contracts.js';
 import {
   NS5_INTEGRATION_DROP_TRANSITION_REF,
   NS5_PLUGIN_CATALOG,
@@ -984,34 +983,4 @@ void test('l4_p4_247: the prompt says when a call sends entityRefs and effect, o
   } finally {
     globalThis.mls = saved;
   }
-});
-
-void test('l4_p4_249 s1b: the prompt says a step on a table of the module is never in usedBy of a reading call, once, after the arrival paragraph; the gate charges the stop it prevents', async () => {
-  const saved = globalThis.mls;
-  const key = 'integration70-prompt-249';
-  globalThis.mls = {
-    stor: {
-      files: { [key]: { getContent: async () => readFileSync(path.join(HERE, 'prompt.md'), 'utf8') } },
-      getKeyToFile: () => key,
-    },
-  } as typeof mls;
-  try {
-    const prompt = await readAgentText('steps/integration70', 'prompt', '.md');
-    const before = '`processId.taskId`), never by a stage of another process.';
-    const added = 'A step that locates or inspects a table of this module is never in `usedBy` of a `call` that lists or reads: the module reads its own table. The call that reads an outside entity is used by the step that needs what it returns \u2014 an `act`, a `decide`, or a step on that outside entity.';
-    assert.equal(prompt.split(added).length - 1, 1);
-    const at = prompt.indexOf(before);
-    assert.ok(at >= 0);
-    assert.ok(prompt.slice(at + before.length).trimStart().startsWith(added));
-  } finally {
-    globalThis.mls = saved;
-  }
-  // The stop the sentence prevents: an inspect of a table of the module in the usedBy of a call that reads an outside entity.
-  const issues = checkOwnEntityReads(
-    [{ journeyId: 'review', stepId: 'open', kind: 'inspect', entityId: 'Item' }, { journeyId: 'review', stepId: 'decide', kind: 'act', entityId: 'Item' }],
-    [{ entityId: 'Item', kind: 'entity' }, { entityId: 'Owner', kind: 'external' }],
-    [{ connectionId: 'sys', operationId: 'readOwner', direction: 'call', effect: 'read', usedBy: ['review.open', 'review.decide'] }],
-  );
-  assert.equal(issues.length, 1);
-  assert.equal(issues[0].stepRef, 'review.open');
 });

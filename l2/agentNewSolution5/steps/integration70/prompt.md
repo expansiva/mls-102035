@@ -94,8 +94,6 @@ Do not send `direction` or `kind`; they come from the operation. Do not invent a
 On a `call`, `usedBy` is `journeyId.stepId` or `processId.taskId` from the human prompt. A step or stage that goes over the records of an entity that lives outside the module (for each ..., every ...) is in `usedBy` of the `call` that lists or reads that entity; read the text of each ref in the human prompt before you choose who uses a call. Send
 A `call` made because an arrival came is used by a stage of the process that arrival triggers (`processId.taskId`), never by a stage of another process.
 
-A step that locates or inspects a table of this module is never in `usedBy` of a `call` that lists or reads: the module reads its own table. The call that reads an outside entity is used by the step that needs what it returns — an `act`, a `decide`, or a step on that outside entity.
-
 `entityRefs` and `effect` (`list`, `read`, `create`, `update` or `remove`) only when the operation
 reads or writes an entity of this module. Send both, or neither. Leave `entityRefs` empty when it
 does not. `entityEffects` is `[]`.
