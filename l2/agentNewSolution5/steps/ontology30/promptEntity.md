@@ -87,7 +87,7 @@ or a system a sibling module declares. Both are listed in the plan prompt. If ne
 name (lowerCamel, new) of a system this module declares in integration.
 
 - `record.fields` is that view. There are no table columns, no index, no `uniqueKeys`.
-- `record.fields` always has the reference the outside system gives to the record — the value a field of this module keeps to point at it — even when no screen shows it.
+- `record.fields` always has the reference the outside system gives to the record — the value a field of this module keeps to point at it — even when no screen shows it. That reference is `type: "string"`, kept exactly as the outside system gives it.
 - There is no lifecycle and no transition. Do not declare `status`, states or `derived` columns of a table.
 - There is no `tdm` or `ddm` starting point. Do not copy a table catalog.
 - `capabilities` is `{}`. There is no catalog id to pick and none of the module to invent: what the module does with the record is chosen later, as operations of the connection.
