@@ -395,6 +395,17 @@ function normalizePlanRelationship(value: unknown, known: ReadonlySet<string>): 
 // ---------------------------------------------------------------------------
 
 /**
+ * l4_p4_264: a field as the readers below build it, from what the model wrote. `Ns5OntologyFieldsV3` says an
+ * enum carries `values`; the tool schema (`ontology-entity-v3.schema.json`) refuses an enum without them before
+ * this code runs, so the form is closed in ONE place, `closeFields`, and not field by field.
+ */
+type FieldDraftV3 = Omit<Ns5OntologyFieldV3, 'fields'> & { fields?: Readonly<Record<string, FieldDraftV3>> };
+
+function closeFields(fields: Readonly<Record<string, FieldDraftV3>>): Ns5OntologyFieldsV3 {
+  return fields as Ns5OntologyFieldsV3;
+}
+
+/**
  * ns5_47 — one value of the row nobody writes: it is computed when the row is read, from this same row
  * or from rows linked to it. It is NOT a lifecycle state: `status` keeps only what an actor or a
  * command puts there. `description` states the condition, in the user language, and what it reads.
@@ -406,6 +417,8 @@ export interface Ns5OntologyV3DerivedItem {
   title: string;
   description: string;
   ruleRefs: string[];
+  /** l4_p4_264: the closed domain of a derived `enum`; the tool schema requires it there. */
+  values?: Ns5OntologyValueV3[];
 }
 
 /** Journeys, in the only shape the citation walk reads. */
@@ -602,12 +615,14 @@ function fkColumnOfRelationship(entity: Ns5OntologyEntityV3, name: string, paths
 function normalizeDerivedItems(value: unknown): Ns5OntologyV3DerivedItem[] {
   return list(value).map(item => {
     const raw = record(item);
+    const values = normalizeValues(raw.values);
     return {
       id: text(raw.id),
       type: oneOf(raw.type, NS5_ONTOLOGY_V3_FIELD_TYPES, 'string') as Ns5OntologyFieldV3['type'],
       title: text(raw.title),
       description: text(raw.description),
       ruleRefs: list(raw.ruleRefs).map(text).filter(Boolean),
+      ...(values.length ? { values } : {}),
     };
   }).filter(item => item.id);
 }
@@ -618,16 +633,17 @@ function normalizeDerivedItems(value: unknown): Ns5OntologyV3DerivedItem[] {
  * has to know about a second list: the gate, the screen and the emitter all walk `record.fields`.
  */
 function foldDerived(
-  into: Record<string, Ns5OntologyFieldV3>,
+  into: Record<string, FieldDraftV3>,
   items: readonly Ns5OntologyV3DerivedItem[],
   entityId: string,
   path: string,
   normalizations: Ns5OntologyV3Normalization[],
 ): void {
   for (const item of items) {
-    const field: Ns5OntologyFieldV3 = { type: item.type, derived: true };
+    const field: FieldDraftV3 = { type: item.type, derived: true };
     if (item.title) field.title = item.title;
     if (item.description) field.description = item.description;
+    if (item.values?.length) field.values = item.values;
     into[item.id] = field;
     normalizations.push({ kind: 'derivedFromPlatform', entityId, detail: `${path}.${item.id}.derived (derived[])` });
   }
@@ -746,9 +762,9 @@ function normalizeCapabilities(value: unknown): Record<string, string> {
 /** Fields the module sees of a record that lives outside it. No id, version or details are invented. */
 function normalizeExternalRecord(value: unknown): Ns5OntologyFieldsV3 {
   const written = keyed(record(value).fields);
-  const out: Record<string, Ns5OntologyFieldV3> = {};
+  const out: Record<string, FieldDraftV3> = {};
   for (const [id, raw] of Object.entries(written)) out[id] = normalizeField(raw);
-  return out;
+  return closeFields(out);
 }
 
 function normalizeTableRecord(
@@ -759,12 +775,12 @@ function normalizeTableRecord(
   derivedItems: readonly Ns5OntologyV3DerivedItem[] = [],
 ): Ns5OntologyFieldsV3 {
   const written = keyed(record(value).fields);
-  const out: Record<string, Ns5OntologyFieldV3> = {
+  const out: Record<string, FieldDraftV3> = {
     id: { type: 'uuid', required: true, derived: true, indexed: true, title: 'Id' },
     version: { type: 'integer', required: true, derived: true },
   };
   normalizations.push({ kind: 'derivedFromPlatform', entityId, detail: 'record.fields.id, record.fields.version' });
-  let details: Ns5OntologyFieldV3 | undefined;
+  let details: FieldDraftV3 | undefined;
   for (const [id, raw] of Object.entries(written)) {
     if (id === 'id' || id === 'version') continue;
     const field = normalizeField(raw);
@@ -780,17 +796,17 @@ function normalizeTableRecord(
   }
   out.details = details ?? { type: 'object', required: true, fields: {} };
   if (derivedItems.length) {
-    const fields: Record<string, Ns5OntologyFieldV3> = { ...(out.details.fields ?? {}) };
+    const fields: Record<string, FieldDraftV3> = { ...(out.details.fields ?? {}) };
     foldDerived(fields, derivedItems, entityId, 'record.fields.details.fields', normalizations);
     out.details = { ...out.details, fields };
   }
   if (family === 'ddm') markDerived(out, entityId, 'record.fields', normalizations);
-  return out;
+  return closeFields(out);
 }
 
 /** Every field of a derived table, and every field inside its document, is written by the engine. */
 function markDerived(
-  fields: Record<string, Ns5OntologyFieldV3>,
+  fields: Record<string, FieldDraftV3>,
   entityId: string,
   path: string,
   normalizations: Ns5OntologyV3Normalization[],
@@ -825,13 +841,13 @@ function normalizeRoleRecord(
   const writtenDetails = keyed(record(written.details).fields);
   const platformId = mdm.record.fields.id;
   const platformVersion = mdm.record.fields.version;
-  const out: Record<string, Ns5OntologyFieldV3> = {
+  const out: Record<string, FieldDraftV3> = {
     id: { ...fromPlatform(platformId), derived: true, required: true },
     version: { ...fromPlatform(platformVersion), derived: true, required: true },
   };
   normalizations.push({ kind: 'derivedFromPlatform', entityId, detail: 'record.fields.id, record.fields.version' });
 
-  const branches: Record<string, Ns5OntologyFieldV3> = {};
+  const branches: Record<string, FieldDraftV3> = {};
   const order = mdm.record.fields.details?.groups ?? Object.keys(mdm.groups);
   for (const declared of order) {
     const key = declared === NS5_PLATFORM_SUBTYPE_KEY
@@ -843,7 +859,7 @@ function normalizeRoleRecord(
       : group?.fields;
     const mine = record(writtenDetails[key]);
     const isNamespace = key === moduleName;
-    const branch: Ns5OntologyFieldV3 = {
+    const branch: FieldDraftV3 = {
       type: 'object',
       owner: isNamespace ? 'module' : (group?.owner ?? 'platform'),
     };
@@ -851,7 +867,7 @@ function normalizeRoleRecord(
       || (declared === NS5_PLATFORM_SUBTYPE_KEY ? mdm.subtypes[subtype].description : group?.description ?? '');
     if (group?.open && !isNamespace) branch.open = true;
     const kept = keyed(mine.fields);
-    const fields: Record<string, Ns5OntologyFieldV3> = {};
+    const fields: Record<string, FieldDraftV3> = {};
     for (const [id, raw] of Object.entries(kept)) {
       const platformField = platformFields?.[id];
       const field = normalizeField(raw);
@@ -889,13 +905,13 @@ function normalizeRoleRecord(
     description: text(record(written.details).description) || mdm.record.fields.details?.description,
     fields: branches,
   };
-  return out;
+  return closeFields(out);
 }
 
 /** The platform definition of a field, as a v3 field: no widening, only what the platform says. */
-function fromPlatform(field: MdmDefField | undefined): Ns5OntologyFieldV3 {
+function fromPlatform(field: MdmDefField | undefined): FieldDraftV3 {
   if (!field) return { type: 'string' };
-  const out: Ns5OntologyFieldV3 = { type: field.type };
+  const out: FieldDraftV3 = { type: field.type };
   if (field.required) out.required = true;
   if (field.nullable) out.nullable = true;
   if (field.collection) out.collection = true;
@@ -923,13 +939,13 @@ function fromPlatform(field: MdmDefField | undefined): Ns5OntologyFieldV3 {
  * restored whatever the model wrote — a module cannot make a derived field writable by omitting a flag.
  */
 function mergeWithPlatform(
-  mine: Ns5OntologyFieldV3,
+  mine: FieldDraftV3,
   platform: MdmDefField,
   path: string,
   normalizations: Ns5OntologyV3Normalization[],
   entityId: string,
-): Ns5OntologyFieldV3 {
-  const out: Ns5OntologyFieldV3 = { ...fromPlatform(platform) };
+): FieldDraftV3 {
+  const out: FieldDraftV3 = { ...fromPlatform(platform) };
   if (mine.title) out.title = mine.title;
   if (mine.description) out.description = mine.description;
   if (mine.required) out.required = true;
@@ -959,9 +975,9 @@ function mergeWithPlatform(
 }
 
 /** One field as written by the model, read tolerantly. Recurses into `fields`. */
-function normalizeField(value: unknown): Ns5OntologyFieldV3 {
+function normalizeField(value: unknown): FieldDraftV3 {
   const raw = record(value);
-  const out: Ns5OntologyFieldV3 = {
+  const out: FieldDraftV3 = {
     type: oneOf(raw.type, NS5_ONTOLOGY_V3_FIELD_TYPES, 'string') as Ns5OntologyFieldV3['type'],
   };
   if (bool(raw.required)) out.required = true;
@@ -995,7 +1011,7 @@ function normalizeField(value: unknown): Ns5OntologyFieldV3 {
   }
   const nested = keyed(raw.fields);
   if (Object.keys(nested).length) {
-    const fields: Record<string, Ns5OntologyFieldV3> = {};
+    const fields: Record<string, FieldDraftV3> = {};
     for (const [id, child] of Object.entries(nested)) fields[id] = normalizeField(child);
     out.fields = fields;
   }

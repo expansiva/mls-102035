@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-03 (l4_p4_264 s1)
+
+- `schemas/ontology-entity-v3.schema.json`: `field` and `derivedField` are `anyOf` an enum variant (`values` required, `minItems: 1`) and a variant for every other type, so a field of `type: "enum"` without `values` is refused.
+
 ## 2026-12-03 (l4_p4_263 s1)
 
 - `schemas/ontology-entity-v3.schema.json`: `field.filledBy` (`system` | `person`), required on every field of the schema.

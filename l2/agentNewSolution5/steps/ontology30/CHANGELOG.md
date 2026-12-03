@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_264 s1)
+
+- `ns5EntityToolSchemaFor` takes `filledBy` off both field variants; a `derived[]` enum keeps its `values` in the record; `Ns5OntologyFieldsV3` types an enum with at least one value.
+
 ## 2026-12-03 (l4_p4_262 s2a)
 
 - Gate: `NS5_ONTOLOGY_TIMESERIES_UNIQUE_KEY`, `NS5_ONTOLOGY_DISPLAY_DERIVED`, `NS5_ONTOLOGY_DISPLAY_ON_ID`, `NS5_ONTOLOGY_DISPLAY_NOT_STORED`, `NS5_ONTOLOGY_SECRET_FIELD`, `NS5_ONTOLOGY_DISPLAY_AND_SECRET` and `NS5_ONTOLOGY_NAMESPACE_IMITATES_SERVICE` (with its word list) removed, with the tests that exercised them; `NS5_ONTOLOGY_RETENTION_ON_DERIVED` stays (it is the only check that refuses `retentionDays` on a `ddm` table stored as `timeSeries`). `promptEntity.md`: the id sentence is back to "Ids and closed-domain codes are best in English ... or the platform's own codes, whatever the user language".

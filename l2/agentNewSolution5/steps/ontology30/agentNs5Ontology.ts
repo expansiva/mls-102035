@@ -163,10 +163,14 @@ export function ns5EntityToolSchemaFor(
   entity: Pick<Ns5OntologyV3PlanDraft['entities'][number], 'kind' | 'family'>,
 ): Record<string, unknown> {
   if (entity.kind === 'entity' && ns5FamilyOfV3(entity) !== 'ddm') return schema;
-  const out = structuredClone(schema) as { $defs?: { field?: { required?: string[]; properties?: Record<string, unknown> } } };
-  const field = out.$defs?.field;
-  if (field?.properties) delete field.properties.filledBy;
-  if (field?.required) field.required = field.required.filter(name => name !== 'filledBy');
+  type FieldVariant = { required?: string[]; properties?: Record<string, unknown> };
+  const out = structuredClone(schema) as { $defs?: Record<string, FieldVariant | undefined> };
+  // l4_p4_264: a field is one of two variants (an enum, which carries `values`, and every other type).
+  for (const name of ['fieldPlain', 'fieldEnum']) {
+    const field = out.$defs?.[name];
+    if (field?.properties) delete field.properties.filledBy;
+    if (field?.required) field.required = field.required.filter(item => item !== 'filledBy');
+  }
   return out;
 }
 

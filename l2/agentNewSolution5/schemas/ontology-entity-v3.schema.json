@@ -29,6 +29,12 @@
   },
   "$defs": {
     "field": {
+      "anyOf": [
+        { "$ref": "#/$defs/fieldPlain" },
+        { "$ref": "#/$defs/fieldEnum" }
+      ]
+    },
+    "fieldPlain": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "type", "required", "filledBy"],
@@ -38,7 +44,7 @@
           "type": "string",
           "enum": [
             "string", "text", "integer", "number", "money", "boolean", "date", "timestamp", "uuid",
-            "enum", "object", "record"
+            "object", "record"
           ]
         },
         "title": { "type": "string" },
@@ -53,7 +59,33 @@
         "display": { "type": "string", "enum": ["normal", "onRequest", "never"] },
         "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"] },
         "to": { "type": "array", "items": { "type": "string" } },
-        "values": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "pattern": { "type": "string" },
+        "maxLength": { "type": "integer" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+      }
+    },
+    "fieldEnum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "required", "filledBy", "values"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "const": "enum" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "required": { "type": "boolean" },
+        "collection": { "type": "boolean" },
+        "indexed": { "type": "boolean" },
+        "unique": { "type": "boolean" },
+        "derived": { "type": "boolean" },
+        "filledBy": { "type": "string", "enum": ["system", "person"] },
+        "secret": { "type": "boolean" },
+        "display": { "type": "string", "enum": ["normal", "onRequest", "never"] },
+        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"] },
+        "to": { "type": "array", "items": { "type": "string" } },
+        "values": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/value" } },
         "pattern": { "type": "string" },
         "maxLength": { "type": "integer" },
         "min": { "type": "number" },
@@ -89,6 +121,12 @@
       }
     },
     "derivedField": {
+      "anyOf": [
+        { "$ref": "#/$defs/derivedFieldPlain" },
+        { "$ref": "#/$defs/derivedFieldEnum" }
+      ]
+    },
+    "derivedFieldPlain": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "type", "title", "description", "ruleRefs"],
@@ -98,12 +136,25 @@
           "type": "string",
           "enum": [
             "string", "text", "integer", "number", "money", "boolean", "date", "timestamp", "uuid",
-            "enum", "object", "record"
+            "object", "record"
           ]
         },
         "title": { "type": "string" },
         "description": { "type": "string" },
         "ruleRefs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "derivedFieldEnum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "title", "description", "ruleRefs", "values"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+        "type": { "type": "string", "const": "enum" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "ruleRefs": { "type": "array", "items": { "type": "string" } },
+        "values": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/value" } }
       }
     },
     "transition": {

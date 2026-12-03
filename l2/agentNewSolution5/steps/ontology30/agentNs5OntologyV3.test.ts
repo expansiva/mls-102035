@@ -681,22 +681,30 @@ void test('the v3 tool schemas are provider-clean and the field schema is self-r
   assert.equal(entity.function.name, 'submitNs5Entity');
   assert.equal(lintToolSchema(JSON.stringify(plan.function.parameters)), null);
   assert.equal(lintToolSchema(JSON.stringify(entity.function.parameters)), null);
-  // The recursion the spec asks about: `$defs.field.properties.fields.items` points back at the field.
+  // The recursion the spec asks about: each variant of the field points `fields` back at the field (l4_p4_264: an enum, and every other type).
   const defs = (entity.function.parameters as { $defs: Record<string, { properties: Record<string, { items?: { $ref?: string } }> }> }).$defs;
-  assert.equal(defs.field.properties.fields.items?.$ref, '#/$defs/field');
+  assert.equal(defs.fieldPlain.properties.fields.items?.$ref, '#/$defs/field');
+  assert.equal(defs.fieldEnum.properties.fields.items?.$ref, '#/$defs/field');
   // l4_p4_263: `filledBy` is a required two-value choice on a table column, and the tool of a role, an external record and a `ddm` table does not offer it.
-  const fieldDef = (schema: Record<string, unknown>) => (schema.$defs as Record<string, { required: string[]; properties: Record<string, { enum?: string[] }> }>).field;
+  type FieldVariant = { required: string[]; properties: Record<string, { enum?: string[] }> };
+  const fieldDefs = (schema: Record<string, unknown>): FieldVariant[] => {
+    const all = schema.$defs as Record<string, FieldVariant>;
+    return [all.fieldPlain, all.fieldEnum];
+  };
   const full = loadSchema('ontology-entity-v3.schema.json');
-  assert.deepEqual(fieldDef(full).properties.filledBy?.enum, ['system', 'person']);
-  assert.ok(fieldDef(full).required.includes('filledBy'));
+  for (const variant of fieldDefs(full)) {
+    assert.deepEqual(variant.properties.filledBy?.enum, ['system', 'person']);
+    assert.ok(variant.required.includes('filledBy'));
+  }
   assert.equal(ns5EntityToolSchemaFor(full, { kind: 'entity' }), full);
   assert.equal(ns5EntityToolSchemaFor(full, { kind: 'entity', family: 'tdm' }), full);
   for (const entity of [{ kind: 'role' }, { kind: 'external' }, { kind: 'entity', family: 'ddm' }] as const) {
-    const trimmed = ns5EntityToolSchemaFor(full, entity);
-    assert.equal('filledBy' in fieldDef(trimmed).properties, false);
-    assert.equal(fieldDef(trimmed).required.includes('filledBy'), false);
+    for (const variant of fieldDefs(ns5EntityToolSchemaFor(full, entity))) {
+      assert.equal('filledBy' in variant.properties, false);
+      assert.equal(variant.required.includes('filledBy'), false);
+    }
   }
-  assert.ok(fieldDef(full).required.includes('filledBy'), 'the schema read from the file is not changed');
+  for (const variant of fieldDefs(full)) assert.ok(variant.required.includes('filledBy'), 'the schema read from the file is not changed');
 });
 
 void test('the plan prompt teaches the two kinds and the four modes, with no business domain', () => {

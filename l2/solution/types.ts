@@ -434,7 +434,16 @@ export interface Ns5OntologyFieldV3 extends Omit<MdmDefField, 'to' | 'values' | 
   filledBy?: 'system';
 }
 
-export type Ns5OntologyFieldsV3 = Readonly<Record<string, Ns5OntologyFieldV3>>;
+/**
+ * l4_p4_264: a field of `type: 'enum'` carries `values`, at least one, at every level (a column, a `role`, a nested `details`).
+ * The interface above stays the shape every reader takes; this is the form a record of fields is written in.
+ */
+export type Ns5OntologyFieldOfRecordV3 = Ns5OntologyFieldV3 & (
+  | { type: 'enum'; values: readonly [Ns5OntologyValueV3, ...Ns5OntologyValueV3[]] }
+  | { type: Exclude<Ns5OntologyFieldV3['type'], 'enum'> }
+);
+
+export type Ns5OntologyFieldsV3 = Readonly<Record<string, Ns5OntologyFieldOfRecordV3>>;
 
 /** One named link of an entity. `relationshipId` is the row of the module index that carries it. */
 export interface Ns5OntologyRelationshipV3 {
