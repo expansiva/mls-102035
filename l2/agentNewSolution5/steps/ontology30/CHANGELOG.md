@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_265 s3)
+
+- A failure records `codes` in `steps.ontology30` next to `error` when a check caused it: the plan gate, the entity gates that still reject at the end of the repair (e.g. `NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH` in round 10, the message "entities remain invalid after repair" is unchanged) and the assembly gate. A missing draft, the compile and other failures record no `codes`.
+
 ## 2026-12-03 (l4_p4_265 s2b)
 
 - `checkDecideBranching` (`gateV3.ts`) is exported for judge35; its parameters are narrowed to what it reads (`entityId`, `lifecycleStates`, `transitions`, `context.journeys`), no change in the check.

@@ -100,7 +100,7 @@ void test('l4_p4_265 s2b: the only failed status of judge35 is the open decide w
   assert.match(fail, /updateStatus\([^\n]*'failed', message\)/);
   assert.equal(source.match(/failOpenDecide\(/g)?.length, 2, 'one definition and one call');
   const call = source.slice(source.indexOf("if (decide.type === 'fail')"));
-  assert.match(call.slice(0, 400), /failOpenDecide\(context, parentStep, step, hookSequential, moduleName, decide\.message\)/);
+  assert.match(call.slice(0, 400), /failOpenDecide\(context, parentStep, step, hookSequential, moduleName, decide\.message, decide\.codes\)/);
 });
 
 void test('judge35 tool schema is provider-clean', () => {

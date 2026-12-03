@@ -1,5 +1,9 @@
 # access60
 
+## 2026-12-03 (l4_p4_265 s3)
+
+- A failure after the last repair records `codes` in `steps.access60` next to `error`: the gate's error codes plus `ENTITY_WITHOUT_GRANT` when the I3 found a missing grant. The message is unchanged. The compile failure records no `codes`.
+
 ## 2026-12-03 (l4_p4_265 s1)
 
 - `agentNs5Access`: the I3 `ENTITY_WITHOUT_GRANT` (`checkJourneyEntityGrants`, the same call finalize80 makes) runs after the access gate; its messages join the gate's in the repair feedback, and a repair is scheduled when either has an issue (same `MAX_REPAIRS`). finalize80 keeps the I3 as a net.

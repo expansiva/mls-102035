@@ -57,6 +57,7 @@ import {
   ontologyEntityFile,
   ontologyIndexFile,
   pipelineFile,
+  readPipeline,
 } from '/_102035_/l2/solution/fs.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -1225,7 +1226,7 @@ function installInscricaoStor(moduleName: string): void {
   }
 }
 
-async function runInscricaoAccess(grants: unknown): Promise<{ intents: mls.msg.AgentIntent[]; retry: { prompt?: string } | undefined }> {
+async function runInscricaoAccess(grants: unknown, repairAttempt = 0, payload?: unknown): Promise<{ intents: mls.msg.AgentIntent[]; retry: { prompt?: string } | undefined }> {
   const moduleName = 'inscricaoEvento';
   installInscricaoStor(moduleName);
   const draft = JSON.parse(readInscricao('access60-draft.json')) as { actors: Array<{ actorId: string; personEntity: string }> };
@@ -1238,9 +1239,9 @@ async function runInscricaoAccess(grants: unknown): Promise<{ intents: mls.msg.A
     type: 'agent',
     stepId: 2,
     status: 'running',
-    prompt: JSON.stringify({ planId: 'access60', moduleName }),
+    prompt: JSON.stringify({ planId: 'access60', moduleName, repairAttempt, transportAttempt: 1 }),
     interaction: {
-      payload: [{ grants, actorPersons: draft.actors.map(item => ({ actorRef: item.actorId, personEntity: item.personEntity })) }],
+      payload: [payload ?? { grants, actorPersons: draft.actors.map(item => ({ actorRef: item.actorId, personEntity: item.personEntity })) }],
     },
   } as unknown as mls.msg.AIAgentStep;
   const intents = await afterNs5AccessPromptStep({} as never, context, parent, step, 1);
@@ -1270,4 +1271,27 @@ void test('l4_p4_265 s1: with the missing grant added the same draft is approved
   assert.equal(retry, undefined);
   const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
   assert.match(String(status?.traceMsg), /^access60 approved/);
+});
+
+// l4_p4_265 s3: a failed step records the codes of the check that failed, next to the message.
+void test('l4_p4_265 s3: access60 exhausted on the I3 records codes [ENTITY_WITHOUT_GRANT] in pipeline.json, message unchanged', async () => {
+  const draft = JSON.parse(readInscricao('access60-draft.json')) as { grants: unknown };
+  const { intents, retry } = await runInscricaoAccess(draft.grants, 2);
+  assert.equal(retry, undefined, 'no repair is left');
+  const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
+  assert.equal(status?.status, 'failed');
+  assert.match(String(status?.traceMsg), /^ENTITY_WITHOUT_GRANT access\.grants: Actor publico works on Evento/);
+  const state = (await readPipeline('inscricaoEvento'))?.steps.access60;
+  assert.equal(state?.status, 'failed');
+  assert.deepEqual(state?.codes, ['ENTITY_WITHOUT_GRANT']);
+  assert.equal(state?.error, status?.traceMsg, 'the message is the one the task carries');
+});
+
+void test('l4_p4_265 s3: a failure with no check behind it (no access draft from the model) records no codes', async () => {
+  const { intents } = await runInscricaoAccess(undefined, 2, 'no artifact');
+  const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status' && intent.status === 'failed');
+  assert.ok(status, 'the step fails');
+  const state = (await readPipeline('inscricaoEvento'))?.steps.access60;
+  assert.equal(state?.status, 'failed');
+  assert.equal('codes' in (state || {}), false, 'no codes field, not even an empty one');
 });

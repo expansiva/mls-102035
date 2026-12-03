@@ -1,6 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/judge35/contracts.ts" enhancement="_blank"/>
 
-import { createNs5RetryStep, NS5_AGENT_NAME } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { createNs5RetryStep, NS5_AGENT_NAME, ns5IssueCodes } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import type { Ns5PipelineNormalization } from '/_102035_/l2/solution/types.js';
 import type { Ns5LifecycleJourneyView } from '/_102035_/l2/solution/gates/ontology30/contracts.js';
 import { checkDecideBranching, formatNs5OntologyV3Gate } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
@@ -810,6 +810,8 @@ export interface Ns5JudgeDecideIssue {
   entityId: string;
   /** The gate's own line (severity, code, path, message): the feedback of the ontology repair. */
   gate: string;
+  /** The codes of those lines (l4_p4_265 s3): what a failed round records next to the message. */
+  codes: string[];
   /** Every `decide` step that cites the entity: the check does not say which one is wrong. */
   steps: Array<{ journeyId: string; stepId: string }>;
 }
@@ -831,7 +833,7 @@ export function collectNs5JudgeDecideIssues(
         }
       }
     }
-    out.push({ entityId: entity.entityId, gate: formatNs5OntologyV3Gate(errors), steps });
+    out.push({ entityId: entity.entityId, gate: formatNs5OntologyV3Gate(errors), codes: ns5IssueCodes(errors), steps });
   }
   return out;
 }
@@ -855,7 +857,7 @@ export type Ns5JudgeDecideAction =
   | { type: 'none' }
   | { type: 'repairJourneys'; attempt: number; briefs: string }
   | { type: 'repairOntology'; attempt: number; entityIds: string[]; entityFeedback: Record<string, string> }
-  | { type: 'fail'; message: string };
+  | { type: 'fail'; message: string; codes: string[] };
 
 /**
  * What judge35 does with an open decide, in the order of the existing caps. Every judge round passes
@@ -889,6 +891,7 @@ export function decideNs5JudgeDecideAction(input: {
   return {
     type: 'fail',
     message: `judge35: a decide step is still open after the journeys repair (${input.repairAttempt}) and the ontology repair (${ontologyRepairAttempt}):\n${input.issues.map(issue => issue.gate).join('\n')}`,
+    codes: ns5IssueCodes(input.issues.flatMap(issue => issue.codes).map(code => ({ code }))),
   };
 }
 

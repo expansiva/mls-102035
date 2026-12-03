@@ -172,3 +172,30 @@ void test('l4_p4_265 s2a: a missing draft at the last round still fails', async 
   installFinanceiroStor((entityId, text) => entityId === 'Pagador' ? '' : text);
   await assertFails(2, /^ontology30 entities remain invalid after repair: Pagador, Recebimento\.$/);
 });
+
+// l4_p4_265 s3: the failure record carries the codes of the entity checks that rejected, next to the message.
+void test('l4_p4_265 s3: judge35 round 10 with the DECIDE open fails with codes [DECIDE] and the same message', async () => {
+  installFinanceiroStor();
+  await assertFails(10, /^ontology30 entities remain invalid after repair: Recebimento\.$/);
+  const state = (await readJson<Ns5PipelineState>(pipelineFile(MODULE)))?.steps.ontology30;
+  assert.deepEqual(state?.codes, [DECIDE]);
+});
+
+void test('l4_p4_265 s3: an entity whose draft is missing adds no code; the DECIDE of the other one stays', async () => {
+  installFinanceiroStor((entityId, text) => entityId === 'Pagador' ? '' : text);
+  await assertFails(2, /^ontology30 entities remain invalid after repair: Pagador, Recebimento\.$/);
+  const state = (await readJson<Ns5PipelineState>(pipelineFile(MODULE)))?.steps.ontology30;
+  assert.deepEqual(state?.codes, [DECIDE]);
+});
+
+void test('l4_p4_265 s3: a failure with no check behind it (plan draft missing) records no codes', async () => {
+  installFinanceiroStor();
+  const key = mls.stor.getKeyToFile(draftFile(MODULE, 'ontology30-plan') as Parameters<typeof mls.stor.getKeyToFile>[0]);
+  (mls.stor.files as unknown as Record<string, Stored>)[key].content = '';
+  const { intents } = await runFinalize(2);
+  assert.equal(statusOf(intents).status, 'failed');
+  const state = (await readJson<Ns5PipelineState>(pipelineFile(MODULE)))?.steps.ontology30;
+  assert.equal(state?.status, 'failed');
+  assert.match(String(state?.error), /plan draft is missing/);
+  assert.equal('codes' in (state || {}), false);
+});

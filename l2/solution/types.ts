@@ -982,6 +982,12 @@ export interface Ns5PipelineStepState {
   updatedAt: string;
   artifactPaths?: string[];
   error?: string;
+  /**
+   * Set with `error` when a check rejected the step (`NS5_...`, `ENTITY_WITHOUT_GRANT`, the gate's own codes):
+   * the codes of the last check that failed, once each, so an analysis of the failures reads them instead of
+   * parsing `error`. Absent when no check failed (infrastructure, an unusable model payload); never `[]`.
+   */
+  codes?: string[];
   /** Set when /fast auto-approves; later steps and the supervisor read this. */
   autoReason?: string;
   /** journeys20: count of decide steps in the module. Zero is valid. */

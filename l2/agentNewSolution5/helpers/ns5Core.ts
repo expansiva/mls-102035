@@ -290,6 +290,45 @@ export function markNs5Complete(pipeline: Ns5PipelineState, now = new Date().toI
   };
 }
 
+/**
+ * l4_p4_265 s3: the codes of the issues that failed a check, once each in order of appearance. A warning
+ * does not fail anything, so only `error` issues (or issues with no severity) count.
+ */
+export function ns5IssueCodes(issues: ReadonlyArray<{ code: string; severity?: string }>): string[] {
+  const codes: string[] = [];
+  for (const issue of issues) {
+    if (issue.severity && issue.severity !== 'error') continue;
+    if (issue.code && !codes.includes(issue.code)) codes.push(issue.code);
+  }
+  return codes;
+}
+
+/** `{ codes }` for a step state, or nothing: the field is absent when no check failed, never `[]`. */
+export function ns5CodesField(codes: readonly string[] | undefined): { codes?: string[] } {
+  return codes?.length ? { codes: [...codes] } : {};
+}
+
+/** A step failure that carries the codes of the check that caused it; the message is the caller's, untouched. */
+export class Ns5CheckFailure extends Error {
+  readonly codes: string[];
+
+  constructor(message: string, codes: readonly string[]) {
+    super(message);
+    this.name = 'Ns5CheckFailure';
+    this.codes = [...codes];
+  }
+}
+
+/** The error a step throws for a failed check: plain when there is no code to carry. */
+export function ns5CheckFailure(message: string, codes: readonly string[] | undefined): Error {
+  return codes?.length ? new Ns5CheckFailure(message, codes) : new Error(message);
+}
+
+/** The codes a thrown error carries; empty for any other error. */
+export function ns5ErrorCodes(error: unknown): string[] {
+  return error instanceof Ns5CheckFailure ? error.codes : [];
+}
+
 export function markNs5Step(
   pipeline: Ns5PipelineState,
   stepId: Ns5StepId,

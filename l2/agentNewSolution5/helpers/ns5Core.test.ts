@@ -17,7 +17,11 @@ import {
   moduleTokenOk,
   resolveNs5MessageThreadId,
   nextNs5RunNn,
+  ns5CheckFailure,
+  ns5CodesField,
   ns5EntryRefusal,
+  ns5ErrorCodes,
+  ns5IssueCodes,
   ns5OntologyEntitySelector,
   ownerStepId,
   parseNs5Invocation,
@@ -204,4 +208,31 @@ void test('markNs5Step refuses to overwrite approved', () => {
   });
   assert.equal(afterFail.steps.module10?.status, 'approved');
   assert.equal(afterFail.steps.module10?.error, undefined);
+});
+
+// l4_p4_265 s3: the codes of a failed check.
+void test('ns5IssueCodes keeps the codes of the errors, once each in order; a warning is not a failure', () => {
+  assert.deepEqual(ns5IssueCodes([
+    { severity: 'error', code: 'B' },
+    { severity: 'warning', code: 'W' },
+    { severity: 'error', code: 'A' },
+    { severity: 'error', code: 'B' },
+    { code: 'C' },
+  ]), ['B', 'A', 'C']);
+  assert.deepEqual(ns5IssueCodes([{ severity: 'warning', code: 'W' }]), []);
+});
+
+void test('ns5CodesField is absent when there is no code, never an empty list', () => {
+  assert.deepEqual(ns5CodesField([]), {});
+  assert.deepEqual(ns5CodesField(undefined), {});
+  assert.deepEqual(ns5CodesField(['A']), { codes: ['A'] });
+});
+
+void test('ns5CheckFailure carries the codes with the message untouched; with no code it is a plain Error', () => {
+  const coded = ns5CheckFailure('boom', ['A']);
+  assert.equal(coded.message, 'boom');
+  assert.deepEqual(ns5ErrorCodes(coded), ['A']);
+  assert.deepEqual(ns5ErrorCodes(ns5CheckFailure('boom', [])), []);
+  assert.deepEqual(ns5ErrorCodes(new Error('boom')), []);
+  assert.deepEqual(ns5ErrorCodes('boom'), []);
 });

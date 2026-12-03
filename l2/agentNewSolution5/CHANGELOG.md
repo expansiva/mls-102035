@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-03 (l4_p4_265 s3)
+
+- `helpers/ns5Core.ts`: `ns5IssueCodes`, `ns5CodesField`, `ns5CheckFailure` and `ns5ErrorCodes`; `Ns5PipelineStepState.codes?: string[]` (absent when no check failed, never `[]`). The `update-status` intent of the task has no field but `traceMsg`, so the codes are recorded in `pipeline.json` only.
+
 ## 2026-12-03 (l4_p4_264 s1)
 
 - `schemas/ontology-entity-v3.schema.json`: `field` and `derivedField` are `anyOf` an enum variant (`values` required, `minItems: 1`) and a variant for every other type, so a field of `type: "enum"` without `values` is refused.

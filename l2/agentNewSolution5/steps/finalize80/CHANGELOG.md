@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-03 (l4_p4_265 s3)
+
+- An oracle failure records `codes` (the `code` of each report error, once each) in `steps.finalize80` next to `error`. The compile-blockers refusal records no `codes`.
+
 ## 2026-12-03 (l4_p4_265 s1)
 
 - I3 `ENTITY_WITHOUT_GRANT` now reads `checkJourneyEntityGrants` (journeys and grants to rows, shared with access60); same issues, same code.

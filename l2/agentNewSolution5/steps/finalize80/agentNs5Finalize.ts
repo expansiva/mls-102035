@@ -5,6 +5,8 @@ import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import {
   markNs5Complete,
   markNs5Step,
+  ns5CodesField,
+  ns5IssueCodes,
   nextNs5RunNn,
   ownerStepId,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
@@ -138,6 +140,7 @@ export async function beforeNs5FinalizePromptStep(
         status: 'failed',
         updatedAt: new Date().toISOString(),
         error: message,
+        ...ns5CodesField(ns5IssueCodes(report.errors)),
         artifactPaths: [reportPath],
       });
       await persistRunSummary(context, moduleName, 'failed', message, report, []);

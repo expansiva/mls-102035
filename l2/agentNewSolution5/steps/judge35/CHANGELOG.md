@@ -1,5 +1,9 @@
 # judge35
 
+## 2026-12-03 (l4_p4_265 s3)
+
+- `failOpenDecide` records `codes` (`NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH`) in `steps.judge35` next to `error`; `Ns5JudgeDecideIssue` and the `fail` action carry them.
+
 ## 2026-12-03 (l4_p4_265 s2b)
 
 - An open decide (`NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH`, found by `checkDecideBranching` on the module's journeys and ontology, whatever `openIssues` says) goes to the existing `journeys20` repair with a brief on the decide definition (journey, step, entity), then to the existing ontology repair, within the current caps; with none left the round FAILS with the code and the issue text (the one exception to ns5_66: it is never approved with the decide open). `steps.ontology30.openIssues` is cleared when the check finds nothing. No open decide, no change.

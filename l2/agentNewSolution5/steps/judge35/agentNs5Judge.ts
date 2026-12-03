@@ -5,6 +5,7 @@ import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import {
   createNs5RetryStep,
   markNs5Step,
+  ns5CodesField,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   NS5_STEP_HOOKS,
@@ -191,7 +192,7 @@ export async function beforeNs5JudgePromptStep(
         verdicts,
         rounds: parsed.repairAttempt,
       } satisfies Ns5JudgeDraft);
-      return await failOpenDecide(context, parentStep, step, hookSequential, moduleName, decide.message);
+      return await failOpenDecide(context, parentStep, step, hookSequential, moduleName, decide.message, decide.codes);
     }
 
     const action = decideNs5JudgeAction({
@@ -465,11 +466,17 @@ async function failOpenDecide(
   hookSequential: number,
   moduleName: string,
   message: string,
+  codes: readonly string[],
 ): Promise<mls.msg.AgentIntent[]> {
   try {
     const pipeline = await readPipeline(moduleName);
     if (pipeline) {
-      await writePipeline(markNs5Step(pipeline, 'judge35', { status: 'failed', updatedAt: new Date().toISOString(), error: message }));
+      await writePipeline(markNs5Step(pipeline, 'judge35', {
+        status: 'failed',
+        updatedAt: new Date().toISOString(),
+        error: message,
+        ...ns5CodesField(codes),
+      }));
     }
   } catch { /* the task trace carries the message */ }
   return [

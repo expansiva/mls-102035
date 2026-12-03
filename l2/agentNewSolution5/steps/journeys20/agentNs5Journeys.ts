@@ -6,6 +6,10 @@ import { readNs5Actors } from '/_102035_/l2/agentNewSolution5/helpers/ns5Actors.
 import {
   createNs5RetryStep,
   markNs5Step,
+  ns5CheckFailure,
+  ns5CodesField,
+  ns5ErrorCodes,
+  ns5IssueCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   NS5_STEP_HOOKS,
@@ -130,7 +134,7 @@ export async function beforeNs5JourneysPromptStep(
     return [promptReady(context, parentStep, hookSequential, args || String(step.prompt || ''), composeNs5SystemPrompt(mdm, prompt), humanPrompt, tool)];
   } catch (error) {
     const message = errorMessage(error);
-    await recordFailure(moduleName, message);
+    await recordFailure(moduleName, message, ns5ErrorCodes(error));
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
@@ -180,13 +184,15 @@ export async function afterNs5JourneysPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `journeys20 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
+      const codes = ns5IssueCodes(gate.issues);
       await writeStepState(pipeline, {
         status: 'failed',
         updatedAt: new Date().toISOString(),
         error: feedback,
+        ...ns5CodesField(codes),
         artifactPaths: [draftPath],
       });
-      throw new Error(feedback);
+      throw ns5CheckFailure(feedback, codes);
     }
 
     const dropped = applyNs5InferredActorDrop(journeys, actors);
@@ -210,7 +216,7 @@ export async function afterNs5JourneysPromptStep(
     return intents;
   } catch (error) {
     const message = errorMessage(error);
-    await recordFailure(moduleName, message);
+    await recordFailure(moduleName, message, ns5ErrorCodes(error));
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
@@ -301,7 +307,7 @@ async function writeStepState(
   return updated;
 }
 
-async function recordFailure(moduleName: string, error: string): Promise<void> {
+async function recordFailure(moduleName: string, error: string, codes: readonly string[] = []): Promise<void> {
   if (!moduleName) return;
   try {
     const pipeline = await readPipeline(moduleName);
@@ -310,6 +316,7 @@ async function recordFailure(moduleName: string, error: string): Promise<void> {
       status: 'failed',
       updatedAt: new Date().toISOString(),
       error,
+      ...ns5CodesField(codes),
     }));
   } catch { /* task trace remains the fallback */ }
 }

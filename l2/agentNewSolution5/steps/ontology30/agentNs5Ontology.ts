@@ -16,6 +16,10 @@ import {
   NS5_AGENT_NAME,
   createNs5RetryStep,
   markNs5Step,
+  ns5CheckFailure,
+  ns5CodesField,
+  ns5ErrorCodes,
+  ns5IssueCodes,
   ns5OntologyEntitySelector,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
@@ -335,7 +339,7 @@ export async function beforeNs5OntologyPromptStep(
     if (entityId) {
       return [updateStatus(context, parentStep, step, hookSequential, 'completed', `Entity ${entityId} prompt failed; finalizer will repair it. | ${message}`)];
     }
-    await recordFailure(moduleName, message);
+    await recordFailure(moduleName, message, ns5ErrorCodes(error));
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
@@ -369,7 +373,7 @@ export async function afterNs5OntologyPromptStep(
     if (entityId) {
       return [updateStatus(context, parentStep, step, hookSequential, 'completed', `Entity ${entityId} failed; finalizer will repair it. | ${message}`)];
     }
-    await recordFailure(moduleName, message);
+    await recordFailure(moduleName, message, ns5ErrorCodes(error));
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
@@ -533,12 +537,14 @@ async function handlePlanResult(
         updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 plan gate scheduled repair ${parsed.repairAttempt + 1}.`),
       ];
     }
+    const codes = ns5IssueCodes(gate.issues);
     await writeStepState(pipeline, {
       status: 'failed',
       updatedAt: new Date().toISOString(),
       error: feedback,
+      ...ns5CodesField(codes),
     });
-    throw new Error(feedback);
+    throw ns5CheckFailure(feedback, codes);
   }
   const parallel = parallelEntityStep(context, step, agent.agentName, plan, 0);
   return [
@@ -638,6 +644,8 @@ async function finalizeOntology(
     actors: actors.map(actor => actor.actorId),
   };
   const invalid: string[] = [];
+  // l4_p4_265 s3: the codes of the entity gates that rejected, for the failure record. A missing draft has none.
+  const invalidCodes: string[] = [];
   const entityFeedback: Record<string, string> = {};
   const entities: Ns5OntologyEntityV3[] = [];
   const normalizations: Ns5OntologyV3Normalization[] = [];
@@ -656,10 +664,12 @@ async function finalizeOntology(
       entities.push(entity!);
       normalizations.push(...(saved?.normalizations || []));
       openIssues.push(...decideOnly.map(issue => ({ code: issue.code, entityId: planned.entityId, message: issue.message })));
+      invalidCodes.push(...decideOnly.map(issue => issue.code));
       continue;
     }
     if (!entity || !gate?.ok) {
       invalid.push(planned.entityId);
+      if (gate) invalidCodes.push(...ns5IssueCodes(gate.issues));
       // ns5_58: without this the repair round reran the entity blind — the model never saw the issue.
       // A missing draft with a schema rejection (l4_p4_40) carries those lines instead of "missing".
       const violations = entity ? [] : await schemaViolationsFromRejection(parsed.moduleName, planned.entityId);
@@ -685,14 +695,17 @@ async function finalizeOntology(
     // An entity concluded with the DECIDE open is still open when another one blocks: it is named too.
     const remaining = plan.entities.map(item => item.entityId)
       .filter(entityId => invalid.includes(entityId) || openIssues.some(issue => issue.entityId === entityId));
-    throw new Error(`ontology30 entities remain invalid after repair: ${remaining.join(', ')}.`);
+    throw ns5CheckFailure(
+      `ontology30 entities remain invalid after repair: ${remaining.join(', ')}.`,
+      ns5IssueCodes(invalidCodes.map(code => ({ code }))),
+    );
   }
   // A panel is not a table: an entity nobody writes, with no lifecycle and no link, is lifted into
   // `module.details` and leaves the ontology (ns5_42 T6, the v3 form of the v2 aggregate lift).
   const lift = liftNs5AggregateOnlyEntitiesV3(plan, entities, journeys, workflows);
   const index = assembleNs5OntologyIndexV3(lift.plan, moduleNamespaceDescription(parsed.moduleName));
   const assembly = validateNs5OntologyAssemblyV3(index, lift.entities, gateContext);
-  if (!assembly.ok) throw new Error(formatNs5OntologyV3Gate(assembly.issues));
+  if (!assembly.ok) throw ns5CheckFailure(formatNs5OntologyV3Gate(assembly.issues), ns5IssueCodes(assembly.issues));
   if (lift.liftedEntityIds.length) {
     await writeJson(draftFile(parsed.moduleName, 'ontology30-plan'), lift.plan);
     await writeDefs(
@@ -1037,7 +1050,7 @@ async function writeStepState(
   return updated;
 }
 
-async function recordFailure(moduleName: string, error: string): Promise<void> {
+async function recordFailure(moduleName: string, error: string, codes: readonly string[] = []): Promise<void> {
   if (!moduleName) return;
   try {
     const pipeline = await readPipeline(moduleName);
@@ -1046,6 +1059,7 @@ async function recordFailure(moduleName: string, error: string): Promise<void> {
       status: 'failed',
       updatedAt: new Date().toISOString(),
       error,
+      ...ns5CodesField(codes),
     }));
   } catch { /* task trace remains the fallback */ }
 }

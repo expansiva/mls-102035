@@ -194,6 +194,15 @@ void test('l4_p4_265 s2b: no repair left with the decide still open fails the ro
   await assertFailsWithCode(await runJudge({ repairAttempt: NS5_JUDGE_MAX_REPAIRS, ontologyRepairAttempt: NS5_JUDGE_MAX_ONTOLOGY_REPAIRS }));
 });
 
+void test('l4_p4_265 s3: the failed round records codes [DECIDE] in pipeline.json next to the message', async () => {
+  installStor();
+  const intents = await runJudge({ repairAttempt: 1, ontologyRepairAttempt: NS5_JUDGE_MAX_ONTOLOGY_REPAIRS });
+  const state = (await pipelineOf())?.steps.judge35;
+  assert.equal(state?.status, 'failed');
+  assert.deepEqual(state?.codes, [DECIDE]);
+  assert.equal(state?.error, statusOf(intents).traceMsg, 'the message is the one the task carries');
+});
+
 void test('l4_p4_265 s2b: the decision is pure: journeys first, then the ontology, then a failure that names the code', async () => {
   installStor();
   const journeys: Ns5JourneyArtifact[] = [];
@@ -214,6 +223,8 @@ void test('l4_p4_265 s2b: the decision is pure: journeys first, then the ontolog
   const none = decideNs5JudgeDecideAction({ issues, repairAttempt: 0, maxRepairs: 0 });
   assert.equal(none.type, 'fail', 'a journeys repair that cannot be scheduled fails');
   assert.match(none.type === 'fail' ? none.message : '', new RegExp(DECIDE));
+  assert.deepEqual(none.type === 'fail' ? none.codes : [], [DECIDE]);
+  assert.deepEqual(issues[0].codes, [DECIDE]);
   // A decide on an entity with no lifecycle is a warning the ontology approves today: not an open decide.
   assert.deepEqual(collectNs5JudgeDecideIssues(journeys, [{ entityId: 'Recebimento', lifecycleStates: [], transitions: [] }]), []);
 });
