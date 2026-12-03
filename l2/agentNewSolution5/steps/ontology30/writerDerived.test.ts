@@ -3,16 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadNs5FixtureJson, loadNs5OracleSources } from '/_102035_/l2/solution/testing/ns5RealFixtures.test.js';
-import { ns5OntologyEntityViews } from '/_102035_/l2/solution/ontologyView.js';
+import { loadNs5FixtureJson } from '/_102035_/l2/solution/testing/ns5RealFixtures.test.js';
 import type {
-  Ns5AccessArtifact,
   Ns5JourneyArtifact,
   Ns5ModuleActor,
 } from '/_102035_/l2/solution/types.js';
 import {
   NS5_ONTOLOGY_WRITER_DERIVED,
-  assembleNs5Ontology,
   normalizeNs5OntologyEntity,
   normalizeNs5OntologyPlan,
   type Ns5OntologyEntityDraft,
@@ -20,8 +17,6 @@ import {
 } from '/_102035_/l2/solution/gates/ontology30/contracts.js';
 import { ns5ResolveEntityWriter } from '/_102035_/l2/solution/entityWriter.js';
 import { validateNs5OntologyEntity } from '/_102035_/l2/solution/gates/ontology30/gate.js';
-import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
-import { NS5_FINALIZE_I8_LOGIN_PERSON_WITHOUT_REGISTRATION } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import {
   NS5_INTEGRATION_DROP_TRANSITION_REF,
   normalizeNs5IntegrationPayload,
@@ -114,7 +109,7 @@ void test('leva-final drafts: child entities derive parent writer; TituloReceber
   assert.equal(titulo.gate.ok, true, titulo.gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
 });
 
-void test('Participante attaches via publico create on Inscricao; I8 passes', () => {
+void test('Participante attaches via publico create on Inscricao', () => {
   const moduleName = 'inscricaoEvento';
   const journeys = loadJourneys(moduleName);
   const plan = normalizeNs5OntologyPlan(loadPlan(moduleName), moduleName, journeys);
@@ -129,30 +124,6 @@ void test('Participante attaches via publico create on Inscricao; I8 passes', ()
     && item.writerKind === 'attach'
   )));
   assert.equal(gate.ok, true, gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
-
-  const access = loadLeva<Ns5AccessArtifact>(moduleName, 'access60-draft.json');
-  const details = plan.entities.map(entity => {
-    if (entity.entityId === 'Participante' || entity.entityId === 'Inscricao') {
-      return normalizeNs5OntologyEntity(loadDetail(moduleName, entity.entityId), entity.entityId, journeys);
-    }
-    return { entityId: entity.entityId, fields: [], lifecycleStates: [], transitions: [] };
-  });
-  const assembled = assembleNs5Ontology(plan, details);
-  const sources = JSON.parse(JSON.stringify(loadNs5OracleSources('comandaRestaurante5'))) as ReturnType<typeof loadNs5OracleSources>;
-  const publico = access.actors.find(actor => actor.actorId === 'publico')!;
-  const own = access.grants.find(grant => grant.grantId === 'consultarEadministrarInscricaoPropria')!;
-  sources.access.actors.push(publico);
-  sources.access.grants.push(own);
-  for (const entity of assembled.entities) {
-    if (sources.entities.some(item => item.entityId === entity.entityId)) continue;
-    sources.entities.push(...ns5OntologyEntityViews([entity]));
-    sources.ontologyIndex.entities.push(entity.entityId);
-  }
-  sources.ontologyIndex.relationships.push(...assembled.index.relationships);
-  for (const journey of journeys) sources.journeys.push(journey);
-  const report = runNs5Oracle(sources);
-  const i8 = report.errors.filter(issue => issue.code === NS5_FINALIZE_I8_LOGIN_PERSON_WITHOUT_REGISTRATION);
-  assert.equal(i8.length, 0, i8.map(issue => issue.message).join('\n'));
 });
 
 void test('compras inbound transitionRef with effect create is dropped; gate ok', () => {

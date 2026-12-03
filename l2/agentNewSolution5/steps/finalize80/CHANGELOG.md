@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-03 (l4_p4_261 s1)
+
+- I8 removed on 03/12 (decision 31 of rebuildAll): `checkI8`, its issue code `NS5_FINALIZE_I8_LOGIN_PERSON_WITHOUT_REGISTRATION` and its tests are gone; `I8` leaves `NS5_ORACLE_CHECK_IDS` (the report no longer carries an `I8` check). I9 onwards are not renumbered. The older lines below are history.
+
 ## 2026-11-20 (l4_p4_136 s1b)
 
 - I4 on a v3 ontology: every non-platform rule in `rules.defs.ts` must be cited by some entity (`entity.rules` or `transitions[].ruleRefs`). Path `rules.<id>`, message `Rule X is cited by no entity. Cite the rule id in rules of the entity it governs; do not delete the rule`. v2 modules keep the old behaviour (uncited rule is not a defect).

@@ -21,7 +21,6 @@ import {
   ns5SourceSccStates,
 } from '/_102035_/l2/solution/gates/ontology30/contracts.js';
 import {
-  ns5EntityWriter,
   ns5ResolveEntityWriter,
   ns5WrittenOutsideJourneys,
   ns5WriterPlanOfOntology,
@@ -63,7 +62,6 @@ import {
   NS5_FINALIZE_I2_ACT_WITHOUT_TRANSITION,
   NS5_FINALIZE_I2_POSSIBLE_MISSING_TRANSITION_REF,
   NS5_FINALIZE_I6_SYSTEM_TRANSITION_UNOWNED,
-  NS5_FINALIZE_I8_LOGIN_PERSON_WITHOUT_REGISTRATION,
   NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING,
   oracleCode,
   type Ns5FinalizeReport,
@@ -108,7 +106,6 @@ export function runNs5Oracle(sources: Ns5OracleSources): Ns5FinalizeReport {
   checkI5(sources, error);
   checkI6(sources, warning);
   checkI7(sources, error);
-  checkI8(sources, error);
   checkI9(sources, error);
   checkI10(sources, error);
   checkI11(sources, warning);
@@ -580,59 +577,6 @@ function checkI6(sources: Ns5OracleSources, warning: IssueFn): void {
 function checkI7(sources: Ns5OracleSources, error: IssueFn): void {
   reportOrphans('journeys', sources.journeyDiskFiles, sources.journeyIndex.journeys.map(entry => entry.journeyId), error);
   reportOrphans('ontology', sources.ontologyDiskFiles, ns5OntologyEntityIds(sources.ontologyIndex), error);
-}
-
-/**
- * A party:person that anchors an own/related grant is someone who will sign in.
- * She is registered when any of: (a) an internal actor writes her (`act` entity
- * or `affects` — same writer predicate as I10, restricted to internal-actor
- * journeys); (b) `writer: 'crud'` covered by an internal-actor grant (same
- * predicate as `NS5_ACCESS_CRUD_WITHOUT_INTERNAL_GRANT` / I10); (c) an `act` of
- * her own external actor writes her (self-registration); (d) derived `parent`
- * or `attach` — attach by an internal actor is cadastro, by an external actor
- * is self-registration; (e) an inbound event writes her — `writer: 'inbound'`
- * resolved, with the entity named by `ns5WrittenOutsideJourneys` on an arrival
- * source (`inbound.writes` or a serve create/update). The person arrives
- * with the event that created her record, which is registration by another
- * module or by an external system, not an unwritten login anchor.
- * Journey `entry.mode` has no public value.
- */
-function checkI8(sources: Ns5OracleSources, error: IssueFn): void {
-  const entityById = entityMap(sources);
-  const actorById = new Map(sources.access.actors.map(actor => [actor.actorId, actor]));
-  const writerPlan = ns5WriterPlanOfOntology(sources.entities, sources.ontologyIndex);
-  const outside = ns5WrittenOutsideJourneys(sources);
-  const internalJourneys = rootedJourneys(sources.journeys).filter(journey =>
-    actorById.get(journey.business.actorRef)?.kind === 'internal');
-  sources.access.grants.forEach((grant, index) => {
-    const mode = grant.dataScope.mode;
-    if (mode !== 'own' && mode !== 'related') return;
-    const personId = grant.dataScope.anchorEntity || '';
-    if (!personId) return;
-    const entity = entityById.get(personId);
-    if (!entity || entity.party !== 'person') return;
-    if (ns5EntityHasActOrAffects(internalJourneys, personId)) return;
-    const crudByInternal = ns5EntityWriter(entity) === 'crud' && sources.access.grants.some(item => {
-      if (!item.entityRefs.includes(personId)) return false;
-      return actorById.get(item.actorRef)?.kind === 'internal';
-    });
-    if (crudByInternal) return;
-    const grantActor = actorById.get(grant.actorRef);
-    if (grantActor?.kind === 'external') {
-      const ownJourneys = rootedJourneys(sources.journeys).filter(journey => journey.business.actorRef === grant.actorRef);
-      if (ns5EntityHasActOrAffects(ownJourneys, personId)) return;
-    }
-    const resolved = ns5ResolveEntityWriter(ns5WriterViewOfEntity(entity), writerPlan, rootedJourneys(sources.journeys));
-    if (resolved.kind === 'parent' || resolved.kind === 'attach') return;
-    const arrival = outside.get(personId);
-    if (resolved.kind === 'inbound' && arrival && arrival.source !== 'process') return;
-    error(
-      'I8',
-      `access.grants[${index}]`,
-      `Person ${personId} is the ${mode} login anchor of grant ${grant.grantId} but is not registered: no internal actor writes that entity (act entity or affects), it is not writer: 'crud' with an internal-actor grant, the grant's own external actor does not write it (self-registration), and no inbound event writes it.`,
-      NS5_FINALIZE_I8_LOGIN_PERSON_WITHOUT_REGISTRATION,
-    );
-  });
 }
 
 function checkI9(sources: Ns5OracleSources, error: IssueFn): void {
