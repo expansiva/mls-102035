@@ -756,7 +756,7 @@ function checkDecideBranching(
   return [{
     severity: 'error',
     code: 'NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH',
-    message: `${entity.entityId} has a decide step in ${where}: declare at least two transitions leaving the same state (for example approve and reject from 'submitted'), each with the deciding actor in 'by'.`,
+    message: `${entity.entityId} has a decide step in ${where}: declare at least two transitions leaving the same state, each with the deciding actor in 'by'.`,
     path: `${path}.transitions`,
   }];
 }

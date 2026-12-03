@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_261 s2)
+
+- `promptEntity`, `prompt`: removed the single-domain examples (when a message was written, token of a bot, key of an API, the instalment/student/table derived-field examples and their quoted descriptions, table/room/parking space); the rules stay. `gateV3`: the `NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH` message no longer carries the approve/reject example.
+
 ## 2026-11-27 (l4_p4_187 s2, second sentence)
 
 - `promptEntity`: the secret paragraph adds that the mask belongs to the screen and is not a rule: no rule or derived field saying the key is never shown again (decision 64; measured on the bench, the model had written `accessKeyNeverShown` and `hasAccessKey`).

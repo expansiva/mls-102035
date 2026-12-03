@@ -57,24 +57,21 @@ else goes inside `details`, as a tree, however deep the business needs.
   and embedded lists live inside it. A child embedded by `composition` is an object with
   `collection: true` inside `details`, never a separate entity.
 - `uniqueKeys` names columns only.
-- A `timeSeries` table may name `timeField`: one of its own required timestamp fields, the time of the fact each row records (when the message was written, when the reading was taken), given by whoever writes the row. Only with `timeField` may it have `uniqueKeys`, and every key includes that field: the same fact delivered twice has the same time and is refused. It never has a unique field.
+- A `timeSeries` table may name `timeField`: one of its own required timestamp fields, the time of the fact each row records, given by whoever writes the row. Only with `timeField` may it have `uniqueKeys`, and every key includes that field: the same fact delivered twice has the same time and is refused. It never has a unique field.
 - `id` and `version` are written for you; do not declare them.
 
-A key this module itself uses to call an outside system — the token of a bot, the key of an API — is `display: "onRequest"`: the screen shows it hidden until someone asks, and the server returns it when asked. A value a person types and never sees again is `display: "never"`: after it is stored the screen only accepts a new value, and the server uses it and never returns it. Every other field is `display: "normal"`. `display` says what the server gives back, not what a screen shows: a reference, an id or a key this module reads back to work is `display: "normal"`, even when no screen shows it. The password of an account the module signs in to is `secret: true`: used only inside the call, never returned. `display` and `secret` never sit on the same field. Each is a column or a field inside `details`, never `id`, `version` or a `derived` field, and never a field of an outside record or a role. Leave both out of a value anybody may see, and of a secret the module and an outside system agree on for all its calls: the platform keeps that one as a setting, and it is not a field of any table.
+A key this module itself uses to call an outside system is `display: "onRequest"`: the screen shows it hidden until someone asks, and the server returns it when asked. A value a person types and never sees again is `display: "never"`: after it is stored the screen only accepts a new value, and the server uses it and never returns it. Every other field is `display: "normal"`. `display` says what the server gives back, not what a screen shows: a reference, an id or a key this module reads back to work is `display: "normal"`, even when no screen shows it. The password of an account the module signs in to is `secret: true`: used only inside the call, never returned. `display` and `secret` never sit on the same field. Each is a column or a field inside `details`, never `id`, `version` or a `derived` field, and never a field of an outside record or a role. Leave both out of a value anybody may see, and of a secret the module and an outside system agree on for all its calls: the platform keeps that one as a setting, and it is not a field of any table.
 
 {{ns5LifecycleForm}}
 The processes were written before this step: every `entityRef` and `transitionRef` a `mechanical` or
 `llm` stage cites on this entity is required too, and a transition only a stage cites has `by: []` —
 the process moves it, no person does. `## Process stages that touch this entity` lists them.
 
-**What nobody writes is `derived`, not a state.** A condition that follows from the data itself — an
-instalment past its date, a total paid that matches the amount due, a person blocked by what their
-records say, a table free because no open order points at it — is never a state, never a value of
+**What nobody writes is `derived`, not a state.** A condition that follows from the data itself is never a state, never a value of
 `status`, and never the `from` of a transition. It is one item of `derived`:
 `{ id, type, title, description, ruleRefs }`, computed when the row is read. `description` carries the
-whole of it, in prose, in the user language: the condition AND what it reads — "em aberto e com
-vencimento anterior a hoje", "soma dos pagamentos desta mensalidade", "duas ou mais mensalidades
-vencidas do aluno". Write it as a person would say it, naming the data in the words of the request; do
+whole of it, in prose, in the user language: the condition AND what it reads.
+Write it as a person would say it, naming the data in the words of the request; do
 not write a path, a column name or a formula. `ruleRefs` names the rules it obeys, and may be empty.
 A value recalculated over MANY rows by time window and group is not this: that is a `ddm` entity.
 

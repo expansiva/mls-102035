@@ -28,7 +28,7 @@ Every process has a trigger:
 - `kind: scheduled` — `schedule` is prose from the request (a time phrase).
 - `kind: event` — `event` is `<Entity>.<transitionId>` **from the list in the human prompt** (a
   transition a journey step moves), or `module.eventId` of an inbound event. A condition the data
-  already tells (overdue, expired, below minimum) is not an event: it is a derived field of the row,
+  already tells is not an event: it is a derived field of the row,
   and what somebody does about it on a schedule is a `scheduled` process with an `alert` stage.
   Erasing rows after a keeping period is never a process, a stage or a transition: when the request says some records are kept for a number of days and then erased, the platform erases them, and the ontology step states the period on the table.
   When the request says the module must do something as soon as a system outside the app tells it something (a message arrived, a payment was confirmed, a file changed) and that something is more than recording it — calling another system, telling the cm, moving a record of another entity — write a process triggered by that arrival. For a system this module itself will connect to, name the trigger `<system>.<operation>` in lowerCamel; the integration step must then declare that system with that arrival.
@@ -56,7 +56,7 @@ invent an arrival of a connection of the catalog.
   not a lookup: the ontology is written after this step and will declare that entity and that
   transition, with this stage as its owner. Use the ids listed under `## Valid reference ids` when
   one fits; name a new one only when the work needs it, in the same UpperCamel / lowerCamel shape.
-  A `mechanical` or `llm` stage never names a transition that a journey step of a person already moves: when a person and a process make the same change, the process has its own transition (for example `blockByProcess`), and the ontology step writes it with `by: []`.
+  A `mechanical` or `llm` stage never names a transition that a journey step of a person already moves: when a person and a process make the same change, the process has its own transition, and the ontology step writes it with `by: []`.
 - `kind: alert` — a recurring duty of a person: the schedule is on `trigger.schedule`, the
   instruction is the `description`, and when that person usually runs a listed journey, name that
   journey in the description. Requires `actorRef`. It carries no `journeyRef` and no `entityRef`.
@@ -65,8 +65,7 @@ invent an arrival of a connection of the catalog.
 ## Functions
 
 Each process lists the functions the backend implements for it. A function is what the screen calls
-through its BFF, what the cm calls on behalf of a person who answered in a channel (chat,
-Telegram), what the cm calls when a stage it is waiting on asks to be woken, or what a schedule calls to open a new occurrence; the same function serves every caller. Name them: the
+through its BFF, what the cm calls on behalf of a person who answered in a channel, what the cm calls when a stage it is waiting on asks to be woken, or what a schedule calls to open a new occurrence; the same function serves every caller. Name them: the
 one that opens the occurrence (asks the cm for the origin message and the Task that references the
 record), the one that advances a stage (applies the transition, records the progress, passes the
 turn, asks the cm to notify), and the ones that decide who the person of the stage is.

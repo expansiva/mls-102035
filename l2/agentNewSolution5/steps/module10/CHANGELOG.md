@@ -1,5 +1,9 @@
 # module10
 
+## 2026-12-03 (l4_p4_261 s2)
+
+- `prompt`: removed the example list (payment gateway, messaging service, ERP) from the rule that an external system is not an actor.
+
 ## 2026-10-02 (p4_21)
 
 - p4_21: `gate.ts` moved to `solution/gates/module10/` (pure normalize/validate, used outside the agent; `mls-base/skills/agentCodeIsPrivate.md`). Dated reexport left at the old path of `gate.ts` for consumers of another owner (newRelease, agentReviewSolution); delete it when they switch.

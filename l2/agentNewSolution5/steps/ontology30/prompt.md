@@ -22,8 +22,7 @@ Three kinds, and only three.
   roles over `Person` or `Company` — never tables.
 - **`entity`** — a table of this module: the transactional record that only exists because this module
   exists (an appointment, an order, a movement), **and also the object this module operates and whose
-  state this module moves** — a table in a restaurant, a room, a parking space, a piece of equipment on
-  a shop floor. Such an object is an `entity` of family `tdm` even when the platform has a subtype that
+  state this module moves**. Such an object is an `entity` of family `tdm` even when the platform has a subtype that
   looks like it: what decides is who moves it. A place or an asset is a `role` only when the request
   treats it as a shared register the organization maintains for every module. Whether the object is
   free or busy is never a column somebody types: it is a `derived` field of its row, read from the
