@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_265 s2b)
+
+- `checkDecideBranching` (`gateV3.ts`) is exported for judge35; its parameters are narrowed to what it reads (`entityId`, `lifecycleStates`, `transitions`, `context.journeys`), no change in the check.
+
 ## 2026-12-03 (l4_p4_265 s2a)
 
 - `finalizeOntology`: on the last round of its own budget, an entity whose only error is `NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH` is concluded as it is, and `steps.ontology30.openIssues` (`{ code, entityId, message }`) records it for judge35; any other error, or a round judge35 schedules, fails as before.

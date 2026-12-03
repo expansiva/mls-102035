@@ -622,10 +622,13 @@ function checkExternalEntity(
  * No `kind` is skipped: the I2 oracle does not skip one either (a `decide` on a role is as much of a
  * defect there). An entity with NO lifecycle is a warning, not an error — the ontology would have to
  * invent a lifecycle for a catalog nobody moves, and the defect is in the journey.
+ *
+ * l4_p4_265 s2b: exported for judge35, which runs it on the module's journeys and ontology to send the
+ * cause back to the journey. It is pure and reads only `context.journeys` and the entity's lifecycle.
  */
-function checkDecideBranching(
-  entity: Ns5OntologyEntityV3,
-  context: Ns5OntologyV3GateContext,
+export function checkDecideBranching(
+  entity: { entityId: string; lifecycleStates?: readonly unknown[]; transitions?: ReadonlyArray<{ from: readonly string[] }> },
+  context: Pick<Ns5OntologyV3GateContext, 'journeys'>,
   path: string,
 ): Ns5OntologyV3Issue[] {
   const journeys = context.journeys;

@@ -78,6 +78,31 @@ function decideLabels(candidates: readonly Ns5JudgeCandidate[]): string[] {
     .sort();
 }
 
+/**
+ * ns5_66: judge35 never fails a round for a verdict, a leftover or a missing input. l4_p4_265 s2b makes ONE
+ * exception, an open decide with no repair left (`failOpenDecide`); the guards below read the source without it
+ * and a separate test pins that this is the only place that fails.
+ */
+function judgeSourceExceptDecideFailure(): string {
+  const source = readFileSync(path.join(HERE, 'agentNs5Judge.ts'), 'utf8')
+    .replace('  drainWaitingSiblings,\n', '');
+  const from = source.indexOf('async function clearOntologyOpenIssues');
+  const to = source.indexOf('async function persistSkipComment');
+  assert.ok(from > 0 && to > from, 'the decide helpers sit before persistSkipComment');
+  return source.slice(0, from) + source.slice(to);
+}
+
+void test('l4_p4_265 s2b: the only failed status of judge35 is the open decide with no repair left', () => {
+  const source = readFileSync(path.join(HERE, 'agentNs5Judge.ts'), 'utf8');
+  assert.equal(source.match(/'failed'/g)?.length, 3, 'the state and the status in failOpenDecide, and the open-agent guard of isOpenAgent');
+  const fail = source.slice(source.indexOf('async function failOpenDecide'), source.indexOf('async function persistSkipComment'));
+  assert.match(fail, /status: 'failed'/);
+  assert.match(fail, /updateStatus\([^\n]*'failed', message\)/);
+  assert.equal(source.match(/failOpenDecide\(/g)?.length, 2, 'one definition and one call');
+  const call = source.slice(source.indexOf("if (decide.type === 'fail')"));
+  assert.match(call.slice(0, 400), /failOpenDecide\(context, parentStep, step, hookSequential, moduleName, decide\.message\)/);
+});
+
 void test('judge35 tool schema is provider-clean', () => {
   const tool = buildNs5JudgeTool(loadSchema(), createNs4FlexibleWorkerTool);
   assert.equal(tool.function.name, 'submitNs5Judge');
@@ -625,7 +650,7 @@ void test('a malformed verdict does not drop valid verdicts in the same batch; t
   });
   assert.equal(action.type, 'approveWithWarnings');
 
-  const source = readFileSync(path.join(HERE, 'agentNs5Judge.ts'), 'utf8');
+  const source = judgeSourceExceptDecideFailure();
   const after = source.slice(source.indexOf('export async function afterNs5JudgePromptStep'));
   assert.match(after, /partitionNs5JudgeVerdicts/);
   assert.match(after, /actionableNs5JudgeCandidates/);
@@ -674,7 +699,7 @@ void test('a leftover orphan after repair completes the step with a named commen
     detail: `NS5_JUDGE_ORPHAN_PERSISTS ${leftover.candidateId}: ${comments[0].message}`,
   }]);
 
-  const source = readFileSync(path.join(HERE, 'agentNs5Judge.ts'), 'utf8');
+  const source = judgeSourceExceptDecideFailure();
   assert.match(source, /action\.type === 'commentLeftovers'/);
   assert.match(source, /ns5JudgeLeftoverComments/);
   assert.doesNotMatch(source, /recordFailure/);
@@ -701,7 +726,7 @@ void test('a missing precondition completes the step with judge35 skipped and st
   const alreadyPrefixed = ns5JudgeSkipComment('judge35 skipped: pipeline.json is missing for locacaoEquipamentos.');
   assert.equal(alreadyPrefixed.message, 'judge35 skipped: pipeline.json is missing for locacaoEquipamentos.');
 
-  const source = readFileSync(path.join(HERE, 'agentNs5Judge.ts'), 'utf8');
+  const source = judgeSourceExceptDecideFailure();
   assert.match(source, /completeSkipped/);
   assert.match(source, /persistSkipComment/);
   assert.match(source, /ns5JudgeSkipComment/);
@@ -712,7 +737,7 @@ void test('a missing precondition completes the step with judge35 skipped and st
 });
 
 void test('every comment path writes judge35-draft and the judge never sets failed', () => {
-  const source = readFileSync(path.join(HERE, 'agentNs5Judge.ts'), 'utf8');
+  const source = judgeSourceExceptDecideFailure();
   assert.match(source, /if \(!context\.task\) throw/);
   assert.doesNotMatch(source, /recordFailure/);
   assert.doesNotMatch(source, /drainWaitingSiblings/);

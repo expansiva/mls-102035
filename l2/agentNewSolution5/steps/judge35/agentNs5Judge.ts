@@ -8,6 +8,7 @@ import {
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   NS5_STEP_HOOKS,
+  drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import {
@@ -53,7 +54,9 @@ import {
   asNs5JudgeJourneys,
   buildNs5JudgeTool,
   collectNs5JudgeCandidates,
+  collectNs5JudgeDecideIssues,
   decideNs5JudgeAction,
+  decideNs5JudgeDecideAction,
   ns5JudgeCommentNormalizations,
   ns5JudgeFieldsOf,
   ns5JudgeLeftoverComments,
@@ -142,6 +145,55 @@ export async function beforeNs5JudgePromptStep(
     );
     const previous = (await readJson(draftFile(moduleName, 'judge35'))) as Ns5JudgeDraft | null;
     const verdicts = previous?.verdicts || [];
+
+    // l4_p4_265 s2b: a decide the ontology cannot branch is the journey's defect; it goes back there
+    // before any verdict, and a round that cannot send it back fails instead of approving it.
+    const decideIssues = collectNs5JudgeDecideIssues(journeys, entities);
+    if (!decideIssues.length) await clearOntologyOpenIssues(moduleName);
+    const decide = decideNs5JudgeDecideAction({
+      issues: decideIssues,
+      repairAttempt: parsed.repairAttempt,
+      ontologyRepairAttempt: parsed.ontologyRepairAttempt,
+    });
+    if (decide.type === 'repairJourneys') {
+      const planned = planNs5JudgeRepairSteps(moduleName, decide.attempt, decide.briefs);
+      await writeJson(draftFile(moduleName, 'judge35'), {
+        candidates,
+        verdicts,
+        rounds: decide.attempt,
+      } satisfies Ns5JudgeDraft);
+      return [
+        addStep(context, mutationParent, planned.repair),
+        addStep(context, mutationParent, planned.revalidate),
+        updateStatus(context, mutationParent, step, hookSequential, 'completed', `judge35 scheduled journeys20 repair ${decide.attempt} for an open decide.`),
+      ];
+    }
+    if (decide.type === 'repairOntology') {
+      await writeJson(draftFile(moduleName, 'judge35'), {
+        candidates,
+        verdicts,
+        rounds: parsed.repairAttempt,
+      } satisfies Ns5JudgeDraft);
+      return await scheduleOntologyRepair(
+        context,
+        mutationParent,
+        step,
+        hookSequential,
+        agent.agentName,
+        moduleName,
+        decide,
+        parsed.repairAttempt,
+      );
+    }
+    if (decide.type === 'fail') {
+      await writeJson(draftFile(moduleName, 'judge35'), {
+        candidates,
+        verdicts,
+        rounds: parsed.repairAttempt,
+      } satisfies Ns5JudgeDraft);
+      return await failOpenDecide(context, parentStep, step, hookSequential, moduleName, decide.message);
+    }
+
     const action = decideNs5JudgeAction({
       candidates,
       verdicts,
@@ -390,6 +442,40 @@ async function persistApproval(
     await writePipeline(next);
   } catch { /* draft is the evidence when the pipeline cannot be updated */ }
   return draftPath;
+}
+
+/**
+ * l4_p4_265 s2b: ontology30 concluded with `openIssues` and the check no longer finds the decide open. The
+ * clue is stale, and `markNs5Step` ignores a write once the step is approved, so it is removed here, with
+ * the rest of the step state untouched. It stays while the check still finds the decide.
+ */
+async function clearOntologyOpenIssues(moduleName: string): Promise<void> {
+  const pipeline = await readPipeline(moduleName);
+  const state = pipeline?.steps.ontology30;
+  if (!pipeline || !state?.openIssues?.length) return;
+  const { openIssues: _resolved, ...rest } = state;
+  await writePipeline({ ...pipeline, steps: { ...pipeline.steps, ontology30: rest }, updatedAt: new Date().toISOString() });
+}
+
+/** The one place judge35 fails a round: an open decide with no repair left (never `completeSkipped`, which approves). */
+async function failOpenDecide(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  moduleName: string,
+  message: string,
+): Promise<mls.msg.AgentIntent[]> {
+  try {
+    const pipeline = await readPipeline(moduleName);
+    if (pipeline) {
+      await writePipeline(markNs5Step(pipeline, 'judge35', { status: 'failed', updatedAt: new Date().toISOString(), error: message }));
+    }
+  } catch { /* the task trace carries the message */ }
+  return [
+    ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
+    updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+  ];
 }
 
 async function persistSkipComment(moduleName: string, reason: string): Promise<string> {

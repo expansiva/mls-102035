@@ -2,6 +2,8 @@
 
 import { createNs5RetryStep, NS5_AGENT_NAME } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import type { Ns5PipelineNormalization } from '/_102035_/l2/solution/types.js';
+import type { Ns5LifecycleJourneyView } from '/_102035_/l2/solution/gates/ontology30/contracts.js';
+import { checkDecideBranching, formatNs5OntologyV3Gate } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
 
 export const NS5_JUDGE_MAX_REPAIRS = 2;
 export const NS5_JUDGE_MAX_ONTOLOGY_REPAIRS = 1;
@@ -795,6 +797,98 @@ export function decideNs5JudgeAction(input: {
     type: 'commentLeftovers',
     leftovers: [...remaining],
     message: formatNs5JudgeFailMessage(remaining),
+  };
+}
+
+/**
+ * l4_p4_265 s2b. A `decide` step the ontology cannot branch (`NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH`) is a
+ * defect of the journey, so judge35 runs the same check ontology30 runs (`checkDecideBranching`, pure)
+ * on the module's journeys and ontology and sends it back to `journeys20`. Only an error counts: an
+ * entity with no lifecycle is a warning that ontology30 approves today and stays so.
+ */
+export interface Ns5JudgeDecideIssue {
+  entityId: string;
+  /** The gate's own line (severity, code, path, message): the feedback of the ontology repair. */
+  gate: string;
+  /** Every `decide` step that cites the entity: the check does not say which one is wrong. */
+  steps: Array<{ journeyId: string; stepId: string }>;
+}
+
+export function collectNs5JudgeDecideIssues(
+  journeys: ReadonlyArray<Ns5LifecycleJourneyView & { journeyId?: string }>,
+  entities: ReadonlyArray<Parameters<typeof checkDecideBranching>[0]>,
+): Ns5JudgeDecideIssue[] {
+  const out: Ns5JudgeDecideIssue[] = [];
+  for (const entity of entities) {
+    const errors = checkDecideBranching(entity, { journeys }, `entities.${entity.entityId}`)
+      .filter(issue => issue.severity === 'error');
+    if (!errors.length) continue;
+    const steps: Ns5JudgeDecideIssue['steps'] = [];
+    for (const journey of journeys) {
+      for (const step of journey.business.steps) {
+        if (step.kind === 'decide' && step.entity === entity.entityId) {
+          steps.push({ journeyId: journey.journeyId || '', stepId: step.stepId || '' });
+        }
+      }
+    }
+    out.push({ entityId: entity.entityId, gate: formatNs5OntologyV3Gate(errors), steps });
+  }
+  return out;
+}
+
+/** The brief of the journeys20 repair: the definition of `decide` (journeys20 prompt) and the steps to fix. */
+export function formatNs5JudgeDecideFeedback(issues: readonly Ns5JudgeDecideIssue[]): string {
+  const lines = [
+    'A decide step is the choice of a person that leads to different paths, each outcome a different transition of the entity. Choosing a value and following the same path is an act step with effect update.',
+    'Fix only the steps below and keep every other journey and step: make the step an act with effect update, or give its outcomes different paths.',
+  ];
+  for (const issue of issues) {
+    if (!issue.steps.length) lines.push(`- entity=${issue.entityId}`);
+    for (const step of issue.steps) {
+      lines.push(`- journey=${step.journeyId} step=${step.stepId} entity=${issue.entityId}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+export type Ns5JudgeDecideAction =
+  | { type: 'none' }
+  | { type: 'repairJourneys'; attempt: number; briefs: string }
+  | { type: 'repairOntology'; attempt: number; entityIds: string[]; entityFeedback: Record<string, string> }
+  | { type: 'fail'; message: string };
+
+/**
+ * What judge35 does with an open decide, in the order of the existing caps. Every judge round passes
+ * here first, so a decide seen with `repairAttempt > 0` went through a journeys20 repair and is still
+ * open: the journey kept the `decide`, so the ontology has to branch, and the ontology repair that
+ * already exists gets one try. With no repair left the round fails: it is never approved with the
+ * decide open, and the message carries the code.
+ */
+export function decideNs5JudgeDecideAction(input: {
+  issues: readonly Ns5JudgeDecideIssue[];
+  repairAttempt: number;
+  ontologyRepairAttempt?: number;
+  maxRepairs?: number;
+  maxOntologyRepairs?: number;
+}): Ns5JudgeDecideAction {
+  if (!input.issues.length) return { type: 'none' };
+  const maxRepairs = input.maxRepairs ?? NS5_JUDGE_MAX_REPAIRS;
+  const maxOntologyRepairs = input.maxOntologyRepairs ?? NS5_JUDGE_MAX_ONTOLOGY_REPAIRS;
+  const ontologyRepairAttempt = input.ontologyRepairAttempt ?? 0;
+  if (input.repairAttempt === 0 && maxRepairs >= 1) {
+    return { type: 'repairJourneys', attempt: 1, briefs: formatNs5JudgeDecideFeedback(input.issues) };
+  }
+  if (input.repairAttempt >= 1 && ontologyRepairAttempt < maxOntologyRepairs) {
+    return {
+      type: 'repairOntology',
+      attempt: ontologyRepairAttempt + 1,
+      entityIds: input.issues.map(issue => issue.entityId),
+      entityFeedback: Object.fromEntries(input.issues.map(issue => [issue.entityId, issue.gate])),
+    };
+  }
+  return {
+    type: 'fail',
+    message: `judge35: a decide step is still open after the journeys repair (${input.repairAttempt}) and the ontology repair (${ontologyRepairAttempt}):\n${input.issues.map(issue => issue.gate).join('\n')}`,
   };
 }
 
