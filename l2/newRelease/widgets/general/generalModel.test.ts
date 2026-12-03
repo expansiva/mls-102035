@@ -51,5 +51,4 @@ test('oracle checks navigate to the tab that owns the relevant source', () => {
   assert.equal(generalOracleTab('I6'), 'workflows');
   assert.equal(generalOracleTab('I9'), 'ontology');
   assert.equal(generalOracleTab('I12'), 'integration');
-  assert.equal(generalOracleTab('I13'), 'access');
 });

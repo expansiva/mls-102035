@@ -492,54 +492,6 @@ void test('I4 on v2 ignores an uncited rule and fails an unknown ruleRef on a tr
   assert.ok(report.errors.some(issue => issue.code === 'NS5_FINALIZE_I4' && /ghostRule/.test(issue.message)));
 });
 
-void test('I4 on v3 fails a module rule cited by no entity', () => {
-  const sources = clone(agentsSources());
-  const rules = sources.rules.rules as Record<string, string>;
-  rules.orphanHint = 'Not cited by any entity.';
-  const report = runNs5Oracle(sources);
-  assert.equal(report.finalStatus, 'failed');
-  assert.ok(
-    report.errors.some(
-      issue =>
-        issue.code === 'NS5_FINALIZE_I4' &&
-        issue.path === 'rules.orphanHint' &&
-        /Rule orphanHint is cited by no entity/.test(issue.message),
-    ),
-    report.errors.map(issue => `${issue.path}: ${issue.message}`).join('\n'),
-  );
-});
-
-void test('I4 on v3 passes a module rule cited on the entity or on a transition', () => {
-  const onEntity = clone(agentsSources());
-  const entityRules = (onEntity.rules.rules as Record<string, string>);
-  entityRules.citedOnEntity = 'Cited on the entity rules list.';
-  const v3 = onEntity.entities.find(entity => isNs5OntologyV3Entity(entity.source));
-  assert.ok(v3);
-  if (!isNs5OntologyV3Entity(v3.source)) throw new Error('expected v3');
-  v3.source.rules = [...v3.source.rules, 'citedOnEntity'];
-  const entityReport = runNs5Oracle(onEntity);
-  assert.equal(
-    entityReport.errors.filter(issue => issue.path === 'rules.citedOnEntity').length,
-    0,
-    entityReport.errors.map(issue => `${issue.path}: ${issue.message}`).join('\n'),
-  );
-
-  const onTransition = clone(agentsSources());
-  (onTransition.rules.rules as Record<string, string>).citedOnTransition = 'Cited on a transition.';
-  const withLife = onTransition.entities.find(entity => entity.transitions.length > 0);
-  assert.ok(withLife);
-  withLife.transitions[0] = {
-    ...withLife.transitions[0],
-    ruleRefs: [...(withLife.transitions[0].ruleRefs || []), 'citedOnTransition'],
-  };
-  const transitionReport = runNs5Oracle(onTransition);
-  assert.equal(
-    transitionReport.errors.filter(issue => issue.path === 'rules.citedOnTransition').length,
-    0,
-    transitionReport.errors.map(issue => `${issue.path}: ${issue.message}`).join('\n'),
-  );
-});
-
 void test('I5 fails an mdm entity without mdmSubtype', () => {
   const sources = clone(loadSources('comandaRestaurante.json'));
   const mesa = sources.entities.find(entity => entity.entityId === 'Mesa')!;
@@ -924,21 +876,6 @@ void test('I12 still rejects an unknown task under a process that carries an ale
   assert.ok(report.errors.some(issue => issue.checkId === 'I12' && /naoExiste/.test(issue.message)));
 });
 
-void test('I13 warns remaining custom grants and does not fail the run', () => {
-  const sources = clone(loadSources('comandaRestaurante.json'));
-  sources.access.grants[0] = {
-    ...sources.access.grants[0],
-    dataScope: { mode: 'custom', description: 'Tabs of the shift.' },
-  };
-  const report = runNs5Oracle(sources);
-  assert.equal(report.finalStatus, 'passed', report.errors.map(issue => `${issue.code} ${issue.message}`).join('\n'));
-  const i13 = report.warnings.filter(issue => issue.checkId === 'I13');
-  assert.equal(i13.length, 1);
-  assert.match(i13[0].message, /custom grant/);
-  assert.equal(report.checks.find(check => check.checkId === 'I13')?.status, 'warned');
-  assert.equal(report.checks.find(check => check.checkId === 'I13')?.warningCount, 1);
-});
-
 void test('I10 accepts writer inbound covered by inbound.writes', () => {
   const sources = clone(loadSources('comandaRestaurante.json'));
   const entity = sources.entities.find(item => item.entityId === 'Comanda')!;
@@ -1211,7 +1148,7 @@ void test('tarefas passa no workflows50 e no finalize80 (I1–I14) sem erro', ()
   const report = runNs5Oracle(sources);
   assert.equal(report.errors.length, 0, report.errors.map(issue => `${issue.checkId} ${issue.path}: ${issue.message}`).join('\n'));
   assert.equal(report.finalStatus, 'passed');
-  for (const checkId of ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14']) {
+  for (const checkId of ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I9', 'I10', 'I11', 'I12', 'I14']) {
     assert.equal(report.checks.find(check => check.checkId === checkId)?.status, 'passed', checkId);
   }
 });
@@ -1368,12 +1305,9 @@ const CATALOG_WITH_NAME = `
   export interface CmAgentCard { name: string; situation: string; }
 `;
 
-void test('l4_p4_140 s1d1: a missing delivered field warns, an unread catalog warns once, a declared connection stays quiet', () => {
+void test('l4_p4_140 s1d1: an unread catalog warns once, a declared connection stays quiet', () => {
   const sources = agentsSources('fixtures/finalize80/agents3');
   const withText = runNs5Oracle({ ...sources, connectionSources: { cm: CATALOG_WITH_NAME } });
-  const prompt = withText.warnings.filter(issue => issue.code === 'EXTERNAL_FIELD_NOT_DELIVERED' && issue.path === 'ontology.AgentDraft.prompt');
-  assert.equal(prompt.length, 1);
-  assert.match(prompt[0]?.message || '', /cm/);
   assert.equal(withText.errors.some(issue => issue.path === 'ontology.AgentDraft.prompt'), false);
   assert.equal(withText.warnings.some(issue => issue.code === 'EXTERNAL_FIELDS_NOT_CHECKED'), false);
 

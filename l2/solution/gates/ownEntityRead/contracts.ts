@@ -32,9 +32,6 @@ export interface OwnEntityReadIssue {
   message: string;
 }
 
-/** Code of the integration error for a read of the module's own table that goes through a call to the outside. */
-export const OWN_ENTITY_READ_BY_CALL = 'OWN_ENTITY_READ_BY_CALL';
-
 /**
  * A step that reads (locate or inspect) a table the module keeps must not be listed in the `usedBy` of a `call` row that
  * reads: the call reads what lives outside, the module reads its own table. A table that is only a projection of what

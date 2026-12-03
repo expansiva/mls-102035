@@ -5,7 +5,7 @@ finalize. Does not emit derived copies (operations, workspaces, usecases, landin
 never dispatches agentMaterializeL2 (`agentChangeBackend` was deleted, p4_15, 27/09).
 
 `module10`, `journeys20`, `ontology30`, `judge35`, `rules40`, `workflows50`, `access60`, `integration70`
-and `finalize80` are implemented. `finalize80` is deterministic: integrity oracle I1–I13,
+and `finalize80` are implemented. `finalize80` is deterministic: integrity oracle I1–I14,
 organization registry, l5 config/project.json, `pipeline.status: complete`. It never
 dispatches CF (CB was deleted). Gate tests run on the seed-run fixtures plus live access of
 the measured modules; `replayRealRuns.test.ts` replays `normalize → gate → writeDefs`

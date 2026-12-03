@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-03 (l4_p4_262 s2b)
+
+- Removed gates `NS5_INTEGRATION_PROCESS_ARRIVAL_NOT_DECLARED` and `NS5_INTEGRATION_SYSTEM_SERVE_SECRET`, their tests and the readme line of the second.
+
 ## 2026-12-03 (l4_p4_261 s3c)
 
 - `prompt`: the `usedBy` of a call over an outside record and the AI-goes-through-the-cm sentence reduced to their definition. No gate changed.

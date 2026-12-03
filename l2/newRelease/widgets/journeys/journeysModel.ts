@@ -105,7 +105,7 @@ export function journeyIssues(
   const artifact = `journeys/${journeyId}.defs.ts`;
   return issues.filter(issue => issue.artifact === artifact
     || issue.path.startsWith(`journeys.${journeyId}`)
-    || ((issue.code.startsWith('I2') || issue.code.startsWith('I8')) && issue.message.includes(journeyId)));
+    || (issue.code.startsWith('I2') && issue.message.includes(journeyId)));
 }
 
 export function journeyPath(journeyId: string): `journeys/${string}.defs.ts` {

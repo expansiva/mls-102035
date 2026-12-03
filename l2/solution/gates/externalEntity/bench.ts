@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkExternalEntities, parseCatalogOutputFields } from './contracts.js';
+import { checkExternalEntities } from './contracts.js';
 import type { ExternalEntityCatalog, ExternalEntityCheckInput } from './contracts.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -42,18 +42,7 @@ function loadCatalog(connectionId: string): ExternalEntityCatalog {
       operationId: operation.operationId,
       outputType: operation.outputType,
     })),
-    fieldsByType: parseCatalogOutputFields(source),
   };
-}
-
-function optionalFieldsOf(entity: { record?: { fields?: Record<string, { required?: boolean }> } }): string[] {
-  const fields = entity.record?.fields ?? {};
-  return Object.entries(fields).filter(([, field]) => field.required !== true).map(([name]) => name);
-}
-
-function requiredFieldsOf(entity: { record?: { fields?: Record<string, { required?: boolean }> } }): string[] {
-  const fields = entity.record?.fields ?? {};
-  return Object.entries(fields).filter(([, field]) => field.required === true).map(([name]) => name);
 }
 
 function main(): void {
@@ -79,14 +68,11 @@ function main(): void {
         entityId: string;
         kind: string;
         connectionId?: string;
-        record?: { fields?: Record<string, { required?: boolean }> };
       };
       return {
         entityId: entity.entityId,
         kind: entity.kind,
         connectionId: entity.connectionId,
-        requiredFields: requiredFieldsOf(entity),
-        optionalFields: optionalFieldsOf(entity),
       };
     });
     const integrationPath = join(l4Root, moduleName, 'integration.defs.ts');
@@ -101,10 +87,7 @@ function main(): void {
     }));
     const result = checkExternalEntities({ entities, connections, catalogs });
     errorCount.set(moduleName, result.errors.length);
-    const issues = [
-      ...result.errors.map(issue => ({ level: 'erro', issue })),
-      ...result.warnings.map(issue => ({ level: 'aviso', issue })),
-    ];
+    const issues = result.errors.map(issue => ({ level: 'erro', issue }));
     if (issues.length === 0) {
       rows.push(`${moduleName}\t—\t—\t`);
       continue;

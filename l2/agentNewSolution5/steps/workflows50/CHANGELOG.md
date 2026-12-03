@@ -1,5 +1,9 @@
 # workflows50
 
+## 2026-12-03 (l4_p4_262 s2b)
+
+- Removed gate `NS5_WORKFLOWS_TASK_REUSES_PERSON_TRANSITION` and its test.
+
 ## 2026-12-03 (l4_p4_261 s3c)
 
 - `prompt`, `helpers/workflowReceivesForm.ts`: `entityEffects` and `receives` reduced to their definition (no use rule, no example). No gate changed.

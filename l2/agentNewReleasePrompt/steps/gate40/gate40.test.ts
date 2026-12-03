@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
-import { ENTITY_WITHOUT_WRITER, NS5_LIFECYCLE_ON_ENTITY, NS5_RULE_CITED_BY_NO_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import { applyNrpMechanical } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import {
   buildNrpRepairHumanPrompt,
@@ -420,36 +420,6 @@ void test('a step-kind error names the journey file and the pointer inside it', 
   assert.match(refused, /Expected file: duplicarTarefa pointer: \/business\/steps\/2\/kind/);
 });
 
-void test('an uncited rule is owned by ontology and the repair sees every entity', () => {
-  const issue: NrpGateIssue = {
-    kind: 'coherence',
-    code: 'NS5_FINALIZE_I4',
-    path: 'rules.releaseRuleWithoutReader',
-    message: `Rule releaseRuleWithoutReader ${NS5_RULE_CITED_BY_NO_ENTITY}`,
-  };
-  assert.equal(nrpIssueOwner(issue), 'ontology');
-  const other: NrpGateIssue = { kind: 'coherence', code: 'NS5_FINALIZE_I4', path: 'rules.other', message: 'Unknown rule other.' };
-  assert.equal(nrpIssueOwner(other), 'rules');
-  const external: NrpGateIssue = {
-    kind: 'coherence',
-    code: 'NS5_FINALIZE_I14',
-    path: 'ontology.PersonalConduct',
-    message: 'External entity PersonalConduct on connection cm is cited by no call operation.',
-  };
-  assert.equal(nrpIssueOwner(external), 'integration');
-  const catalog = [
-    { id: 'index', artifact: { entities: ['Agent', 'Tool'] } },
-    { id: 'Agent', artifact: { entityId: 'Agent', rules: [] } },
-    { id: 'Tool', artifact: { entityId: 'Tool', rules: [] } },
-  ];
-  assert.deepEqual(nrpRepairPromptFiles('ontology', [issue], catalog).map(file => file.id), ['index', 'Agent', 'Tool']);
-  assert.deepEqual(nrpRepairPromptFiles('ontology', [other], catalog).map(file => file.id), ['index']);
-  const human = buildNrpRepairHumanPrompt('Add the rule.', 'ontology', [issue], catalog);
-  assert.match(human, /Cite the rule id in `rules` of the entity it governs/);
-  assert.match(human, /"entityId":"Agent"/);
-  assert.match(human, /"entityId":"Tool"/);
-});
-
 void test('a decide on an entity with no lifecycle is owned by ontology and the repair sees every entity', () => {
   const decide: NrpGateIssue = {
     kind: 'coherence',
@@ -479,29 +449,22 @@ void test('a decide on an entity with no lifecycle is owned by ontology and the 
   assert.equal(nrpIssueLines([decide, unknown], 'ontology').length, 2);
 });
 
+void test('an external entity with no call operation is owned by integration', () => {
+  const external: NrpGateIssue = {
+    kind: 'coherence',
+    code: 'NS5_FINALIZE_I14',
+    path: 'ontology.PersonalConduct',
+    message: 'External entity PersonalConduct on connection cm is cited by no call operation.',
+  };
+  assert.equal(nrpIssueOwner(external), 'integration');
+});
+
 void test('an initialState error is owned by ontology', () => {
   const issue: NrpGateIssue = {
     kind: 'coherence', code: 'NS5_INITIAL_STATE', path: 'ontology.AgentDraft.initialState',
     message: 'AgentDraft has 3 states no transition enters (preparing, ready, refused); say which one a new record starts in with initialState.',
   };
   assert.equal(nrpIssueOwner(issue), 'ontology');
-});
-
-void test('a table no step writes is owned by journeys and the repair sees every journey', () => {
-  const issue: NrpGateIssue = {
-    kind: 'coherence',
-    code: ENTITY_WITHOUT_WRITER,
-    path: 'ontology.ConductChange.writer',
-    message: 'Entity ConductChange is related only to OrganizationUser from the MDM, which creates no ConductChange: no step writes it.',
-  };
-  assert.equal(nrpIssueOwner(issue), 'journeys');
-  const catalog = [
-    { id: 'index', artifact: { journeys: ['changeMyConduct', 'createVirtualEmployee'] } },
-    { id: 'changeMyConduct', artifact: { journeyId: 'changeMyConduct' } },
-    { id: 'createVirtualEmployee', artifact: { journeyId: 'createVirtualEmployee' } },
-  ];
-  assert.deepEqual(nrpRepairPromptFiles('journeys', [issue], catalog).map(file => file.id), ['index', 'changeMyConduct', 'createVirtualEmployee']);
-  assert.equal(nrpIssueLines([issue], 'ontology').length, 0);
 });
 
 function applyJourneyOps(

@@ -1,5 +1,9 @@
 # newRelease
 
+## 2026-12-03 (l4_p4_262 s2b)
+
+- Dropped the leftovers of oracle checks I8 and I13: the `oracle.I8` and `oracle.I13` texts, their tab and issue filters in the general, access and journeys models; the oracle title reads I1-I14.
+
 ## 2026-12-03 (l4_p4_263 s1)
 
 - Ontology panel: a `filledBy: "system"` field is read only, and `filledBy` is a protected property (like `derived`).

@@ -11,7 +11,7 @@ export const GENERAL_DETAIL_NAME = /^[a-z][A-Za-z0-9]*$/;
 
 export function generalOracleTab(checkId: string): NewReleaseTabId {
   if (checkId === 'I2') return 'journeys';
-  if (checkId === 'I3' || checkId === 'I5' || checkId === 'I8' || checkId === 'I13') return 'access';
+  if (checkId === 'I3' || checkId === 'I5') return 'access';
   if (checkId === 'I4') return 'rules';
   if (checkId === 'I6') return 'workflows';
   if (checkId === 'I11' || checkId === 'I12') return 'integration';

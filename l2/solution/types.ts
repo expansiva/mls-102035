@@ -317,7 +317,7 @@ export interface Ns5OntologyEntityArtifact {
    * frontend emits a data grid, master backend emits CRUD usecases.
    * `inbound` = created/updated by an integration inbound item; integration70 requires
    * a matching `inbound.writes` row. ontology30 normalize drops `crud`/`inbound` when
-   * an act already writes the entity. ontology30 / access60 / finalize80 I10 I8.
+   * an act already writes the entity. ontology30 / access60 / finalize80 I10.
    * Replaces `maintenance?: 'crud'` (ns5_31).
    */
   writer?: 'journey' | 'crud' | 'inbound';

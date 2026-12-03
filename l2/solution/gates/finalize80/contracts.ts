@@ -17,7 +17,7 @@ import type {
 
 export const NS5_FINALIZE_REPORT_SCHEMA_VERSION = '2026-09-10-ns5-finalize-report-v1' as const;
 
-export const NS5_ORACLE_CHECK_IDS = ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14'] as const;
+export const NS5_ORACLE_CHECK_IDS = ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I9', 'I10', 'I11', 'I12', 'I14'] as const;
 export type Ns5OracleCheckId = typeof NS5_ORACLE_CHECK_IDS[number];
 export const NS5_FINALIZE_I7_ORPHAN_FILE = 'NS5_FINALIZE_I7_ORPHAN_FILE' as const;
 export const NS5_FINALIZE_I2_ACT_WITHOUT_TRANSITION = 'NS5_FINALIZE_I2_ACT_WITHOUT_TRANSITION' as const;
@@ -34,12 +34,9 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_I2_POSSIBLE_MISSING_TRANSITION_REF
   | typeof NS5_FINALIZE_I6_SYSTEM_TRANSITION_UNOWNED
   | typeof NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING
-  | 'EXTERNAL_FIELD_NOT_DELIVERED'
   | 'EXTERNAL_FIELDS_NOT_CHECKED'
   | 'ENTITY_WITHOUT_GRANT'
-  | 'ENTITY_WITHOUT_WRITER'
   | 'NS5_INITIAL_STATE'
-  | 'OWN_ENTITY_READ_BY_CALL'
   | 'WORKFLOW_RECEIVES';
 
 export interface Ns5OracleSources {

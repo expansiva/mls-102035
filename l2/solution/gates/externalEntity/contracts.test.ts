@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { checkExternalEntities, parseCatalogOutputFields } from '/_102035_/l2/solution/gates/externalEntity/contracts.js';
+import { checkExternalEntities, parseCatalogOutputFieldDetails } from '/_102035_/l2/solution/gates/externalEntity/contracts.js';
 
 const CATALOG_TEXT = `
 export type CmAgentLimits = CmAgentLimit[];
@@ -38,8 +38,9 @@ export interface CmListAgentsOutput {
 }
 `;
 
-test('parseCatalogOutputFields reads top-level interface properties', () => {
-  const fields = parseCatalogOutputFields(CATALOG_TEXT);
+test('parseCatalogOutputFieldDetails reads top-level interface properties', () => {
+  const details = parseCatalogOutputFieldDetails(CATALOG_TEXT);
+  const fields = Object.fromEntries(Object.entries(details).map(([type, list]) => [type, list.map(field => field.name)]));
   assert.deepEqual(fields.CmAgentCard, [
     'agentId',
     'name',
@@ -62,12 +63,11 @@ test('parseCatalogOutputFields reads top-level interface properties', () => {
 
 test('external entity with no call operation is an error', () => {
   const result = checkExternalEntities({
-    entities: [{ entityId: 'AgentDraft', kind: 'external', connectionId: 'cm', requiredFields: ['name'] }],
+    entities: [{ entityId: 'AgentDraft', kind: 'external', connectionId: 'cm' }],
     connections: [{ connectionId: 'cm', operationId: 'readAgent', direction: 'serve', entityRefs: ['AgentDraft'] }],
     catalogs: {
       cm: {
         operations: [{ operationId: 'readAgent', outputType: 'CmAgentCard' }],
-        fieldsByType: { CmAgentCard: ['name'] },
       },
     },
   });
@@ -79,78 +79,24 @@ test('external entity with no call operation is an error', () => {
 
 test('a call operation that cites the entity clears the error', () => {
   const result = checkExternalEntities({
-    entities: [{ entityId: 'Agent', kind: 'external', connectionId: 'cm', requiredFields: [] }],
+    entities: [{ entityId: 'Agent', kind: 'external', connectionId: 'cm' }],
     connections: [{ connectionId: 'cm', operationId: 'listAgents', direction: 'call', entityRefs: ['Agent'] }],
     catalogs: {
       cm: {
         operations: [{ operationId: 'listAgents', outputType: 'CmAgentCard' }],
-        fieldsByType: { CmAgentCard: ['name'] },
       },
     },
   });
   assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.warnings, []);
-});
-
-test('a required field missing from the output is a warning', () => {
-  const result = checkExternalEntities({
-    entities: [{
-      entityId: 'AgentDraft',
-      kind: 'external',
-      connectionId: 'cm',
-      requiredFields: ['prompt', 'name'],
-    }],
-    connections: [{ connectionId: 'cm', operationId: 'listAgents', direction: 'call', entityRefs: ['AgentDraft'] }],
-    catalogs: {
-      cm: {
-        operations: [{ operationId: 'listAgents', outputType: 'Promise<CmAgentCard[]>' }],
-        fieldsByType: { CmAgentCard: ['agentId', 'name'] },
-      },
-    },
-  });
-  assert.deepEqual(result.errors, []);
-  assert.equal(result.warnings.length, 1);
-  assert.equal(result.warnings[0].code, 'EXTERNAL_FIELD_NOT_DELIVERED');
-  assert.equal(result.warnings[0].path, 'ontology.AgentDraft.prompt');
-  assert.match(result.warnings[0].message, /prompt/);
-  assert.match(result.warnings[0].message, /listAgents/);
-  assert.equal(result.warnings.some(issue => issue.message.includes('name is not')), false);
 });
 
 test('a connection the module declares is not checked', () => {
   const result = checkExternalEntities({
-    entities: [{ entityId: 'Repo', kind: 'external', connectionId: 'repoHost', requiredFields: ['prompt'] }],
+    entities: [{ entityId: 'Repo', kind: 'external', connectionId: 'repoHost' }],
     connections: [],
     catalogs: {
-      cm: { operations: [], fieldsByType: {} },
+      cm: { operations: [] },
     },
   });
   assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.warnings, []);
-});
-
-test('an unresolved output type produces no field warning', () => {
-  const result = checkExternalEntities({
-    entities: [{ entityId: 'AgentDraft', kind: 'external', connectionId: 'cm', requiredFields: ['prompt'] }],
-    connections: [{ connectionId: 'cm', operationId: 'listAgents', direction: 'call', entityRefs: ['AgentDraft'] }],
-    catalogs: {
-      cm: {
-        operations: [{ operationId: 'listAgents' }],
-        fieldsByType: {},
-      },
-    },
-  });
-  assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.warnings, []);
-});
-
-test('an optional field the connection does not deliver is a warning, never an error', () => {
-  const result = checkExternalEntities({
-    entities: [{ entityId: 'Agent', kind: 'external', connectionId: 'cm', requiredFields: ['name'], optionalFields: ['talksTo', 'definition'] }],
-    connections: [{ connectionId: 'cm', operationId: 'readAgent', direction: 'call', entityRefs: ['Agent'] }],
-    catalogs: { cm: { operations: [{ operationId: 'readAgent', outputType: 'ReadOut' }], fieldsByType: { ReadOut: ['name', 'definition'] } } },
-  });
-  assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.warnings.map(item => `${item.code} ${item.path}`), ['EXTERNAL_FIELD_NOT_DELIVERED ontology.Agent.talksTo']);
-  assert.match(result.warnings[0].message, /^Optional field talksTo/);
 });

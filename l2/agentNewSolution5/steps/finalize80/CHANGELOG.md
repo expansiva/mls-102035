@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-03 (l4_p4_262 s2b)
+
+- Removed the I4 branch "Rule X is cited by no entity" (`NS5_RULE_CITED_BY_NO_ENTITY`; the `Unknown rule` branches stay), the I10 branch for a child table written only through an MDM role (`ENTITY_WITHOUT_WRITER`), the I14 own-entity-read check (`OWN_ENTITY_READ_BY_CALL`) and warning `EXTERNAL_FIELD_NOT_DELIVERED`, and check I13 (custom grant warning, `NS5_FINALIZE_I13`; `I13` leaves `NS5_ORACLE_CHECK_IDS`, the others are not renumbered); the New Release repair no longer routes the first two. Tests and readme lines for them are gone.
+
 ## 2026-12-03 (l4_p4_261 s1)
 
 - I8 removed on 03/12 (decision 31 of rebuildAll): `checkI8`, its issue code `NS5_FINALIZE_I8_LOGIN_PERSON_WITHOUT_REGISTRATION` and its tests are gone; `I8` leaves `NS5_ORACLE_CHECK_IDS` (the report no longer carries an `I8` check). I9 onwards are not renumbered. The older lines below are history.

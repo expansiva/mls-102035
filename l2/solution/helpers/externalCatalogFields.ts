@@ -5,8 +5,8 @@ import { ns5ConnectionCatalogs } from '/_102035_/l2/solution/helpers/connectionC
 
 /**
  * What the query operations of a platform catalog return, field by field, for the pass that names the fields of an external
- * entity of that connection. The names, the types and the optional marks come from `parseCatalogOutputFieldDetails`, the parser
- * the finalize80 check (`EXTERNAL_FIELD_NOT_DELIVERED`) reads the same source with: one source, no list written by hand.
+ * entity of that connection. The names, the types and the optional marks come from `parseCatalogOutputFieldDetails`: one
+ * source, no list written by hand.
  * Empty when the connection is not a platform catalog or its source is empty.
  */
 export function formatNs5ExternalCatalogFields(connectionId: string, sourceText: string): string {

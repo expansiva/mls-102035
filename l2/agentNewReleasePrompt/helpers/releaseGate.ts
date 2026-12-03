@@ -12,7 +12,7 @@ import { promptHoldSummary, promptTwinSummary } from '/_102035_/l2/agentNewRelea
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_RULES, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
-import { ENTITY_WITHOUT_WRITER, NS5_LIFECYCLE_ON_ENTITY, NS5_RULE_CITED_BY_NO_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 
 export type NrpGateKind = NrpArtifactKind | 'coherence';
 
@@ -96,14 +96,6 @@ const PATH_OWNER: Record<string, NrpArtifactKind> = {
   integration: 'integration',
 };
 
-/** The artifact kind that owns an error. Coherence uses the path prefix, including an index path. */
-function nrpUncitedRule(issue: NrpGateIssue): boolean {
-  return issue.kind === 'coherence'
-    && issue.code === 'NS5_FINALIZE_I4'
-    && issue.path.startsWith('rules.')
-    && issue.message.includes(NS5_RULE_CITED_BY_NO_ENTITY);
-}
-
 /** An external entity with no call operation is fixed on the integration file (cite it in `entityRefs`). */
 function nrpExternalWithoutOperation(issue: NrpGateIssue): boolean {
   return issue.kind === 'coherence' && issue.code === 'NS5_FINALIZE_I14';
@@ -116,14 +108,9 @@ function nrpLifecycleOnEntity(issue: NrpGateIssue): boolean {
     && issue.message.includes(NS5_LIFECYCLE_ON_ENTITY);
 }
 
-/** A table no step writes: the fix is a journey step that names it, so the repair edits journeys. */
-function nrpEntityWithoutWriter(issue: NrpGateIssue): boolean {
-  return issue.kind === 'coherence' && issue.code === ENTITY_WITHOUT_WRITER;
-}
-
+/** The artifact kind that owns an error. Coherence uses the path prefix, including an index path. */
 export function nrpIssueOwner(issue: NrpGateIssue): NrpArtifactKind | null {
-  if (nrpEntityWithoutWriter(issue)) return 'journeys';
-  if (nrpUncitedRule(issue) || nrpLifecycleOnEntity(issue)) return 'ontology';
+  if (nrpLifecycleOnEntity(issue)) return 'ontology';
   if (nrpExternalWithoutOperation(issue)) return 'integration';
   if (issue.kind !== 'coherence') return issue.kind;
   const head = issue.path.split(/[./[]/u)[0];
@@ -341,12 +328,7 @@ export function nrpRepairPromptFiles(
   const chosen: NrpRepairFile[] = [];
   const index = catalog.find(file => file.id === 'index');
   const owned = nrpFreshIssues(issues).filter(issue => nrpIssueOwner(issue) === kind);
-  if (kind === 'ontology' && owned.some(issue => nrpUncitedRule(issue) || nrpLifecycleOnEntity(issue))) {
-    if (index) chosen.push(index);
-    for (const file of catalog) if (file.id !== 'index') chosen.push(file);
-    return chosen;
-  }
-  if (kind === 'journeys' && owned.some(nrpEntityWithoutWriter)) {
+  if (kind === 'ontology' && owned.some(nrpLifecycleOnEntity)) {
     if (index) chosen.push(index);
     for (const file of catalog) if (file.id !== 'index') chosen.push(file);
     return chosen;

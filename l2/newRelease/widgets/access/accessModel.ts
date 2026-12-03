@@ -232,7 +232,7 @@ export function newAccessGrant(
 }
 
 export function accessOracleIssues(issues: readonly NewReleaseValidationIssue[]): NewReleaseValidationIssue[] {
-  const checks = new Set(['I3', 'I8', 'I10', 'I13']);
+  const checks = new Set(['I3', 'I10']);
   return issues.filter(issue => issue.artifact === 'access.defs.ts'
     || checks.has(issue.code)
     || [...checks].some(check => issue.code.endsWith(`_${check}`)));

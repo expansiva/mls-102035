@@ -10,9 +10,6 @@ export interface ExternalEntityRow {
   entityId: string;
   kind: string;
   connectionId?: string;
-  requiredFields: string[];
-  /** Fields the entity declares without `required`; a field the connection does not deliver is still a gap, as a warning. */
-  optionalFields?: string[];
 }
 
 export interface ExternalEntityConnectionRow {
@@ -24,11 +21,10 @@ export interface ExternalEntityConnectionRow {
 
 export interface ExternalEntityCatalog {
   operations: Array<{ operationId: string; outputType?: string }>;
-  fieldsByType: Record<string, string[]>;
 }
 
 export interface ExternalEntityIssue {
-  code: 'EXTERNAL_ENTITY_NO_OPERATION' | 'EXTERNAL_FIELD_NOT_DELIVERED';
+  code: 'EXTERNAL_ENTITY_NO_OPERATION';
   entityId: string;
   message: string;
   path: string;
@@ -36,7 +32,6 @@ export interface ExternalEntityIssue {
 
 export interface ExternalEntityCheckResult {
   errors: ExternalEntityIssue[];
-  warnings: ExternalEntityIssue[];
 }
 
 interface ParsedField {
@@ -59,14 +54,7 @@ interface ParsedInterface {
   fields: ParsedField[];
 }
 
-export function parseCatalogOutputFields(sourceText: string): Record<string, string[]> {
-  const details = parseCatalogOutputFieldDetails(sourceText);
-  const fieldsByType: Record<string, string[]> = {};
-  for (const [name, fields] of Object.entries(details)) fieldsByType[name] = fields.map(field => field.name);
-  return fieldsByType;
-}
-
-/** The same fields as `parseCatalogOutputFields`, in the same order, with the type and whether the field is optional. One parser. */
+/** The fields each interface of a catalog source returns, with the type and whether the field is optional. */
 export function parseCatalogOutputFieldDetails(sourceText: string): Record<string, CatalogOutputField[]> {
   const interfaces = new Map<string, ParsedInterface>();
   const typeNames: string[] = [];
@@ -111,12 +99,10 @@ export function parseCatalogOutputFieldDetails(sourceText: string): Record<strin
 
 export function checkExternalEntities(input: ExternalEntityCheckInput): ExternalEntityCheckResult {
   const errors: ExternalEntityIssue[] = [];
-  const warnings: ExternalEntityIssue[] = [];
   for (const entity of input.entities) {
     if (entity.kind !== 'external') continue;
     const connectionId = entity.connectionId;
     if (!connectionId || input.catalogs[connectionId] === undefined) continue;
-    const catalog = input.catalogs[connectionId];
     const cited = input.connections.filter(row =>
       row.connectionId === connectionId
       && row.direction === 'call'
@@ -129,32 +115,8 @@ export function checkExternalEntities(input: ExternalEntityCheckInput): External
         message: `External entity ${entity.entityId} on connection ${connectionId} is cited by no call operation.`,
       });
     }
-    const fieldsToCheck = [
-      ...entity.requiredFields.map(field => ({ field, label: 'Required' })),
-      ...(entity.optionalFields ?? []).map(field => ({ field, label: 'Optional' })),
-    ];
-    for (const { field, label } of fieldsToCheck) {
-      const considered: string[] = [];
-      let delivered = false;
-      for (const row of cited) {
-        const operation = catalog.operations.find(item => item.operationId === row.operationId);
-        if (!operation?.outputType) continue;
-        const typeName = unwrapOutputType(operation.outputType);
-        const fields = catalog.fieldsByType[typeName];
-        if (!fields) continue;
-        considered.push(row.operationId);
-        if (fields.includes(field)) delivered = true;
-      }
-      if (considered.length === 0 || delivered) continue;
-      warnings.push({
-        code: 'EXTERNAL_FIELD_NOT_DELIVERED',
-        entityId: entity.entityId,
-        path: `ontology.${entity.entityId}.${field}`,
-        message: `${label} field ${field} of external entity ${entity.entityId} is not in the output of connection ${connectionId} (operations: ${considered.join(', ')}).`,
-      });
-    }
   }
-  return { errors, warnings };
+  return { errors };
 }
 
 /** `Promise<X[]>`, `X[]` or `X` as the name of the type whose fields the operation returns. */

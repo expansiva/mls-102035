@@ -20,7 +20,7 @@
  * set, the same one `resolvableFieldPaths` gives a disclosure) and `columnIds`, not with a fake `fields`.
  * The two derivations that ARE made, both asked for by ns5_43:
  *   `party`   v3 dropped it because `subtype` carries it: a `role` on `Person` is a person, on `Company`
- *             an organization, anything else `none`. finalize80 I8 reads this (T5: "I8 sobre `role`").
+ *             an organization, anything else `none`.
  *   `type`    a v3 index relationship states the cardinality (`manyToOne`), a v2 one the structural type.
  *             Both go into `type`; only `required` drives the access60 anchor walk.
  */

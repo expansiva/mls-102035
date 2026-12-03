@@ -301,7 +301,7 @@ export function ns5WriterViewOfEntity(
   return { entityId: entity.entityId, kind: entity.writerKind, ...(entity.writer ? { writer: entity.writer } : {}) };
 }
 
-/** I8 and I10 hand this plan to the resolver. Same two lines they used to build inline. */
+/** I10 hands this plan to the resolver. Same two lines it used to build inline. */
 export function ns5WriterPlanOfOntology(
   entities: ReadonlyArray<Ns5OntologyEntityViewItem>,
   index: Ns5OntologyAnyIndex,

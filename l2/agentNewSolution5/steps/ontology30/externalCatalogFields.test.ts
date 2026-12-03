@@ -7,17 +7,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildNs5OntologyEntityHumanPrompt } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
-import { parseCatalogOutputFieldDetails, parseCatalogOutputFields } from '/_102035_/l2/solution/gates/externalEntity/contracts.js';
+import { parseCatalogOutputFieldDetails } from '/_102035_/l2/solution/gates/externalEntity/contracts.js';
 import { formatNs5ExternalCatalogFields } from '/_102035_/l2/solution/helpers/externalCatalogFields.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CM_SOURCE = readFileSync(path.join(HERE, '../../../../../mls-102034/l2/shared/contracts/connections/cm.ts'), 'utf8');
 
-void test('l4_p4_251: the parser that checks the delivery also gives the type and the optional mark, with the same names in the same order', () => {
-  const names = parseCatalogOutputFields(CM_SOURCE);
+void test('l4_p4_251: the parser gives the type and the optional mark of each field', () => {
   const details = parseCatalogOutputFieldDetails(CM_SOURCE);
-  assert.deepEqual(Object.keys(details), Object.keys(names));
-  for (const [type, fields] of Object.entries(details)) assert.deepEqual(fields.map(field => field.name), names[type]);
   const card = details.CmAgentCard;
   assert.deepEqual(card.find(field => field.name === 'agentId'), { name: 'agentId', type: 'string', optional: false });
   assert.deepEqual(card.find(field => field.name === 'enabled'), { name: 'enabled', type: 'boolean', optional: false });

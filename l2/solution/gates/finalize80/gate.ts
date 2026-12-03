@@ -54,9 +54,8 @@ import {
 import { ns5ConnectionCatalogs } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import { ns5InitialState, ns5InitialStateIssues } from '/_102035_/l2/solution/lifecycleInitial.js';
 import { checkWorkflowReceives, WORKFLOW_RECEIVES } from '/_102035_/l2/solution/gates/workflowReceives/contracts.js';
-import { checkOwnEntityReads, OWN_ENTITY_READ_BY_CALL } from '/_102035_/l2/solution/gates/ownEntityRead/contracts.js';
 import { checkEntityGrants, ENTITY_WITHOUT_GRANT } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
-import { checkExternalEntities, parseCatalogOutputFields, type ExternalEntityRow } from '/_102035_/l2/solution/gates/externalEntity/contracts.js';
+import { checkExternalEntities, type ExternalEntityRow } from '/_102035_/l2/solution/gates/externalEntity/contracts.js';
 import {
   buildNs5FinalizeReport,
   NS5_FINALIZE_I2_ACT_WITHOUT_TRANSITION,
@@ -70,15 +69,8 @@ import {
   type Ns5OracleSources,
 } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 
-/** Suffix of an I4 error whose rule has no entity reader. The New Release repair matches this text. */
-export const NS5_RULE_CITED_BY_NO_ENTITY =
-  'is cited by no entity. Cite the rule id in `rules` of the entity it governs; do not delete the rule';
-
 /** Code of the I2 error for a missing or unknown `initialState`. The New Release repair sends it to the entity file. */
 export const NS5_INITIAL_STATE = 'NS5_INITIAL_STATE' as const;
-
-/** Code of the I10 error for a table of the module that no step writes. The New Release repair matches this code. */
-export const ENTITY_WITHOUT_WRITER = 'ENTITY_WITHOUT_WRITER' as const;
 
 /** Suffix of an I1/I2 error whose cause is a missing lifecycle on the entity. The New Release repair matches this text. */
 export const NS5_LIFECYCLE_ON_ENTITY =
@@ -110,7 +102,6 @@ export function runNs5Oracle(sources: Ns5OracleSources): Ns5FinalizeReport {
   checkI10(sources, error);
   checkI11(sources, warning);
   checkI12(sources, error);
-  checkI13(sources, warning);
   checkI14(sources, error, warning);
 
   return buildNs5FinalizeReport(sources.module.moduleName, errors, warnings, {
@@ -450,22 +441,6 @@ function checkI4(sources: Ns5OracleSources, error: IssueFn): void {
       });
     }
   }
-  const hasV3 = sources.entities.some(entity => isNs5OntologyV3Entity(entity.source));
-  if (!hasV3) return;
-  const cited = new Set<string>();
-  for (const entity of sources.entities) {
-    if (isNs5OntologyV3Entity(entity.source)) {
-      for (const id of entity.source.rules) if (id) cited.add(id);
-    }
-    for (const transition of entity.transitions) {
-      for (const id of transition.ruleRefs || []) if (id) cited.add(id);
-    }
-  }
-  for (const ruleId of ruleIds) {
-    if (platformRuleIdOf(ruleId)) continue;
-    if (cited.has(ruleId)) continue;
-    error('I4', `rules.${ruleId}`, `Rule ${ruleId} ${NS5_RULE_CITED_BY_NO_ENTITY}`);
-  }
 }
 
 function checkI5(sources: Ns5OracleSources, error: IssueFn): void {
@@ -627,19 +602,6 @@ function checkI10(sources: Ns5OracleSources, error: IssueFn): void {
         `Entity ${entity.entityId} has written fields but no writer: it must be the entity of an act step or listed in an act's affects, or declare writer: 'crud' (a reference catalog with no lifecycle), or writer: 'inbound' (created by an integration event).`,
       );
     }
-    // l4_p4_140 s2f: a table of the module whose only "writer" is a parent from the MDM (a role with crud) is written by
-    // nobody: the MDM record being there does not create the child. A step must name the child (entity or affects).
-    if (resolved.kind === 'parent' && entity.kind === 'entity' && !writtenOutsideJourneys && ns5EntityHasWrittenFields(writtenFieldsView(entity))) {
-      const parent = sources.entities.find(item => item.entityId === resolved.via?.entityId);
-      if (parent?.kind === 'role') {
-        error(
-          'I10',
-          `${path}.writer`,
-          `Entity ${entity.entityId} is related only to ${parent.entityId} from the MDM, which creates no ${entity.entityId}: no step writes it. Name it in an act step (as its entity or in affects) of the journey that records it.`,
-          ENTITY_WITHOUT_WRITER,
-        );
-      }
-    }
     const arrival = outside.get(entity.entityId);
     if (inbound && (!arrival || arrival.source === 'process')) {
       error(
@@ -769,18 +731,7 @@ function checkI12(sources: Ns5OracleSources, error: IssueFn): void {
   });
 }
 
-function checkI13(sources: Ns5OracleSources, warning: IssueFn): void {
-  sources.access.grants.forEach((grant, index) => {
-    if (grant.dataScope.mode !== 'custom') return;
-    warning(
-      'I13',
-      `access.grants[${index}]`,
-      `custom grant ${grant.grantId || index} for actor ${grant.actorRef || '(missing)'}; the backend does not apply custom.`,
-    );
-  });
-}
-
-/** An external entity of a platform catalog needs a call operation that cites it. Missing delivered fields are warnings. */
+/** An external entity of a platform catalog needs a call operation that cites it. */
 function checkI14(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): void {
   // l4_p4_140 s3f: a process function that says which arrival of a connection it answers.
   const receivesRows = sources.workflows.processes.flatMap(process => (process.functions || []).map(fn => ({
@@ -794,42 +745,23 @@ function checkI14(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): 
     .filter(row => row.direction === 'serve')
     .map(row => `${row.connectionId}.${row.operationId}`);
   for (const issue of checkWorkflowReceives(receivesRows, serveOperations)) error('I14', issue.path, issue.message, WORKFLOW_RECEIVES);
-  // l4_p4_140 s3d: the module reads its own table; a call to the outside reads what lives outside.
-  const readSteps = sources.journeys.flatMap(journey => journey.business.steps.map(step => ({
-    journeyId: journey.journeyId, stepId: step.stepId, kind: step.kind, entityId: step.entity || '',
-  })));
-  const ownEntities = sources.entities.map(entity => ({ entityId: entity.entityId, kind: entity.kind, ...(entity.writer ? { writer: entity.writer } : {}) }));
-  const callRows = (sources.integration.connections || []).map(row => ({
-    connectionId: row.connectionId, operationId: row.operationId, direction: row.direction, effect: row.effect, usedBy: row.usedBy || [],
-  }));
-  for (const issue of checkOwnEntityReads(readSteps, ownEntities, callRows)) error('I14', issue.path, issue.message, OWN_ENTITY_READ_BY_CALL);
-  const catalogs: Record<string, { operations: Array<{ operationId: string; outputType?: string }>; fieldsByType: Record<string, string[]> }> = {};
+  const catalogs: Record<string, { operations: Array<{ operationId: string; outputType?: string }> }> = {};
   for (const catalog of ns5ConnectionCatalogs()) {
-    const text = sources.connectionSources?.[catalog.connectionId];
     catalogs[catalog.connectionId] = {
       operations: catalog.operations.map(operation => ({
         operationId: operation.operationId,
         outputType: operation.outputType,
       })),
-      fieldsByType: text ? parseCatalogOutputFields(text) : {},
     };
   }
   const entities: ExternalEntityRow[] = [];
   for (const view of sources.entities) {
     const source = view.source;
     if (!isNs5OntologyV3Entity(source) || source.kind !== 'external') continue;
-    const requiredFields: string[] = [];
-    const optionalFields: string[] = [];
-    for (const [name, field] of Object.entries(source.record.fields)) {
-      if (field.required === true) requiredFields.push(name);
-      else optionalFields.push(name);
-    }
     entities.push({
       entityId: source.entityId,
       kind: source.kind,
       connectionId: source.connectionId,
-      requiredFields,
-      optionalFields,
     });
   }
   const connections = (sources.integration.connections || []).map(row => ({
@@ -840,7 +772,6 @@ function checkI14(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): 
   }));
   const result = checkExternalEntities({ entities, connections, catalogs });
   for (const issue of result.errors) error('I14', issue.path, issue.message);
-  for (const issue of result.warnings) warning('I14', issue.path, issue.message, 'EXTERNAL_FIELD_NOT_DELIVERED');
   for (const entity of entities) {
     const connectionId = entity.connectionId;
     if (!connectionId || catalogs[connectionId] === undefined) continue;
