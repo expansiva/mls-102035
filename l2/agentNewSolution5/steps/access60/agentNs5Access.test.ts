@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.test.ts" enhancement="_blank"/>
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,7 @@ import type {
   Ns5ModuleActor,
   Ns5OntologyAnyEntity,
 } from '/_102035_/l2/solution/types.js';
-import { buildNs5AccessHumanPrompt, buildNs5AccessTool } from '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
+import { afterNs5AccessPromptStep, buildNs5AccessHumanPrompt, buildNs5AccessTool } from '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
 import {
   anchorPath,
   applyNs5AccessFormNormalizations,
@@ -48,6 +48,16 @@ import {
   formatNs5AccessGate,
   validateNs5Access,
 } from '/_102035_/l2/solution/gates/access60/gate.js';
+import {
+  accessFile,
+  draftFile,
+  journeyFile,
+  journeyIndexFile,
+  moduleFile,
+  ontologyEntityFile,
+  ontologyIndexFile,
+  pipelineFile,
+} from '/_102035_/l2/solution/fs.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1176,4 +1186,88 @@ void test('ns5_69: Paciente reaches Profissional through Consulta on the real ag
   const unreachable = gate.issues.filter(issue => issue.code === 'NS5_ACCESS_ANCHOR_UNREACHABLE');
   assert.deepEqual(unreachable, [], gate.issues.map(issue => `${issue.code} ${issue.path}: ${issue.message}`).join('\n'));
   assert.equal(gate.ok, true, gate.issues.map(issue => `${issue.code} ${issue.path}: ${issue.message}`).join('\n'));
+});
+
+// l4_p4_265 s1: the I3 (ENTITY_WITHOUT_GRANT) runs where the repair is. The files below are the inscricaoEvento
+// of the rebuildAll batch (mls-102047@3cbdfb78): its access draft gave `publico` no grant over Evento, finalize80
+// stopped on I3, and nothing could repair it there. `pipeline.json` is that file cut to what access60 reads.
+const INSCRICAO_FIXTURE = path.join(HERE, 'fixtures/inscricaoEvento');
+
+function readInscricao(file: string): string {
+  return readFileSync(path.join(INSCRICAO_FIXTURE, file), 'utf8');
+}
+
+function installInscricaoStor(moduleName: string): void {
+  type Stored = { content: string; status: string; getValueInfo: () => Promise<{ content: string }>; getContent: () => Promise<string> };
+  const files: Record<string, Stored> = {};
+  const keyOf = (info: { project?: number; level?: number; folder?: string; shortName?: string; extension?: string }) =>
+    [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
+  mls.stor.getKeyToFile = keyOf as typeof mls.stor.getKeyToFile;
+  mls.stor.files = files as unknown as typeof mls.stor.files;
+  mls.stor.localStor = {
+    async setContent(file, payload) { (file as unknown as Stored).content = String(payload?.content ?? ''); },
+  } as typeof mls.stor.localStor;
+  const put = (info: Parameters<typeof keyOf>[0], content: string) => {
+    const file: Stored = { content, status: 'changed', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
+    files[keyOf(info)] = file;
+  };
+  put(moduleFile(moduleName), readInscricao('module.defs.ts'));
+  put(pipelineFile(moduleName), readInscricao('pipeline.json'));
+  put(draftFile(moduleName, 'access60'), '');
+  put(accessFile(moduleName), '');
+  put(journeyIndexFile(moduleName), readInscricao('journeys/index.defs.ts'));
+  put(ontologyIndexFile(moduleName), readInscricao('ontology/index.defs.ts'));
+  for (const name of readdirSync(path.join(INSCRICAO_FIXTURE, 'journeys'))) {
+    if (name !== 'index.defs.ts') put(journeyFile(moduleName, name.replace('.defs.ts', '')), readInscricao(`journeys/${name}`));
+  }
+  for (const name of readdirSync(path.join(INSCRICAO_FIXTURE, 'ontology'))) {
+    if (name !== 'index.defs.ts') put(ontologyEntityFile(moduleName, name.replace('.defs.ts', '')), readInscricao(`ontology/${name}`));
+  }
+}
+
+async function runInscricaoAccess(grants: unknown): Promise<{ intents: mls.msg.AgentIntent[]; retry: { prompt?: string } | undefined }> {
+  const moduleName = 'inscricaoEvento';
+  installInscricaoStor(moduleName);
+  const draft = JSON.parse(readInscricao('access60-draft.json')) as { actors: Array<{ actorId: string; personEntity: string }> };
+  const parent = { type: 'agent', stepId: 1, status: 'running', nextSteps: [] } as mls.msg.AIAgentStep;
+  const context = {
+    message: { orderAt: '1', threadId: 'inscricao-i3' },
+    task: { PK: 'inscricao-i3', iaCompressed: { longMemory: { moduleName }, nextSteps: [parent] } },
+  } as mls.msg.ExecutionContext;
+  const step = {
+    type: 'agent',
+    stepId: 2,
+    status: 'running',
+    prompt: JSON.stringify({ planId: 'access60', moduleName }),
+    interaction: {
+      payload: [{ grants, actorPersons: draft.actors.map(item => ({ actorRef: item.actorId, personEntity: item.personEntity })) }],
+    },
+  } as unknown as mls.msg.AIAgentStep;
+  const intents = await afterNs5AccessPromptStep({} as never, context, parent, step, 1);
+  const added = intents.find((intent): intent is mls.msg.AgentIntentAddStep => intent.type === 'add-step' && intent.step.type === 'agent');
+  return { intents, retry: added?.step as { prompt?: string } | undefined };
+}
+
+void test('l4_p4_265 s1: the inscricaoEvento access draft of the batch schedules a repair carrying ENTITY_WITHOUT_GRANT', async () => {
+  const draft = JSON.parse(readInscricao('access60-draft.json')) as { grants: unknown };
+  const report = JSON.parse(readInscricao('finalize-report.json')) as { errors: Array<{ code: string }> };
+  assert.deepEqual(report.errors.map(item => item.code), ['ENTITY_WITHOUT_GRANT']);
+  const { intents, retry } = await runInscricaoAccess(draft.grants);
+  assert.ok(retry, 'a repair step is scheduled');
+  const args = JSON.parse(retry.prompt || '{}') as { repairAttempt: number; gateFeedback: string };
+  assert.equal(args.repairAttempt, 1);
+  assert.match(args.gateFeedback, /^ENTITY_WITHOUT_GRANT access\.grants: Actor publico works on Evento in inscreverSeEmEvento\.acessarEvento/);
+  assert.equal(args.gateFeedback.split('\n').length, 1, 'the access gate itself has nothing to say on this draft');
+  const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
+  assert.equal(status?.status, 'completed');
+  assert.match(String(status?.traceMsg), /scheduled repair 1/);
+});
+
+void test('l4_p4_265 s1: with the missing grant added the same draft is approved, no repair', async () => {
+  const draft = JSON.parse(readInscricao('access60-draft.json')) as { grants: Array<{ actorRef: string; entityRefs: string[] }> };
+  const fixed = draft.grants.map(grant => grant.actorRef === 'publico' ? { ...grant, entityRefs: [...grant.entityRefs, 'Evento'] } : grant);
+  const { intents, retry } = await runInscricaoAccess(fixed);
+  assert.equal(retry, undefined);
+  const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
+  assert.match(String(status?.traceMsg), /^access60 approved/);
 });

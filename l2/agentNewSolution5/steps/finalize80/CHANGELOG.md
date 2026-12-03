@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-03 (l4_p4_265 s1)
+
+- I3 `ENTITY_WITHOUT_GRANT` now reads `checkJourneyEntityGrants` (journeys and grants to rows, shared with access60); same issues, same code.
+
 ## 2026-12-03 (l4_p4_265 s0)
 
 - `EXTERNAL_FIELDS_NOT_CHECKED` is gone (nothing checks external fields since l4_p4_262); `checkExternalEntities` takes `catalogConnectionIds` in place of `catalogs` with `operations`; the field ratchet no longer cites the removed I8.

@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "2026-09-12-ns5-access-v3",
+  "moduleName": "inscricaoEvento",
+  "actors": [
+    {
+      "actorId": "organizador",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Organizador",
+      "description": "Cadastra e publica eventos, acompanha as inscrições e a ocupação das vagas e exporta a lista de inscritos em CSV.",
+      "personEntity": ""
+    },
+    {
+      "actorId": "publico",
+      "kind": "external",
+      "origin": "named",
+      "title": "Público",
+      "description": "Acessa a página pública do evento para se inscrever e pode cancelar a própria inscrição.",
+      "personEntity": "Participant"
+    }
+  ],
+  "grants": [
+    {
+      "grantId": "gerenciarEventos",
+      "actorRef": "organizador",
+      "title": "Gerenciar eventos e consultar ocupação",
+      "description": "Permite cadastrar eventos como rascunho, localizá-los, publicá-los e consultar a ocupação das vagas.",
+      "entityRefs": [
+        "Evento"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Eventos da organização, em rascunho ou publicados."
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "Exibe os dados do evento e o total de vagas ocupadas, que conta apenas inscrições confirmadas.",
+        "allowedFields": [
+          "Evento.id",
+          "Evento.title",
+          "Evento.eventDate",
+          "Evento.status",
+          "Evento.details.description",
+          "Evento.details.venue",
+          "Evento.details.seatCapacity",
+          "Evento.details.occupiedSeats"
+        ]
+      }
+    },
+    {
+      "grantId": "consultarExportarInscritos",
+      "actorRef": "organizador",
+      "title": "Consultar e exportar inscritos",
+      "description": "Permite consultar a lista de inscrições do evento selecionado e exportar essa mesma lista em CSV, com os mesmos limites de acesso.",
+      "entityRefs": [
+        "Inscricao",
+        "Participant",
+        "RegistrationEmail"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Inscrições vinculadas ao evento selecionado da organização e somente os registros de pessoa e e-mail vinculados a essas inscrições."
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "Limita a consulta e o CSV ao nome, ao e-mail usado na inscrição e à situação da inscrição. Não concede acesso aos demais dados do cadastro mestre.",
+        "allowedFields": [
+          "Inscricao.status",
+          "Participant.details.identification.name",
+          "RegistrationEmail.details.contactChannel.value"
+        ]
+      }
+    },
+    {
+      "grantId": "gerenciarPropriaInscricao",
+      "actorRef": "publico",
+      "title": "Enviar e cancelar a própria inscrição",
+      "description": "Permite enviar uma inscrição em evento publicado com nome e e-mail, consultar o resultado do envio e localizar e cancelar a própria inscrição quando a titularidade estiver estabelecida, sem conceder leitura do cadastro mestre.",
+      "entityRefs": [
+        "Inscricao"
+      ],
+      "dataScope": {
+        "mode": "own",
+        "description": "Somente inscrições da própria pessoa, vinculadas ao seu registro de participante. Informar um e-mail não dá acesso a uma inscrição existente nem permite cancelá-la.",
+        "anchorEntity": "Participant"
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "Exibe apenas a situação da própria inscrição. A resposta de duplicidade não revela o registro existente, a situação dele nem dados do participante.",
+        "allowedFields": [
+          "Inscricao.status"
+        ]
+      }
+    }
+  ]
+}

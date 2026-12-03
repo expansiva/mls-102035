@@ -60,6 +60,7 @@ import {
   normalizeNs5AccessPayload,
   type Ns5AccessFormNormalization,
 } from '/_102035_/l2/solution/gates/access60/contracts.js';
+import { checkJourneyEntityGrants, ENTITY_WITHOUT_GRANT } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
 import {
   formatNs5AccessGate,
   validateNs5Access,
@@ -229,8 +230,11 @@ export async function afterNs5AccessPromptStep(
       relationships: ontology.relationships,
       journeys,
     });
-    if (!gate.ok) {
-      const feedback = formatNs5AccessGate(gate.issues);
+    // l4_p4_265 s1: the I3 that finalize80 keeps as a net runs here too, where the repair is.
+    const grantIssues = checkJourneyEntityGrants(journeys, grants)
+      .map(issue => `${ENTITY_WITHOUT_GRANT} ${issue.path}: ${issue.message}`);
+    if (!gate.ok || grantIssues.length) {
+      const feedback = [...(gate.ok ? [] : [formatNs5AccessGate(gate.issues)]), ...grantIssues].join('\n');
       if (parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('access60', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),

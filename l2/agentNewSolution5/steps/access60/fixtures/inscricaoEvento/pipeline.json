@@ -1,0 +1,36 @@
+{
+  "moduleName": "inscricaoEvento",
+  "sourcePrompt": "módulo inscricaoEvento, em português e inglês. o organizador cadastra eventos com título, descrição, data, local e número de vagas, e publica. cada evento publicado tem uma página pública onde qualquer pessoa se inscreve com nome e e-mail; o mesmo e-mail só pode se inscrever uma vez por evento. quando as vagas acabam, novas inscrições entram em lista de espera na ordem de chegada; se um inscrito cancelar, o primeiro da lista de espera é promovido. o organizador vê os inscritos, o total de vagas ocupadas e baixa a lista em CSV. perfis: organizador e público.",
+  "steps": {
+    "module10": {
+      "status": "approved",
+      "actors": [
+        {
+          "actorId": "organizador",
+          "kind": "internal",
+          "origin": "named",
+          "title": "Organizador",
+          "description": "Cadastra e publica eventos, acompanha as inscrições e a ocupação das vagas e exporta a lista de inscritos em CSV."
+        },
+        {
+          "actorId": "publico",
+          "kind": "external",
+          "origin": "named",
+          "title": "Público",
+          "description": "Acessa a página pública do evento para se inscrever e pode cancelar a própria inscrição."
+        }
+      ]
+    },
+    "journeys20": {
+      "status": "approved"
+    },
+    "ontology30": {
+      "status": "approved"
+    }
+  },
+  "invocation": {
+    "fast": false,
+    "module": "inscricaoEvento",
+    "rebuildAll": true
+  }
+}

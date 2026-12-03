@@ -52,3 +52,24 @@ export function checkEntityGrants(steps: readonly EntityGrantStepRow[], grants: 
   }
   return issues;
 }
+
+/**
+ * The same check over the journeys of a module and its grants, as finalize80 and access60 read them:
+ * the actor of a journey is its `business.actorRef`, the entity of a step is `step.entity`.
+ */
+export function checkJourneyEntityGrants(
+  journeys: ReadonlyArray<{
+    journeyId: string;
+    business: { actorRef?: string; steps: ReadonlyArray<{ stepId: string; kind: string; entity?: string }> };
+  }>,
+  grants: ReadonlyArray<{ grantId: string; actorRef: string; entityRefs: readonly string[] }>,
+): EntityGrantIssue[] {
+  const steps = journeys.flatMap(journey => journey.business.steps.map(step => ({
+    journeyId: journey.journeyId,
+    stepId: step.stepId,
+    kind: step.kind,
+    actorId: journey.business.actorRef || '',
+    entityId: step.entity || '',
+  })));
+  return checkEntityGrants(steps, grants.map(grant => ({ grantId: grant.grantId, actorId: grant.actorRef, entityRefs: grant.entityRefs })));
+}
