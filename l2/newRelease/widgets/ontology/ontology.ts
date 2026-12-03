@@ -1083,7 +1083,7 @@ export class NewReleaseOntology102035 extends StateLitElement implements NewRele
   private renderExtraValues(value: OntologyPanelValue, path: string[] = [], readOnly = false): unknown {
     if (value === null) return nothing;
     if (typeof value === 'object') return Object.entries(value).map(([key, child]) => {
-      const protectedKeys = ['schemaVersion','moduleName','entityId','fieldId','relationshipId','transitionId','derived','storageTarget','storage','source','subtype','roleTag','owner','open','kind','class','type','of','party','mutability','reachedBy','mode','direction','writer'];
+      const protectedKeys = ['schemaVersion','moduleName','entityId','fieldId','relationshipId','transitionId','derived','filledBy','storageTarget','storage','source','subtype','roleTag','owner','open','kind','class','type','of','party','mutability','reachedBy','mode','direction','writer'];
       if (!path.length && ['title','description','record','fields','fieldsBase','displayField','initialData','writer','class'].includes(key)) return nothing;
       if (path.length === 0 && this.panelFieldPath && ['title','description','type','required','nullable','collection','unique','indexed','secret','display','fields','min','max','maxLength'].includes(key)) return nothing;
       const mapKey = ontologyPanelMapKey([...path,key]);

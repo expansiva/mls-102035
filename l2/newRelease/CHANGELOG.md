@@ -1,5 +1,9 @@
 # newRelease
 
+## 2026-12-03 (l4_p4_263 s1)
+
+- Ontology panel: a `filledBy: "system"` field is read only, and `filledBy` is a protected property (like `derived`).
+
 ## 2026-09-20 — ui_02 compact tabs and review menu
 
 - Tabs stack icon over the name in eight equal columns; long pt-BR labels wrap to two lines. No horizontal tab scroll.

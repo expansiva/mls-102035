@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_263 s1)
+
+- `submitNs5Entity`: every column of a `tdm` table says `filledBy: "system" | "person"` (required, no neutral); a role, an external record and a `ddm` table do not get the key (`ns5EntityToolSchemaFor`). `normalizeField` stores only `filledBy: "system"` and drops `"person"`. No prompt sentence changed.
+
 ## 2026-12-03 (l4_p4_261 s3c)
 
 - `prompt`, `promptEntity`: `retentionDays`, `timeField`, `display`/`secret` and the `external` kind reduced to their definition (no use rule, no example). No gate changed.

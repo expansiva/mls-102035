@@ -153,6 +153,23 @@ export function buildNs5OntologyEntityV3Tool(
   );
 }
 
+/**
+ * l4_p4_263: `filledBy` is a required choice on every column of a stored table of the module (a `tdm` table). A role copies
+ * its columns from the platform, an external record is read from outside, and a `ddm` table has every column calculated:
+ * for those three the tool does not offer the key, so the schema of the file loses it before the tool is mounted.
+ */
+export function ns5EntityToolSchemaFor(
+  schema: Record<string, unknown>,
+  entity: Pick<Ns5OntologyV3PlanDraft['entities'][number], 'kind' | 'family'>,
+): Record<string, unknown> {
+  if (entity.kind === 'entity' && ns5FamilyOfV3(entity) !== 'ddm') return schema;
+  const out = structuredClone(schema) as { $defs?: { field?: { required?: string[]; properties?: Record<string, unknown> } } };
+  const field = out.$defs?.field;
+  if (field?.properties) delete field.properties.filledBy;
+  if (field?.required) field.required = field.required.filter(name => name !== 'filledBy');
+  return out;
+}
+
 const MAX_REPAIRS = 2;
 const MAX_TRANSPORT_RETRIES = 1;
 const MAX_ENTITY_REPAIR_ROUNDS = 2;
@@ -404,7 +421,7 @@ async function buildEntityPrompt(
     readJson(entityDraftFile(parsed.moduleName, entityId)),
   ]);
   const sourcePrompt = await readSourcePrompt(context, parsed.moduleName, moduleArtifact);
-  const tool = buildNs5OntologyEntityV3Tool(schema, createStrictArtifactTool);
+  const tool = buildNs5OntologyEntityV3Tool(ns5EntityToolSchemaFor(schema, frozen), createStrictArtifactTool);
   const humanPrompt = buildNs5OntologyEntityHumanPrompt({
     sourcePrompt,
     userLanguage: moduleArtifact.userLanguage,

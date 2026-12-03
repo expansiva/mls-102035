@@ -1,5 +1,9 @@
 # judge35
 
+## 2026-12-03 (l4_p4_263 s1)
+
+- `isWrittenSwitch` skips a `filledBy: "system"` column (the field view carries `filledBy`); it is not added to `derivedFields`, the citation corpus stays the calculated fields only.
+
 ## 2026-09-20 (ns5_66)
 
 - Additive: the step never fails the run. A malformed verdict, a leftover orphan after repair and a

@@ -970,6 +970,8 @@ function normalizeField(value: unknown): Ns5OntologyFieldV3 {
   if (bool(raw.unique)) out.unique = true;
   if (bool(raw.indexed)) out.indexed = true;
   if (bool(raw.derived)) out.derived = true;
+  // l4_p4_263: only `"system"` is stored; `"person"` is the tool's way to say "nobody fills it" and leaves no key.
+  if (raw.filledBy === 'system') out.filledBy = 'system';
   if (bool(raw.open)) out.open = true;
   if (bool(raw.secret)) out.secret = true;
   if (raw.display === 'onRequest' || raw.display === 'never') out.display = raw.display;

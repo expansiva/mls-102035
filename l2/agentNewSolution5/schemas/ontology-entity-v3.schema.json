@@ -31,7 +31,7 @@
     "field": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "required"],
+      "required": ["id", "type", "required", "filledBy"],
       "properties": {
         "id": { "type": "string" },
         "type": {
@@ -48,6 +48,7 @@
         "indexed": { "type": "boolean" },
         "unique": { "type": "boolean" },
         "derived": { "type": "boolean" },
+        "filledBy": { "type": "string", "enum": ["system", "person"] },
         "secret": { "type": "boolean" },
         "display": { "type": "string", "enum": ["normal", "onRequest", "never"] },
         "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"] },

@@ -10,7 +10,7 @@ export function ontologyPanelFields(entity: Ns5OntologyAnyEntity, view?: Ontolog
  const out: OntologyPanelField[] = [];
  if (!isOntologyV3Entity(entity)) return [...(entity.fieldsBase || []), ...entity.fields].map(field => ({entityId: entity.entityId, path: field.fieldId, parent: '', title: field.title || field.fieldId, type: field.type, readOnly: !!entity.fieldsBase?.includes(field), value: field}));
  const walk = (fields: Readonly<Record<string,Ns5OntologyFieldV3>>, parent: string, inherited: boolean) => {
-  for (const [key,value] of Object.entries(fields)) { const path = parent ? `${parent}.${key}` : key; const readOnly = inherited || value.owner === 'platform' || value.owner === 'organization' || value.derived === true;
+  for (const [key,value] of Object.entries(fields)) { const path = parent ? `${parent}.${key}` : key; const readOnly = inherited || value.owner === 'platform' || value.owner === 'organization' || value.derived === true || value.filledBy === 'system';
    out.push({entityId: entity.entityId,path,parent,title:value.title || key,type:value.type,readOnly,value}); if(value.fields) walk(value.fields,path,readOnly);
   }
  }; walk(entity.record.fields,'',entity.kind === 'role' && !view);
@@ -51,7 +51,7 @@ export function ontologyPanelMapKey(path: readonly string[], index = path.length
 
 /** Scalar edits traverse existing members only; array length and dictionary keys never change. */
 export type OntologyPanelValue = string | number | boolean | null | OntologyPanelValue[] | {[key: string]: OntologyPanelValue};
-const PROTECTED_PROPERTIES = new Set(['schemaVersion','moduleName','entityId','fieldId','relationshipId','transitionId','derived','storageTarget','storage','source','subtype','roleTag','owner','open','owner','class','writer']);
+const PROTECTED_PROPERTIES = new Set(['schemaVersion','moduleName','entityId','fieldId','relationshipId','transitionId','derived','filledBy','storageTarget','storage','source','subtype','roleTag','owner','open','owner','class','writer']);
 export function patchOntologyPanelValue(entity: Ns5OntologyAnyEntity, path: readonly string[], value: string | number | boolean, view?: OntologyTreeView): Ns5OntologyAnyEntity {
  const options = ontologyPanelMapKey(path) ? undefined : ontologyPanelPropertyOptions(entity, path.at(-1) || '');
  if (options && (typeof value !== 'string' || !options.includes(value))) return entity;

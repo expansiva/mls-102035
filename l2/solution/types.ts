@@ -426,6 +426,12 @@ export interface Ns5OntologyFieldV3 extends Omit<MdmDefField, 'to' | 'values' | 
    * `never`: after it is stored the screen only accepts a new value; the server uses it and never returns it.
    */
   display?: 'onRequest' | 'never';
+  /**
+   * The system fills it; the user never sends it. Open to other values in the future (l4_p4_263).
+   * `derived` = calculated when the row is read, never stored; `filledBy` = who fills a stored value.
+   * Absent = a person fills it. Only a table of the module carries it, never a role or an external record.
+   */
+  filledBy?: 'system';
 }
 
 export type Ns5OntologyFieldsV3 = Readonly<Record<string, Ns5OntologyFieldV3>>;

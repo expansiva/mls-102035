@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-03 (l4_p4_263 s1)
+
+- `schemas/ontology-entity-v3.schema.json`: `field.filledBy` (`system` | `person`), required on every field of the schema.
+
 ## 2026-11-30 (l4_p4_227 s1)
 
 - **Schemas: `oneOf` → `anyOf` (5 places).** `workflows.schema.json` (`trigger`, `task`, `wake`, `journeyDecision`)

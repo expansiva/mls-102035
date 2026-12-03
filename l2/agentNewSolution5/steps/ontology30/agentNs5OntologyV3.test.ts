@@ -30,6 +30,7 @@ import {
   buildNs5OntologyPlanHumanPrompt,
   buildNs5OntologyPlanV3Tool,
   buildNs5OntologyEntityV3Tool,
+  ns5EntityToolSchemaFor,
 } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
 import { draftFile, journeyIndexFile, moduleFile, pipelineFile, readJson, writeJson } from '/_102035_/l2/solution/fs.js';
 import {
@@ -708,6 +709,19 @@ void test('the v3 tool schemas are provider-clean and the field schema is self-r
   // The recursion the spec asks about: `$defs.field.properties.fields.items` points back at the field.
   const defs = (entity.function.parameters as { $defs: Record<string, { properties: Record<string, { items?: { $ref?: string } }> }> }).$defs;
   assert.equal(defs.field.properties.fields.items?.$ref, '#/$defs/field');
+  // l4_p4_263: `filledBy` is a required two-value choice on a table column, and the tool of a role, an external record and a `ddm` table does not offer it.
+  const fieldDef = (schema: Record<string, unknown>) => (schema.$defs as Record<string, { required: string[]; properties: Record<string, { enum?: string[] }> }>).field;
+  const full = loadSchema('ontology-entity-v3.schema.json');
+  assert.deepEqual(fieldDef(full).properties.filledBy?.enum, ['system', 'person']);
+  assert.ok(fieldDef(full).required.includes('filledBy'));
+  assert.equal(ns5EntityToolSchemaFor(full, { kind: 'entity' }), full);
+  assert.equal(ns5EntityToolSchemaFor(full, { kind: 'entity', family: 'tdm' }), full);
+  for (const entity of [{ kind: 'role' }, { kind: 'external' }, { kind: 'entity', family: 'ddm' }] as const) {
+    const trimmed = ns5EntityToolSchemaFor(full, entity);
+    assert.equal('filledBy' in fieldDef(trimmed).properties, false);
+    assert.equal(fieldDef(trimmed).required.includes('filledBy'), false);
+  }
+  assert.ok(fieldDef(full).required.includes('filledBy'), 'the schema read from the file is not changed');
 });
 
 void test('the plan prompt teaches the two kinds and the four modes, with no business domain', () => {
