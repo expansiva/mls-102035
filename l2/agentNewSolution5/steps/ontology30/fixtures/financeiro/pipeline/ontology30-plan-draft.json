@@ -1,0 +1,124 @@
+{
+  "moduleName": "financeiro",
+  "businessDomain": "Financeiro — contas a receber da organização",
+  "entities": [
+    {
+      "entityId": "Pagador",
+      "kind": "role",
+      "family": "mdm",
+      "title": "Pagador",
+      "description": "Pessoa do cadastro mestre vinculada às cobranças recebidas dos módulos de origem. No portal, a pessoa da sessão determina quais títulos e recebimentos podem ser consultados ou pagos.",
+      "displayField": "details.identification.name",
+      "writer": "inbound",
+      "subtype": "Person",
+      "roleTag": "financeiro.Pagador",
+      "source": "/_102034_/l4/ontology/mdm.defs.ts"
+    },
+    {
+      "entityId": "TituloReceber",
+      "kind": "entity",
+      "family": "tdm",
+      "title": "Título a receber",
+      "description": "Cobrança registrada a partir de uma comanda fechada, mensalidade gerada ou ordem de serviço entregue, com pagador, valor, vencimento e referência única à cobrança de origem para impedir duplicidades. O saldo é calculado a partir dos recebimentos efetivos, sem contar os estornados; o título está vencido quando ainda há saldo após o vencimento.",
+      "displayField": "sourceReference",
+      "writer": "inbound",
+      "class": "core",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "financeiro_tituloreceber",
+        "kind": "relational"
+      }
+    },
+    {
+      "entityId": "Recebimento",
+      "kind": "entity",
+      "family": "tdm",
+      "title": "Recebimento",
+      "description": "Pagamento total ou parcial de um título em dinheiro, Pix ou cartão. No cartão, o recebimento só é registrado após confirmação da Stripe, sem duplicar a baixa. O estorno pelo caixa é permitido apenas no dia do registro, preserva o recebimento no extrato e, no cartão, depende da confirmação do estorno pela Stripe.",
+      "displayField": "receivedAt",
+      "class": "event",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "financeiro_recebimento",
+        "kind": "relational"
+      }
+    },
+    {
+      "entityId": "StripePaymentIntent",
+      "kind": "external",
+      "family": "tdm",
+      "title": "Pagamento com cartão na Stripe",
+      "description": "Intenção de pagamento mantida pela Stripe, usada no caixa e no portal para acompanhar a confirmação do cartão e identificar o pagamento a estornar. O módulo não armazena dados do cartão.",
+      "displayField": "id",
+      "connectionId": "stripe"
+    },
+    {
+      "entityId": "ReceivablesDashboard",
+      "kind": "entity",
+      "family": "ddm",
+      "title": "Painel de recebíveis",
+      "description": "Visão calculada para o gerente financeiro, agrupada por origem no período de vencimento selecionado, com total dos títulos, total recebido líquido de estornos, saldo em aberto e saldo vencido dos títulos do recorte.",
+      "displayField": "sourceModule",
+      "class": "supporting",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "financeiro_receivablesdashboard",
+        "kind": "relational"
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "relationshipId": "receivablePayer",
+      "from": "TituloReceber",
+      "to": "Pagador",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Cada título pertence a um único pagador do cadastro mestre, vínculo que delimita o acesso no portal.",
+      "field": "TituloReceber.payerId"
+    },
+    {
+      "relationshipId": "paymentReceivable",
+      "from": "Recebimento",
+      "to": "TituloReceber",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Cada recebimento dá baixa em um único título, que pode ter vários recebimentos e determina o pagador para o portal e o extrato.",
+      "field": "Recebimento.receivableId"
+    },
+    {
+      "relationshipId": "paymentStripeIntent",
+      "from": "Recebimento",
+      "to": "StripePaymentIntent",
+      "type": "oneToOne",
+      "required": false,
+      "mode": "fk",
+      "description": "Somente o recebimento em cartão referencia a intenção confirmada na Stripe, e a mesma intenção não pode gerar duas baixas.",
+      "field": "Recebimento.stripePaymentIntentId"
+    }
+  ],
+  "normalizations": [
+    {
+      "kind": "derivedFromPlatform",
+      "entityId": "Pagador",
+      "detail": "roleTag financeiro.Pagador; source /_102034_/l4/ontology/mdm.defs.ts"
+    },
+    {
+      "kind": "derivedFromPlatform",
+      "entityId": "TituloReceber",
+      "detail": "storage.table financeiro_tituloreceber"
+    },
+    {
+      "kind": "derivedFromPlatform",
+      "entityId": "Recebimento",
+      "detail": "storage.table financeiro_recebimento"
+    },
+    {
+      "kind": "derivedFromPlatform",
+      "entityId": "ReceivablesDashboard",
+      "detail": "storage.table financeiro_receivablesdashboard"
+    }
+  ]
+}

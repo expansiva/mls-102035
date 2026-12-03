@@ -60,6 +60,7 @@ import type {
   Ns5ModuleActor,
   Ns5ModuleArtifact,
   Ns5OntologyEntityV3,
+  Ns5PipelineOpenIssue,
   Ns5PipelineState,
   Ns5WorkflowsArtifact,
 } from '/_102035_/l2/solution/types.js';
@@ -88,6 +89,7 @@ import {
 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import {
   formatNs5OntologyV3Gate,
+  type Ns5OntologyV3Issue,
   validateNs5OntologyAssemblyV3,
   validateNs5OntologyEntityV3,
   validateNs5OntologyPlanV3,
@@ -177,6 +179,18 @@ export function ns5EntityToolSchemaFor(
 const MAX_REPAIRS = 2;
 const MAX_TRANSPORT_RETRIES = 1;
 const MAX_ENTITY_REPAIR_ROUNDS = 2;
+const DECIDE_NEEDS_BRANCH = 'NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH';
+
+/**
+ * l4_p4_265 s2a. The errors of an invalid entity when `NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH` is the only
+ * code among them, else none. That defect lives in the journey (a `decide` whose branches the journey
+ * never makes different), so the ontology repair cannot fix it however many rounds it gets: the entity
+ * is concluded as it is and judge35 sends the journey back. Any other error keeps the entity invalid.
+ */
+function decideOnlyErrors(issues: readonly Ns5OntologyV3Issue[]): Ns5OntologyV3Issue[] {
+  const errors = issues.filter(issue => issue.severity === 'error');
+  return errors.length && errors.every(issue => issue.code === DECIDE_NEEDS_BRANCH) ? errors : [];
+}
 
 interface OntologyArgs {
   planId: string;
@@ -627,12 +641,23 @@ async function finalizeOntology(
   const entityFeedback: Record<string, string> = {};
   const entities: Ns5OntologyEntityV3[] = [];
   const normalizations: Ns5OntologyV3Normalization[] = [];
+  const openIssues: Ns5PipelineOpenIssue[] = [];
+  // Only the last round of this step's own budget concludes. A round judge35 schedules (round >= 10)
+  // is the repair of that very defect: still open there, it fails as before, never approved.
+  const lastOwnRound = parsed.entityRepairRound === MAX_ENTITY_REPAIR_ROUNDS;
   for (const planned of plan.entities) {
     const saved = await readJson<{ entity?: Ns5OntologyEntityV3; normalizations?: Ns5OntologyV3Normalization[] }>(
       entityDraftFile(parsed.moduleName, planned.entityId),
     );
     const entity = saved?.entity;
     const gate = entity ? validateNs5OntologyEntityV3(entity, plan, gateContext) : null;
+    const decideOnly = entity && gate && !gate.ok && lastOwnRound ? decideOnlyErrors(gate.issues) : [];
+    if (decideOnly.length) {
+      entities.push(entity!);
+      normalizations.push(...(saved?.normalizations || []));
+      openIssues.push(...decideOnly.map(issue => ({ code: issue.code, entityId: planned.entityId, message: issue.message })));
+      continue;
+    }
     if (!entity || !gate?.ok) {
       invalid.push(planned.entityId);
       // ns5_58: without this the repair round reran the entity blind — the model never saw the issue.
@@ -657,7 +682,10 @@ async function finalizeOntology(
     ];
   }
   if (invalid.length) {
-    throw new Error(`ontology30 entities remain invalid after repair: ${invalid.join(', ')}.`);
+    // An entity concluded with the DECIDE open is still open when another one blocks: it is named too.
+    const remaining = plan.entities.map(item => item.entityId)
+      .filter(entityId => invalid.includes(entityId) || openIssues.some(issue => issue.entityId === entityId));
+    throw new Error(`ontology30 entities remain invalid after repair: ${remaining.join(', ')}.`);
   }
   // A panel is not a table: an entity nobody writes, with no lifecycle and no link, is lifted into
   // `module.details` and leaves the ontology (ns5_42 T6, the v3 form of the v2 aggregate lift).
@@ -675,6 +703,8 @@ async function finalizeOntology(
     );
   }
   const pipeline = await requirePipeline(parsed.moduleName);
+  // An entity the lift took out of the ontology has no record left to repair.
+  const stillOpen = openIssues.filter(issue => lift.entities.some(entity => entity.entityId === issue.entityId));
   const { artifactPaths, compile } = await persistArtifacts(
     parsed.moduleName,
     lift.plan,
@@ -684,6 +714,7 @@ async function finalizeOntology(
     pipeline,
     journeys,
     lift.liftedEntityIds,
+    stillOpen,
   );
   if (compile.status === 'errors') {
     // p4_20: a compile error of an entity file goes to that entity's targeted repair, same budget as
@@ -711,7 +742,8 @@ async function finalizeOntology(
   if (!hasPlanId(context, 'ontology30-done')) {
     intents.push(doneAnchor(context, mutationParent, parsed.moduleName, artifactPaths));
   }
-  intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}`));
+  const openNotice = stillOpen.map(issue => ` | entity ${issue.entityId} concluded with ${issue.code} for judge35 to repair: ${issue.message}`).join('');
+  intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}${openNotice}`));
   return intents;
 }
 
@@ -728,6 +760,7 @@ async function persistArtifacts(
   pipeline: Ns5PipelineState,
   journeys: Ns5JourneyArtifact[],
   liftedAggregateEntities: string[] = [],
+  openIssues: Ns5PipelineOpenIssue[] = [],
 ): Promise<{ artifactPaths: string[]; compile: Ns5CompileRecord }> {
   const artifactPaths: string[] = [];
   for (const entity of entities) {
@@ -765,6 +798,7 @@ async function persistArtifacts(
     relationships: index.relationships,
     removedOrphans,
     liftedAggregateEntities,
+    ...(openIssues.length ? { openIssues } : {}),
     ...(normalizations.length ? { normalizations } : {}),
   });
   await writeStepState(pipeline, {
@@ -774,6 +808,7 @@ async function persistArtifacts(
     uncitedEntities,
     liftedAggregateEntities,
     compile,
+    ...(openIssues.length ? { openIssues } : {}),
     ...(normalizations.length ? { normalizations } : {}),
     ...(citedRules.length ? { citedRules } : {}),
     ...(citedCapabilities.length ? { citedCapabilities } : {}),

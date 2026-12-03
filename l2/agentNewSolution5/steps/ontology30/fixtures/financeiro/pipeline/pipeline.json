@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "2026-09-10-ns5-pipeline-v1",
+  "flowId": "agentNewSolution5",
+  "moduleName": "financeiro",
+  "status": "failed",
+  "steps": {
+    "module10": {
+      "status": "approved",
+      "updatedAt": "2026-12-03T08:12:04.925Z",
+      "artifactPaths": [
+        "l4/financeiro/module.defs.ts"
+      ],
+      "compile": {
+        "status": "clean",
+        "files": 1
+      },
+      "actors": [
+        {
+          "actorId": "caixa",
+          "kind": "internal",
+          "origin": "named",
+          "title": "Caixa",
+          "description": "Recebe pagamentos em dinheiro, Pix ou cartão, dá baixa parcial em títulos e estorna recebimentos no mesmo dia."
+        },
+        {
+          "actorId": "gerenteFinanceiro",
+          "kind": "internal",
+          "origin": "named",
+          "title": "Gerente financeiro",
+          "description": "Acompanha os recebíveis por período e por origem, consulta títulos vencidos e emite extratos por pagador."
+        },
+        {
+          "actorId": "pagador",
+          "kind": "external",
+          "origin": "named",
+          "title": "Pagador",
+          "description": "Consulta apenas os próprios títulos e recebimentos no portal e pode pagar um título em aberto com cartão."
+        }
+      ],
+      "normalizations": [
+        {
+          "kind": "ptToPtBR",
+          "detail": "pt→pt-BR"
+        }
+      ]
+    },
+    "journeys20": {
+      "status": "approved",
+      "updatedAt": "2026-12-03T08:13:47.843Z",
+      "artifactPaths": [
+        "l4/financeiro/journeys/receberTitulo.defs.ts",
+        "l4/financeiro/journeys/estornarRecebimentoDoDia.defs.ts",
+        "l4/financeiro/journeys/acompanharRecebiveis.defs.ts",
+        "l4/financeiro/journeys/consultarTitulosVencidos.defs.ts",
+        "l4/financeiro/journeys/emitirExtratoPagador.defs.ts",
+        "l4/financeiro/journeys/consultarPosicaoNoPortal.defs.ts",
+        "l4/financeiro/journeys/pagarTituloNoPortal.defs.ts",
+        "l4/financeiro/journeys/index.defs.ts"
+      ],
+      "decideStepCount": 1,
+      "droppedActors": [],
+      "compile": {
+        "status": "clean",
+        "files": 8
+      }
+    },
+    "workflows50": {
+      "status": "approved",
+      "updatedAt": "2026-12-03T08:14:36.473Z",
+      "artifactPaths": [
+        "l4/financeiro/workflows.defs.ts"
+      ],
+      "compile": {
+        "status": "clean",
+        "files": 1
+      }
+    }
+  },
+  "sourcePrompt": "criar o módulo financeiro em português. é o contas a receber da organização: toda cobrança nasce em outro módulo — a comanda fechada no restaurante, a mensalidade gerada na academia, a ordem de serviço entregue na assistência técnica — e aparece aqui como um título a receber com pagador, valor, vencimento e origem. o caixa recebe títulos (dinheiro, pix ou cartão via Stripe), pode dar baixa parcial e estornar um recebimento no mesmo dia. o gerente financeiro vê o painel de recebíveis por período e por origem, os títulos vencidos, e emite um extrato por pagador. o pagador acessa um portal e vê só os próprios títulos e recebimentos, e pode pagar um título em aberto com cartão. perfis: caixa, gerente financeiro e pagador.",
+  "invocation": {
+    "fast": false,
+    "module": "financeiro",
+    "rebuildAll": true
+  },
+  "updatedAt": "2026-12-03T08:17:43.754Z",
+  "messageThreadId": "20261126131101.1000"
+}

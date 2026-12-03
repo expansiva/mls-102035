@@ -965,6 +965,17 @@ export interface Ns5CompileRecord {
   reason?: string;
 }
 
+/**
+ * An issue a step concluded with because the repair belongs to an earlier step. The `code` is the gate's.
+ * Writer: ontology30 (`NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH` left open by the last own repair round).
+ * Reader: judge35, which sends it to the journey repair.
+ */
+export interface Ns5PipelineOpenIssue {
+  code: string;
+  entityId: string;
+  message: string;
+}
+
 export interface Ns5PipelineStepState {
   /** Monotonic: approved is never overwritten by running/failed. */
   status: 'running' | 'approved' | 'failed';
@@ -1021,6 +1032,12 @@ export interface Ns5PipelineStepState {
   warnings?: string[];
   /** p4_20: Studio compile of the `.defs.ts` this step wrote. Reader: finalize80. */
   compile?: Ns5CompileRecord;
+  /**
+   * ontology30: issues the step was approved with because only the journey can fix them (l4_p4_265 s2a).
+   * Absent when there is none. A hint, not a verdict: the step state stays `approved` and is not
+   * rewritten by a later finalize, so a reader re-runs the check instead of trusting this list.
+   */
+  openIssues?: Ns5PipelineOpenIssue[];
 }
 
 export interface Ns5Invocation {
