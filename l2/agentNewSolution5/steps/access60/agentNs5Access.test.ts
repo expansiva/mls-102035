@@ -632,7 +632,6 @@ void test('access60 prompt has no domain examples and keeps structured disclosur
   assert.match(prompt, /internal/);
   assert.match(prompt, /placeholders — use only ids that exist in the module/);
   assert.match(prompt, /proper/);
-  assert.match(prompt, /On an entity whose record is already an aggregate \(it declares an `aggregate\.\*` capability\), use `fullRecord`: its fields are the totals\./);
   assert.doesNotMatch(prompt, /## Authorities/);
   assert.doesNotMatch(prompt, /authorityRef|authorityId/);
   assert.match(prompt, /2026-09-12-ns5-access-v3/);

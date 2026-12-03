@@ -8,7 +8,7 @@ ontology: which durable business nouns exist, and how they are linked. A later p
 The two skills above carry the form; this prompt carries only what the plan itself decides.
 
 Call the tool `submitNs5OntologyPlan` once. Do not write Markdown around the tool arguments.
-Human-facing text is in the module `userLanguage`; every id stays in English.
+Ids are best in English (lowerCamel; UpperCamel for entities), whatever the user language; human-facing text is in the user language.
 
 ## What is an entity here
 
@@ -44,8 +44,7 @@ catalog the next pass copies from, and the catalog its capabilities are checked 
 - `mdm` — the master record of the organization, shared between modules. Always, and only, a `role`.
 - `tdm` — the movement, the event, the operation of this module. The family of almost every table.
 - `ddm` — what is **recalculated** from the others: a metric, a summary, an aggregate, a series. Nobody
-  writes it, it has no lifecycle and no unique key. A panel, a dashboard, a summary or a report of totals
-  that the request names IS one `ddm` entity, with one field per number it shows. A total that follows
+  writes it, it has no lifecycle and no unique key. A total that follows
   from one record is a derived field of that record, not an entity.
 
 `storageKind` says where the rows live: `platform` on every role, because the rows are the platform's;

@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-03 (l4_p4_261 s3)
+
+- `prompt`: removed the sentence that a system with a `serve` operation has a secret setting. No gate changed.
+
 ## 2026-11-20 (usedBy text)
 
 - The human prompt lists each `usedBy` ref with the step text (`title: description`) or the stage text (`kind: description`), cut at 240 characters. `prompt.md` says a step or stage that goes over the records of an entity that lives outside the module belongs in `usedBy` of the `call` that lists or reads that entity. No new gate.

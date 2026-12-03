@@ -8,8 +8,7 @@ frozen: do not rename it, change its kind, subtype, class, displayField or write
 entities or links. The two skills above carry the form of a record; follow them.
 
 Call the tool `submitNs5Entity` once, for the requested entity. Do not write Markdown around the tool
-arguments. Human-facing text is in the module `userLanguage`; ids and closed-domain codes stay in
-English lowerCamel or the platform's own codes.
+arguments. Ids are best in English (lowerCamel; UpperCamel for entities), whatever the user language; human-facing text is in the user language.
 
 `record.fields` and every nested `fields` is a **list**, each item carrying its own `id`. It becomes a
 tree: a field of `type: object` holds its children in `fields`.

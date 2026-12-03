@@ -696,7 +696,7 @@ function validateLifecycle(
   entity.lifecycleStates.forEach((entry, index) => {
     const statePath = `${path}.lifecycleStates[${index}]`;
     if (!MEMBER_ID.test(entry.state) || !STABLE_EN.test(entry.state)) {
-      error(issues, 'NS5_ONTOLOGY_LIFECYCLE_STATE', `Lifecycle state must be a stable English lowerCamel code (got '${entry.state}').`, `${statePath}.state`);
+      error(issues, 'NS5_ONTOLOGY_LIFECYCLE_STATE', `Lifecycle state must be a stable lowerCamel code (got '${entry.state}').`, `${statePath}.state`);
     }
     if (entry.state && stateIds.has(entry.state)) {
       error(issues, 'NS5_ONTOLOGY_LIFECYCLE_STATE', `Duplicate lifecycle state ${entry.state}.`, `${statePath}.state`);

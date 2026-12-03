@@ -1,5 +1,9 @@
 # journeys20
 
+## 2026-12-03 (l4_p4_261 s3)
+
+- `prompt`: `decide` is now a choice by a person that leads to different paths, each outcome a different transition of the entity (choosing a value and following the same path is `act` with `effect: update`); the parenthetical list of example choices is removed. Added the suggestion that ids are best in English.
+
 ## 2026-11-19 (l4_p4_126)
 
 - `prompt`: the same sentence in every step that writes a journey, an entity, a field, a rule, a permission or a process: what an administrator gives to connect the module to a system outside the app is none of them; the platform keeps it and has the screen. Intent only, no gate. `integration70` declares it in `externalSystems.settings`; `module10` and `judge35` write none of those and do not carry it.

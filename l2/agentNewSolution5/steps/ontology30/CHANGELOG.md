@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_261 s3)
+
+- `prompt`, `promptEntity`: "every id stays in English" became the suggestion "Ids are best in English (lowerCamel; UpperCamel for entities), whatever the user language"; no gate requires it. `prompt`: removed the sentence that a panel, dashboard, summary or report of totals is one `ddm` entity. Gate message `NS5_ONTOLOGY_LIFECYCLE_STATE` no longer says "English" (the lowerCamel check is unchanged).
+
 ## 2026-12-03 (l4_p4_261 s2)
 
 - `promptEntity`, `prompt`: removed the single-domain examples (when a message was written, token of a bot, key of an API, the instalment/student/table derived-field examples and their quoted descriptions, table/room/parking space); the rules stay. `gateV3`: the `NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH` message no longer carries the approve/reject example.
