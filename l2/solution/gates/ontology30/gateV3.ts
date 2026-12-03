@@ -508,37 +508,6 @@ function checkComposition(
 // one entity
 // ---------------------------------------------------------------------------
 
-/**
- * A module field that pretends to be a platform service, and the capability that already does it.
- *
- * The four families are the ones ns5_42 names, in BOTH languages. The spec wrote three of them in
- * Portuguese (`fotos*`, `comprovante*`, `telefone*`) while `promptEntity.md` requires every field id to
- * be an English code, so a pt-only list would be a detector that never fires on the modules it is
- * meant to protect. Recorded as a decision of this task.
- *
- * The patterns are built from strings, not written as regex literals: `ns5CreateAgentGraph.test.ts`
- * strips strings and comments before looking for DOM globals, and a literal carrying the word
- * `document` reads to that guard as `window.document`.
- */
-const SERVICE_IMITATIONS: ReadonlyArray<{ code: RegExp; capability: string; what: string }> = [
-  { code: new RegExp('(url|uri)$', 'i'), capability: 'attach.document', what: 'a link to a file' },
-  {
-    code: new RegExp('^(photo|photos|picture|pictures|image|images|foto|fotos|imagem|imagens)', 'i'),
-    capability: 'attach.document',
-    what: 'a photo',
-  },
-  {
-    code: new RegExp('^(receipt|receipts|proof|attachment|attachments|file|files|doc|docs|documento|documentos|comprovante|comprovantes|anexo|anexos|arquivo|arquivos)', 'i'),
-    capability: 'attach.document',
-    what: 'an attached file',
-  },
-  {
-    code: new RegExp('^(phone|phones|mobile|cell|cellphone|whatsapp|email|mail|telefone|telefones|celular|contato|contatos)', 'i'),
-    capability: 'link.contact',
-    what: 'a contact channel',
-  },
-];
-
 export function validateNs5OntologyEntityV3(
   entity: Ns5OntologyEntityV3,
   plan: Ns5OntologyV3PlanDraft,
@@ -577,90 +546,7 @@ export function validateNs5OntologyEntityV3(
     issues.push(...checkTableRecord(entity, plan, path));
     if (family === 'ddm') issues.push(...checkDerivedTable(entity, path));
   }
-  issues.push(...checkSecretFields(entity, path));
-  issues.push(...checkDisplayFields(entity, path));
   return ok(issues);
-}
-
-/**
- * l4_p4_187: `secret` marks a field the module itself keeps (a password, an access key, a token). It is a field of a table of
- * the module or a branch of its `details`; never the id, `version` (the engine writes those) or a derived field (it is calculated when the row is read, never stored; a `filledBy: 'system'` field is stored, written by the system, so it may be secret), and never a field of
- * an outside record or a role (the module stores nothing there).
- */
-function checkSecretFields(entity: Ns5OntologyEntityV3, path: string): Ns5OntologyV3Issue[] {
-  const issues: Ns5OntologyV3Issue[] = [];
-  const walk = (fields: Ns5OntologyFieldsV3 | undefined, where: string, top: boolean): void => {
-    for (const [id, field] of Object.entries(fields ?? {})) {
-      const here = `${where}.${id}`;
-      if (field.secret === true) {
-        const reason = entity.kind !== 'entity'
-          ? `${entity.entityId} is not a table of this module: it stores nothing`
-          : top && (id === 'id' || id === 'version')
-            ? `'${id}' is written by the engine`
-            : field.derived === true
-              ? `'${id}' is calculated when the row is read, not stored`
-              : '';
-        if (reason) {
-          issues.push({
-            severity: 'error',
-            code: 'NS5_ONTOLOGY_SECRET_FIELD',
-            message: `${here} is marked secret, but ${reason}. Take secret out; it marks a password, access key or token the module keeps in a field of its own table.`,
-            path: `${here}.secret`,
-          });
-        }
-      }
-      if (field.fields) walk(field.fields, `${here}.fields`, false);
-    }
-  };
-  walk(entity.record.fields, `${path}.record.fields`, true);
-  return issues;
-}
-
-/**
- * l4_p4_236: `display` marks when the screen shows a value the module keeps. Same places as `secret`: a field of a table of
- * the module or a branch of its `details`. Never together with `secret`.
- */
-function checkDisplayFields(entity: Ns5OntologyEntityV3, path: string): Ns5OntologyV3Issue[] {
-  const issues: Ns5OntologyV3Issue[] = [];
-  const walk = (fields: Ns5OntologyFieldsV3 | undefined, where: string, top: boolean): void => {
-    for (const [id, field] of Object.entries(fields ?? {})) {
-      const here = `${where}.${id}`;
-      if (field.display === 'onRequest' || field.display === 'never') {
-        if (field.secret === true) {
-          issues.push({
-            severity: 'error',
-            code: 'NS5_ONTOLOGY_DISPLAY_AND_SECRET',
-            message: `${here} has display and secret. Keep one: display says when the screen shows the value; secret is a real password.`,
-            path: `${here}.display`,
-          });
-        }
-        const notStored = entity.kind !== 'entity';
-        const engineId = top && (id === 'id' || id === 'version');
-        const derived = field.derived === true;
-        if (notStored || engineId || derived) {
-          const code = notStored
-            ? 'NS5_ONTOLOGY_DISPLAY_NOT_STORED'
-            : engineId
-              ? 'NS5_ONTOLOGY_DISPLAY_ON_ID'
-              : 'NS5_ONTOLOGY_DISPLAY_DERIVED';
-          const reason = notStored
-            ? `${entity.entityId} is not a table of this module: it stores nothing`
-            : engineId
-              ? `'${id}' is written by the engine`
-              : `'${id}' is computed`;
-          issues.push({
-            severity: 'error',
-            code,
-            message: `${here} has display, but ${reason}. Take display out; it marks a field of the module's own table or a branch of details.`,
-            path: `${here}.display`,
-          });
-        }
-      }
-      if (field.fields) walk(field.fields, `${here}.fields`, false);
-    }
-  };
-  walk(entity.record.fields, `${path}.record.fields`, true);
-  return issues;
 }
 
 /** An outside record keeps the fields the module sees. It is not a table. Its connectionId is lowerCamel and matches the plan; integration checks the origin. */
@@ -1078,25 +964,6 @@ function checkTableRecord(
         });
       }
     }
-    if (isSeries && entity.uniqueKeys?.length && (timeField === undefined || entity.uniqueKeys.some(key => !key.includes(timeField)))) {
-      issues.push({
-        severity: 'error',
-        code: 'NS5_ONTOLOGY_TIMESERIES_UNIQUE_KEY',
-        message: `${entity.entityId} is a timeSeries table: a unique key needs timeField (the time of the fact, a required timestamp field) and every key includes it. Either declare timeField and put it in each key, or take the key out.`,
-        path: `${path}.uniqueKeys`,
-      });
-    }
-    if (isSeries) {
-      const uniqueFields = Object.entries(fields).filter(([, field]) => field.unique).map(([id]) => id);
-      if (uniqueFields.length) {
-        issues.push({
-          severity: 'error',
-          code: 'NS5_ONTOLOGY_TIMESERIES_UNIQUE_KEY',
-          message: `${entity.entityId} is a timeSeries table and a field alone cannot be unique (unique on ${uniqueFields.join(', ')}): use uniqueKeys that include timeField.`,
-          path: `${path}.record.fields.${uniqueFields[0]}`,
-        });
-      }
-    }
   }
   if (!fields.details || fields.details.type !== 'object') {
     issues.push({
@@ -1159,8 +1026,7 @@ function valueCodes(values: readonly Ns5OntologyValueV3[] | undefined): string[]
  * The papel copies and tightens. Three errors, in the order they cost the most:
  *  - a field on a platform branch the platform does not declare (`PLATFORM_FIELD_UNKNOWN`);
  *  - a domain, a `required` or a structural flag that is WIDER than the platform (`LOOSENED`);
- *  - the module namespace redeclaring what the platform owns (`NAMESPACE_CONFLICT`), or faking a
- *    platform service with a field (`NAMESPACE_IMITATES_SERVICE`).
+ *  - the module namespace redeclaring what the platform owns (`NAMESPACE_CONFLICT`).
  */
 function checkRoleRecord(
   entity: Ns5OntologyEntityV3 & { kind: 'role' },
@@ -1314,16 +1180,6 @@ function checkNamespace(
         severity: 'error',
         code: 'NS5_ONTOLOGY_NAMESPACE_CONFLICT',
         message: `'${id}' is a field the platform owns; the module namespace never redeclares identity, document, contact or login (rule-identity-never-in-namespace).`,
-        path: at,
-      });
-      continue;
-    }
-    const imitation = SERVICE_IMITATIONS.find(entry => entry.code.test(id));
-    if (imitation) {
-      issues.push({
-        severity: 'error',
-        code: 'NS5_ONTOLOGY_NAMESPACE_IMITATES_SERVICE',
-        message: `'${id}' stores ${imitation.what} as a field; the platform already does it — declare the capability '${imitation.capability}' instead.`,
         path: at,
       });
       continue;

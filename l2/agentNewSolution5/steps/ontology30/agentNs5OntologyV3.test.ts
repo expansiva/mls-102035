@@ -450,31 +450,6 @@ void test('probe: a cardinality that disagrees with the index row', () => {
 
 // --- T3: the role ----------------------------------------------------------
 
-void test('probe: the namespace may not imitate a platform service', () => {
-  const plan = formPlan();
-  for (const [id, field] of [
-    ['fotoUrl', { type: 'string', title: 'Foto' }],
-    ['photos', { type: 'string', collection: true, title: 'Photos' }],
-    ['comprovante', { type: 'string', title: 'Comprovante' }],
-    ['telefoneCelular', { type: 'string', title: 'Telefone' }],
-    ['documentScan', { type: 'string', title: 'Scan' }],
-  ] as const) {
-    const perturbed = clone(PACIENTE);
-    perturbed.record.fields.details!.fields!.agendaClinica.fields = { [id]: field } as never;
-    const red = validateNs5OntologyEntityV3(perturbed, plan, gateContext);
-    assert.equal(red.ok, false, id);
-    const issue = red.issues.find(item => item.code === 'NS5_ONTOLOGY_NAMESPACE_IMITATES_SERVICE');
-    assert.ok(issue, `${id} was not caught`);
-    assert.match(issue.message, /attach\.document|link\.contact/);
-  }
-  // A field of the module that imitates nothing is not an error.
-  const fine = clone(PACIENTE);
-  fine.record.fields.details!.fields!.agendaClinica.fields = {
-    convenio: { type: 'string', title: 'Convenio' },
-  } as never;
-  assert.equal(codes(validateNs5OntologyEntityV3(fine, plan, gateContext).issues).includes('NS5_ONTOLOGY_NAMESPACE_IMITATES_SERVICE'), false);
-});
-
 void test('probe: the namespace may not redeclare what the platform owns, and warns without a trace', () => {
   const plan = formPlan();
   const conflict = clone(PACIENTE);
@@ -1138,7 +1113,6 @@ void test('ns5_47: a derived item of a role folds into the module namespace, whi
   const issues = codes(validateNs5OntologyEntityV3(aluno, plan, derivedContext).issues);
   assert.equal(issues.includes('NS5_ONTOLOGY_NAMESPACE_EMPTY_TEXT'), false);
   assert.equal(issues.includes('NS5_ONTOLOGY_NAMESPACE_CONFLICT'), false);
-  assert.equal(issues.includes('NS5_ONTOLOGY_NAMESPACE_IMITATES_SERVICE'), false);
   assert.equal(Object.keys(aluno.capabilities).includes('edit.moduleNamespace'), false);
 });
 
@@ -1811,112 +1785,50 @@ void test('l4_p4_158: timeField lands in storage; a unique key on a series needs
     } as never, 'Log', { moduleName: 'tarefas', mdm, plan }, [])!;
     return { built, issues: codes(validateNs5OntologyEntityV3(built, plan, { moduleName: 'tarefas', mdm, tdm, ddm }).issues) };
   };
-  const KEY = 'NS5_ONTOLOGY_TIMESERIES_UNIQUE_KEY';
   const stored = build('timeSeries', { timeField: 'writtenAt' }).built;
   assert.equal(stored.kind === 'entity' && stored.storage.timeField, 'writtenAt');
   const plain = build('timeSeries', {}).built;
   assert.equal(plain.kind === 'entity' && 'timeField' in plain.storage, false);
   assert.equal(build('timeSeries', { timeField: 'writtenAt', uniqueKeys: [['code', 'writtenAt']] }).issues.some(code => code.includes('TIMESERIES') || code.includes('TIMEFIELD')), false);
-  assert.ok(build('timeSeries', { uniqueKeys: [['code']] }).issues.includes(KEY));
-  assert.ok(build('timeSeries', { timeField: 'writtenAt', uniqueKeys: [['code']] }).issues.includes(KEY));
   assert.ok(build('timeSeries', { timeField: 'writtenAt' }, { required: false }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_INVALID'));
   assert.ok(build('timeSeries', { timeField: 'writtenAt' }, { type: 'date' }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_INVALID'));
   assert.ok(build('timeSeries', { timeField: 'missing' }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_INVALID'));
   assert.ok(build('relational', { timeField: 'writtenAt' }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_NOT_TIMESERIES'));
-  assert.ok(build('timeSeries', { timeField: 'writtenAt' }, { unique: true }).issues.includes(KEY));
 });
 
-void test('l4_p4_154: a timeSeries table has no unique key and no unique field; the same keys on a relational table are not accused', () => {
-  const planOf = (storageKind: string) => normalizeNs5OntologyPlanV3({
-    businessDomain: 'Tasks',
-    entities: [{ entityId: 'Log', kind: 'entity', class: 'event', storageKind, title: 'Log', description: 'x', displayField: 'code', writer: 'journey' }],
-    relationships: [],
-  } as never, 'tarefas');
-  const issuesOf = (storageKind: string, raw: Record<string, unknown>, fieldPatch: Record<string, unknown> = {}) => {
-    const plan = planOf(storageKind);
-    const built = normalizeNs5OntologyEntityV3({
-      record: { fields: [{ id: 'code', type: 'string', title: 'Code', indexed: true, ...fieldPatch }] },
-      relationships: [], capabilities: [], rules: [], ...raw,
-    } as never, 'Log', { moduleName: 'tarefas', mdm, plan }, [])!;
-    return codes(validateNs5OntologyEntityV3(built, plan, { moduleName: 'tarefas', mdm, tdm, ddm }).issues);
-  };
-  const CODE = 'NS5_ONTOLOGY_TIMESERIES_UNIQUE_KEY';
-  assert.ok(issuesOf('timeSeries', { uniqueKeys: [['code']] }).includes(CODE));
-  assert.ok(issuesOf('timeSeries', {}, { unique: true }).includes(CODE));
-  assert.equal(issuesOf('timeSeries', {}).includes(CODE), false);
-  assert.equal(issuesOf('relational', { uniqueKeys: [['code']] }).includes(CODE), false);
-  assert.equal(issuesOf('relational', {}, { unique: true }).includes(CODE), false);
-});
-
-void test('l4_p4_187: a field marked secret is kept; the gate refuses it on the id, a derived field or a table that stores nothing; no mark, no change', () => {
-  const planOf = (kind: 'entity' | 'external') => normalizeNs5OntologyPlanV3({
+void test('l4_p4_187: a field marked secret is kept by the normalizer; no mark, no change', () => {
+  const plan = normalizeNs5OntologyPlanV3({
     businessDomain: 'Bots',
-    entities: [{ entityId: 'Bot', kind, class: 'core', storageKind: 'relational', title: 'Bot', description: 'x', displayField: 'code', writer: 'journey' }],
+    entities: [{ entityId: 'Bot', kind: 'entity', class: 'core', storageKind: 'relational', title: 'Bot', description: 'x', displayField: 'code', writer: 'journey' }],
     relationships: [],
   } as never, 'tarefas');
-  const build = (fields: Record<string, unknown>[]) => {
-    const plan = planOf('entity');
-    const built = normalizeNs5OntologyEntityV3({
-      record: { fields: [{ id: 'code', type: 'string', title: 'Code', indexed: true }, ...fields] },
-      relationships: [], capabilities: [], rules: [], entityId: 'Bot',
-    } as never, 'Bot', { moduleName: 'tarefas', mdm, plan }, [])!;
-    return { built, plan, issues: (entity: typeof built) => codes(validateNs5OntologyEntityV3(entity, plan, { moduleName: 'tarefas', mdm, tdm, ddm }).issues) };
-  };
-  const SECRET = 'NS5_ONTOLOGY_SECRET_FIELD';
-  // marked: kept by the normalizer, accepted by the gate
+  const build = (fields: Record<string, unknown>[]) => normalizeNs5OntologyEntityV3({
+    record: { fields: [{ id: 'code', type: 'string', title: 'Code', indexed: true }, ...fields] },
+    relationships: [], capabilities: [], rules: [], entityId: 'Bot',
+  } as never, 'Bot', { moduleName: 'tarefas', mdm, plan }, [])!;
   const marked = build([{ id: 'accessKey', type: 'string', title: 'Key', secret: true }]);
-  assert.equal(marked.built.record.fields.accessKey?.secret, true);
-  assert.equal(marked.issues(marked.built).includes(SECRET), false);
+  assert.equal(marked.record.fields.accessKey?.secret, true);
   // false or absent: nothing is written, so a module without a secret is the same artifact as before
   const plain = build([{ id: 'accessKey', type: 'string', title: 'Key' }]);
   const falsy = build([{ id: 'accessKey', type: 'string', title: 'Key', secret: false }]);
-  assert.equal('secret' in plain.built.record.fields.accessKey!, false);
-  assert.deepEqual(falsy.built, plain.built);
-  // nested: a field inside a branch of details
-  const nested = structuredClone(marked.built);
-  nested.record.fields.details = { type: 'object', required: true, fields: { tarefas: { type: 'object', fields: { token: { type: 'string', secret: true } } } } };
-  assert.equal(marked.issues(nested).includes(SECRET), false);
-  // refused: the id, a derived field, a field of a record that stores nothing
-  const onId = structuredClone(marked.built);
-  onId.record.fields.id = { ...onId.record.fields.id!, secret: true };
-  assert.ok(marked.issues(onId).includes(SECRET));
-  const onDerived = structuredClone(marked.built);
-  onDerived.record.fields.accessKey = { ...onDerived.record.fields.accessKey!, derived: true };
-  assert.ok(marked.issues(onDerived).includes(SECRET));
-  const external = { ...structuredClone(marked.built), kind: 'external' } as unknown as typeof marked.built;
-  assert.ok(codes(validateNs5OntologyEntityV3(external, planOf('external'), { moduleName: 'tarefas', mdm, tdm, ddm }).issues).includes(SECRET));
+  assert.equal('secret' in plain.record.fields.accessKey!, false);
+  assert.deepEqual(falsy, plain);
 });
 
-void test('l4_p4_236: display is kept when it is onRequest or never; the gate refuses it on the id, a derived field, an outside record and next to secret', () => {
-  const planOf = (kind: 'entity' | 'external') => normalizeNs5OntologyPlanV3({
+void test('l4_p4_236: display is kept by the normalizer when it is onRequest or never', () => {
+  const plan = normalizeNs5OntologyPlanV3({
     businessDomain: 'Bots',
-    entities: [{ entityId: 'Bot', kind, class: 'core', storageKind: 'relational', title: 'Bot', description: 'x', displayField: 'code', writer: 'journey' }],
+    entities: [{ entityId: 'Bot', kind: 'entity', class: 'core', storageKind: 'relational', title: 'Bot', description: 'x', displayField: 'code', writer: 'journey' }],
     relationships: [],
   } as never, 'tarefas');
-  const build = (fields: Record<string, unknown>[]) => {
-    const plan = planOf('entity');
-    const built = normalizeNs5OntologyEntityV3({
-      record: { fields: [{ id: 'code', type: 'string', title: 'Code', indexed: true }, ...fields] },
-      relationships: [], capabilities: [], rules: [], entityId: 'Bot',
-    } as never, 'Bot', { moduleName: 'tarefas', mdm, plan }, [])!;
-    return { built, plan, issues: (entity: typeof built) => codes(validateNs5OntologyEntityV3(entity, plan, { moduleName: 'tarefas', mdm, tdm, ddm }).issues) };
-  };
+  const build = (fields: Record<string, unknown>[]) => normalizeNs5OntologyEntityV3({
+    record: { fields: [{ id: 'code', type: 'string', title: 'Code', indexed: true }, ...fields] },
+    relationships: [], capabilities: [], rules: [], entityId: 'Bot',
+  } as never, 'Bot', { moduleName: 'tarefas', mdm, plan }, [])!;
   const marked = build([{ id: 'accessKey', type: 'string', title: 'Key', display: 'onRequest' }]);
-  assert.equal(marked.built.record.fields.accessKey?.display, 'onRequest');
-  assert.equal(marked.issues(marked.built).some(code => code.startsWith('NS5_ONTOLOGY_DISPLAY')), false);
+  assert.equal(marked.record.fields.accessKey?.display, 'onRequest');
   const dropped = build([{ id: 'accessKey', type: 'string', title: 'Key', display: 'masked' }]);
-  assert.equal('display' in dropped.built.record.fields.accessKey!, false);
-  const onId = structuredClone(marked.built);
-  onId.record.fields.id = { ...onId.record.fields.id!, display: 'onRequest' };
-  assert.ok(marked.issues(onId).includes('NS5_ONTOLOGY_DISPLAY_ON_ID'));
-  const onDerived = structuredClone(marked.built);
-  onDerived.record.fields.accessKey = { ...onDerived.record.fields.accessKey!, derived: true };
-  assert.ok(marked.issues(onDerived).includes('NS5_ONTOLOGY_DISPLAY_DERIVED'));
-  const external = { ...structuredClone(marked.built), kind: 'external' } as unknown as typeof marked.built;
-  assert.ok(codes(validateNs5OntologyEntityV3(external, planOf('external'), { moduleName: 'tarefas', mdm, tdm, ddm }).issues).includes('NS5_ONTOLOGY_DISPLAY_NOT_STORED'));
-  const both = structuredClone(marked.built);
-  both.record.fields.accessKey = { ...both.record.fields.accessKey!, secret: true };
-  assert.ok(marked.issues(both).includes('NS5_ONTOLOGY_DISPLAY_AND_SECRET'));
+  assert.equal('display' in dropped.record.fields.accessKey!, false);
 });
 
 void test('l4_p4_47: a column displayField is left as the bare id', () => {

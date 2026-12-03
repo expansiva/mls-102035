@@ -206,8 +206,8 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     fields: { reader: 'solution/ontologyPaths.ts, 102034 resolveMdmEntity.ts, DDL of the document', since: '2026-09-16' },
     owner: { reader: '102034 resolveMdmEntity.ts (platform / organization / module), ontology screen', since: '2026-09-16' },
     open: { reader: '102034 resolveMdmEntity.ts, ontology screen', since: '2026-09-16' },
-    secret: { reader: '102035 gateV3.ts checkSecretFields (refuses it on the id, a derived field and a record that stores nothing); the screen mask (102020) and the connection inputSecrets (102021) come with the How', since: '2026-11-27' },
-    display: { reader: '102035 gateV3.ts checkDisplayFields (onRequest or never; refuses it on the id, a derived field, a record that stores nothing, and next to secret)', since: '2026-12-01' },
+    secret: { reader: 'the screen mask (102020) and the connection inputSecrets (102021) come with the How', since: '2026-11-27' },
+    display: { reader: 'the screen (102020) when it shows the value (onRequest or never); comes with the How', since: '2026-12-01' },
     filledBy: { reader: '102035 ontologyView.ts writtenFieldIdsV3 and judge35/contracts.ts isWrittenSwitch (a column the system fills is not written by the module), newRelease ontologyPanelModel.ts (read only); 102020/102021 come with the How', since: '2026-12-03' },
   },
   Ns5OntologyRelationshipV3: {

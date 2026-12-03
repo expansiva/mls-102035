@@ -79,13 +79,6 @@ void test('l4_p4_243: normal on a derived field, on id and next to secret is not
   assert.deepEqual(displayCodes, []);
 });
 
-void test('l4_p4_243: onRequest on a derived field is still refused', () => {
-  const marked = build('Bot', [{ id: 'accessKey', type: 'string', title: 'Key', display: 'onRequest' }]);
-  const onDerived = structuredClone(marked.built);
-  onDerived.record.fields.accessKey = { ...onDerived.record.fields.accessKey!, derived: true };
-  assert.ok(marked.issues(onDerived).includes('NS5_ONTOLOGY_DISPLAY_DERIVED'));
-});
-
 void test('l4_p4_243: an existing module with display still reads the same', () => {
   const src = readFileSync(TELEGRAM_BOT, 'utf8');
   const entity = JSON.parse(extractNs4ClassicJsonObject(src)) as Ns5OntologyEntityV3;

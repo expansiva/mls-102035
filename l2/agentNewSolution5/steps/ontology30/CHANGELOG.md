@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_262 s2a)
+
+- Gate: `NS5_ONTOLOGY_TIMESERIES_UNIQUE_KEY`, `NS5_ONTOLOGY_DISPLAY_DERIVED`, `NS5_ONTOLOGY_DISPLAY_ON_ID`, `NS5_ONTOLOGY_DISPLAY_NOT_STORED`, `NS5_ONTOLOGY_SECRET_FIELD`, `NS5_ONTOLOGY_DISPLAY_AND_SECRET` and `NS5_ONTOLOGY_NAMESPACE_IMITATES_SERVICE` (with its word list) removed, with the tests that exercised them; `NS5_ONTOLOGY_RETENTION_ON_DERIVED` stays (it is the only check that refuses `retentionDays` on a `ddm` table stored as `timeSeries`). `promptEntity.md`: the id sentence is back to "Ids and closed-domain codes are best in English ... or the platform's own codes, whatever the user language".
+
 ## 2026-12-03 (l4_p4_263 s2)
 
 - `promptEntity.md`: the l4_p4_253 sentence (moment of an event, rule that names the operation) is replaced by the plain definition of `derived` (calculated on read, never stored) and of `filledBy` (who fills the field). `checkSecretFields`: the `derived` branch now says "is calculated when the row is read, not stored"; `id` and `version` keep "is written by the engine". Text only, no new check.
