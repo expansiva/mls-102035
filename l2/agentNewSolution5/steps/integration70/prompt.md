@@ -74,9 +74,8 @@ When the ontology cites a `connectionId` that is not a platform catalog connecti
 - Say nothing about how: no address, method, header, body format, authentication scheme, library or types of
   input and output. The next layer decides those.
 
-A language model, or any other AI service, is never an external system. When the module needs AI, it uses the
-operations of the catalog connection that offers it (`cm`, see `## Connection catalog`); do not declare an AI
-service in `externalSystems`.
+A language model, or any other AI service, is never an external system: the module uses the
+operations of the catalog connection that offers it (`cm`, see `## Connection catalog`).
 
 When a sibling already declares the system (`## External systems the sibling modules already declare`), use it in
 `connections` and do not declare it again. Declare a system only when the request names one; do not invent one.
@@ -89,7 +88,7 @@ declares. Everything exchanged with a system outside the app is a row here.
 Each row is `{ connectionId, operationId, usedBy, entityRefs, effect?, entityEffects, description }`.
 Do not send `direction` or `kind`; they come from the operation. Do not invent a connection or an operation.
 
-On a `call`, `usedBy` is `journeyId.stepId` or `processId.taskId` from the human prompt. A step or stage that goes over the records of an entity that lives outside the module (for each ..., every ...) is in `usedBy` of the `call` that lists or reads that entity; read the text of each ref in the human prompt before you choose who uses a call. Send
+On a `call`, `usedBy` is `journeyId.stepId` or `processId.taskId` from the human prompt. A step or stage that goes over the records of an entity that lives outside the module is in `usedBy` of the `call` that lists or reads that entity.
 A `call` made because an arrival came is used by a stage of the process that arrival triggers (`processId.taskId`), never by a stage of another process.
 
 `entityRefs` and `effect` (`list`, `read`, `create`, `update` or `remove`) only when the operation

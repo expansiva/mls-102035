@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-03 (l4_p4_261 s3c)
+
+- `prompt`: the `usedBy` of a call over an outside record and the AI-goes-through-the-cm sentence reduced to their definition. No gate changed.
+
 ## 2026-12-03 (l4_p4_261 s3)
 
 - `prompt`: removed the sentence that a system with a `serve` operation has a secret setting. No gate changed.

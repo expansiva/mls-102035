@@ -1,5 +1,9 @@
 # module10
 
+## 2026-12-03 (l4_p4_261 s3c)
+
+- `prompt`: "an external system is not an actor" reduced to its definition. No gate changed.
+
 ## 2026-12-03 (l4_p4_261 s2)
 
 - `prompt`: removed the example list (payment gateway, messaging service, ERP) from the rule that an external system is not an actor.

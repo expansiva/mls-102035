@@ -1,5 +1,9 @@
 # workflows50
 
+## 2026-12-03 (l4_p4_261 s3c)
+
+- `prompt`, `helpers/workflowReceivesForm.ts`: `entityEffects` and `receives` reduced to their definition (no use rule, no example). No gate changed.
+
 ## 2026-12-03 (l4_p4_261 s3)
 
 - `prompt`: removed three case sentences (erasing rows after a keeping period is not a process; an arrival from a system outside the app triggers a process, with the dangling reference to it; a stage never reuses a transition of a person's step). No gate changed.

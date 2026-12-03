@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_261 s3c)
+
+- `prompt`, `promptEntity`: `retentionDays`, `timeField`, `display`/`secret` and the `external` kind reduced to their definition (no use rule, no example). No gate changed.
+
 ## 2026-12-03 (l4_p4_261 s3)
 
 - `prompt`, `promptEntity`: "every id stays in English" became the suggestion "Ids are best in English (lowerCamel; UpperCamel for entities), whatever the user language"; no gate requires it. `prompt`: removed the sentence that a panel, dashboard, summary or report of totals is one `ddm` entity. Gate message `NS5_ONTOLOGY_LIFECYCLE_STATE` no longer says "English" (the lowerCamel check is unchanged).

@@ -56,10 +56,10 @@ else goes inside `details`, as a tree, however deep the business needs.
   and embedded lists live inside it. A child embedded by `composition` is an object with
   `collection: true` inside `details`, never a separate entity.
 - `uniqueKeys` names columns only.
-- A `timeSeries` table may name `timeField`: one of its own required timestamp fields, the time of the fact each row records, given by whoever writes the row. Only with `timeField` may it have `uniqueKeys`, and every key includes that field: the same fact delivered twice has the same time and is refused. It never has a unique field.
+- `timeField` of a `timeSeries` table is one of its own required timestamp fields, the time of the fact each row records, given by whoever writes the row.
 - `id` and `version` are written for you; do not declare them.
 
-A key this module itself uses to call an outside system is `display: "onRequest"`: the screen shows it hidden until someone asks, and the server returns it when asked. A value a person types and never sees again is `display: "never"`: after it is stored the screen only accepts a new value, and the server uses it and never returns it. Every other field is `display: "normal"`. `display` says what the server gives back, not what a screen shows: a reference, an id or a key this module reads back to work is `display: "normal"`, even when no screen shows it. The password of an account the module signs in to is `secret: true`: used only inside the call, never returned. `display` and `secret` never sit on the same field. Each is a column or a field inside `details`, never `id`, `version` or a `derived` field, and never a field of an outside record or a role. Leave both out of a value anybody may see, and of a secret the module and an outside system agree on for all its calls: the platform keeps that one as a setting, and it is not a field of any table.
+`display` says what the server gives back: `display: "normal"`, `display: "onRequest"` (the screen shows it hidden until someone asks, and the server returns it when asked) or `display: "never"` (after it is stored the screen only accepts a new value, and the server uses it and never returns it). `secret: true` marks a value used only inside the call and never returned.
 
 {{ns5LifecycleForm}}
 The processes were written before this step: every `entityRef` and `transitionRef` a `mechanical` or
@@ -76,18 +76,12 @@ A value recalculated over MANY rows by time window and group is not this: that i
 
 ## When the entity is `external`
 
-The record lives in a connection, outside this module. This pass only says what the module sees of it.
-It is read here: the module does not store the row. `connectionId` is a connection of the platform catalog
-or a system a sibling module declares. Both are listed in the plan prompt. If neither serves, it is the
-name (lowerCamel, new) of a system this module declares in integration.
+The record lives in a connection, outside this module. This pass only says what the module sees of it. `connectionId` is a connection of the platform catalog or a system a sibling module declares, or the name (lowerCamel, new) of a system this module declares in integration.
 
 - `record.fields` is that view. There are no table columns, no index, no `uniqueKeys`.
 - `record.fields` always has the reference the outside system gives to the record — the value a field of this module keeps to point at it — even when no screen shows it. That reference is `type: "string"`, kept exactly as the outside system gives it.
 - The fields of an outside record are named as the outside system delivers them, from the list of what its operations return; a field it does not deliver is not a field of the record.
-- There is no lifecycle and no transition. Do not declare `status`, states or `derived` columns of a table.
-- There is no `tdm` or `ddm` starting point. Do not copy a table catalog.
-- `capabilities` is `{}`. There is no catalog id to pick and none of the module to invent: what the module does with the record is chosen later, as operations of the connection.
-- `source` is already derived from `connectionId`. Do not send it.
+- There is no lifecycle and no transition. `capabilities` is `{}`. `source` is derived from `connectionId`.
 
 ## Links, capabilities, rules
 

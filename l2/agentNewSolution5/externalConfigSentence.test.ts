@@ -38,10 +38,8 @@ void test('no step with a prompt is left out of the table', () => {
 void test('l4_p4_187: the secret mark is described once, in the ontology entity prompt, with what it is not', () => {
   const entity = readFileSync(path.join(HERE, 'steps/ontology30/promptEntity.md'), 'utf8');
   assert.equal(entity.split('`secret: true`').length - 1, 1);
-  assert.ok(entity.includes('The password of an account the module signs in to is `secret: true`'));
   assert.ok(entity.includes('`display: "onRequest"`'));
   assert.ok(entity.includes('`display: "never"`'));
-  assert.ok(entity.includes('the platform keeps that one as a setting'));
   for (const other of ['journeys20/prompt.md', 'ontology30/prompt.md', 'rules40/prompt.md', 'access60/prompt.md', 'workflows50/prompt.md']) {
     assert.equal(readFileSync(path.join(HERE, 'steps', other), 'utf8').includes('secret: true'), false, other);
   }

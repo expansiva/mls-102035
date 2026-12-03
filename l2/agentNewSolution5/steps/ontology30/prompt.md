@@ -27,14 +27,11 @@ Three kinds, and only three.
   treats it as a shared register the organization maintains for every module. Whether the object is
   free or busy is never a column somebody types: it is a `derived` field of its row, read from the
   movements that point at it. `class` is `core`, `event` or `supporting`.
-- **`external`** — a record that lives in another system and is reached through one connection of the
-  platform catalog, or through a system a sibling module declares. Both are listed in the human prompt.
-  If neither serves, `connectionId` is the name (lowerCamel, new) of a system this module declares in integration.
-  `connectionId` names that connection, in lowerCamel. The module stores nothing of the row. No `class`, no `subtype`, no
-  `initialData`. `family` is `tdm` and `storageKind` is `external` — both fixed. `writer` is `journey`,
-  the neutral value: what this module reads or writes is chosen later, as operations of the connection.
-  `displayField` is a field of the view this module has of the record. Never send `source`: it is derived
-  from `connectionId`.
+- **`external`** — a record that lives in another system and is reached through one connection of the platform
+  catalog, or through a system a sibling module or this module declares in integration; `connectionId` names that
+  connection, in lowerCamel. The module stores nothing of the row: no `class`, no `subtype`, no `initialData`;
+  `family` is `tdm`, `storageKind` is `external` and `writer` is `journey`; `displayField` is a field of the view
+  this module has of the record; `source` is derived from `connectionId` and never sent.
 
 ## The family of the data, and where its rows live
 
@@ -52,7 +49,7 @@ catalog the next pass copies from, and the catalog its capabilities are checked 
 series chunked by time, read by period and never updated; `external` on an `external` entity, because
 the rows live in the connection.
 
-`retentionDays` only when the request says the rows of a table are kept for a number of days and then erased (a log, an audit, a history with a keeping period): the number of days, and that table is `timeSeries`. Leave it out otherwise.
+`retentionDays` is the number of days the rows of a table are kept and then erased; that table is `timeSeries`.
 
 Every journey `steps[].entity` and every `affects` entry must match an `entityId` exactly. Entity ids
 are PascalCase nouns; never a page, a form, a menu or a journey action. A total, a count or a current
