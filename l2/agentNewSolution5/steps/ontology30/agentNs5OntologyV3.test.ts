@@ -744,7 +744,7 @@ void test('the entity prompt teaches copy-and-tighten, the column rule and the e
   assert.match(prompt, /`attach\.document`/);
   assert.match(prompt, /`link\.contact`/);
   assert.match(prompt, /prefix\s+`<moduleName>\.`/);
-  assert.match(prompt, /A column whose value is calculated when the row is read, from other data, is `derived: true`/);
+  assert.match(prompt, /A column whose value is calculated from other data when the row is read is `derived: true`/);
 });
 
 void test('the human prompts carry the platform catalog, the starting point and the cited transitions', () => {

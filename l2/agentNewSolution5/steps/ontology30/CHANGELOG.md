@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_263 s2)
+
+- `promptEntity.md`: the l4_p4_253 sentence (moment of an event, rule that names the operation) is replaced by the plain definition of `derived` (calculated on read, never stored) and of `filledBy` (who fills the field). `checkSecretFields`: the `derived` branch now says "is calculated when the row is read, not stored"; `id` and `version` keep "is written by the engine". Text only, no new check.
+
 ## 2026-12-03 (l4_p4_263 s1)
 
 - `submitNs5Entity`: every column of a `tdm` table says `filledBy: "system" | "person"` (required, no neutral); a role, an external record and a `ddm` table do not get the key (`ns5EntityToolSchemaFor`). `normalizeField` stores only `filledBy: "system"` and drops `"person"`. No prompt sentence changed.
