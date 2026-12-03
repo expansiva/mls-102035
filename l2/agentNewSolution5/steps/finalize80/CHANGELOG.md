@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-03 (l4_p4_265 s0)
+
+- `EXTERNAL_FIELDS_NOT_CHECKED` is gone (nothing checks external fields since l4_p4_262); `checkExternalEntities` takes `catalogConnectionIds` in place of `catalogs` with `operations`; the field ratchet no longer cites the removed I8.
+
 ## 2026-12-03 (l4_p4_262 s2b)
 
 - Removed the I4 branch "Rule X is cited by no entity" (`NS5_RULE_CITED_BY_NO_ENTITY`; the `Unknown rule` branches stay), the I10 branch for a child table written only through an MDM role (`ENTITY_WITHOUT_WRITER`), the I14 own-entity-read check (`OWN_ENTITY_READ_BY_CALL`) and warning `EXTERNAL_FIELD_NOT_DELIVERED`, and check I13 (custom grant warning, `NS5_FINALIZE_I13`; `I13` leaves `NS5_ORACLE_CHECK_IDS`, the others are not renumbered); the New Release repair no longer routes the first two. Tests and readme lines for them are gone.

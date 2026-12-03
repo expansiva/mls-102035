@@ -34,7 +34,6 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_I2_POSSIBLE_MISSING_TRANSITION_REF
   | typeof NS5_FINALIZE_I6_SYSTEM_TRANSITION_UNOWNED
   | typeof NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING
-  | 'EXTERNAL_FIELDS_NOT_CHECKED'
   | 'ENTITY_WITHOUT_GRANT'
   | 'NS5_INITIAL_STATE'
   | 'WORKFLOW_RECEIVES';
@@ -67,7 +66,6 @@ export interface Ns5OracleSources {
   platformEventIds?: string[];
   /**
    * Source text of platform connection catalogs, keyed by `connectionId`.
-   * Absent or missing entry: I14 warns that the external entity's fields were not checked.
    */
   connectionSources?: Record<string, string>;
 }

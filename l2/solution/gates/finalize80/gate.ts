@@ -102,7 +102,7 @@ export function runNs5Oracle(sources: Ns5OracleSources): Ns5FinalizeReport {
   checkI10(sources, error);
   checkI11(sources, warning);
   checkI12(sources, error);
-  checkI14(sources, error, warning);
+  checkI14(sources, error);
 
   return buildNs5FinalizeReport(sources.module.moduleName, errors, warnings, {
     actors: sources.access.actors.length,
@@ -732,7 +732,7 @@ function checkI12(sources: Ns5OracleSources, error: IssueFn): void {
 }
 
 /** An external entity of a platform catalog needs a call operation that cites it. */
-function checkI14(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): void {
+function checkI14(sources: Ns5OracleSources, error: IssueFn): void {
   // l4_p4_140 s3f: a process function that says which arrival of a connection it answers.
   const receivesRows = sources.workflows.processes.flatMap(process => (process.functions || []).map(fn => ({
     processId: process.processId,
@@ -745,15 +745,7 @@ function checkI14(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): 
     .filter(row => row.direction === 'serve')
     .map(row => `${row.connectionId}.${row.operationId}`);
   for (const issue of checkWorkflowReceives(receivesRows, serveOperations)) error('I14', issue.path, issue.message, WORKFLOW_RECEIVES);
-  const catalogs: Record<string, { operations: Array<{ operationId: string; outputType?: string }> }> = {};
-  for (const catalog of ns5ConnectionCatalogs()) {
-    catalogs[catalog.connectionId] = {
-      operations: catalog.operations.map(operation => ({
-        operationId: operation.operationId,
-        outputType: operation.outputType,
-      })),
-    };
-  }
+  const catalogConnectionIds = ns5ConnectionCatalogs().map(catalog => catalog.connectionId);
   const entities: ExternalEntityRow[] = [];
   for (const view of sources.entities) {
     const source = view.source;
@@ -770,19 +762,8 @@ function checkI14(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): 
     direction: row.direction,
     entityRefs: row.entityRefs ? [...row.entityRefs] : [],
   }));
-  const result = checkExternalEntities({ entities, connections, catalogs });
+  const result = checkExternalEntities({ entities, connections, catalogConnectionIds });
   for (const issue of result.errors) error('I14', issue.path, issue.message);
-  for (const entity of entities) {
-    const connectionId = entity.connectionId;
-    if (!connectionId || catalogs[connectionId] === undefined) continue;
-    if (sources.connectionSources?.[connectionId]) continue;
-    warning(
-      'I14',
-      `ontology.${entity.entityId}`,
-      `fields of ${entity.entityId} not checked: catalog ${connectionId} not read`,
-      'EXTERNAL_FIELDS_NOT_CHECKED',
-    );
-  }
 }
 
 function reportOrphans(kind: 'journeys' | 'ontology', diskFiles: string[] | undefined, indexIds: string[], error: IssueFn): void {

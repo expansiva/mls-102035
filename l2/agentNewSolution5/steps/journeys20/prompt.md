@@ -47,6 +47,6 @@ Every journey has an outcome `statement` and observable `evidence`.
 ## Language
 
 Write every human-facing value (`title`, `goal`, `description`, `statement`, `evidence`) in the module `userLanguage`. Ids stay lowerCamel. Entities stay UpperCamel.
-Ids are best in English (lowerCamel; UpperCamel for entities), whatever the user language; human-facing text is in the user language.
+Ids and closed-domain codes are best in English (lowerCamel; UpperCamel for entities), or the platform's own codes, whatever the user language; human-facing text is in the user language.
 
 `schemaVersion` is `2026-09-10-ns5-journey-v1`.

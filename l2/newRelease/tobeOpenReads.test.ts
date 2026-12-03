@@ -74,5 +74,4 @@ test('opening reads the module in two waves and skips sibling modules and catalo
   const codes = overlay.validation.issues.map(issue => issue.code);
   assert.equal(codes.includes('NS5_INTEGRATION_CONNECTION_UNKNOWN'), false, codes.join(','));
   assert.equal(codes.includes('NS5_INTEGRATION_ENTITY_SYSTEM_MISSING'), false, codes.join(','));
-  assert.equal(codes.includes('EXTERNAL_FIELDS_NOT_CHECKED'), false, codes.join(','));
 });

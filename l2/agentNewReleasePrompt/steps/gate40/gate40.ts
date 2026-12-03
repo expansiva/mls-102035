@@ -324,8 +324,7 @@ function gateIssues(
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
 ): NrpGateIssue[] {
   const kinds = NRP_ARTIFACT_KINDS;
-  const issues = classifyNrpGateIssues(checkNrpGates(base, kinds, siblingSystems), checkNrpGates(merged, kinds, siblingSystems));
-  return issues.filter(issue => issue.code !== 'EXTERNAL_FIELDS_NOT_CHECKED');
+  return classifyNrpGateIssues(checkNrpGates(base, kinds, siblingSystems), checkNrpGates(merged, kinds, siblingSystems));
 }
 
 function readCursor(prompt: string, project: number): NrpGateCursor {

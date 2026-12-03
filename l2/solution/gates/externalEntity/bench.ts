@@ -8,12 +8,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkExternalEntities } from './contracts.js';
-import type { ExternalEntityCatalog, ExternalEntityCheckInput } from './contracts.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const mlsBase = join(here, '..', '..', '..', '..', '..');
 const l4Root = join(mlsBase, 'mls-102047', 'l4');
-const connectionsDir = join(mlsBase, 'mls-102034', 'l2', 'shared', 'contracts', 'connections');
 
 function objectLiteral(source: string): unknown {
   const eq = source.indexOf('= {');
@@ -32,24 +30,8 @@ function objectLiteral(source: string): unknown {
   throw new Error('object literal not closed');
 }
 
-function loadCatalog(connectionId: string): ExternalEntityCatalog {
-  const source = readFileSync(join(connectionsDir, `${connectionId}.ts`), 'utf8');
-  const parsed = objectLiteral(source) as {
-    operations: Array<{ operationId: string; outputType?: string }>;
-  };
-  return {
-    operations: parsed.operations.map(operation => ({
-      operationId: operation.operationId,
-      outputType: operation.outputType,
-    })),
-  };
-}
-
 function main(): void {
-  const catalogs: ExternalEntityCheckInput['catalogs'] = {
-    cm: loadCatalog('cm'),
-    platform: loadCatalog('platform'),
-  };
+  const catalogConnectionIds = ['cm', 'platform'];
   const modules = readdirSync(l4Root, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && entry.name !== 'organization')
     .map(entry => entry.name)
@@ -85,7 +67,7 @@ function main(): void {
       direction: row.direction,
       entityRefs: row.entityRefs ?? [],
     }));
-    const result = checkExternalEntities({ entities, connections, catalogs });
+    const result = checkExternalEntities({ entities, connections, catalogConnectionIds });
     errorCount.set(moduleName, result.errors.length);
     const issues = result.errors.map(issue => ({ level: 'erro', issue }));
     if (issues.length === 0) {

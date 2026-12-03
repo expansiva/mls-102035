@@ -65,11 +65,7 @@ test('external entity with no call operation is an error', () => {
   const result = checkExternalEntities({
     entities: [{ entityId: 'AgentDraft', kind: 'external', connectionId: 'cm' }],
     connections: [{ connectionId: 'cm', operationId: 'readAgent', direction: 'serve', entityRefs: ['AgentDraft'] }],
-    catalogs: {
-      cm: {
-        operations: [{ operationId: 'readAgent', outputType: 'CmAgentCard' }],
-      },
-    },
+    catalogConnectionIds: ['cm'],
   });
   assert.equal(result.errors.length, 1);
   assert.equal(result.errors[0].code, 'EXTERNAL_ENTITY_NO_OPERATION');
@@ -81,11 +77,7 @@ test('a call operation that cites the entity clears the error', () => {
   const result = checkExternalEntities({
     entities: [{ entityId: 'Agent', kind: 'external', connectionId: 'cm' }],
     connections: [{ connectionId: 'cm', operationId: 'listAgents', direction: 'call', entityRefs: ['Agent'] }],
-    catalogs: {
-      cm: {
-        operations: [{ operationId: 'listAgents', outputType: 'CmAgentCard' }],
-      },
-    },
+    catalogConnectionIds: ['cm'],
   });
   assert.deepEqual(result.errors, []);
 });
@@ -94,9 +86,7 @@ test('a connection the module declares is not checked', () => {
   const result = checkExternalEntities({
     entities: [{ entityId: 'Repo', kind: 'external', connectionId: 'repoHost' }],
     connections: [],
-    catalogs: {
-      cm: { operations: [] },
-    },
+    catalogConnectionIds: ['cm'],
   });
   assert.deepEqual(result.errors, []);
 });

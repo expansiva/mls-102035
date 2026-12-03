@@ -1,5 +1,9 @@
 # journeys20
 
+## 2026-12-03 (l4_p4_265 s0)
+
+- `prompt`: the id sentence is the one of ontology30 `promptEntity`.
+
 ## 2026-12-03 (l4_p4_261 s3)
 
 - `prompt`: `decide` is now a choice by a person that leads to different paths, each outcome a different transition of the entity (choosing a value and following the same path is `act` with `effect: update`); the parenthetical list of example choices is removed. Added the suggestion that ids are best in English.

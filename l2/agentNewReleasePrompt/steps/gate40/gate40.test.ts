@@ -71,7 +71,6 @@ void test('gate40 does not ask for a platform catalog file', () => {
   const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'gate40.ts'), 'utf8');
   assert.equal(source.includes('readNs5ConnectionSources'), false);
   assert.equal(source.includes('102034'), false);
-  assert.match(source, /EXTERNAL_FIELDS_NOT_CHECKED/);
 });
 
 void test('a failing artifact is not written, and the repair sees the whole request', () => {

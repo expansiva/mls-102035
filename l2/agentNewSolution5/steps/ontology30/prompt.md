@@ -8,7 +8,7 @@ ontology: which durable business nouns exist, and how they are linked. A later p
 The two skills above carry the form; this prompt carries only what the plan itself decides.
 
 Call the tool `submitNs5OntologyPlan` once. Do not write Markdown around the tool arguments.
-Ids are best in English (lowerCamel; UpperCamel for entities), whatever the user language; human-facing text is in the user language.
+Ids and closed-domain codes are best in English (lowerCamel; UpperCamel for entities), or the platform's own codes, whatever the user language; human-facing text is in the user language.
 
 ## What is an entity here
 

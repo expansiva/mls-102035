@@ -42,6 +42,7 @@ function validate(root: Json, node: unknown, value: unknown, at = '$'): string[]
       else if (node.additionalProperties === false) errors.push(`${at}: ${key} is not allowed`);
     }
   }
+  if (node.type === 'string' && typeof value === 'string' && typeof node.minLength === 'number' && value.length < node.minLength) errors.push(`${at}: shorter than ${node.minLength}`);
   if (node.type === 'array') {
     if (!Array.isArray(value)) return [`${at}: not an array`];
     if (typeof node.minItems === 'number' && value.length < node.minItems) errors.push(`${at}: fewer than ${node.minItems} items`);
@@ -68,6 +69,9 @@ void test('l4_p4_264: the entity tool refuses an enum without values on a column
   assert.notDeepEqual(accepted(entity([nested(column({}))])), [], 'an enum inside details without values');
   assert.notDeepEqual(accepted(entity([nested(nested(column({})))])), [], 'an enum two levels down without values');
   assert.notDeepEqual(accepted(entity([column({ values: [] })])), [], 'an enum with an empty list');
+  const blank = [{ value: '', title: 'Blank' }];
+  assert.notDeepEqual(accepted(entity([column({ values: blank })])), [], 'an enum whose only item is blank');
+  assert.notDeepEqual(accepted(entity([], [{ id: 'situation', type: 'enum', title: 'Situation', description: 'x', ruleRefs: [], values: blank }])), [], 'a derived enum whose only item is blank');
   assert.notDeepEqual(accepted(entity([], [{ id: 'situation', type: 'enum', title: 'Situation', description: 'x', ruleRefs: [] }])), [], 'a derived enum without values');
 
   // The tool of a role, an external record and a `ddm` table has no `filledBy`: the same two variants, the same refusal.

@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_265 s0)
+
+- `prompt`: the id sentence is the one of `promptEntity`; the `value` of an enum item in `ontology-entity-v3.schema.json` gains `minLength: 1`, so `normalizeValues` cannot empty the list with blank items.
+
 ## 2026-12-03 (l4_p4_264 s1)
 
 - `ns5EntityToolSchemaFor` takes `filledBy` off both field variants; a `derived[]` enum keeps its `values` in the record; `Ns5OntologyFieldsV3` types an enum with at least one value.

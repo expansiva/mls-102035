@@ -3,7 +3,8 @@
 export interface ExternalEntityCheckInput {
   entities: ExternalEntityRow[];
   connections: ExternalEntityConnectionRow[];
-  catalogs: Record<string, ExternalEntityCatalog>;
+  /** Connections that are platform catalogs; an entity on any other connection is not checked. */
+  catalogConnectionIds: readonly string[];
 }
 
 export interface ExternalEntityRow {
@@ -17,10 +18,6 @@ export interface ExternalEntityConnectionRow {
   operationId: string;
   direction: string;
   entityRefs: string[];
-}
-
-export interface ExternalEntityCatalog {
-  operations: Array<{ operationId: string; outputType?: string }>;
 }
 
 export interface ExternalEntityIssue {
@@ -102,7 +99,7 @@ export function checkExternalEntities(input: ExternalEntityCheckInput): External
   for (const entity of input.entities) {
     if (entity.kind !== 'external') continue;
     const connectionId = entity.connectionId;
-    if (!connectionId || input.catalogs[connectionId] === undefined) continue;
+    if (!connectionId || !input.catalogConnectionIds.includes(connectionId)) continue;
     const cited = input.connections.filter(row =>
       row.connectionId === connectionId
       && row.direction === 'call'

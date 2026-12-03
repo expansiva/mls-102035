@@ -59,7 +59,7 @@ const CONTRACTS: Record<string, { file: string; name: string }> = {
 const KEYS: Record<string, Record<string, KeyEntry>> = {
   Ns5ModuleActor: {
     actorId: { reader: 'steps/journeys20/gate.ts, steps/access60/gate.ts, finalize80 I3', since: '2026-09-10' },
-    kind: { reader: 'steps/journeys20/gate.ts, steps/integration70/contracts.ts, finalize80 I8', since: '2026-09-10' },
+    kind: { reader: 'steps/journeys20/gate.ts, steps/integration70/contracts.ts, finalize80 I10', since: '2026-09-10' },
     origin: { reader: 'steps/journeys20/gate.ts (inferred-actor drop)', since: '2026-09-10' },
     title: { reader: 'planner / UI', since: '2026-09-10' },
     description: { reader: 'planner / UI', since: '2026-09-10' },
@@ -76,9 +76,9 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
   },
   Ns5JourneyStep: {
     stepId: { reader: 'steps/workflows50/gate.ts (handoff coverage), finalize80 I6', since: '2026-09-10' },
-    kind: { reader: 'steps/journeys20/gate.ts, finalize80 I2 I8', since: '2026-09-10' },
-    entity: { reader: 'steps/ontology30/gate.ts, finalize80 I1 I8', since: '2026-09-10' },
-    affects: { reader: 'steps/ontology30 collectNs5CitedEntities, finalize80 I1 I8', since: '2026-09-10' },
+    kind: { reader: 'steps/journeys20/gate.ts, finalize80 I2', since: '2026-09-10' },
+    entity: { reader: 'steps/ontology30/gate.ts, finalize80 I1', since: '2026-09-10' },
+    affects: { reader: 'steps/ontology30 collectNs5CitedEntities, finalize80 I1', since: '2026-09-10' },
     effect: { reader: 'finalize80 I2, master backend (create/update/transition usecase), master frontend (new form / edit / transition button)', since: '2026-09-12' },
     transitionRef: { reader: 'finalize80 I2, master backend (apply transition), master frontend (transition button)', since: '2026-09-12' },
     title: { reader: 'planner / UI', since: '2026-09-10' },
@@ -116,7 +116,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     title: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
     description: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
     kind: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
-    party: { reader: 'steps/ontology30/gate.ts, finalize80 I8', since: '2026-09-10' },
+    party: { reader: 'steps/ontology30/gate.ts, finalize80 I5', since: '2026-09-10' },
     mdmSubtype: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
     displayField: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
     fields: { reader: 'steps/ontology30/gate.ts; panel lift only when no field besides idField (ns5_34)', since: '2026-09-10' },
@@ -127,7 +127,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     transitions: { reader: 'steps/ontology30/gate.ts, finalize80', since: '2026-09-10' },
     storage: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
     mutability: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
-    writer: { reader: 'ns5ResolveEntityWriter (journey/affects/crud/inbound/parent/attach), ontology30 WITHOUT_WRITER, access60, finalize80 I10 I8', since: '2026-09-12' },
+    writer: { reader: 'ns5ResolveEntityWriter (journey/affects/crud/inbound/parent/attach), ontology30 WITHOUT_WRITER, access60, finalize80 I10', since: '2026-09-12' },
   },
   Ns5OntologyField: {
     fieldId: { reader: 'steps/ontology30/gate.ts', since: '2026-09-10' },
@@ -316,13 +316,13 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     actorRef: { reader: 'steps/access60/gate.ts', since: '2026-09-11' },
     title: { reader: 'tela da matriz', since: '2026-09-12' },
     description: { reader: 'tela da matriz', since: '2026-09-12' },
-    entityRefs: { reader: 'steps/access60/gate.ts, finalize80 I8', since: '2026-09-10' },
+    entityRefs: { reader: 'steps/access60/gate.ts, finalize80 I1', since: '2026-09-10' },
     dataScope: { reader: 'steps/access60/gate.ts, basic backend', since: '2026-09-10' },
     disclosure: { reader: 'steps/access60/gate.ts, basic backend', since: '2026-09-10' },
   },
   Ns5AccessDataScope: {
-    mode: { reader: 'steps/access60/gate.ts, basic backend, finalize80 I8', since: '2026-09-10' },
-    anchorEntity: { reader: 'steps/access60/gate.ts, basic backend, finalize80 I8', since: '2026-09-10' },
+    mode: { reader: 'steps/access60/gate.ts, basic backend, finalize80 I5', since: '2026-09-10' },
+    anchorEntity: { reader: 'steps/access60/gate.ts, basic backend, finalize80 I1 I5', since: '2026-09-10' },
     description: { reader: 'steps/access60/gate.ts', since: '2026-09-10' },
   },
   Ns5AccessDisclosure: {
