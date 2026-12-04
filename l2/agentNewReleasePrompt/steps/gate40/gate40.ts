@@ -26,6 +26,7 @@ import {
   type NrpRepairFile,
 } from '/_102035_/l2/agentNewReleasePrompt/helpers/releaseGate.js';
 import { applyNrpMechanical } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
+import { nrpRepairReferenceLines } from '/_102035_/l2/agentNewReleasePrompt/helpers/repairReferences.js';
 import { pipelineJsonFileForProject, setModuleRoot, writeJson } from '/_102035_/l2/solution/fs.js';
 import { readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
 import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
@@ -218,7 +219,7 @@ async function citeRepairRefusal(step: mls.msg.AIAgentStep, error: unknown): Pro
   }
 }
 
-function repairHumanPrompt(
+export function repairHumanPrompt(
   cursor: NrpGateCursor,
   baseArtifacts: NrpModuleArtifacts,
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
@@ -241,6 +242,7 @@ function repairHumanPrompt(
     nrpAllowed(scope),
     shape,
     earlierLines(cursor.repaired, decision.kind),
+    nrpRepairReferenceLines(merged, issues, decision.kind, cursor.triage.newIds ?? []),
   );
 }
 

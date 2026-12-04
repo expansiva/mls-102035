@@ -366,6 +366,7 @@ export function buildNrpRepairHumanPrompt(
   allowed: readonly string[] = [],
   shape: { rule: string; file: { id: string; artifact: unknown } } | null = null,
   earlier: readonly string[] = [],
+  references: readonly string[] = [],
 ): string {
   const lines = nrpRepairIssueLines(issues, kind, catalog);
   const files = nrpRepairPromptFiles(kind, issues, catalog);
@@ -379,6 +380,7 @@ export function buildNrpRepairHumanPrompt(
     parts.push(`Earlier verification:\n${earlier.join('\n')}\nThe error set changed since the previous repair of this kind.`);
   }
   if (allowed.length) parts.push(`Allowed files: ${allowed.join(', ')}`);
+  parts.push(...references);
   if (issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN' || issue.code === 'NS5_JOURNEY_STEP_KIND')) {
     parts.push(NRP_JOURNEY_RULES);
   }
