@@ -1,0 +1,47 @@
+{
+  "flowId": "agentImproveSolution",
+  "schemaVersion": "2026-12-03-improve-flow-v1",
+  "status": "entry10-context10",
+  "visibility": "private",
+  "description": "Read a generated module and prepare the context an analysis needs. This version has no model step: research, suggestions and the written result come in later steps.",
+  "invocation": {
+    "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"}",
+    "project": "Required from mls.actualProject",
+    "direction": "Optional text. Missing or blank means: make the module complete",
+    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan and writes no L4 file."
+  },
+  "contextRule": {
+    "whole": ["module", "ontology index", "ontology entities", "rules", "access", "workflows", "integration"],
+    "summary": {
+      "journeys": "journeyId, actorRef, goal and steps, each step as kind:entity:effect; the effect segment is empty when the step has none"
+    },
+    "request": "module.sourcePrompt and module.userLanguage",
+    "limitChars": 600000,
+    "overLimit": "entities also go as a summary: entityId, title and first-level field ids; nothing else is cut",
+    "persistence": "The task record keeps only the measure (characters, counts, characters per part). A step that needs the context builds it again, with the same function, from the canonical files."
+  },
+  "executableSteps": [
+    {
+      "id": "entry10",
+      "agentName": "agentImproveSolution",
+      "kind": "deterministic",
+      "modelAlias": null,
+      "dependsOn": [],
+      "doneAnchor": "entry10-done",
+      "reads": ["canonical l4/<module>/module.defs.ts (exists)"],
+      "writes": [],
+      "goal": "Check the invocation and that the module exists."
+    },
+    {
+      "id": "context10",
+      "agentName": "agentImproveSolution",
+      "kind": "deterministic",
+      "modelAlias": null,
+      "dependsOn": ["entry10-done"],
+      "doneAnchor": "context10-done",
+      "reads": ["canonical l4/<module>/*.defs.ts"],
+      "writes": ["the measure of the context in the step result"],
+      "goal": "Build the analysis context in code and record its size."
+    }
+  ]
+}

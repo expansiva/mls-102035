@@ -1,0 +1,233 @@
+/// <mls fileReference="_102035_/l2/agentImproveSolution/steps/context10/context10.test.ts" enhancement="_blank" />
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
+import { beforePromptStep } from '/_102035_/l2/agentImproveSolution/agentImproveSolution.js';
+import { loadImproveArtifacts } from '/_102035_/l2/agentImproveSolution/helpers/artifacts.js';
+import {
+  IMPROVE_CONTEXT_MAX_CHARS,
+  buildImproveContext,
+  type ImproveContext,
+  type ImproveEntitySummary,
+} from '/_102035_/l2/agentImproveSolution/helpers/context.js';
+import { IMPROVE_DEFAULT_DIRECTION } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
+import type { ImproveContextResult } from '/_102035_/l2/agentImproveSolution/steps/context10/context10.js';
+import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
+import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
+
+const PROJECT = 102047;
+const MODULE = 'compras';
+const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '../../fixtures/compras');
+const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
+const STEP_FORMAT = /^(locate|inspect|act|decide|handoff):[A-Z][A-Za-z0-9]*:(create|update|transition)?$/u;
+
+type Stored = {
+  project: number; level: number; folder: string; shortName: string; extension: string;
+  status: string; versionRef: string; content: string;
+  getValueInfo: () => Promise<{ content: string }>;
+  getContent: () => Promise<string>;
+};
+
+function keyOf(info: { project: number; level: number; folder: string; shortName: string; extension: string }): string {
+  return `${info.project}_${info.level}_${info.folder}/${info.shortName}${info.extension}`;
+}
+
+function seedFixture(files: Record<string, Stored>, dir: string, rel = ''): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const next = join(dir, entry.name);
+    const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) { seedFixture(files, next, nextRel); continue; }
+    if (!entry.name.endsWith('.defs.ts')) continue;
+    const folder = rel ? `${MODULE}/${rel}` : MODULE;
+    const file: Stored = {
+      project: PROJECT, level: 4, folder, shortName: entry.name.slice(0, -'.defs.ts'.length), extension: '.defs.ts',
+      status: 'changed', versionRef: '1', content: readFileSync(next, 'utf8'),
+      getValueInfo: async () => ({ content: file.content }),
+      getContent: async () => file.content,
+    };
+    files[keyOf(file)] = file;
+  }
+}
+
+function installHost(): void {
+  const files: Record<string, Stored> = {};
+  seedFixture(files, FIXTURE);
+  (globalThis as unknown as { mls: unknown }).mls = { actualProject: PROJECT, stor: { files, getKeyToFile: keyOf } };
+  setModuleRoot(MODULE, null);
+}
+
+/** The fixture file as the test reads it from disk, independent of the code under test. */
+function disk<T>(rel: string): T {
+  const json = extractNs4ClassicJsonObject(readFileSync(join(FIXTURE, rel), 'utf8'));
+  assert.ok(json, rel);
+  return JSON.parse(json) as T;
+}
+
+interface DiskJourney {
+  journeyId: string;
+  business: { actorRef: string; goal: string; steps: Array<{ stepId: string; kind: string; entity: string; effect?: string; description: string }> };
+}
+
+function diskJourneys(): DiskJourney[] {
+  return readdirSync(join(FIXTURE, 'journeys'))
+    .filter(name => name.endsWith('.defs.ts') && name !== 'index.defs.ts')
+    .sort()
+    .map(name => disk<DiskJourney>(`journeys/${name}`));
+}
+
+function context(): mls.msg.ExecutionContext {
+  return { message: { threadId: 'thread', orderAt: 'order', content: '' }, task: { PK: 'task' }, isTest: true } as mls.msg.ExecutionContext;
+}
+
+function contextStep(prompt: string): mls.msg.AIAgentStep {
+  return {
+    type: 'agent', stepId: 3, interaction: null, nextSteps: [], status: 'waiting_human_input',
+    agentName: 'agentImproveSolution', stepTitle: 'context', prompt, rags: [],
+    planning: { planId: 'context10', dependsOn: ['entry10-done'], executionMode: 'sequential', executionHost: 'client' },
+  };
+}
+
+function parent(): mls.msg.AIAgentStep {
+  return {
+    type: 'agent', stepId: 1, interaction: null, nextSteps: [], status: 'waiting_human_input',
+    agentName: 'agentImproveSolution', stepTitle: 'Improve', prompt: '', rags: [],
+    planning: { planId: 'root', dependsOn: [], executionMode: 'sequential', executionHost: 'client' },
+  };
+}
+
+void test('the fixture module builds a context with a size, summarized journeys and the rest whole', async () => {
+  installHost();
+  const artifacts = await loadImproveArtifacts(MODULE);
+  const built = buildImproveContext(artifacts, { direction: IMPROVE_DEFAULT_DIRECTION });
+  const ctx = built.context;
+
+  assert.ok(built.chars > 0);
+  assert.equal(built.chars, built.text.length);
+  assert.ok(built.chars <= IMPROVE_CONTEXT_MAX_CHARS);
+  assert.deepEqual(JSON.parse(built.text), ctx);
+
+  const module = disk<{ moduleName: string; userLanguage: string; sourcePrompt: string }>('module.defs.ts');
+  assert.equal(ctx.moduleName, module.moduleName);
+  assert.equal(ctx.userLanguage, module.userLanguage);
+  assert.equal(ctx.sourcePrompt, module.sourcePrompt);
+  assert.ok(ctx.sourcePrompt.length > 0);
+  assert.equal(ctx.direction, IMPROVE_DEFAULT_DIRECTION);
+
+  // The whole artifacts.
+  assert.deepEqual(ctx.module, module);
+  assert.deepEqual(ctx.rules, disk('rules.defs.ts'));
+  assert.deepEqual(ctx.access, disk('access.defs.ts'));
+  assert.deepEqual(ctx.workflows, disk('workflows.defs.ts'));
+  assert.deepEqual(ctx.integration, disk('integration.defs.ts'));
+  assert.deepEqual(ctx.ontologyIndex, disk('ontology/index.defs.ts'));
+  assert.equal(ctx.entitiesSummarized, false);
+  const entityFiles = readdirSync(join(FIXTURE, 'ontology')).filter(name => name !== 'index.defs.ts').sort();
+  assert.ok(entityFiles.length > 0);
+  const byId = new Map((ctx.entities as Array<{ entityId: string }>).map(entity => [entity.entityId, entity]));
+  assert.equal(byId.size, entityFiles.length);
+  for (const name of entityFiles) {
+    const entity = disk<{ entityId: string }>(`ontology/${name}`);
+    assert.deepEqual(byId.get(entity.entityId), entity, entity.entityId);
+  }
+
+  // Every journey is in the summary with its actor, goal and steps as kind:entity:effect.
+  const journeys = diskJourneys();
+  assert.ok(journeys.length > 0);
+  assert.equal(ctx.journeys.length, journeys.length);
+  for (const journey of journeys) {
+    const summary = ctx.journeys.find(item => item.journeyId === journey.journeyId);
+    assert.ok(summary, journey.journeyId);
+    assert.equal(summary.actorRef, journey.business.actorRef);
+    assert.equal(summary.goal, journey.business.goal);
+    assert.deepEqual(summary.steps, journey.business.steps.map(step => `${step.kind}:${step.entity}:${step.effect ?? ''}`));
+    for (const step of summary.steps) assert.match(step, STEP_FORMAT);
+  }
+  assert.ok(ctx.journeys.some(item => item.steps.some(step => step.endsWith(':create'))));
+  // A summary, not the journey: the step descriptions stay out of the journeys part.
+  const journeysText = JSON.stringify(ctx.journeys);
+  for (const journey of journeys) {
+    for (const step of journey.business.steps) assert.equal(journeysText.includes(step.description), false, step.stepId);
+  }
+});
+
+void test('over the limit the entities become a summary and nothing else is cut', async () => {
+  installHost();
+  const artifacts = await loadImproveArtifacts(MODULE);
+  const whole = buildImproveContext(artifacts, { direction: 'x' });
+  const small = buildImproveContext(artifacts, { direction: 'x', limit: whole.chars - 1 });
+  assert.equal(small.context.entitiesSummarized, true);
+  assert.ok(small.chars < whole.chars);
+  const summaries = small.context.entities as ImproveEntitySummary[];
+  assert.equal(summaries.length, artifacts.entities.length);
+  for (const entity of artifacts.entities) {
+    const summary = summaries.find(item => item.entityId === entity.entityId);
+    assert.ok(summary, entity.entityId);
+    assert.equal(summary.title, entity.title);
+    assert.deepEqual(Object.keys(summary).sort(), ['entityId', 'fields', 'title']);
+    assert.deepEqual(summary.fields, Object.keys((entity as unknown as { record: { fields: object } }).record.fields));
+  }
+  const rest = (value: ImproveContext): Omit<ImproveContext, 'entities' | 'entitiesSummarized'> => {
+    const { entities: _entities, entitiesSummarized: _summarized, ...others } = value;
+    return others;
+  };
+  assert.deepEqual(rest(small.context), rest(whole.context));
+  // At the limit exactly, the whole context stays.
+  assert.equal(buildImproveContext(artifacts, { direction: 'x', limit: whole.chars }).context.entitiesSummarized, false);
+});
+
+void test('an entity in the flat v2 form is summarized by its field ids', async () => {
+  installHost();
+  const artifacts = await loadImproveArtifacts(MODULE);
+  const flat = {
+    schemaVersion: '2026-09-11-ns5-ontology-v2', moduleName: MODULE, entityId: 'FlatEntity', title: 'Flat',
+    description: 'd', kind: 'core', fields: [{ fieldId: 'alpha', type: 'string' }, { fieldId: 'beta', type: 'integer' }],
+  };
+  const mixed = { ...artifacts, entities: [flat as unknown as (typeof artifacts.entities)[number]] };
+  const built = buildImproveContext(mixed, { direction: 'x', limit: 1 });
+  assert.deepEqual(built.context.entities, [{ entityId: 'FlatEntity', title: 'Flat', fields: ['alpha', 'beta'] }]);
+});
+
+void test('context10 records the measure in its result, keeps the context out of it and closes itself last', async () => {
+  installHost();
+  const prompt = JSON.stringify({ moduleName: MODULE, direction: 'closer to the market leaders' });
+  const intents = await beforePromptStep(META, context(), parent(), contextStep(prompt), 1);
+  const planted = intents.filter(item => item.type === 'add-step') as mls.msg.AgentIntentAddStep[];
+  assert.equal(planted.length, 1);
+  const done = planted[0].step as mls.msg.AIResultStep;
+  assert.equal(done.planning?.planId, 'context10-done');
+  const result = JSON.parse(done.result) as ImproveContextResult;
+
+  const artifacts = await loadImproveArtifacts(MODULE);
+  const built = buildImproveContext(artifacts, { direction: 'closer to the market leaders' });
+  assert.ok(result.chars > 0);
+  assert.equal(result.chars, built.chars);
+  assert.equal(result.direction, 'closer to the market leaders');
+  assert.equal(result.userLanguage, artifacts.module.userLanguage);
+  assert.equal(result.limit, IMPROVE_CONTEXT_MAX_CHARS);
+  assert.equal(result.entitiesSummarized, false);
+  assert.deepEqual(result.counts, { entities: artifacts.entities.length, journeys: artifacts.journeys.length });
+  assert.ok(result.sectionChars.journeys > 0);
+  assert.ok(result.sectionChars.module > 0);
+  assert.ok(done.result.length < built.chars / 2, 'the result is the measure, not the context');
+  assert.equal(done.result.includes(artifacts.module.sourcePrompt), false);
+
+  const last = intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus;
+  assert.equal(last.type, 'update-status');
+  assert.equal(last.stepId, 3);
+  assert.equal(last.status, 'completed');
+});
+
+void test('context10 fails, planting nothing, when the module has an incomplete L4', async () => {
+  installHost();
+  const files = (globalThis as unknown as { mls: { stor: { files: Record<string, Stored> } } }).mls.stor.files;
+  delete files[keyOf({ project: PROJECT, level: 4, folder: MODULE, shortName: 'rules', extension: '.defs.ts' })];
+  const intents = await beforePromptStep(META, context(), parent(), contextStep(JSON.stringify({ moduleName: MODULE })), 1);
+  assert.equal(intents.some(item => item.type === 'add-step'), false);
+  const last = intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus;
+  assert.equal(last.status, 'failed');
+  assert.match(String(last.traceMsg), /Incomplete L4/u);
+});
