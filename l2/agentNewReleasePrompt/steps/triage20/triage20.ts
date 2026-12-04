@@ -29,6 +29,17 @@ export class NrpTriageRefusal extends Error {
 export const NRP_ARTIFACT_KINDS = ['ontology', 'rules', 'journeys', 'access', 'workflows', 'integration'] as const;
 export type NrpArtifactKind = typeof NRP_ARTIFACT_KINDS[number];
 
+/** What an id created by the change names. */
+export const NRP_NEW_ID_KINDS = ['rule', 'transition', 'state', 'task', 'connection', 'event', 'journey', 'field'] as const;
+export type NrpNewIdKind = typeof NRP_NEW_ID_KINDS[number];
+
+/** An id the change creates and another edit may need to cite. `owner` is the artifact kind whose file declares it. */
+export interface NrpNewId {
+  id: string;
+  kind: NrpNewIdKind;
+  owner: NrpArtifactKind;
+}
+
 export const NRP_MECHANICAL_OPS = ['setOptional', 'setRequired', 'remove', 'setScalar'] as const;
 export type NrpMechanicalOp = typeof NRP_MECHANICAL_OPS[number];
 
@@ -54,13 +65,15 @@ export interface NrpTriage {
   assumptions: string[];
   /** Text for the user when part or all of the request is interface work (l3), else null. */
   l3Notice: string | null;
+  /** Ids the change creates that another edit must cite. Absent when there is none, so a triage without new ids keeps its stored bytes. */
+  newIds?: NrpNewId[];
 }
 
 export const NRP_TRIAGE_SCHEMA: Record<string, unknown> = {
   $id: 'https://collab.codes/schemas/agentNewReleasePrompt/triage/2026-10-27-nrp-triage-v1',
   type: 'object',
   additionalProperties: false,
-  required: ['valid', 'reason', 'clarification', 'artifacts', 'targets', 'intent', 'mechanical', 'mechanicalOnly', 'assumptions', 'l3Notice'],
+  required: ['valid', 'reason', 'clarification', 'artifacts', 'targets', 'intent', 'mechanical', 'mechanicalOnly', 'assumptions', 'l3Notice', 'newIds'],
   properties: {
     valid: { type: 'boolean' },
     reason: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }] },
@@ -85,6 +98,19 @@ export const NRP_TRIAGE_SCHEMA: Record<string, unknown> = {
     mechanicalOnly: { type: 'boolean' },
     assumptions: { type: 'array', items: { type: 'string', minLength: 1 } },
     l3Notice: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }] },
+    newIds: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'kind', 'owner'],
+        properties: {
+          id: { type: 'string', minLength: 1 },
+          kind: { type: 'string', enum: [...NRP_NEW_ID_KINDS] },
+          owner: { type: 'string', enum: [...NRP_ARTIFACT_KINDS] },
+        },
+      },
+    },
   },
 };
 
@@ -98,11 +124,12 @@ Call submitNrpTriage. Every property is required.
 - valid is false only when the request has no path in the specification: it is empty, it is not about this module at all (general questions, jokes, infrastructure, deployment, distributing the app), or the specification already satisfies it. When it is already satisfied, reason names the item that satisfies it (field, rule, journey or grant id from the index) and nothing is changed.
 - reason explains an invalid request. Use null when the request is valid, or when the whole request is interface work and l3Notice carries the answer.
 - A request of a few words ("a field name", "a feature") names something to add: if the index already has it, say so in reason; if not, add it with the most probable default and record it in assumptions. Do not refuse it as vague.
-- clarification is one question for the user, only when applying the request could break the module or its data (removing or renaming an entity or field that exists, changing the type of a field, taking access away from an actor that uses it) or when the request contradicts an indexed rule. State the effect in the question. Do not propose a default. Otherwise null. A clarification means valid is false, artifacts is [], targets is [], intent is null, mechanical is [] and assumptions is [].
+- clarification is one question for the user, only when applying the request could break the module or its data (removing or renaming an entity or field that exists, changing the type of a field, taking access away from an actor that uses it) or when the request contradicts an indexed rule. State the effect in the question. Do not propose a default. Otherwise null. A clarification means valid is false, artifacts is [], targets is [], intent is null, mechanical is [], assumptions is [] and newIds is [].
 - assumptions are short sentences, in the language of the request, one for each thing the request left open and you decided from the module specification: who performs a step (it may be an actor the index does not have yet), a default value, who sees a new field. Example: 'who marks the dish ready: the kitchen (new actor)'. The change is applied with these choices and the user reads them in the summary, so do not ask about them. Use [] when nothing was assumed or when valid is false.
 - l3Notice is text for the user, in the language of the request, when part or all of the request is about how the interface looks or is drawn: colors, positions, sizes, order of columns, design system or theme, how a screen is rendered. Say that this part is not in the specification and that the user should check the point adjustments in l3. Null otherwise. When the whole request is interface work, valid is false, clarification is null and l3Notice carries the answer. When only part is, treat the rest as usual (apply it, or ask) and still fill l3Notice.
 - artifacts lists the kinds the change would touch. Use [] when the request stops here. Kinds: ontology, rules, journeys, access, workflows, integration.
 - targets lists ids copied from the index. Use [] when there is no id to name. A new id is allowed only when the request explicitly asks to add it.
+- newIds lists every id the change creates that another edit will need to cite (for example a new rule that a transition cites): for each, id, kind (rule, transition, state, task, connection, event, journey, field) and owner (the artifact kind whose file declares it: ontology, rules, journeys, access, workflows, integration). Use [] when the change creates no such id.
 - intent is one sentence of the change to apply. Use null when the request stops here.
 - mechanical lists changes the code can apply without a model. A mark covers only making a field optional or required (setOptional, setRequired), removing an item (remove), or replacing one scalar (setScalar). setScalar only replaces a scalar property at the top of the target item: a change inside an object such as disclosure, dataScope or details is an edit by the model, not a mark. Each mark has op, targetId, fieldId (empty string when the mark is not a field), and value (empty string when the op carries no new scalar). For remove, targetId is the owner of the item (the entity when the item is a field) and fieldId is that field. A field inside details uses a dotted path: details, then the field id. Removing a whole entity is not a mechanical mark.
   Any other part of the request goes to the model. A default value, a notice, a new rule, or new text is not a mechanical mark. Put that kind in artifacts and describe that part in intent. Use [] when the request stops here, or when every part needs the model and no mark applies.
@@ -152,8 +179,11 @@ export function normalizeNrpTriage(value: unknown): NrpTriage {
     const assumptions = texts(root.assumptions, 'assumptions');
     // An absent notice is "nothing to say", like null: the provider does not enforce `required` in strict mode, and losing the whole request over a missing optional notice helps nobody.
     const l3Notice = root.l3Notice === undefined ? null : nullableText(root.l3Notice, 'l3Notice');
+    // Same for newIds: absent is [], and an empty list is not stored (see NrpTriage.newIds).
+    const newIds = root.newIds === undefined ? [] : newIdEntries(root.newIds);
     const triage: NrpTriage = {
       valid, reason, clarification, artifacts, targets, intent, mechanical, mechanicalOnly: root.mechanicalOnly, assumptions, l3Notice,
+      ...(newIds.length ? { newIds } : {}),
     };
     const notes = settleShape(triage);
     if (notes.length) triageNotes.set(triage, notes);
@@ -409,7 +439,7 @@ function settleShape(triage: NrpTriage): string[] {
 }
 
 function hasChangeFields(triage: NrpTriage): boolean {
-  return !!(triage.intent || triage.artifacts.length || triage.targets.length || triage.mechanical.length || triage.mechanicalOnly || triage.assumptions.length);
+  return !!(triage.intent || triage.artifacts.length || triage.targets.length || triage.mechanical.length || triage.mechanicalOnly || triage.assumptions.length || triage.newIds?.length);
 }
 
 function clearChanges(triage: NrpTriage): void {
@@ -419,6 +449,7 @@ function clearChanges(triage: NrpTriage): void {
   triage.mechanical = [];
   triage.mechanicalOnly = false;
   triage.assumptions = [];
+  delete triage.newIds;
 }
 
 function redact(value: unknown, depth = 0): unknown {
@@ -450,6 +481,25 @@ function texts(value: unknown, label: string): string[] {
   return value.map(item => {
     if (typeof item !== 'string' || !item.trim()) throw new Error(`Triage ${label} entries must be non-empty text.`);
     return item;
+  });
+}
+
+function newIdEntries(value: unknown): NrpNewId[] {
+  if (!Array.isArray(value)) throw new Error('Triage newIds must be an array.');
+  return value.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('A new id entry must be an object with id, kind and owner.');
+    const row = item as Record<string, unknown>;
+    const id = row.id;
+    if (typeof id !== 'string' || !id.trim()) throw new Error('A new id entry needs a non-empty id.');
+    const kind = row.kind;
+    if (typeof kind !== 'string' || !NRP_NEW_ID_KINDS.includes(kind as NrpNewIdKind)) {
+      throw new Error(`Unknown new id kind: ${String(kind)}.`);
+    }
+    const owner = row.owner;
+    if (typeof owner !== 'string' || !NRP_ARTIFACT_KINDS.includes(owner as NrpArtifactKind)) {
+      throw new Error(`Unknown new id owner: ${String(owner)}.`);
+    }
+    return { id, kind: kind as NrpNewIdKind, owner: owner as NrpArtifactKind };
   });
 }
 

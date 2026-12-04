@@ -44,7 +44,7 @@ void test('triage schema is strict and the prompt states intention only', () => 
   assert.equal(lintToolSchema(JSON.stringify(tool.function.parameters)), null);
   const parameters = tool.function.parameters as { required: string[]; properties: { result: { required: string[] } } };
   assert.deepEqual(parameters.properties.result.required, [
-    'valid', 'reason', 'clarification', 'artifacts', 'targets', 'intent', 'mechanical', 'mechanicalOnly', 'assumptions', 'l3Notice',
+    'valid', 'reason', 'clarification', 'artifacts', 'targets', 'intent', 'mechanical', 'mechanicalOnly', 'assumptions', 'l3Notice', 'newIds',
   ]);
   assert.match(NRP_TRIAGE_SYSTEM_PROMPT, /assumptions are short sentences/);
   assert.match(NRP_TRIAGE_SYSTEM_PROMPT, /Do not propose a default/);

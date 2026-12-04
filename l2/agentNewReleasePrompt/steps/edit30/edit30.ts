@@ -146,6 +146,9 @@ export function buildNrpEditHumanPrompt(
     `Creates: ${JSON.stringify(creates)}`,
     `Request:\n${request}`,
   ];
+  if (triage.newIds?.length) {
+    lines.push(`New ids (use exactly these ids; do not invent another for the same thing):\n${triage.newIds.map(item => `${item.id} — ${item.kind}, declared in ${item.owner}`).join('\n')}`);
+  }
   if (marked.length) {
     lines.push(`Marked texts:\n${marked.map(mark => `${mark.path} — adjust the text so it does not cite ${mark.item}: ${JSON.stringify(mark.text)}`).join('\n')}`);
   }
