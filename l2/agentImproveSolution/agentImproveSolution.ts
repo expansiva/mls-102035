@@ -92,7 +92,7 @@ async function runBeforePromptStep(
   if (step.planning?.planId === 'entry10') return beforeImproveEntryStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'context10') return beforeImproveContextStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'research20') return beforeImproveResearchStep(context, parentStep, step, hookSequential);
-  if (isMoscow30(step)) return beforeImproveMoscowStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'moscow30') return beforeImproveMoscowStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'write40') return beforeImproveWriteStep(context, parentStep, step, hookSequential);
   if (!step.planning?.planId) {
     return [update(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed without LLM.')];
@@ -100,7 +100,7 @@ async function runBeforePromptStep(
   return [update(context, parentStep, step, hookSequential, 'failed', `Step ${step.planning.planId} is not enabled.`)];
 }
 
-/** Only the two model steps have an after hook: research20 and moscow30 with its repair steps. write40 has no model and works in its before hook. */
+/** Only the two model steps have an after hook: research20 and moscow30. write40 has no model and works in its before hook. */
 export function afterPromptStep(
   _agent: IAgentMeta,
   context: mls.msg.ExecutionContext,
@@ -110,14 +110,9 @@ export function afterPromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   return preserveModuleRoots(async () => {
     if (step.planning?.planId === 'research20') return afterImproveResearchStep(context, parentStep, step, hookSequential);
-    if (isMoscow30(step)) return afterImproveMoscowStep(context, parentStep, step, hookSequential);
+    if (step.planning?.planId === 'moscow30') return afterImproveMoscowStep(context, parentStep, step, hookSequential);
     return [];
   });
-}
-
-/** `moscow30` and the planIds of its repair steps, `moscow30-repair-<n>`. */
-function isMoscow30(step: mls.msg.AIAgentStep): boolean {
-  return /^moscow30(?:-repair-\d+)?$/u.test(step.planning?.planId || '');
 }
 
 export function update(

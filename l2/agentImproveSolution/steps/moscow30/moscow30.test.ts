@@ -10,17 +10,13 @@ import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { afterPromptStep, beforePromptStep } from '/_102035_/l2/agentImproveSolution/agentImproveSolution.js';
 import { loadImproveArtifacts } from '/_102035_/l2/agentImproveSolution/helpers/artifacts.js';
 import { buildImproveContext } from '/_102035_/l2/agentImproveSolution/helpers/context.js';
-import { createImproveRepairStep } from '/_102035_/l2/agentImproveSolution/helpers/retryStep.js';
-import { AGENT_DIR, MODULE, fixtureSourcePrompt, installImproveHost, recordedAnswer } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
+import { AGENT_DIR, MODULE, installImproveHost, recordedAnswer } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
 import {
   IMPROVE_SUGGESTIONS_TOOL,
   buildImproveSuggestionsTool,
   createMoscow30Step,
-  readMoscowArgs,
 } from '/_102035_/l2/agentImproveSolution/steps/moscow30/moscow30.js';
 import {
-  checkImproveSuggestions,
-  normalizeQuoteText,
   readImproveSuggestions,
   type ImproveSuggestion,
 } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
@@ -81,13 +77,6 @@ function agentStep(step: mls.msg.AIPayload): mls.msg.AIAgentStep {
   return step as mls.msg.AIAgentStep;
 }
 
-/** The step the engine would run after the first attempt was refused: the planted repair step, with an id. */
-function repairStepOf(intents: mls.msg.AgentIntent[]): mls.msg.AIAgentStep {
-  const steps = planted(intents);
-  assert.equal(steps.length, 1);
-  return { ...agentStep(steps[0]), stepId: 9 };
-}
-
 void test('the before hook asks for the suggestions with the context, the direction and the research text', async () => {
   installImproveHost();
   const ctx = taskContext('Notes: systems of this kind keep receipts.');
@@ -106,19 +95,6 @@ void test('the before hook asks for the suggestions with the context, the direct
   assert.ok(ready.humanPrompt.includes(built.text), 'the whole context goes in');
   assert.ok(ready.humanPrompt.includes('Notes: systems of this kind keep receipts.'));
   assert.ok(ready.humanPrompt.includes(`## Direction\n${DIRECTION}`));
-  assert.equal(ready.humanPrompt.includes('Deterministic repair'), false);
-});
-
-void test('the before hook of a repair step carries the feedback and the refused items', async () => {
-  installImproveHost();
-  const repair = { ...createImproveRepairStep('moscow30', {
-    moduleName: MODULE, direction: DIRECTION, repairAttempt: 1, gateFeedback: 'The previous answer was refused:\n- IMPROVE_QUOTE: x', previous: '[{"title":"kept"}]', priorCalls: [],
-  }, 'Suggest improvements'), stepId: 9 };
-  assert.equal(repair.planning?.planId, 'moscow30-repair-1');
-  const ready = (await beforePromptStep(META, taskContext(), parent(), repair, 5))[0] as mls.msg.AgentIntentPromptReady;
-  assert.equal(ready.type, 'prompt_ready');
-  assert.match(ready.humanPrompt, /## Deterministic repair required\nThe previous answer was refused:\n- IMPROVE_QUOTE: x/u);
-  assert.match(ready.humanPrompt, /## Previous answer, first items; keep what was fine\n\[\{"title":"kept"\}\]/u);
 });
 
 void test('the before hook fails, asking nothing of the model, when the research anchor is missing', async () => {
@@ -139,7 +115,7 @@ void test('the before hook fails, asking nothing of the model, when the module i
   assert.equal(lastStatus(intents).status, 'failed');
 });
 
-void test('accepted: 4 suggestions with valid bases, a quote that differs only in case and spaces, musts only from request or essential', async () => {
+void test('accepted: the recorded list is kept as it came, write40 is planted, the step is cleaned', async () => {
   installImproveHost();
   const intents = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('accepted')), 4);
   const steps = planted(intents);
@@ -148,11 +124,12 @@ void test('accepted: 4 suggestions with valid bases, a quote that differs only i
   assert.equal(agentStep(steps[1]).prompt, INVOCATION);
   const done = resultOf(steps[0]);
   const list = done.suggestions as ImproveSuggestion[];
+  const recorded = (recordedAnswer('accepted') as { result: { suggestions: ImproveSuggestion[] } }).result.suggestions;
+  assert.deepEqual(list, recorded, 'nothing is judged, dropped or cleared');
   assert.equal(list.length, 4);
   assert.deepEqual(list.map(item => item.priority), ['must', 'must', 'should', 'could']);
   assert.deepEqual(list.map(item => item.basis), ['request', 'essential', 'request', 'idea']);
-  for (const item of list.filter(entry => entry.priority === 'must')) assert.notEqual(item.basis, 'idea');
-  assert.equal(done.repairAttempts, 0);
+  assert.equal('repairAttempts' in done, false);
   assert.equal(done.userLanguage, 'pt-BR');
   assert.equal(done.direction, DIRECTION);
   // The step is cleaned afterwards, so the model lines are in the anchor.
@@ -163,98 +140,35 @@ void test('accepted: 4 suggestions with valid bases, a quote that differs only i
   assert.equal(status.cleaner, 'input_output');
 });
 
-void test('an invented requestQuote goes to the repair with the feedback; the repair answer is accepted', async () => {
+void test('nothing is checked in code: a quote that is not in the request and a must on an idea pass the reader as they came', async () => {
   installImproveHost();
-  const first = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('invented_quote')), 4);
-  assert.equal(lastStatus(first).status, 'completed');
-  assert.equal(lastStatus(first).cleaner, 'input', 'the input (the whole context) goes, the refused answer stays');
-  const repair = repairStepOf(first);
-  assert.equal(repair.planning?.planId, 'moscow30-repair-1');
-  const args = readMoscowArgs(repair.prompt, 102047);
-  assert.equal(args.repairAttempt, 1);
-  assert.equal(args.invocation.moduleName, MODULE);
-  assert.match(args.gateFeedback, /IMPROVE_QUOTE: Item 2 \("Conferencia da nota fiscal"\) has a requestQuote that is not in the request/u);
-  assert.equal(args.gateFeedback.includes('IMPROVE_TOO_MANY'), false);
-  assert.equal((JSON.parse(args.previous) as unknown[]).length, 3);
-
-  const second = await afterPromptStep(META, taskContext(), parent(), answered(repair, recordedAnswer('accepted')), 5);
-  const done = resultOf(planted(second)[0]);
-  assert.equal(done.repairAttempts, 1);
-  assert.equal((done.suggestions as unknown[]).length, 4);
-  // The model of both calls is in the anchor: the refused attempt's lines travel in the repair arguments.
-  assert.equal((done.calls as string[]).filter(line => line.startsWith('provider: collab-llm model:model-x')).length, 2);
-  assert.equal(args.priorCalls.filter(line => line.startsWith('provider:')).length, 1);
-  assert.equal(lastStatus(second).status, 'completed');
+  const base = (recordedAnswer('accepted') as { result: { suggestions: ImproveSuggestion[] } }).result.suggestions[0];
+  const odd = { ...base, priority: 'must', basis: 'idea', requestQuote: 'text that is nowhere in the request' };
+  const intents = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), { type: 'flexible', result: { suggestions: [odd] } }), 4);
+  const list = resultOf(planted(intents)[0]).suggestions as ImproveSuggestion[];
+  assert.equal(list[0].priority, 'must');
+  assert.equal(list[0].requestQuote, 'text that is nowhere in the request', 'the quote is only a field: not compared, not cleared');
 });
 
-void test('11 items are refused; the repair gets the feedback and, at the ceiling, a second refusal fails the step', async () => {
+void test('an answer that is not a list of suggestions fails the step with a plain message and plants nothing: no repair', async () => {
   installImproveHost();
-  const first = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('eleven_items')), 4);
-  const repair = repairStepOf(first);
-  const args = readMoscowArgs(repair.prompt, 102047);
-  assert.match(args.gateFeedback, /IMPROVE_TOO_MANY: The list has 11 items and at most 10 are allowed/u);
-  assert.equal((JSON.parse(args.previous) as unknown[]).length, 11);
-
-  const second = await afterPromptStep(META, taskContext(), parent(), answered(repair, recordedAnswer('eleven_items')), 5);
-  assert.equal(planted(second).length, 0, 'nothing is planted at the ceiling');
-  const status = lastStatus(second);
-  assert.equal(status.status, 'failed');
-  assert.equal(status.cleaner, 'input');
-  assert.match(String(status.traceMsg), /refused after 1 repair/u);
-  assert.match(String(status.traceMsg), /IMPROVE_TOO_MANY/u);
+  for (const answer of [recordedAnswer('not_a_list'), undefined, { type: 'flexible', result: { suggestions: [{ priority: 'urgent' }] } }]) {
+    const intents = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), answer), 4);
+    assert.equal(planted(intents).length, 0, 'no repair step, no write40');
+    assert.equal(intents.length, 1);
+    const status = lastStatus(intents);
+    assert.equal(status.status, 'failed');
+    assert.equal(status.stepId, 7);
+    assert.match(String(status.traceMsg), /^moscow30: /u);
+  }
+  assert.equal(readImproveSuggestions({ suggestions: [{ priority: 'urgent' }] }).ok, false);
 });
 
-void test('a must with basis idea is refused', async () => {
-  installImproveHost();
-  const intents = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('must_idea')), 4);
-  const args = readMoscowArgs(repairStepOf(intents).prompt, 102047);
-  assert.match(args.gateFeedback, /IMPROVE_MUST_BASIS: Item 1 \("Painel de metas"\) is must with basis idea/u);
-  assert.equal(args.gateFeedback.includes('Item 2'), false);
-});
-
-void test('basis request with an empty requestQuote is refused', async () => {
-  installImproveHost();
-  const intents = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('empty_quote')), 4);
-  const args = readMoscowArgs(repairStepOf(intents).prompt, 102047);
-  assert.match(args.gateFeedback, /IMPROVE_QUOTE: Item 1 .* has basis request but an empty requestQuote/u);
-});
-
-void test('an answer that is not a list of suggestions takes the same single repair', async () => {
-  installImproveHost();
-  const intents = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('not_a_list')), 4);
-  const args = readMoscowArgs(repairStepOf(intents).prompt, 102047);
-  assert.match(args.gateFeedback, /IMPROVE_UNREADABLE/u);
-  assert.equal(args.previous, '');
-  const missing = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), undefined), 4);
-  assert.match(readMoscowArgs(repairStepOf(missing).prompt, 102047).gateFeedback, /IMPROVE_UNREADABLE/u);
-});
-
-void test('an empty list is a valid answer; a quote on a basis other than request is dropped, not refused', async () => {
+void test('an empty list is a valid answer', async () => {
   installImproveHost();
   const empty = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('empty_list')), 4);
   assert.deepEqual(resultOf(planted(empty)[0]).suggestions, []);
-  const idea = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('quote_on_idea')), 4);
-  const list = resultOf(planted(idea)[0]).suggestions as ImproveSuggestion[];
-  assert.equal(list.length, 1);
-  assert.equal(list[0].requestQuote, '');
-});
-
-void test('the checks alone: exactly 10 passes, a quote is compared without case and repeated spaces, and the three issues come together', () => {
-  const request = fixtureSourcePrompt();
-  const make = (overrides: Partial<ImproveSuggestion> = {}): ImproveSuggestion => ({
-    priority: 'could', title: 't', value: { gain: 'g', who: 'w', example: 'e' }, basis: 'idea', requestQuote: '', change: 'c', ...overrides,
-  });
-  assert.deepEqual(checkImproveSuggestions(Array.from({ length: 10 }, () => make()), request), []);
-  assert.equal(normalizeQuoteText('  A  B\n\tc '), 'a b c');
-  const okQuote = make({ basis: 'request', requestQuote: request.slice(10, 70).toUpperCase().replace(/ /gu, '   ') });
-  assert.deepEqual(checkImproveSuggestions([okQuote], request), []);
-  const all = checkImproveSuggestions([
-    ...Array.from({ length: 10 }, () => make()),
-    make({ basis: 'request', requestQuote: 'not in the request at all' }),
-    make({ priority: 'must', basis: 'idea' }),
-  ], request);
-  assert.deepEqual(all.map(issue => issue.code).sort(), ['IMPROVE_MUST_BASIS', 'IMPROVE_QUOTE', 'IMPROVE_TOO_MANY']);
-  assert.equal(readImproveSuggestions({ suggestions: [{ priority: 'urgent' }] }).ok, false);
+  assert.equal(lastStatus(empty).status, 'completed');
 });
 
 // --- the tool schema, as the providers read it -------------------------------------------------------------------------------
@@ -267,6 +181,10 @@ function walk(value: unknown, visit: (node: Json, where: string) => void, where 
   if (!isJson(value)) return;
   visit(value, where);
   for (const [key, child] of Object.entries(value)) walk(child, visit, `${where}.${key}`);
+}
+
+interface ValidationModule {
+  validateToolCallArguments(envelope: Json | null, tools: unknown[]): { valid: boolean; errors: string[] };
 }
 
 interface StrictModule {
@@ -311,5 +229,37 @@ void test('the assembled tool schema passes the strict converter of collab-llm, 
   assert.deepEqual((itemProps.priority as Json).enum, ['must', 'should', 'could', 'wont']);
   assert.deepEqual((itemProps.basis as Json).enum, ['request', 'essential', 'idea']);
   assert.equal('minLength' in (itemProps.requestQuote as Json), false, 'requestQuote may be empty');
-  assert.equal('maxItems' in item, false, 'the limit of 10 is the check, not a keyword the provider may refuse');
+  assert.equal(item.maxItems, 10, 'the limit of 10 is only the maxItems of the schema');
+
+  // The probe of maxItems: both strict forms keep it intact, on the list and nowhere else.
+  const listOf = (form: Json | null): Json => (((form?.properties as Json).result as Json).properties as Json).suggestions as Json;
+  assert.equal(listOf(strict.toStrictToolParameters(parameters)).maxItems, 10, 'OpenAI/Azure strict form keeps maxItems');
+  assert.equal(listOf(strict.toAnthropicStrictToolParameters(parameters)).maxItems, 10, 'Anthropic strict form keeps maxItems');
+  let maxItemsCount = 0;
+  walk(parameters, node => { if ('maxItems' in node) maxItemsCount += 1; });
+  assert.equal(maxItemsCount, 1);
+});
+
+void test('the schema refuses 11 items as the proxy validates it (ajv of collab-llm) and accepts the recorded list and 10 items', async () => {
+  installImproveHost();
+  const tool = await buildImproveSuggestionsTool();
+  const proxy = await import(new URL('../../../../../../collab-workspace/collab-llm/src/helpers/toolArgsValidation.ts', import.meta.url).href) as ValidationModule;
+  const check = (result: unknown) => proxy.validateToolCallArguments(
+    { choices: [{ message: { tool_calls: [{ function: { name: IMPROVE_SUGGESTIONS_TOOL, arguments: JSON.stringify({ type: 'flexible', result }) } }] } }] },
+    [tool],
+  );
+  const listOf = (name: string): ImproveSuggestion[] => (recordedAnswer(name) as { result: { suggestions: ImproveSuggestion[] } }).result.suggestions;
+
+  assert.deepEqual(check({ suggestions: listOf('accepted') }), { valid: true, errors: [] });
+  assert.deepEqual(check({ suggestions: [] }), { valid: true, errors: [] });
+  const eleven = listOf('eleven_items');
+  assert.equal(eleven.length, 11);
+  assert.equal(check({ suggestions: eleven.slice(0, 10) }).valid, true, 'exactly 10 passes');
+  const refused = check({ suggestions: eleven });
+  assert.equal(refused.valid, false);
+  assert.match(refused.errors.join('\n'), /more than 10 items/u);
+  // requestQuote is required, as a string.
+  const { requestQuote: _dropped, ...withoutQuote } = listOf('accepted')[1];
+  assert.equal(check({ suggestions: [withoutQuote] }).valid, false);
+  assert.equal(check({ suggestions: [{ ...listOf('accepted')[1], requestQuote: null }] }).valid, false);
 });

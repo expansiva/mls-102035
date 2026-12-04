@@ -24,7 +24,6 @@ export interface ImproveRunRecord {
     /** What the model said about its own answer; the platform reports no usage. Null when it said nothing. */
     usedReportedByModel: boolean | null;
   };
-  repairAttempts: number;
   /** The whole list, in the order the model gave it. */
   suggestions: ImproveSuggestion[];
 }

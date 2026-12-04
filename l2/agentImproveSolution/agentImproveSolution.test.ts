@@ -43,10 +43,9 @@ void test('every step in flow.json is handled, and an unknown step fails', async
   }
   const unknown = await beforePromptStep(meta, ctx, parent, stepOf('nothing50'), 1);
   assert.match(String((unknown[0] as mls.msg.AgentIntentUpdateStatus).traceMsg), /is not enabled/u);
-  // Only the model steps have an after hook: research20, moscow30 and its repair steps. write40 works in its before hook.
+  // Only the model steps have an after hook: research20 and moscow30. write40 works in its before hook.
   assert.deepEqual(await afterPromptStep(meta, ctx, parent, stepOf('context10'), 1), []);
   assert.deepEqual(await afterPromptStep(meta, ctx, parent, stepOf('write40'), 1), []);
   assert.deepEqual(await afterPromptStep(meta, ctx, parent, stepOf('nothing50'), 1), []);
-  const routed = await afterPromptStep(meta, ctx, parent, stepOf('moscow30-repair-1'), 1);
-  assert.equal((routed[routed.length - 1] as mls.msg.AgentIntentUpdateStatus).status, 'failed');
+  assert.deepEqual(await afterPromptStep(meta, ctx, parent, stepOf('moscow30-repair-1'), 1), [], 'there is no repair step');
 });

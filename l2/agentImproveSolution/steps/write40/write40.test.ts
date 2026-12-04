@@ -46,9 +46,9 @@ function researchAnchor(): unknown {
   });
 }
 
-function suggestAnchor(list: readonly unknown[], repairAttempts = 0): unknown {
+function suggestAnchor(list: readonly unknown[]): unknown {
   return anchor('moscow30-done', {
-    moduleName: MODULE, direction: DIRECTION, userLanguage: 'pt-BR', repairAttempts, suggestions: list, calls: SUGGEST_CALLS,
+    moduleName: MODULE, direction: DIRECTION, userLanguage: 'pt-BR', suggestions: list, calls: SUGGEST_CALLS,
   });
 }
 
@@ -128,7 +128,7 @@ void test('writes the two files from an accepted list, and nothing else', async 
   assert.equal(record.userLanguage, 'pt-BR');
   assert.deepEqual(record.modelCalls, { research20: RESEARCH_CALLS, moscow30: SUGGEST_CALLS });
   assert.deepEqual(record.web, { requested: true, usedReportedByModel: false });
-  assert.equal(record.repairAttempts, 0);
+  assert.equal('repairAttempts' in record, false);
   assert.deepEqual(record.suggestions, list, 'the whole list, equal to the input');
   assert.equal(record.suggestions.length, 4);
 
@@ -249,14 +249,13 @@ void test('write40 has no after hook', async () => {
   assert.deepEqual(await afterPromptStep(META, taskContext([]), parent(), answered, 1), []);
 });
 
-void test('moscow30 plants write40 when its answer is accepted, the first one and the one after a repair; the chain writes the files', async () => {
+void test('moscow30 plants write40 when its answer is read as a list; the chain writes the files', async () => {
   const files = installImproveHost();
   const answer = (step: mls.msg.AIAgentStep, name: string): mls.msg.AIAgentStep => ({
     ...step, stepId: 7, interaction: { input: [], cost: 0, trace: TRACE, payload: [recordedAnswer(name) as mls.msg.AIPayload] },
   });
   const moscowAnchor = anchor('research20-done', { moduleName: MODULE, research: 'Notes.', web: { requested: true, usedReportedByModel: true }, calls: RESEARCH_CALLS });
 
-  // First answer accepted.
   const first = await afterPromptStep(META, taskContext([moscowAnchor]), parent(), answer({ ...createMoscow30Step(INVOCATION) }, 'accepted'), 4);
   const firstSteps = planted(first);
   assert.deepEqual(firstSteps.map(step => step.planning?.planId), ['moscow30-done', 'write40']);
@@ -267,12 +266,9 @@ void test('moscow30 plants write40 when its answer is accepted, the first one an
   assert.deepEqual(next.planning?.dependsOn, ['moscow30-done']);
   assert.equal(next.prompt, INVOCATION);
 
-  // Refused once, then the repair answer accepted: the same branch plants write40.
-  const refused = await afterPromptStep(META, taskContext([moscowAnchor]), parent(), answer({ ...createMoscow30Step(INVOCATION) }, 'invented_quote'), 4);
-  assert.equal(planted(refused).some(step => step.planning?.planId === 'write40'), false, 'a refused answer plants no write40');
-  const repair = { ...(planted(refused)[0] as mls.msg.AIAgentStep), stepId: 9 };
-  const second = await afterPromptStep(META, taskContext([moscowAnchor]), parent(), answer(repair, 'accepted'), 5);
-  assert.deepEqual(planted(second).map(step => step.planning?.planId), ['moscow30-done', 'write40']);
+  // An answer that is not a list plants no write40 (and no repair).
+  const refused = await afterPromptStep(META, taskContext([moscowAnchor]), parent(), answer({ ...createMoscow30Step(INVOCATION) }, 'not_a_list'), 4);
+  assert.deepEqual(planted(refused), []);
 
   // The planted step, run on the anchors the engine would have, writes the two files with the same list.
   const done = planted(first)[0];

@@ -7,6 +7,7 @@
   "properties": {
     "suggestions": {
       "type": "array",
+      "maxItems": 10,
       "description": "At most 10 suggestions, the best first. An empty list is a valid answer when nothing is missing.",
       "items": {
         "type": "object",

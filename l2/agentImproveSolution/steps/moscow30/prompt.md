@@ -32,12 +32,14 @@ A suggestion is a change to the module's L4: an entity, a field, a journey, a ru
 - `could`: nice to have.
 - `wont`: considered and left out on purpose for now. It stays on the list so the person sees it.
 
+A must is only an item that comes from the request or that is essential; everything else is should, could or wont.
+
 ## The list
 
 - At most 10 suggestions, the best first: musts, then shoulds, then coulds, then wonts, the most valuable first inside each.
 - Fewer is better than padding. An empty list is a valid answer when nothing is missing.
 - Do not inflate the module: do not suggest something only because market systems have it.
-- `requestQuote`: copied word for word from the request. Letter case and repeated spaces do not matter, nothing else may differ. Never paraphrase and never join passages. Empty string when the basis is not `request`. A suggestion with basis `request` and no literal passage is refused.
+- `requestQuote`: copied word for word from the request. Never paraphrase and never join passages. Empty string when the basis is not `request`.
 - `change`: one or two concrete sentences saying what enters the L4. Name the entity, field, journey, rule or grant as it appears in the context.
 - `value`: `gain` is what the person gains, `who` is who benefits, `example` is one concrete situation where the change helps. One sentence each.
 

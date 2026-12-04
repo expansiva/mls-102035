@@ -60,7 +60,7 @@ export async function beforeImproveWriteStep(
     const research = readAnchorResult(context, 'research20-done');
     if (!suggested || !research) throw new Error('write40 needs the moscow30-done and research20-done anchors and one is missing or unreadable.');
     const read = readImproveSuggestions(suggested);
-    if (!read.ok) throw new Error(`The moscow30-done anchor does not hold a list of suggestions: ${read.issue.message}`);
+    if (!read.ok) throw new Error(`The moscow30-done anchor does not hold a list of suggestions: ${read.message}`);
     const web = isRecord(research.web) ? research.web : {};
 
     const runId = deriveImproveRunId(context.task?.PK, context.message.orderAt);
@@ -75,7 +75,6 @@ export async function beforeImproveWriteStep(
         requested: web.requested === true,
         usedReportedByModel: typeof web.usedReportedByModel === 'boolean' ? web.usedReportedByModel : null,
       },
-      repairAttempts: typeof suggested.repairAttempts === 'number' ? suggested.repairAttempts : 0,
       suggestions: read.suggestions,
     };
     const request = buildMustRequest(read.suggestions);

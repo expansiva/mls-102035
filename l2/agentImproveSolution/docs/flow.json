@@ -1,6 +1,6 @@
 {
   "flowId": "agentImproveSolution",
-  "schemaVersion": "2026-12-03-improve-flow-v3",
+  "schemaVersion": "2026-12-03-improve-flow-v4",
   "status": "entry10-context10-research20-moscow30-write40",
   "visibility": "private",
   "description": "Read a generated module, research what market systems of its kind have, suggest prioritized improvements (MoSCoW) and write the analysis and the text of a New Release request with the Must items. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
@@ -93,17 +93,14 @@
       "prompt": "steps/moscow30/prompt.md",
       "tool": "submitImproveSuggestions",
       "toolStrict": true,
-      "repairPlanIds": [
-        "moscow30-repair-1"
-      ],
       "reads": [
         "the context, built again by buildImproveContext from the canonical files",
         "the direction",
         "the research text of the research20-done anchor"
       ],
       "writes": [
-        "the moscow30-done anchor: suggestions, userLanguage, repairAttempts, calls",
-        "plants write40 once the suggestions are accepted (the same branch for the first answer and for a repair answer)"
+        "the moscow30-done anchor: suggestions, userLanguage, calls",
+        "plants write40 once the answer is read as a list of suggestions"
       ],
       "goal": "Compare the request and the market with the module, suggest at most 10 improvements with a MoSCoW priority and plant write40."
     },
@@ -155,29 +152,12 @@
       "essential",
       "idea"
     ],
-    "requestQuote": "required in the schema; empty unless basis is request (the reader drops a quote on any other basis)",
+    "limit": "maxItems 10 on the `suggestions` list of the schema, and \"at most 10 suggestions\" in the prompt. No check in code: the proxy (ajv) refuses an answer outside the schema.",
+    "requestQuote": "required in the schema as a string, empty when basis is not request. It is only a field: nothing compares it with the request and nothing clears it.",
+    "mustRule": "A must is only an item that comes from the request or that is essential: one sentence of the prompt, no check in code.",
     "language": "title, value and change in module.userLanguage",
-    "checks": [
-      {
-        "code": "IMPROVE_TOO_MANY",
-        "rule": "at most 10 items"
-      },
-      {
-        "code": "IMPROVE_QUOTE",
-        "rule": "basis request needs a non-empty requestQuote that is in sourcePrompt, ignoring letter case and repeated spaces"
-      },
-      {
-        "code": "IMPROVE_MUST_BASIS",
-        "rule": "priority must only with basis request or essential"
-      }
-    ],
-    "unreadable": "IMPROVE_UNREADABLE is not a content check: the answer is not a list of typed suggestions",
-    "repair": {
-      "maxRepairs": 1,
-      "planId": "moscow30-repair-<n>",
-      "prompt": "moduleName, direction, repairAttempt, gateFeedback, previous (the first 12 items of the refused answer)",
-      "ceiling": "a second refusal fails the step with the feedback"
-    }
+    "noChecks": "The result is the judge (decision of 03/12): no check on the limit, the quote or the must, and no repair. The reader only types the arguments.",
+    "notAList": "An answer that is not a list of typed suggestions fails the step with a plain message. There is no repair step."
   },
   "writeRule": {
     "hook": "Everything happens in the before hook of write40: the step has no model, so it has no after hook.",
@@ -196,7 +176,6 @@
         "userLanguage",
         "modelCalls{research20[],moscow30[]} (the trace lines of the done anchors: provider, model, alias, fallback)",
         "web{requested,usedReportedByModel}",
-        "repairAttempts",
         "suggestions (the whole list, as accepted, in the order of the model)"
       ]
     },
