@@ -3,6 +3,7 @@
 import {
   IMPROVE_AGENT_NAME,
   parseImproveInvocation,
+  serializeImproveInvocation,
   type ImproveInvocation,
 } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
 import { loadImproveArtifacts } from '/_102035_/l2/agentImproveSolution/helpers/artifacts.js';
@@ -25,6 +26,7 @@ import {
   readImproveSuggestions,
   type ImproveGateIssue,
 } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
+import { createWrite40Step } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
 import { moduleFile, readDefsJson, readSourceText, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { createStrictArtifactTool, unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
@@ -186,6 +188,7 @@ export async function afterImproveMoscowStep(
             calls: [...args.priorCalls, ...modelTraceLines(step.interaction?.trace)],
           }),
         },
+        { type: 'add-step', ...base, step: createWrite40Step(serializeImproveInvocation(invocation)) },
         {
           type: 'update-status', ...base, stepId: step.stepId, hookSequential, status: 'completed', cleaner: 'input_output',
           traceMsg: `moscow30 approved: ${read.suggestions.length} suggestions, ${args.repairAttempt} repair(s).`,

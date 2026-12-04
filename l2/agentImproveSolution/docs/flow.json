@@ -1,14 +1,14 @@
 {
   "flowId": "agentImproveSolution",
-  "schemaVersion": "2026-12-03-improve-flow-v2",
-  "status": "entry10-context10-research20-moscow30",
+  "schemaVersion": "2026-12-03-improve-flow-v3",
+  "status": "entry10-context10-research20-moscow30-write40",
   "visibility": "private",
-  "description": "Read a generated module, research what market systems of its kind have, and suggest prioritized improvements (MoSCoW). The written result comes in a later step. The agent never changes the L4: a change is a New Release request made by someone else.",
+  "description": "Read a generated module, research what market systems of its kind have, suggest prioritized improvements (MoSCoW) and write the analysis and the text of a New Release request with the Must items. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
   "invocation": {
     "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"}",
     "project": "Required from mls.actualProject",
     "direction": "Optional text. Missing or blank means: make the module complete",
-    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan and writes no L4 file."
+    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan. The only files it writes are the two of write40, in l4/<module>/pipeline/improve."
   },
   "contextRule": {
     "whole": [
@@ -102,9 +102,29 @@
         "the research text of the research20-done anchor"
       ],
       "writes": [
-        "the moscow30-done anchor: suggestions, userLanguage, repairAttempts, calls"
+        "the moscow30-done anchor: suggestions, userLanguage, repairAttempts, calls",
+        "plants write40 once the suggestions are accepted (the same branch for the first answer and for a repair answer)"
       ],
-      "goal": "Compare the request and the market with the module and suggest at most 10 improvements with a MoSCoW priority."
+      "goal": "Compare the request and the market with the module, suggest at most 10 improvements with a MoSCoW priority and plant write40."
+    },
+    {
+      "id": "write40",
+      "agentName": "agentImproveSolution",
+      "kind": "deterministic",
+      "modelAlias": null,
+      "dependsOn": [
+        "moscow30-done"
+      ],
+      "doneAnchor": "write40-done",
+      "reads": [
+        "the moscow30-done and research20-done anchors"
+      ],
+      "writes": [
+        "l4/<module>/pipeline/improve/<runId>.json",
+        "l4/<module>/pipeline/improve/<runId>.request.txt",
+        "the write40-done anchor: runId, the two paths, the counts"
+      ],
+      "goal": "Write the analysis and the text of the New Release request with the Must items. No model, no other file."
     }
   ],
   "researchRule": {
@@ -158,5 +178,34 @@
       "prompt": "moduleName, direction, repairAttempt, gateFeedback, previous (the first 12 items of the refused answer)",
       "ceiling": "a second refusal fails the step with the feedback"
     }
+  },
+  "writeRule": {
+    "hook": "Everything happens in the before hook of write40: the step has no model, so it has no after hook.",
+    "folder": "l4/<module>/pipeline/improve, the canonical folder, whatever root setModuleRoot points at. Written with writeJson and writeSourceText of solution/fs.js, the stor path the loader reads. Nothing else in the module is touched, tobe/plan included.",
+    "runId": {
+      "source": "The task id (context.task.PK, `task/#<id>`) with only letters and digits, prefixed by `r`; the message orderAt, with the same cleaning, when there is no task. No task id and no orderAt fails the step: nothing is random.",
+      "properties": "One send is one task, so the id is unique per run. The same task always gives the same id, so a re-run of write40 overwrites its own two files. The runId is a shortName: it never has a dot."
+    },
+    "json": {
+      "file": "<runId>.json (shortName <runId>, extension .json)",
+      "fields": [
+        "schemaVersion",
+        "runId",
+        "moduleName",
+        "direction",
+        "userLanguage",
+        "modelCalls{research20[],moscow30[]} (the trace lines of the done anchors: provider, model, alias, fallback)",
+        "web{requested,usedReportedByModel}",
+        "repairAttempts",
+        "suggestions (the whole list, as accepted, in the order of the model)"
+      ]
+    },
+    "request": {
+      "file": "<runId>.request.txt (shortName <runId>, extension .request.txt: a compound extension, like .defs.ts, so the shortName keeps no dot)",
+      "lines": "One line per Must, in list order: `- <change>` and, when requestQuote is not empty, ` [request: \"<requestQuote>\"]`. Line breaks inside a field become one space; nothing else is changed. Should, Could and Wont are not in the text. The file ends with a line break.",
+      "noMust": "No Must gives an empty file. The text is sent as the `request` of the New Release; a sentence saying there is no Must would be sent as a change.",
+      "language": "The fields come from the model in the userLanguage of the module. The only fixed text is the `- ` bullet and the `[request: ...]` label."
+    },
+    "newRelease": "Not called by this agent. The text is sent with a separate `send` (@@agentNewReleasePrompt), which makes its own task."
   }
 }

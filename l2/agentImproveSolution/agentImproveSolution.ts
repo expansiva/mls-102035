@@ -17,6 +17,7 @@ import {
   afterImproveMoscowStep,
   beforeImproveMoscowStep,
 } from '/_102035_/l2/agentImproveSolution/steps/moscow30/moscow30.js';
+import { beforeImproveWriteStep } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
 
 export function createAgent(): IAgentAsync {
   return {
@@ -92,13 +93,14 @@ async function runBeforePromptStep(
   if (step.planning?.planId === 'context10') return beforeImproveContextStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'research20') return beforeImproveResearchStep(context, parentStep, step, hookSequential);
   if (isMoscow30(step)) return beforeImproveMoscowStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'write40') return beforeImproveWriteStep(context, parentStep, step, hookSequential);
   if (!step.planning?.planId) {
     return [update(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed without LLM.')];
   }
   return [update(context, parentStep, step, hookSequential, 'failed', `Step ${step.planning.planId} is not enabled.`)];
 }
 
-/** Only the two model steps have an after hook: research20 and moscow30 with its repair steps. */
+/** Only the two model steps have an after hook: research20 and moscow30 with its repair steps. write40 has no model and works in its before hook. */
 export function afterPromptStep(
   _agent: IAgentMeta,
   context: mls.msg.ExecutionContext,

@@ -55,16 +55,52 @@ function seedAgentFile(files: Record<string, Stored>, rel: string): void {
   }, readFileSync(join(AGENT_DIR, rel), 'utf8'));
 }
 
+/**
+ * Every key the stor was asked to create or to give new content, in order. `addOrUpdateFile` is what the real
+ * `createStorFile` calls for a new file, and `localStor.setContent` is the write itself: both are logged, so a
+ * test can say exactly which files a step touched.
+ */
+export const storWrites: string[] = [];
+
 /** Installs the host and returns its files. */
 export function installImproveHost(): Record<string, Stored> {
   const files: Record<string, Stored> = {};
+  storWrites.length = 0;
   seedL4(files, FIXTURE);
   for (const rel of ['steps/research20/prompt.md', 'steps/moscow30/prompt.md', 'schemas/suggestions.schema.json']) {
     seedAgentFile(files, rel);
   }
-  (globalThis as unknown as { mls: unknown }).mls = { actualProject: PROJECT, stor: { files, getKeyToFile: keyOf } };
+  const stor = {
+    files,
+    getKeyToFile: keyOf,
+    addOrUpdateFile: async (info: Info): Promise<Stored> => {
+      storWrites.push(`add ${keyOf(info)}`);
+      const file: Stored = {
+        ...info, status: 'new', versionRef: '0', content: '',
+        getValueInfo: async () => ({ content: file.content }),
+        getContent: async () => file.content,
+      };
+      files[keyOf(info)] = file;
+      return file;
+    },
+    localStor: {
+      setContent: async (file: Stored, value: { content: string }): Promise<void> => {
+        storWrites.push(`set ${keyOf(file)}`);
+        file.content = value.content;
+        files[keyOf(file)] = file;
+      },
+    },
+  };
+  (globalThis as unknown as { mls: unknown }).mls = { actualProject: PROJECT, stor };
   setModuleRoot(MODULE, null);
   return files;
+}
+
+/** The text of a stored file, by its info. */
+export function storedText(files: Record<string, Stored>, info: Info): string {
+  const file = files[keyOf(info)];
+  if (!file) throw new Error(`No such stored file: ${keyOf(info)}`);
+  return file.content;
 }
 
 /** A recorded model answer: a JSON file of `fixtures/answers`, written by hand in the shape the engine hands to the after hook. */

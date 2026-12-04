@@ -143,8 +143,9 @@ void test('accepted: 4 suggestions with valid bases, a quote that differs only i
   installImproveHost();
   const intents = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('accepted')), 4);
   const steps = planted(intents);
-  assert.equal(steps.length, 1);
-  assert.equal((steps[0] as mls.msg.AIResultStep).planning?.planId, 'moscow30-done');
+  assert.deepEqual(steps.map(step => step.planning?.planId), ['moscow30-done', 'write40'], 'the anchor, then the step that writes');
+  assert.deepEqual(agentStep(steps[1]).planning?.dependsOn, ['moscow30-done']);
+  assert.equal(agentStep(steps[1]).prompt, INVOCATION);
   const done = resultOf(steps[0]);
   const list = done.suggestions as ImproveSuggestion[];
   assert.equal(list.length, 4);

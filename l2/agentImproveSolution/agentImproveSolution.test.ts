@@ -16,7 +16,7 @@ const FLOW = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)
 
 void test('flow.json names the agent and its steps in order, each waiting for the previous anchor', () => {
   assert.equal(FLOW.flowId, createAgent().agentName);
-  assert.deepEqual(FLOW.executableSteps.map(step => step.id), ['entry10', 'context10', 'research20', 'moscow30']);
+  assert.deepEqual(FLOW.executableSteps.map(step => step.id), ['entry10', 'context10', 'research20', 'moscow30', 'write40']);
   FLOW.executableSteps.forEach((step, index) => {
     assert.equal(step.doneAnchor, `${step.id}-done`);
     assert.deepEqual(step.dependsOn, index === 0 ? [] : [FLOW.executableSteps[index - 1].doneAnchor]);
@@ -41,11 +41,12 @@ void test('every step in flow.json is handled, and an unknown step fails', async
     const last = intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus;
     assert.doesNotMatch(String(last.traceMsg), /is not enabled/u, flowStep.id);
   }
-  const unknown = await beforePromptStep(meta, ctx, parent, stepOf('write40'), 1);
+  const unknown = await beforePromptStep(meta, ctx, parent, stepOf('nothing50'), 1);
   assert.match(String((unknown[0] as mls.msg.AgentIntentUpdateStatus).traceMsg), /is not enabled/u);
-  // Only the model steps have an after hook: research20, moscow30 and its repair steps.
+  // Only the model steps have an after hook: research20, moscow30 and its repair steps. write40 works in its before hook.
   assert.deepEqual(await afterPromptStep(meta, ctx, parent, stepOf('context10'), 1), []);
   assert.deepEqual(await afterPromptStep(meta, ctx, parent, stepOf('write40'), 1), []);
+  assert.deepEqual(await afterPromptStep(meta, ctx, parent, stepOf('nothing50'), 1), []);
   const routed = await afterPromptStep(meta, ctx, parent, stepOf('moscow30-repair-1'), 1);
   assert.equal((routed[routed.length - 1] as mls.msg.AgentIntentUpdateStatus).status, 'failed');
 });
