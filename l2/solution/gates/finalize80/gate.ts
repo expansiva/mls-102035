@@ -841,7 +841,7 @@ function entityMap(sources: Ns5OracleSources): Map<string, Ns5OntologyEntityView
  * ns5_43 T1. `ns5EntityHasActOrAffects` stays in ontology30 and `ns5ResolveEntityWriter` lives in
  * `solution/entityWriter.ts` (closed, ns5_42)
  * and compare `affects` entries to entity ids. An act that writes an embedded child
- * (`PedidoCompra.details.itens`) writes the entity that owns it, so the journeys handed to those helpers
+ * (`Entity.details.items`) writes the entity that owns it, so the journeys handed to those helpers
  * carry the ROOT of each reference.
  */
 function rootedJourneys(journeys: Ns5OracleSources['journeys']): Ns5OracleSources['journeys'] {

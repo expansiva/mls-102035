@@ -739,7 +739,7 @@ export interface Ns5LifecycleJourneyView {
 /**
  * Structural signal for one entity: an `act` with `effect: 'transition'` requires
  * declared transitions; a `decide` requires a branching origin. `create` / `update`
- * do not count (ns5_33: frota relote2, 2 create + 1 update). ontology30 uses this
+ * do not count (ns5_33: a module whose journeys only create and update). ontology30 uses this
  * to demand lifecycle; finalize80 I2 uses it only for the decide branching check.
  */
 export interface Ns5LifecycleSignal {

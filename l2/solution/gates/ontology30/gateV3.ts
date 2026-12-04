@@ -614,8 +614,8 @@ function checkExternalEntity(
  * ns5_57: a `decide` a journey cites on this entity needs a real branch — at least two transitions
  * leaving the same state, one per outcome. The v2 gate charges this in `gate.ts` (`validateLifecycle`)
  * and repairs it; the v3 gate did not, so the first reader of the defect was the `finalize80` I2, where
- * there is no repair left. `compras` (leva v4) is the measured case: the model collapsed approve and
- * reject into one `submitted → approvalResolved`.
+ * there is no repair left. The measured case was a module in which the model collapsed approve and
+ * reject into one transition.
  *
  * The verdict comes from the same pair the v2 gate and the I2 oracle use, so the three cannot diverge;
  * only the citation coordinates are looked up here, and a lookup is not a second check.
@@ -684,9 +684,9 @@ function catalogIdsOf(family: Ns5OntologyV3Family, context: Ns5OntologyV3GateCon
  *
  * Before ns5_46 only the `mdm` catalog was ever consulted, and only for ids with no dot-prefix, so
  * `<module>.anything` on a TABLE passed unchecked and the fan-out invented one capability per journey.
- * The other half of the same hole was `next.sequenceNumber` on `ordenServicio`: the model knew it needed
- * a sequence, had no catalog to pick from, and guessed a name — which is why an unknown id now carries
- * the nearest id of the catalog it should have come from.
+ * The other half of the same hole was a sequence capability (`next.sequenceNumber`) on an entity with no
+ * catalog: the model knew it needed a sequence, had nothing to pick from, and guessed a name — which is
+ * why an unknown id now carries the nearest id of the catalog it should have come from.
  */
 function checkCapabilities(
   entity: Ns5OntologyEntityV3,

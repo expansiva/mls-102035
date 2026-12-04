@@ -216,8 +216,8 @@ function validateTrigger(
     return;
   }
   // ns5_56 (was ns5_49: a free declaration): with no ontology the reference is checked against the
-  // transitions the JOURNEYS move — the catalog the model received. `manutencaoFrota` invented
-  // `PlanoManutencao.preventivaVencida`, a condition over data, and only finalize80 I1 saw it, with no
+  // transitions the JOURNEYS move — the catalog the model received. A module once invented
+  // a transition reference that was really a condition over data, and only finalize80 I1 saw it, with no
   // repair round left. With the ontology on hand the lookup below is the stricter one and stands.
   if (!ctx.hasOntology) {
     const ref = `${parsed.entityId}.${parsed.transitionId}`;

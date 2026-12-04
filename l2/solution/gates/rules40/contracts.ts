@@ -98,9 +98,9 @@ export function normalizeNs5RulesPayload(
   citedRuleIds: readonly string[] = [],
 ): Ns5RulesNormalization {
   const root = record(value);
-  // ns5_56: an id this step RECEIVED cited belongs to whoever cited it. `compras` was cited
-  // `pedidoDeveTerFornecedorEItens` and the model wrote it back as `…Eitens`; finalize80 I4 compares
-  // exact strings, so one letter of case failed the module. Only case: a genuinely different id is a
+  // ns5_56: an id this step RECEIVED cited belongs to whoever cited it. A module was cited a camelCase
+  // rule id and the model wrote it back with one letter's case changed; finalize80 I4 compares
+  // exact strings, so that one letter failed the module. Only case: a genuinely different id is a
   // new rule (or an I4 error), not a typo to fix here. MEMBER_ID keeps a kebab platform id from
   // lending its spelling; ns5_67 then discards a restatement of that id.
   const citedByCase = new Map<string, string>();

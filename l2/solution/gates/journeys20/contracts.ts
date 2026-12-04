@@ -192,7 +192,7 @@ function actEffect(value: unknown): Ns5JourneyActEffect | undefined {
 
 /**
  * ns5_43 T1. An `affects` entry is an entity id, or a path into an embedded child of one
- * (`PedidoCompra.details.itens`). Only the ROOT is an entity id and gets the PascalCase treatment; the
+ * (`Entity.details.items`). Only the ROOT is an entity id and gets the PascalCase treatment; the
  * path segments are field ids written as they are, so normalising them would rename real fields.
  */
 function uniquePascalIds(value: unknown): string[] {

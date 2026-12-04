@@ -6,7 +6,7 @@ import type { Ns5ModuleActor, Ns5SystemDecision } from '/_102035_/l2/solution/ty
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
 const ENTITY_ID = /^[A-Z][A-Za-z0-9]*$/;
-/** ns5_43 T1: an entity, or a path into an embedded child of it (`PedidoCompra.details.itens`). */
+/** ns5_43 T1: an entity, or a path into an embedded child of it (`Entity.details.items`). */
 const ENTITY_REF = /^[A-Z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/;
 const STEP_KINDS = new Set(['locate', 'inspect', 'act', 'decide', 'handoff']);
 const ENTRY_MODES = new Set(['coldStart', 'contextOrLookup', 'fromNotification']);

@@ -14,8 +14,8 @@ import {
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
 const ENTITY_ID = /^[A-Z][A-Za-z0-9]*$/;
 /**
- * A disclosure reference: the entity root (`Consulta`) or any path under it — one segment on a v2 module
- * (`Consulta.status`, `Comanda.details.total`), any depth on a v3 record (`Paciente.details.person.birthDate`).
+ * A disclosure reference: the entity root (`Entity`) or any path under it — one segment on a v2 module
+ * (`Entity.status`, `Entity.details.total`), any depth on a v3 record (`Entity.details.person.birthDate`).
  * ns5_40 T2 widened this; v2 refs match exactly as before.
  */
 const FIELD_REF = /^[A-Z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*$/;

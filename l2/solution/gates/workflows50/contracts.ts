@@ -219,7 +219,7 @@ export function collectNs5ProcessSignals(
     const actor = journey.business.actorRef;
     if (!actor) continue;
     for (const step of journey.business.steps) {
-      // ns5_43 T1: `affects` may name an embedded child (`PedidoCompra.details.itens`); the actor
+      // ns5_43 T1: `affects` may name an embedded child (`Entity.details.items`); the actor
       // touches the entity that owns it, so the signal is indexed by the root.
       const entitiesTouched = [step.entity, ...(step.affects || [])]
         .filter(Boolean)
@@ -265,7 +265,7 @@ export function collectNs5Handoffs(journeys: readonly Ns5WorkflowsJourneyView[])
 
 /**
  * ns5_49: the entity ids a journey names. `step.entity` may point into an embedded child
- * (`PedidoCompra.details.itens`); only the root is an entity id.
+ * (`Entity.details.items`); only the root is an entity id.
  */
 export function collectNs5JourneyEntityIds(journeys: readonly Ns5WorkflowsJourneyView[]): string[] {
   const out: string[] = [];
