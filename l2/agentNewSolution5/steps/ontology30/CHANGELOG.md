@@ -2,6 +2,7 @@
 
 ## 2026-12-03 (l4_p4_268 s1)
 
+- The `id` and `version` of a role follow the platform record (`derived` or `filledBy`) instead of a hand-forced `derived: true`; the `id` and `version` of a table are unchanged.
 - A role copies `filledBy` from the platform field (`fromPlatform`), so the module cannot take it off; `NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED` reads `isEngineOwned` on both sides (same message); `promptEntity` names `derived`/`filledBy`/`indexed`, and the starting point shows `filledBy` next to `derived`.
 
 ## 2026-12-03 (l4_p4_265 s3)

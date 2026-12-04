@@ -121,3 +121,27 @@ void test('l4_p4_268: the platform record the model reads shows filledBy next to
   const subtype = lines.find(line => line.startsWith('- details.identification.subtype'))!;
   assert.match(subtype, /required · derived\+indexed · /u);
 });
+
+void test('l4_p4_268: the id and the version of a role follow the platform record', () => {
+  // Today's platform: both are derived, as they always were.
+  const today = buildRole(mdm as unknown as MdmOntology, {}).record.fields;
+  for (const key of ['id', 'version']) {
+    assert.equal(today[key].derived, true, key);
+    assert.equal('filledBy' in today[key], false, key);
+    assert.equal(today[key].required, true, key);
+  }
+  assert.equal(today.version.writePrecondition, true);
+  // The runtime's step 2: the platform says filledBy "system" and no longer derived.
+  const wide = JSON.parse(JSON.stringify(mdm)) as { record: { fields: Record<string, Record<string, unknown>> } };
+  for (const key of ['id', 'version']) {
+    delete wide.record.fields[key].derived;
+    wide.record.fields[key].filledBy = 'system';
+  }
+  const moved = buildRole(wide as unknown as MdmOntology, {}).record.fields;
+  for (const key of ['id', 'version']) {
+    assert.equal(moved[key].filledBy, 'system', key);
+    assert.equal('derived' in moved[key], false, key);
+    assert.equal(moved[key].required, true, key);
+  }
+  assert.equal(moved.version.writePrecondition, true);
+});

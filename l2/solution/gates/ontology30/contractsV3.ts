@@ -842,8 +842,8 @@ function normalizeRoleRecord(
   const platformId = mdm.record.fields.id;
   const platformVersion = mdm.record.fields.version;
   const out: Record<string, FieldDraftV3> = {
-    id: { ...fromPlatform(platformId), derived: true, required: true },
-    version: { ...fromPlatform(platformVersion), derived: true, required: true },
+    id: { ...fromPlatform(platformId), required: true },
+    version: { ...fromPlatform(platformVersion), required: true },
   };
   normalizations.push({ kind: 'derivedFromPlatform', entityId, detail: 'record.fields.id, record.fields.version' });
 
