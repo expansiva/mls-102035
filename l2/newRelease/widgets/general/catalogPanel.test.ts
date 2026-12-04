@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { CatalogCardOverride } from '/_102035_/l2/newRelease/catalog/card.js';
 import type { CatalogExportRecord, CatalogProposedCard } from '/_102035_/l2/newRelease/catalog/client.js';
 
 const documentStub = globalThis.document as Document;
@@ -73,7 +74,7 @@ function templateText(value: unknown): string {
     const template = value as { strings: string[]; values: unknown[] };
     return template.strings.reduce((text, part, index) => text + part + templateText(template.values[index]), '');
   }
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
 }
 
 test('panel actions use the real version and block sharing during an implementation', () => {
@@ -155,7 +156,7 @@ test('the card starts from the legacy draft, saves during implementation, and re
     openCard(event: Event): Promise<void>;
     saveCard(): Promise<void>;
     exportCard(): Promise<void>;
-    updateCard(change: { category: 'operations' }): void;
+    updateCard(change: CatalogCardOverride): void;
     canExport: boolean;
   };
   const editor = view as unknown as Editor;
@@ -190,12 +191,31 @@ test('the card starts from the legacy draft, saves during implementation, and re
   assert.equal(editor.canExport, false);
   assert.equal(fetch.mock.callCount(), 0);
   assert.equal(files[defsKey], undefined);
+  for (const title of ['', ' \t ']) {
+    editor.updateCard({ title });
+    for (const [language, message] of [
+      ['en', 'Enter a title.'], ['pt-BR', 'Informe um título.'], ['es', 'Introduce un título.'],
+    ]) {
+      view.language = language;
+      const markup = templateText(view.render());
+      assert.ok(markup.includes(message));
+      assert.match(markup, /type="button" \?disabled=true/);
+    }
+    await editor.saveCard();
+    assert.equal(files[defsKey], undefined);
+  }
+  view.language = 'en';
+  editor.updateCard({ title: 'Desk visits', summary: '', description: '', keywords: [], countries: [], languages: [] });
+  assert.match(templateText(view.render()), /type="button" \?disabled=false/);
   await editor.saveCard();
   assert.doesNotMatch(files[defsKey].content!, /"category"/);
+  assert.match(files[defsKey].content!, /"countries": \[\]/);
+  assert.match(files[defsKey].content!, /"languages": \[\]/);
   assert.equal(editor.canExport, false);
+  assert.match(templateText(view.render()), /type="submit"[^>]*>Send for approval/);
 
   view.implementationActive = true;
-  editor.updateCard({ category: 'operations' });
+  editor.updateCard({ category: 'operations', summary: undefined, description: undefined, countries: undefined, languages: undefined });
   await editor.saveCard();
   assert.match(files[defsKey].content!, /^\/\/\/ <mls fileReference="_102047_\/l4\/fieldDesk\/catalog.defs.ts"/);
   assert.deepEqual(JSON.parse(files[defsKey].content!.split('export const definition = ')[1]!.replace(/;\s*$/, '')), {

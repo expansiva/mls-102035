@@ -229,15 +229,17 @@ export class CatalogPanel102035 extends StateLitElement {
   }
 
   private get canExport() {
-    return catalogPanelActions(this.version, this.implementationActive).share && !!this.savedCategory && !this.dirty;
+    return catalogPanelActions(this.version, this.implementationActive).share && !!this.savedCategory && !this.dirty
+      && !!buildCatalogCard(this.cardInput).card.title.trim();
   }
 
   private async saveCard() {
     if (!this.draft || this.cardBusy || !this.isConnected || !catalogPanelActions(this.version, this.implementationActive).edit) return;
+    const card = buildCatalogCard(this.cardInput).card;
+    if (!card.title.trim()) return;
     this.cardFeedback = undefined;
     this.missing = [];
     this.cardBusy = true;
-    const card = buildCatalogCard(this.cardInput).card;
     try {
       await saveCatalogCard(this.project, this.moduleName, card);
       this.savedCategory = card.category;
@@ -255,7 +257,6 @@ export class CatalogPanel102035 extends StateLitElement {
     this.cardFeedback = undefined;
     const { card, missing } = buildCatalogCard(this.cardInput);
     this.missing = missing.map(field => missingFieldMessage[field]);
-    if (!card.title.trim()) this.missing.push('titleRequired');
     if (!card.countries.length) this.missing.push('countriesRequired');
     if (!card.languages.length) this.missing.push('languagesRequired');
     if (this.missing.length) return;
@@ -318,6 +319,7 @@ export class CatalogPanel102035 extends StateLitElement {
 
   private renderCard() {
     const card = buildCatalogCard(this.cardInput).card;
+    const titleMissing = !card.title.trim();
     return html`
       <details @toggle=${this.openCard}>
         <summary>${this.message('edit')}</summary>
@@ -341,7 +343,7 @@ export class CatalogPanel102035 extends StateLitElement {
               ${this.listField('countries', card.countries)}
               ${this.listField('languages', card.languages)}
               <div class="catalog-panel__actions">
-                <button class="nr-button nr-button--secondary" type="button" @click=${() => void this.saveCard()}>${this.message('save')}</button>
+                <button class="nr-button nr-button--secondary" type="button" ?disabled=${titleMissing} @click=${() => void this.saveCard()}>${this.message('save')}</button>
                 <button class="nr-button nr-button--primary" type="submit" ?disabled=${!this.canExport}>${this.message('send')}</button>
               </div>
             </fieldset>
@@ -349,6 +351,7 @@ export class CatalogPanel102035 extends StateLitElement {
         ` : nothing}
         <div role="status">
           ${this.implementationActive ? html`<p>${this.message('locked')}</p>` : nothing}
+          ${this.draft && titleMissing ? html`<p>${this.message('titleRequired')}</p>` : nothing}
           ${this.draft && (!this.savedCategory || this.dirty) ? html`<p>${this.message('fillCard')}</p>` : nothing}
           ${this.missing.map(key => html`<p>${this.message(key)}</p>`)}
           ${this.cardBusy ? html`<p>${this.message('loading')}</p>` : nothing}

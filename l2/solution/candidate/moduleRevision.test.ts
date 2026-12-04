@@ -92,9 +92,16 @@ test('the current L4 identity is stable, read-only, and matches the base capture
     assert.equal(fixture.writes(), 0);
     assert.equal(await readActiveL4Change(project, moduleName), null);
 
-    fixture.add({ project, level: 4, folder: moduleName, shortName: 'catalog', extension: '.defs.ts' }, 'export const definition = {};');
+    const { card } = buildCatalogCard({
+      ...catalogCardInputFromL4(fixture.sources.map(item => ({ relativePath: item.path, content: item.source }))),
+      card: { title: 'Fixture catalog card' },
+    });
+    await saveCatalogCard(project, moduleName, card);
+    assert.equal((await loadCatalogCard(project, moduleName)).draft.title, 'Fixture catalog card');
     assert.equal(await readCurrentL4ReleaseId(project, moduleName), first);
-    assert.equal(fixture.writes(), 0);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    const catalogKey = `${project}:4:${moduleName}:catalog.defs.ts`;
+    assert.deepEqual([...fixture.contents].filter(([key]) => key !== catalogKey), before);
 
     const { path, source } = fixture.sources[0]!;
     fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), `${source}// current edit\n`);
