@@ -8,6 +8,7 @@ import {
   verifyCandidateModule,
   type CandidateOracleExtras,
 } from '/_102035_/l2/solution/candidate/moduleVerification.js';
+import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { promptHoldSummary, promptTwinSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_RULES, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
@@ -388,9 +389,9 @@ export function buildNrpRepairHumanPrompt(
     parts.push(nrpOccupiedSignatureBlock(catalog, twinActors(issues)));
   }
   if (shape) {
-    parts.push(`${shape.rule}\nSibling ${shape.file.id} (reference only):\n${JSON.stringify(shape.file.artifact)}`);
+    parts.push(`${shape.rule}\nSibling ${shape.file.id} (reference only):\n${nrpJsonValueBlock(shape.file.artifact)}`);
   }
-  parts.push(`Files:\n${files.map(file => `${file.id}\n${JSON.stringify(file.artifact)}`).join('\n')}`);
+  parts.push(`Files:\n${files.map(file => `${file.id}\n${nrpJsonValueBlock(file.artifact)}`).join('\n')}`);
   return parts.join('\n\n');
 }
 
@@ -469,7 +470,8 @@ pointer is an RFC 6901 pointer. add on a list ends with /- or with an index from
 value is the JSON value at the pointer: an object, list, text, number, boolean, or null, not a text that contains JSON. It is read for set, add, and create; for create it is the whole new file as an object. expected is the current JSON value at the pointer, written the same way; it is read for set and remove and must match the file. In the other cases the field is ignored and is null.
 A twin error asks you to extend the journey that already existed with what the request adds, and to remove the redundant file. Change the actor, the entity, or the operations only when the request is about something different; an act step that applies a transition counts with that transition, so journeys that apply different transitions of one entity are not twins. A uniqueness error asks you to change the cited file or remove the redundant one.
 A reference error asks you to create or correct the file the error names.
-An error that is not about the index is not fixed by editing only the index.`;
+An error that is not about the index is not fixed by editing only the index.
+${NRP_JSON_FENCE_NOTE}`;
 
 export function buildNrpRepairTool(): mls.msg.LLMTool {
   return createNs4FlexibleWorkerTool(

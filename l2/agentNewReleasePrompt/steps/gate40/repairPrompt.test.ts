@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stripNrpFences } from '/_102035_/l2/agentNewReleasePrompt/helpers/fenceStrip.test.js';
 import { repairHumanPrompt } from '/_102035_/l2/agentNewReleasePrompt/steps/gate40/gate40.js';
 import {
   comprasBase,
@@ -87,4 +88,15 @@ void test('without an error that cites another file and without new ids the repa
   const now = repairCases((cursor, base, siblings) => repairHumanPrompt(cursor, base, siblings));
   assert.deepEqual(Object.keys(now).sort(), Object.keys(GOLDEN).sort());
   for (const name of Object.keys(GOLDEN)) assert.equal(now[name], GOLDEN[name], name);
+});
+
+void test('without the two fence lines of each block the repair prompts are byte for byte the ones before the JSON blocks of l4_p4_279', () => {
+  const before = JSON.parse(readFileSync(join(HERE, 'fixtures/beforeFence/repairPromptGolden.json'), 'utf8')) as Record<string, string>;
+  assert.deepEqual(Object.keys(before).sort(), Object.keys(GOLDEN).sort());
+  for (const name of Object.keys(before)) {
+    assert.notEqual(GOLDEN[name], before[name], `${name} now has its blocks`);
+    assert.equal(stripNrpFences(GOLDEN[name]), before[name], name);
+  }
+  const recorded = JSON.parse(readFileSync(join(HERE, 'fixtures/beforeFence/recordedRepair.json'), 'utf8')) as Recorded;
+  assert.equal(stripNrpFences(RECORDED.human), recorded.human);
 });

@@ -25,6 +25,7 @@ import {
   type Ns5IntegrationItem,
 } from '/_102035_/l2/solution/types.js';
 import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import {
   NRP_ARTIFACT_KINDS,
@@ -115,7 +116,8 @@ value is the JSON value at the pointer: an object, list, text, number, boolean, 
 create adds a journey file or an ontology entity when Creates lists that id, or when this same list adds that id to the index. Its pointer is empty and its value is the whole new file as an object. When the message includes a sibling, the new file uses that shape. The sibling is a reference, not an example module.
 Change only what the request requires. Keep every other value.
 When the message lists marked texts, rewrite only those texts so they no longer cite the named item.
-Do not invent an example module.`;
+Do not invent an example module.
+${NRP_JSON_FENCE_NOTE}`;
 
 export interface NrpEditFile {
   id: string;
@@ -143,15 +145,15 @@ export function buildNrpEditHumanPrompt(
   const lines = [
     `Kind: ${kind}`,
     `Intent: ${triage.intent || ''}`,
-    `Targets: ${JSON.stringify(triage.targets)}`,
-    `Creates: ${JSON.stringify(creates)}`,
+    `Targets:\n${nrpJsonValueBlock(triage.targets)}`,
+    `Creates:\n${nrpJsonValueBlock(creates)}`,
     `Request:\n${request}`,
   ];
   if (triage.newIds?.length) {
     lines.push(`New ids (use exactly these ids; do not invent another for the same thing):\n${triage.newIds.map(item => `${item.id} — ${item.kind}, declared in ${item.owner}`).join('\n')}`);
   }
   if (marked.length) {
-    lines.push(`Marked texts:\n${marked.map(mark => `${mark.path} — adjust the text so it does not cite ${mark.item}: ${JSON.stringify(mark.text)}`).join('\n')}`);
+    lines.push(`Marked texts:\n${marked.map(mark => `${mark.path} — adjust the text so it does not cite ${mark.item}:\n${nrpJsonValueBlock(mark.text)}`).join('\n')}`);
   }
   lines.push(`Allowed files:\n${files.map(file => `${file.id} — ${nrpFileReason(file, kind, marked, creates)}`).join('\n')}`);
   if (kind === 'journeys' && creates.length) {
@@ -164,12 +166,12 @@ export function buildNrpEditHumanPrompt(
   if (kind === 'workflows') lines.push(NS5_WORKFLOW_RECEIVES_FORM, NRP_WORKFLOW_EFFECTS_SHAPE);
   if (creates.length && reference) {
     const rule = kind === 'journeys' ? NRP_JOURNEY_SHAPE : NRP_ONTOLOGY_SHAPE;
-    lines.push(`${rule}\nSibling ${reference.id} (reference only; do not edit it unless it is an allowed file):\n${JSON.stringify(reference.artifact)}`);
+    lines.push(`${rule}\nSibling ${reference.id} (reference only; do not edit it unless it is an allowed file):\n${nrpJsonValueBlock(reference.artifact)}`);
   }
   if (editErrors.length) {
     lines.push(`Previous operations were refused:\n${editErrors.join('\n')}\nSubmit a corrected list. The request is unchanged.`);
   }
-  lines.push(`Files:\n${files.map(file => `${file.id}\n${JSON.stringify(file.artifact)}`).join('\n')}`);
+  lines.push(`Files:\n${files.map(file => `${file.id}\n${nrpJsonValueBlock(file.artifact)}`).join('\n')}`);
   return lines.join('\n\n');
 }
 

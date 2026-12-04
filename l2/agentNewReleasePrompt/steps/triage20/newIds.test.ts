@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lintToolSchema } from '/_102025_/l2/toolSchemaLint.js';
+import { stripNrpFences } from '/_102035_/l2/agentNewReleasePrompt/helpers/fenceStrip.test.js';
 import {
   NRP_ARTIFACT_KINDS,
   NRP_NEW_ID_KINDS,
@@ -86,6 +87,16 @@ void test('without new ids the triage result and the edit prompts are byte for b
   const actual = noNewIdsOutputs();
   assert.deepEqual(Object.keys(actual), Object.keys(expected));
   for (const key of Object.keys(expected)) assert.equal(actual[key], expected[key], key);
+});
+
+void test('proof (d) of l4_p4_275 after the JSON blocks: without the two fence lines of each block the edit prompts are byte for byte the ones before them', () => {
+  const before = JSON.parse(readFileSync(path.join(HERE, 'fixtures/beforeFence/noNewIdsPrompts.json'), 'utf8')) as Record<string, string>;
+  const actual = noNewIdsOutputs();
+  assert.equal(Object.keys(before).length, 2 * NRP_ARTIFACT_KINDS.length);
+  for (const key of Object.keys(before)) {
+    assert.notEqual(actual[key], before[key], `${key} now has its blocks`);
+    assert.equal(stripNrpFences(actual[key]), before[key], key);
+  }
 });
 
 const created = [

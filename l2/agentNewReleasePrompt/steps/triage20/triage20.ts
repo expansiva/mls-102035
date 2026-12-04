@@ -5,6 +5,7 @@ import { loadNrpArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/art
 import { buildNrpIndex, type NrpCompactIndex, type NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import { displayPath, pipelineJsonFileForProject, setModuleRoot, writeJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import { promptHoldSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { settleNrpScalarMarks } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
@@ -146,10 +147,11 @@ How a request in the user's own words becomes a specification change:
 - When unsure which of these the user means, pick the most probable one, apply it and record the choice in assumptions. Ask only in the cases of the clarification line above.
 - The index lists the journeys and grants that exist today per actor; use it so you do not duplicate a screen or grant.
 
-Do not restate the index. Do not invent an example module.`;
+Do not restate the index. Do not invent an example module.
+${NRP_JSON_FENCE_NOTE}`;
 
 export function buildNrpTriageHumanPrompt(request: string, index: NrpCompactIndex): string {
-  return `Request:\n${request}\n\nIndex:\n${JSON.stringify(index)}`;
+  return `Request:\n${request}\n\nIndex:\n${nrpJsonValueBlock(index)}`;
 }
 
 export function buildNrpTriageTool(): mls.msg.LLMTool {
