@@ -1,0 +1,55 @@
+{
+  "$id": "https://collab.codes/schemas/agentImproveSolution/suggestions/2026-12-03-improve-suggestions-v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["suggestions"],
+  "properties": {
+    "suggestions": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "At most 10 suggestions, the best first. An empty list is a valid answer when nothing is missing.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["priority", "title", "value", "basis", "requestQuote", "change"],
+        "properties": {
+          "priority": {
+            "type": "string",
+            "enum": ["must", "should", "could", "wont"],
+            "description": "MoSCoW priority. must only with basis request or essential."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Short title, in the language of the module."
+          },
+          "value": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["gain", "who", "example"],
+            "properties": {
+              "gain": { "type": "string", "minLength": 1, "description": "What the person gains. One sentence, in the language of the module." },
+              "who": { "type": "string", "minLength": 1, "description": "Who benefits: the actor or role. In the language of the module." },
+              "example": { "type": "string", "minLength": 1, "description": "One concrete situation where the change helps. One sentence, in the language of the module." }
+            }
+          },
+          "basis": {
+            "type": "string",
+            "enum": ["request", "essential", "idea"],
+            "description": "request: the request asks for it and the module lacks it. essential: without it the module does not work as a market system. idea: anything else."
+          },
+          "requestQuote": {
+            "type": "string",
+            "description": "A passage copied word for word from the request. Empty string when basis is not request."
+          },
+          "change": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What enters the module: the entity, field, journey, rule or access grant, in one or two concrete sentences, in the language of the module."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "flexible",
+  "status": "completed",
+  "stepId": -1,
+  "interaction": null,
+  "nextSteps": null,
+  "result": "Market systems for purchasing keep a record of each request with who opened it and when, the supplier catalog with agreed prices, the order with its lines, and a goods receipt that can be partial. A request goes through states (draft, sent, approved, rejected) and the approver gives a reason when rejecting. Users search by product, supplier, status and period. Text fields have length limits. Warehouse staff see only orders and receipts. Common in market systems: reminders of late deliveries and a monthly total per supplier.",
+  "webUsed": true
+}

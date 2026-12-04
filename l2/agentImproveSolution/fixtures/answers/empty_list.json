@@ -1,0 +1,10 @@
+{
+  "type": "flexible",
+  "status": "completed",
+  "stepId": -1,
+  "interaction": null,
+  "nextSteps": null,
+  "result": {
+    "suggestions": []
+  }
+}

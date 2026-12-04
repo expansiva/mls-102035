@@ -1,0 +1,285 @@
+/// <mls fileReference="_102035_/l2/agentImproveSolution/steps/write40/write40.test.ts" enhancement="_blank" />
+
+// No model is called here. The suggestion lists are the ones recorded by hand in `fixtures/answers`.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
+import { afterPromptStep, beforePromptStep } from '/_102035_/l2/agentImproveSolution/agentImproveSolution.js';
+import { MODULE, installImproveHost, recordedAnswer, storWrites, storedText } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
+import { createMoscow30Step } from '/_102035_/l2/agentImproveSolution/steps/moscow30/moscow30.js';
+import type { ImproveSuggestion } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
+import {
+  IMPROVE_RUN_SCHEMA_VERSION,
+  buildMustRequest,
+  deriveImproveRunId,
+  type ImproveRunRecord,
+} from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
+import { createWrite40Step, improveRunFiles } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
+import { moduleFile, setModuleRoot } from '/_102035_/l2/solution/fs.js';
+
+const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
+const DIRECTION = 'make the module complete';
+const INVOCATION = JSON.stringify({ moduleName: MODULE, direction: DIRECTION });
+const PROJECT = 102047;
+const TASK_PK = 'task/#2026-12-03T10:20:30.456Z';
+const RESEARCH_CALLS = ['provider: collab-llm model:model-r alias:reasoning_max inputTokens:10 outputTokens:5 cost:$0.0010 llmTime: 1s'];
+const SUGGEST_CALLS = ['provider: collab-llm model:model-s alias:reasoning_max inputTokens:100 outputTokens:50 cost:$0.0100 llmTime: 3s'];
+const TRACE = [
+  'provider: collab-llm model:model-s alias:reasoning_max user:\'u1\' inputTokens:100 outputTokens:50 cost:$0.0100 llmTime: 3s',
+];
+
+function acceptedList(): ImproveSuggestion[] {
+  return (recordedAnswer('accepted') as { result: { suggestions: ImproveSuggestion[] } }).result.suggestions;
+}
+
+function anchor(planId: string, result: Record<string, unknown>): unknown {
+  return {
+    type: 'result', stepId: 5, status: 'completed', interaction: null, nextSteps: [], stepTitle: planId,
+    result: JSON.stringify(result), planning: { planId, dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
+  };
+}
+
+function researchAnchor(): unknown {
+  return anchor('research20-done', {
+    moduleName: MODULE, research: 'Notes.', web: { requested: true, usedReportedByModel: false }, calls: RESEARCH_CALLS,
+  });
+}
+
+function suggestAnchor(list: readonly unknown[]): unknown {
+  return anchor('moscow30-done', {
+    moduleName: MODULE, direction: DIRECTION, userLanguage: 'pt-BR', suggestions: list, calls: SUGGEST_CALLS,
+  });
+}
+
+function taskContext(anchors: unknown[], pk: string | undefined = TASK_PK, orderAt = '20261203102030.001'): mls.msg.ExecutionContext {
+  return {
+    message: { threadId: 'thread', orderAt, content: '' },
+    task: { PK: pk, iaCompressed: { nextSteps: [{ type: 'agent', stepId: 1, status: 'in_progress', interaction: null, nextSteps: anchors }] } },
+    isTest: true,
+  } as unknown as mls.msg.ExecutionContext;
+}
+
+function parent(): mls.msg.AIAgentStep {
+  return {
+    type: 'agent', stepId: 1, interaction: null, nextSteps: [], status: 'in_progress',
+    agentName: 'agentImproveSolution', stepTitle: 'Improve', prompt: '', rags: [],
+    planning: { planId: 'root', dependsOn: [], executionMode: 'sequential', executionHost: 'client' },
+  };
+}
+
+function write40Step(): mls.msg.AIAgentStep { return { ...createWrite40Step(INVOCATION), stepId: 9 }; }
+
+function lastStatus(intents: mls.msg.AgentIntent[]): mls.msg.AgentIntentUpdateStatus {
+  const last = intents[intents.length - 1];
+  assert.equal(last.type, 'update-status');
+  return last as mls.msg.AgentIntentUpdateStatus;
+}
+
+function planted(intents: mls.msg.AgentIntent[]): mls.msg.AIPayload[] {
+  return (intents.filter(item => item.type === 'add-step') as mls.msg.AgentIntentAddStep[]).map(item => item.step);
+}
+
+const FOLDER = `${MODULE}/pipeline/improve`;
+const jsonInfo = (runId: string) => ({ project: PROJECT, level: 4, folder: FOLDER, shortName: runId, extension: '.json' });
+const requestInfo = (runId: string) => ({ project: PROJECT, level: 4, folder: FOLDER, shortName: runId, extension: '.request.txt' });
+
+void test('the runId comes from the task id: letters and digits only, no dot, stable, different for another task', () => {
+  const id = deriveImproveRunId(TASK_PK, '20261203102030.001');
+  assert.equal(id, 'r20261203T102030456Z');
+  assert.match(id, /^r[A-Za-z0-9]+$/u);
+  assert.equal(id.includes('.'), false);
+  assert.equal(id, deriveImproveRunId(TASK_PK, '20261203102030.001'), 'the same task gives the same id');
+  assert.equal(id, deriveImproveRunId(TASK_PK, 'another'), 'the task wins over the message');
+  assert.notEqual(id, deriveImproveRunId('task/#2026-12-03T10:20:31.000Z', '20261203102030.001'));
+  assert.equal(deriveImproveRunId('task/#abc-123', undefined), 'rabc123');
+  // No task: the message orderAt, with its dot removed.
+  assert.equal(deriveImproveRunId(undefined, '20261203102030.001'), 'r20261203102030001');
+  assert.equal(deriveImproveRunId('', '20261203102030.002'), 'r20261203102030002');
+  assert.throws(() => deriveImproveRunId(undefined, ''), /cannot name the run/u);
+  assert.throws(() => deriveImproveRunId('task/#', undefined), /cannot name the run/u);
+  assert.ok(deriveImproveRunId(`task/#${'a'.repeat(200)}`, undefined).length <= 64);
+});
+
+void test('writes the two files from an accepted list, and nothing else', async () => {
+  const files = installImproveHost();
+  const list = acceptedList();
+  const before = Object.keys(files).sort();
+  const contentBefore = new Map(Object.entries(files).map(([key, file]) => [key, file.content]));
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(list)]), parent(), write40Step(), 6);
+
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const after = Object.keys(files).sort();
+  assert.deepEqual(after.filter(key => !before.includes(key)), [
+    `${PROJECT}_4_${FOLDER}/${runId}.json`,
+    `${PROJECT}_4_${FOLDER}/${runId}.request.txt`,
+  ].sort());
+  // Every stor call of the step is on one of those two files (a new file is created, then given its content): nothing of the module was rewritten.
+  const touched = [...new Set(storWrites.map(line => line.replace(/^(add|set) /u, '')))].sort();
+  assert.deepEqual(touched, [`${PROJECT}_4_${FOLDER}/${runId}.json`, `${PROJECT}_4_${FOLDER}/${runId}.request.txt`].sort());
+  assert.equal(storWrites.filter(line => line.startsWith('add ')).length, 2);
+  for (const [key, content] of contentBefore) assert.equal(files[key].content, content, key);
+
+  const record = JSON.parse(storedText(files, jsonInfo(runId))) as ImproveRunRecord;
+  assert.equal(record.schemaVersion, IMPROVE_RUN_SCHEMA_VERSION);
+  assert.equal(record.runId, runId);
+  assert.equal(record.moduleName, MODULE);
+  assert.equal(record.direction, DIRECTION);
+  assert.equal(record.userLanguage, 'pt-BR');
+  assert.deepEqual(record.modelCalls, { research20: RESEARCH_CALLS, moscow30: SUGGEST_CALLS });
+  assert.deepEqual(record.web, { requested: true, usedReportedByModel: false });
+  assert.equal('repairAttempts' in record, false);
+  assert.deepEqual(record.suggestions, list, 'the whole list, equal to the input');
+  assert.equal(record.suggestions.length, 4);
+
+  // Only the Musts of the list: the first two. The request line is the change, then the passage of the request when there is one.
+  const must = list.filter(item => item.priority === 'must');
+  assert.equal(must.length, 2);
+  const expected = `- ${must[0].change} [request: "${must[0].requestQuote}"]\n- ${must[1].change}\n`;
+  assert.equal(storedText(files, requestInfo(runId)), expected);
+  const text = storedText(files, requestInfo(runId));
+  assert.equal(text.trimEnd().split('\n').length, 2, 'one line per Must');
+  for (const other of list.filter(item => item.priority !== 'must')) {
+    assert.equal(text.includes(other.change), false, other.title);
+    assert.equal(text.includes(other.title), false, other.title);
+  }
+  assert.equal(text.includes(must[1].title), false, 'the title is not in the request');
+
+  // The step is completed, and the done anchor says where the files are.
+  const status = lastStatus(intents);
+  assert.equal(status.status, 'completed');
+  assert.equal(status.stepId, 9);
+  assert.equal(status.hookSequential, 6);
+  assert.equal(status.cleaner, 'input_output');
+  assert.match(String(status.traceMsg), new RegExp(`4 suggestions, 2 must; wrote l4/${FOLDER}/${runId}\\.json and l4/${FOLDER}/${runId}\\.request\\.txt`, 'u'));
+  const steps = planted(intents);
+  assert.equal(steps.length, 1);
+  assert.equal((steps[0] as mls.msg.AIResultStep).planning?.planId, 'write40-done');
+  assert.deepEqual(JSON.parse((steps[0] as mls.msg.AIResultStep).result), {
+    moduleName: MODULE, runId,
+    files: { json: `l4/${FOLDER}/${runId}.json`, request: `l4/${FOLDER}/${runId}.request.txt` },
+    suggestions: 4, musts: 2,
+  });
+});
+
+void test('a list with no Must gives an empty request.txt, and the analysis is written all the same', async () => {
+  const files = installImproveHost();
+  const list = acceptedList().filter(item => item.priority !== 'must');
+  assert.equal(list.length, 2);
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(list)]), parent(), write40Step(), 6);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  assert.equal(storedText(files, requestInfo(runId)), '');
+  assert.deepEqual((JSON.parse(storedText(files, jsonInfo(runId))) as ImproveRunRecord).suggestions, list);
+  assert.match(String(lastStatus(intents).traceMsg), /0 must/u);
+  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 0);
+  assert.equal(buildMustRequest([]), '');
+});
+
+void test('an empty list is written too; Should, Could and Wont never reach the request', async () => {
+  const files = installImproveHost();
+  await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor([])]), parent(), write40Step(), 6);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  assert.deepEqual((JSON.parse(storedText(files, jsonInfo(runId))) as ImproveRunRecord).suggestions, []);
+  assert.equal(storedText(files, requestInfo(runId)), '');
+  const base = acceptedList()[0];
+  const mixed = (['must', 'should', 'could', 'wont'] as const).map(priority => ({ ...base, priority, change: `change ${priority}`, requestQuote: '' }));
+  assert.equal(buildMustRequest(mixed), '- change must\n');
+});
+
+void test('a line break inside a field does not split a Must; the rest of the text is as the model wrote it', () => {
+  const base = acceptedList()[0];
+  const text = buildMustRequest([
+    { ...base, priority: 'must', change: 'Line one.\r\nLine  two\n\n  line three.', requestQuote: 'quote a\nquote  b' },
+    { ...base, priority: 'must', change: 'Second.', basis: 'essential', requestQuote: '' },
+  ]);
+  assert.equal(text, '- Line one. Line  two line three. [request: "quote a quote  b"]\n- Second.\n');
+  assert.equal(text.trimEnd().split('\n').length, 2);
+});
+
+void test('the files land in the canonical folder even when a candidate root is set, and tobe/plan is not touched', async () => {
+  const files = installImproveHost();
+  setModuleRoot(MODULE, `${MODULE}/tobe/plan`);
+  await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(acceptedList())]), parent(), write40Step(), 6);
+  assert.ok(storWrites.length > 0 && storWrites.every(line => line.includes(`${PROJECT}_4_${FOLDER}/`)));
+  assert.equal(Object.keys(files).some(key => key.includes('/tobe/')), false);
+  const info = improveRunFiles(PROJECT, MODULE, 'rX');
+  assert.equal(info.json.folder, FOLDER);
+  assert.equal(info.request.folder, FOLDER);
+  assert.equal(info.json.shortName.includes('.'), false);
+  assert.equal(info.request.shortName.includes('.'), false);
+  // The module file the loader reads is still the canonical one.
+  setModuleRoot(MODULE, null);
+  assert.equal(moduleFile(MODULE).folder, MODULE);
+});
+
+void test('a re-run in the same task overwrites its own two files; another task writes two others', async () => {
+  const files = installImproveHost();
+  const ctx = taskContext([researchAnchor(), suggestAnchor(acceptedList())]);
+  await beforePromptStep(META, ctx, parent(), write40Step(), 6);
+  const count = Object.keys(files).length;
+  await beforePromptStep(META, ctx, parent(), write40Step(), 7);
+  assert.equal(Object.keys(files).length, count);
+  storWrites.length = 0;
+  await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(acceptedList())], 'task/#second'), parent(), write40Step(), 6);
+  assert.equal(Object.keys(files).length, count + 2);
+});
+
+void test('without an anchor, or with an unreadable list, the step fails and writes nothing', async () => {
+  const files = installImproveHost();
+  const before = Object.keys(files).length;
+  const noSuggestions = await beforePromptStep(META, taskContext([researchAnchor()]), parent(), write40Step(), 6);
+  assert.equal(lastStatus(noSuggestions).status, 'failed');
+  assert.match(String(lastStatus(noSuggestions).traceMsg), /needs the moscow30-done and research20-done anchors/u);
+  const noResearch = await beforePromptStep(META, taskContext([suggestAnchor(acceptedList())]), parent(), write40Step(), 6);
+  assert.equal(lastStatus(noResearch).status, 'failed');
+  const unreadable = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor([{ priority: 'urgent' }])]), parent(), write40Step(), 6);
+  assert.equal(lastStatus(unreadable).status, 'failed');
+  assert.match(String(lastStatus(unreadable).traceMsg), /does not hold a list of suggestions/u);
+  const noName = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(acceptedList())], '', ''), parent(), write40Step(), 6);
+  assert.equal(lastStatus(noName).status, 'failed');
+  assert.match(String(lastStatus(noName).traceMsg), /cannot name the run/u);
+  assert.equal(Object.keys(files).length, before);
+  assert.deepEqual(storWrites, []);
+  assert.equal(noName.some(item => item.type === 'add-step'), false);
+});
+
+void test('write40 has no after hook', async () => {
+  installImproveHost();
+  const answered = { ...write40Step(), interaction: { input: [], cost: 0, trace: TRACE, payload: [] } } as mls.msg.AIAgentStep;
+  assert.deepEqual(await afterPromptStep(META, taskContext([]), parent(), answered, 1), []);
+});
+
+void test('moscow30 plants write40 when its answer is read as a list; the chain writes the files', async () => {
+  const files = installImproveHost();
+  const answer = (step: mls.msg.AIAgentStep, name: string): mls.msg.AIAgentStep => ({
+    ...step, stepId: 7, interaction: { input: [], cost: 0, trace: TRACE, payload: [recordedAnswer(name) as mls.msg.AIPayload] },
+  });
+  const moscowAnchor = anchor('research20-done', { moduleName: MODULE, research: 'Notes.', web: { requested: true, usedReportedByModel: true }, calls: RESEARCH_CALLS });
+
+  const first = await afterPromptStep(META, taskContext([moscowAnchor]), parent(), answer({ ...createMoscow30Step(INVOCATION) }, 'accepted'), 4);
+  const firstSteps = planted(first);
+  assert.deepEqual(firstSteps.map(step => step.planning?.planId), ['moscow30-done', 'write40']);
+  assert.equal(lastStatus(first).status, 'completed');
+  const next = firstSteps[1] as mls.msg.AIAgentStep;
+  assert.equal(next.type, 'agent');
+  assert.equal(next.agentName, 'agentImproveSolution');
+  assert.deepEqual(next.planning?.dependsOn, ['moscow30-done']);
+  assert.equal(next.prompt, INVOCATION);
+
+  // An answer that is not a list plants no write40 (and no repair).
+  const refused = await afterPromptStep(META, taskContext([moscowAnchor]), parent(), answer({ ...createMoscow30Step(INVOCATION) }, 'not_a_list'), 4);
+  assert.deepEqual(planted(refused), []);
+
+  // The planted step, run on the anchors the engine would have, writes the two files with the same list.
+  const done = planted(first)[0];
+  const ctx = taskContext([moscowAnchor, { ...(done as object), stepId: 8 }]);
+  const written = await beforePromptStep(META, ctx, parent(), { ...next, stepId: 10 }, 6);
+  assert.equal(lastStatus(written).status, 'completed');
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const record = JSON.parse(storedText(files, jsonInfo(runId))) as ImproveRunRecord;
+  assert.deepEqual(record.suggestions, acceptedList());
+  assert.deepEqual(record.web, { requested: true, usedReportedByModel: true });
+  assert.equal(record.modelCalls.moscow30.length, 1);
+  assert.ok(record.modelCalls.moscow30[0].startsWith('provider: collab-llm model:model-s alias:reasoning_max'));
+  assert.equal(record.modelCalls.moscow30[0].includes('user:'), false, 'the user id is not kept');
+});

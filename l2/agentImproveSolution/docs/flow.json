@@ -1,0 +1,190 @@
+{
+  "flowId": "agentImproveSolution",
+  "schemaVersion": "2026-12-03-improve-flow-v4",
+  "status": "entry10-context10-research20-moscow30-write40",
+  "visibility": "private",
+  "description": "Read a generated module, research what market systems of its kind have, suggest prioritized improvements (MoSCoW) and write the analysis and the text of a New Release request with the Must items. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
+  "invocation": {
+    "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"}",
+    "project": "Required from mls.actualProject",
+    "direction": "Optional text. Missing or blank means: make the module complete",
+    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan. The only files it writes are the two of write40, in l4/<module>/pipeline/improve."
+  },
+  "contextRule": {
+    "whole": [
+      "module",
+      "ontology index",
+      "ontology entities",
+      "rules",
+      "access",
+      "workflows",
+      "integration"
+    ],
+    "summary": {
+      "journeys": "journeyId, actorRef, goal and steps, each step as kind:entity:effect; the effect segment is empty when the step has none"
+    },
+    "request": "module.sourcePrompt and module.userLanguage",
+    "limitChars": 600000,
+    "overLimit": "entities also go as a summary: entityId, title and first-level field ids; nothing else is cut",
+    "persistence": "The task record keeps only the measure (characters, counts, characters per part). A step that needs the context (moscow30) builds it again, with the same function, from the canonical files."
+  },
+  "executableSteps": [
+    {
+      "id": "entry10",
+      "agentName": "agentImproveSolution",
+      "kind": "deterministic",
+      "modelAlias": null,
+      "dependsOn": [],
+      "doneAnchor": "entry10-done",
+      "reads": [
+        "canonical l4/<module>/module.defs.ts (exists)"
+      ],
+      "writes": [],
+      "goal": "Check the invocation and that the module exists."
+    },
+    {
+      "id": "context10",
+      "agentName": "agentImproveSolution",
+      "kind": "deterministic",
+      "modelAlias": null,
+      "dependsOn": [
+        "entry10-done"
+      ],
+      "doneAnchor": "context10-done",
+      "reads": [
+        "canonical l4/<module>/*.defs.ts"
+      ],
+      "writes": [
+        "the measure of the context in the step result"
+      ],
+      "goal": "Build the analysis context in code, record its size and plant research20."
+    },
+    {
+      "id": "research20",
+      "agentName": "agentImproveSolution",
+      "kind": "model",
+      "modelAlias": "reasoning_max",
+      "dependsOn": [
+        "context10-done"
+      ],
+      "doneAnchor": "research20-done",
+      "prompt": "steps/research20/prompt.md",
+      "tool": null,
+      "webSearch": true,
+      "reads": [
+        "module.sourcePrompt (canonical l4/<module>/module.defs.ts)",
+        "the direction"
+      ],
+      "writes": [
+        "the research20-done anchor: research, web{requested,usedReportedByModel}, calls"
+      ],
+      "answerShape": "{\"type\":\"flexible\",\"result\":\"<notes>\",\"webUsed\":true|false}",
+      "goal": "Write short notes on what market systems of this kind usually have that matters for the request."
+    },
+    {
+      "id": "moscow30",
+      "agentName": "agentImproveSolution",
+      "kind": "model",
+      "modelAlias": "reasoning_max",
+      "dependsOn": [
+        "research20-done"
+      ],
+      "doneAnchor": "moscow30-done",
+      "prompt": "steps/moscow30/prompt.md",
+      "tool": "submitImproveSuggestions",
+      "toolStrict": true,
+      "reads": [
+        "the context, built again by buildImproveContext from the canonical files",
+        "the direction",
+        "the research text of the research20-done anchor"
+      ],
+      "writes": [
+        "the moscow30-done anchor: suggestions, userLanguage, calls",
+        "plants write40 once the answer is read as a list of suggestions"
+      ],
+      "goal": "Compare the request and the market with the module, suggest at most 10 improvements with a MoSCoW priority and plant write40."
+    },
+    {
+      "id": "write40",
+      "agentName": "agentImproveSolution",
+      "kind": "deterministic",
+      "modelAlias": null,
+      "dependsOn": [
+        "moscow30-done"
+      ],
+      "doneAnchor": "write40-done",
+      "reads": [
+        "the moscow30-done and research20-done anchors"
+      ],
+      "writes": [
+        "l4/<module>/pipeline/improve/<runId>.json",
+        "l4/<module>/pipeline/improve/<runId>.request.txt",
+        "the write40-done anchor: runId, the two paths, the counts"
+      ],
+      "goal": "Write the analysis and the text of the New Release request with the Must items. No model, no other file."
+    }
+  ],
+  "researchRule": {
+    "input": "module.sourcePrompt and the direction; the module itself is not sent",
+    "output": "short working notes in English with no product, brand, company or site name; kept in the research20-done anchor",
+    "web": "The prompt carries <!-- x-web-search: true -->. collab-messages writes the trace line \"x-web-search: requested\"; collab-llm turns the search on only when the model of the alias has supports_web_search, and tells nobody when it does not. The platform has no signal that a search was used, so the anchor keeps requested (from the trace) and usedReportedByModel (what the model said about its own answer, null when it said nothing). The model trace lines (provider, model, alias, fallback) are kept in the anchor too, because the step is completed with the input_output cleaner."
+  },
+  "suggestionsRule": {
+    "tool": "submitImproveSuggestions",
+    "schema": "schemas/suggestions.schema.json",
+    "maxItems": 10,
+    "itemFields": [
+      "priority",
+      "title",
+      "value{gain,who,example}",
+      "basis",
+      "requestQuote",
+      "change"
+    ],
+    "priority": [
+      "must",
+      "should",
+      "could",
+      "wont"
+    ],
+    "basis": [
+      "request",
+      "essential",
+      "idea"
+    ],
+    "limit": "maxItems 10 on the `suggestions` list of the schema, and \"at most 10 suggestions\" in the prompt. No check in code: the proxy (ajv) refuses an answer outside the schema.",
+    "requestQuote": "required in the schema as a string, empty when basis is not request. It is only a field: nothing compares it with the request and nothing clears it.",
+    "mustRule": "A must is only an item that comes from the request or that is essential: one sentence of the prompt, no check in code.",
+    "language": "title, value and change in module.userLanguage",
+    "noChecks": "The result is the judge (decision of 03/12): no check on the limit, the quote or the must, and no repair. The reader only types the arguments.",
+    "notAList": "An answer that is not a list of typed suggestions fails the step with a plain message. There is no repair step."
+  },
+  "writeRule": {
+    "hook": "Everything happens in the before hook of write40: the step has no model, so it has no after hook.",
+    "folder": "l4/<module>/pipeline/improve, the canonical folder, whatever root setModuleRoot points at. Written with writeJson and writeSourceText of solution/fs.js, the stor path the loader reads. Nothing else in the module is touched, tobe/plan included.",
+    "runId": {
+      "source": "The task id (context.task.PK, `task/#<id>`) with only letters and digits, prefixed by `r`; the message orderAt, with the same cleaning, when there is no task. No task id and no orderAt fails the step: nothing is random.",
+      "properties": "One send is one task, so the id is unique per run. The same task always gives the same id, so a re-run of write40 overwrites its own two files. The runId is a shortName: it never has a dot."
+    },
+    "json": {
+      "file": "<runId>.json (shortName <runId>, extension .json)",
+      "fields": [
+        "schemaVersion",
+        "runId",
+        "moduleName",
+        "direction",
+        "userLanguage",
+        "modelCalls{research20[],moscow30[]} (the trace lines of the done anchors: provider, model, alias, fallback)",
+        "web{requested,usedReportedByModel}",
+        "suggestions (the whole list, as accepted, in the order of the model)"
+      ]
+    },
+    "request": {
+      "file": "<runId>.request.txt (shortName <runId>, extension .request.txt: a compound extension, like .defs.ts, so the shortName keeps no dot)",
+      "lines": "One line per Must, in list order: `- <change>` and, when requestQuote is not empty, ` [request: \"<requestQuote>\"]`. Line breaks inside a field become one space; nothing else is changed. Should, Could and Wont are not in the text. The file ends with a line break.",
+      "noMust": "No Must gives an empty file. The text is sent as the `request` of the New Release; a sentence saying there is no Must would be sent as a change.",
+      "language": "The fields come from the model in the userLanguage of the module. The only fixed text is the `- ` bullet and the `[request: ...]` label."
+    },
+    "newRelease": "Not called by this agent. The text is sent with a separate `send` (@@agentNewReleasePrompt), which makes its own task."
+  }
+}
