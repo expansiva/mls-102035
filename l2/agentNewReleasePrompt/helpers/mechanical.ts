@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentNewReleasePrompt/helpers/mechanical.ts" enhancement="_blank" />
 
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
-import type { NrpArtifactKind, NrpMechanicalMark } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
+import type { NrpArtifactKind, NrpMechanicalMark, NrpTriage } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
 
 /** Free text that still names a removed item. The model rewrites it; this code does not. */
 export interface NrpTextMark {
@@ -103,6 +103,12 @@ function kindOfMark(artifacts: NrpModuleArtifacts, mark: NrpMechanicalMark): Nrp
 }
 
 function kindOfTarget(artifacts: NrpModuleArtifacts, targetId: string): NrpArtifactKind {
+  const found = kindsOfTarget(artifacts, targetId);
+  if (found.size !== 1) throw new Error(`Mechanical target ${targetId} must name one artifact kind.`);
+  return [...found][0];
+}
+
+function kindsOfTarget(artifacts: NrpModuleArtifacts, targetId: string): Set<NrpArtifactKind> {
   const found = new Set<NrpArtifactKind>();
   const ontology = artifacts.entities.some(entity => ownsOntologyId(entity, targetId))
     || ownsIndexId(artifacts.ontologyIndex, targetId);
@@ -114,8 +120,7 @@ function kindOfTarget(artifacts: NrpModuleArtifacts, targetId: string): NrpArtif
   if (ownsId(artifacts.access, targetId, ['grantId'])) found.add('access');
   if (ownsId(artifacts.workflows, targetId, ['processId', 'taskId'])) found.add('workflows');
   if (ownsId(artifacts.integration, targetId, ['id'])) found.add('integration');
-  if (found.size !== 1) throw new Error(`Mechanical target ${targetId} must name one artifact kind.`);
-  return [...found][0];
+  return found;
 }
 
 function ownsOntologyId(entity: unknown, targetId: string): boolean {
@@ -210,6 +215,50 @@ function setScalar(artifacts: NrpModuleArtifacts, mark: NrpMechanicalMark): NrpM
   });
   if (found !== 1) throw new Error(`setScalar needs exactly one ${mark.targetId}.${mark.fieldId}.`);
   return next;
+}
+
+/**
+ * setScalar replaces a scalar property at the top of the item `targetId` names. A mark that asks for anything else
+ * (a dotted path, or a property that holds an object or a list) is not mechanical: it becomes a model edit of the
+ * file kind that owns the target, so the kind joins `artifacts`, the target joins `targets`, and mechanicalOnly is false.
+ * A mark that names no item or no property is left alone: it still refuses in `setScalar`. Returns one note per converted mark.
+ */
+export function settleNrpScalarMarks(artifacts: NrpModuleArtifacts, triage: NrpTriage): string[] {
+  const notes: string[] = [];
+  const kept: NrpMechanicalMark[] = [];
+  for (const mark of triage.mechanical) {
+    const kind = mark.op === 'setScalar' ? nestedScalarKind(artifacts, mark) : null;
+    if (!kind) {
+      kept.push(mark);
+      continue;
+    }
+    if (!triage.artifacts.includes(kind)) triage.artifacts.push(kind);
+    if (!triage.targets.includes(mark.targetId)) triage.targets.push(mark.targetId);
+    triage.mechanicalOnly = false;
+    notes.push(`setScalar ${mark.targetId}.${mark.fieldId} is not a top-level scalar property: sent to the model as an edit of ${kind}.`);
+  }
+  triage.mechanical = kept;
+  return notes;
+}
+
+/** The kind that owns the target when the mark is not a top-level scalar property of it; null when it stays mechanical. */
+function nestedScalarKind(artifacts: NrpModuleArtifacts, mark: NrpMechanicalMark): NrpArtifactKind | null {
+  if (!mark.fieldId) return null;
+  const kinds = kindsOfTarget(artifacts, mark.targetId);
+  if (kinds.size !== 1) return null;
+  if (!mark.fieldId.includes('.')) {
+    let scalar = false;
+    let compound = false;
+    visit(artifacts, node => {
+      if (!isRecord(node) || !identifies(node, mark.targetId)) return;
+      if (!Object.prototype.hasOwnProperty.call(node, mark.fieldId)) return;
+      const current = node[mark.fieldId];
+      if (isScalar(current)) scalar = true;
+      else if (isRecord(current) || Array.isArray(current)) compound = true;
+    });
+    if (scalar || !compound) return null;
+  }
+  return [...kinds][0];
 }
 
 const SECTION_KIND: Record<string, NrpArtifactKind> = {

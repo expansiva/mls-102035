@@ -2,11 +2,12 @@
 
 import { NRP_AGENT_NAME, NRP_CANDIDATE_REL, parseNrpInvocation } from '/_102035_/l2/agentNewReleasePrompt/helpers/invocation.js';
 import { loadNrpArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/artifacts.js';
-import { buildNrpIndex, type NrpCompactIndex } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
+import { buildNrpIndex, type NrpCompactIndex, type NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import { displayPath, pipelineJsonFileForProject, setModuleRoot, writeJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import { promptHoldSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
+import { settleNrpScalarMarks } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import { createEdit30Step, planNrpEditOrders } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 
 export const NRP_TRIAGE_TOOL = 'submitNrpTriage' as const;
@@ -103,7 +104,7 @@ Call submitNrpTriage. Every property is required.
 - artifacts lists the kinds the change would touch. Use [] when the request stops here. Kinds: ontology, rules, journeys, access, workflows, integration.
 - targets lists ids copied from the index. Use [] when there is no id to name. A new id is allowed only when the request explicitly asks to add it.
 - intent is one sentence of the change to apply. Use null when the request stops here.
-- mechanical lists changes the code can apply without a model. A mark covers only making a field optional or required (setOptional, setRequired), removing an item (remove), or replacing one scalar (setScalar). Each mark has op, targetId, fieldId (empty string when the mark is not a field), and value (empty string when the op carries no new scalar). For remove, targetId is the owner of the item (the entity when the item is a field) and fieldId is that field. A field inside details uses a dotted path: details, then the field id. Removing a whole entity is not a mechanical mark.
+- mechanical lists changes the code can apply without a model. A mark covers only making a field optional or required (setOptional, setRequired), removing an item (remove), or replacing one scalar (setScalar). setScalar only replaces a scalar property at the top of the target item: a change inside an object such as disclosure, dataScope or details is an edit by the model, not a mark. Each mark has op, targetId, fieldId (empty string when the mark is not a field), and value (empty string when the op carries no new scalar). For remove, targetId is the owner of the item (the entity when the item is a field) and fieldId is that field. A field inside details uses a dotted path: details, then the field id. Removing a whole entity is not a mechanical mark.
   Any other part of the request goes to the model. A default value, a notice, a new rule, or new text is not a mechanical mark. Put that kind in artifacts and describe that part in intent. Use [] when the request stops here, or when every part needs the model and no mark applies.
 - mechanicalOnly is true only when those marks, by themselves, fulfill the whole request. A default value, a notice, a new rule, or new text makes mechanicalOnly false, and the kind that records that part goes in artifacts and in intent.
 
@@ -161,6 +162,15 @@ export function normalizeNrpTriage(value: unknown): NrpTriage {
     if (error instanceof NrpTriageRefusal) throw error;
     throw new NrpTriageRefusal(error instanceof Error ? error.message : String(error), value);
   }
+}
+
+/**
+ * A setScalar mark that is not a top-level scalar property of its target becomes a model edit (see `settleNrpScalarMarks`).
+ * The conversion is recorded in the notes of the triage result. The triage is changed in place.
+ */
+export function settleNrpTriageMarks(artifacts: NrpModuleArtifacts, triage: NrpTriage): void {
+  const notes = settleNrpScalarMarks(artifacts, triage);
+  if (notes.length) triageNotes.set(triage, [...nrpTriageNotes(triage), ...notes]);
 }
 
 /** Last whole sentence that fits, otherwise the last word, otherwise a hard cut. */
@@ -272,6 +282,18 @@ export async function afterNrpTriageStep(
   try {
     const triage = normalizeNrpTriage(nrpTriagePayload(step));
     const stopped = !triage.valid;
+    let artifacts: NrpModuleArtifacts | null = null;
+    let moduleName = '';
+    let request = '';
+    if (!stopped) {
+      const project = mls.actualProject || 0;
+      const invocation = parseNrpInvocation(String(step.prompt || ''), project);
+      moduleName = invocation.moduleName;
+      request = invocation.request;
+      setModuleRoot(moduleName, `${moduleName}/${NRP_CANDIDATE_REL}`);
+      artifacts = await loadNrpArtifacts(moduleName);
+      settleNrpTriageMarks(artifacts, triage);
+    }
     const hold = stopped
       ? await holdSummary(step, [triage.clarification || triage.reason, triage.l3Notice].filter(Boolean).join('\n'))
       : null;
@@ -291,15 +313,12 @@ export async function afterNrpTriageStep(
         } as mls.msg.AIResultStep,
       },
     );
-    if (!stopped) {
-      const project = mls.actualProject || 0;
-      const invocation = parseNrpInvocation(String(step.prompt || ''), project);
-      setModuleRoot(invocation.moduleName, `${invocation.moduleName}/${NRP_CANDIDATE_REL}`);
-      const orders = planNrpEditOrders(await loadNrpArtifacts(invocation.moduleName), triage);
+    if (artifacts) {
+      const orders = planNrpEditOrders(artifacts, triage);
       const [first, ...rest] = orders;
       if (first) {
         intents.push({
-          type: 'add-step', ...base, step: createEdit30Step(invocation.moduleName, invocation.request, {
+          type: 'add-step', ...base, step: createEdit30Step(moduleName, request, {
             ...first,
             rest: rest.map(order => ({ mode: order.mode, kind: order.kind })),
             applied: [],
