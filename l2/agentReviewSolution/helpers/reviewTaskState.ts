@@ -14,7 +14,6 @@ import {
   readPipelineForProject,
   readSolutionRegistry,
 } from '/_102035_/l2/solution/fs.js';
-import { ns5ConnectionCatalogs, readNs5ConnectionSources } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import { ns5SiblingsFromRegistry, readSiblingSystems, type Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import type {
   Validate40Context,
@@ -132,7 +131,6 @@ async function readRealValidationContext(project: number, moduleName: string): P
     const groups = await readSiblingSystems([...byName.values()]);
     return groups.flatMap(group => group.systems);
   });
-  const connectionSources = await readNs5ConnectionSources(ns5ConnectionCatalogs().map(catalog => catalog.connectionId));
   return {
     v3: {
       ...(mdm ? { mdm: mdm as MdmOntology } : {}),
@@ -141,9 +139,8 @@ async function readRealValidationContext(project: number, moduleName: string): P
       ontologyPlan,
       registryModuleNames,
       siblingSystems,
-      connectionSources,
     },
-    v2: { pipeline, registryModuleNames, siblingSystems, connectionSources },
+    v2: { pipeline, registryModuleNames, siblingSystems },
   };
 }
 

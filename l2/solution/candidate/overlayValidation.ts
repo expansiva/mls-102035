@@ -54,7 +54,6 @@ export async function validateNs5Overlay(
     ontologyPlan?: Ns5OntologyV3PlanDraft | null;
     /** `null`: sibling modules were not read, so checks that need them do not run. `[]`: they were read and declare nothing. */
     siblingSystems: readonly Ns5IntegrationExternalSystem[] | null;
-    connectionSources?: Record<string, string>;
   },
   base?: NewReleaseOverlaySources,
 ): Promise<NewReleaseOverlayValidation> {
@@ -65,7 +64,6 @@ export async function validateNs5Overlay(
   if (isNs5OntologyV3(ontologyIndex)) {
     return await validateV3Candidate(sources, {
       mdm, tdm, ddm, ontologyPlan: context.ontologyPlan, registryModuleNames: context.registryModuleNames, siblingSystems: context.siblingSystems,
-      ...(context.connectionSources ? { connectionSources: context.connectionSources } : {}),
     }, base);
   }
   const issues: NewReleaseValidationIssue[] = [];
@@ -137,11 +135,10 @@ export async function validateNs5Overlay(
 
   if (module && journeyIndex && ontologyIndex && rules && workflows && access && integration
     && journeys.length === sources.journeys.length && entities.length === sources.entities.length) {
-    const extras: Pick<Ns5OracleSources, 'journeyDiskFiles' | 'ontologyDiskFiles' | 'liftedAggregateEntities' | 'connectionSources'> = {
+    const extras: Pick<Ns5OracleSources, 'journeyDiskFiles' | 'ontologyDiskFiles' | 'liftedAggregateEntities'> = {
       journeyDiskFiles: ['index', ...sources.journeys.map(item => pathParts(item.path).shortName)],
       ontologyDiskFiles: ['index', ...sources.entities.map(item => pathParts(item.path).shortName)],
       liftedAggregateEntities: context?.pipeline?.steps.ontology30?.liftedAggregateEntities,
-      ...(context.connectionSources ? { connectionSources: context.connectionSources } : {}),
     };
     const candidate: CandidateModule = {
       module, journeyIndex, journeys, ontologyIndex, entities, rules, workflows, access, integration,

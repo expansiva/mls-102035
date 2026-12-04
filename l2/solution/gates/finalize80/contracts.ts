@@ -64,10 +64,6 @@ export interface Ns5OracleSources {
   siblings?: Ns5SiblingModule[];
   /** Platform catalog event ids. `inbound.from: organization`. */
   platformEventIds?: string[];
-  /**
-   * Source text of platform connection catalogs, keyed by `connectionId`.
-   */
-  connectionSources?: Record<string, string>;
 }
 
 export interface Ns5OracleIssue {

@@ -196,7 +196,7 @@ export function freshCandidateIssues(issues: readonly CandidateGateIssue[]): Can
 }
 
 export type CandidateOracleExtras = Pick<Ns5OracleSources,
-  'journeyDiskFiles' | 'ontologyDiskFiles' | 'liftedAggregateEntities' | 'siblings' | 'platformEventIds' | 'connectionSources'>;
+  'journeyDiskFiles' | 'ontologyDiskFiles' | 'liftedAggregateEntities' | 'siblings' | 'platformEventIds'>;
 
 export function runCandidateOracle(artifacts: CandidateModule, extras?: CandidateOracleExtras): CandidateOracleResult {
   try {

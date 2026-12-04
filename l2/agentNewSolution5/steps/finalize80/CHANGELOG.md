@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-04 (l4_p4_269 s2)
+
+- The oracle input no longer carries `connectionSources` (the catalog source text had no reader after `EXTERNAL_FIELDS_NOT_CHECKED` left); the disk read and `externalCatalogConnectionIds` are gone. The oracle output is unchanged.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - An oracle failure records `codes` (the `code` of each report error, once each) in `steps.finalize80` next to `error`. The compile-blockers refusal records no `codes`.
