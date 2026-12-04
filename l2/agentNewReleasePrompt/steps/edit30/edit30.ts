@@ -30,6 +30,8 @@ import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwr
 import {
   NRP_ARTIFACT_KINDS,
   type NrpArtifactKind,
+  type NrpNewId,
+  type NrpNewIdKind,
   type NrpTriage,
   normalizeNrpTriage,
   recordNrpTriageRefusal,
@@ -792,17 +794,34 @@ function markedFileIds(artifacts: NrpModuleArtifacts, kind: NrpArtifactKind, tex
   return ids;
 }
 
+/**
+ * Which `NRP_NEW_ID_KINDS` name a whole file, and the artifact kind whose file it is. Only a journey does.
+ * rule, task, connection and event live in a single-file artifact (rules, workflows, integration); transition, state and field
+ * live inside an ontology entity that already exists; the vocabulary has no entity kind, so the ontology gets no new file from it.
+ */
+const NEW_ID_FILE_KIND: Partial<Record<NrpNewIdKind, NrpArtifactKind>> = { journey: 'journeys' };
+
+/** New ids of this edit's kind that name a file: the kind maps to a file and the triage says this kind declares it. */
+function newFileIds(kind: NrpArtifactKind, newIds: readonly NrpNewId[]): string[] {
+  return newIds.filter(item => NEW_ID_FILE_KIND[item.kind] === kind && item.owner === kind).map(item => item.id);
+}
+
 function fileCreates(
   artifacts: NrpModuleArtifacts,
   kind: NrpArtifactKind,
   known: ReadonlySet<string>,
   targets: readonly string[],
   pendingCreates: readonly string[],
+  newIds: readonly NrpNewId[] = [],
 ): string[] {
   const creates: string[] = [];
   const push = (id: string) => {
     if (id && !creates.includes(id)) creates.push(id);
   };
+  // A new id of this kind that has no file yet is created on the first call, before the model has to guess it from the index.
+  for (const id of newFileIds(kind, newIds)) {
+    if (!known.has(id) && !existsOutside(artifacts, kind, id)) push(id);
+  }
   for (const id of targets) {
     if (!known.has(id) && !existsOutside(artifacts, kind, id)) push(id);
   }
@@ -861,7 +880,7 @@ function ontologyScope(
   const selected = artifacts.entities.filter(entity =>
     triage.targets.includes(entity.entityId) || ownsAny(entity, triage.targets) || marked.has(entity.entityId),
   );
-  const creates = fileCreates(artifacts, 'ontology', known, triage.targets, pendingCreates);
+  const creates = fileCreates(artifacts, 'ontology', known, triage.targets, pendingCreates, triage.newIds ?? []);
   const removesFile = triage.mechanical.some(mark =>
     mark.op === 'remove' && artifacts.entities.some(entity => entity.entityId === mark.targetId),
   );
@@ -891,7 +910,7 @@ function journeyScope(
     || (journey.business?.steps || []).some(step => triage.targets.includes(step.stepId))
     || marked.has(journey.journeyId),
   );
-  const creates = fileCreates(artifacts, 'journeys', known, triage.targets, pendingCreates);
+  const creates = fileCreates(artifacts, 'journeys', known, triage.targets, pendingCreates, triage.newIds ?? []);
   const removesFile = triage.mechanical.some(mark =>
     mark.op === 'remove' && artifacts.journeys.some(journey => journey.journeyId === mark.targetId),
   );

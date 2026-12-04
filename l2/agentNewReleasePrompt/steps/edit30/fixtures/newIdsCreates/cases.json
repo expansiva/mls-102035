@@ -1,0 +1,632 @@
+{
+ "note": "Recorded first journeys edit calls of the New Release (276 first send, 276 second send, 278) and the module each started from. Only the files the journeys scope reads are kept; entities are ids only; applied edits of earlier steps are dropped (the prompt does not read them).",
+ "bases": {
+  "pre276": {
+   "journeyIndex": {
+    "schemaVersion": "2026-09-10-ns5-journey-v1",
+    "moduleName": "comandaRestaurante",
+    "journeys": [
+     {
+      "journeyId": "openTabAndAddItems",
+      "actorRef": "garcom",
+      "title": "Abrir comanda e lançar itens"
+     },
+     {
+      "journeyId": "cancelTabItem",
+      "actorRef": "garcom",
+      "title": "Cancelar item da comanda"
+     },
+     {
+      "journeyId": "closeTab",
+      "actorRef": "caixa",
+      "title": "Fechar comanda"
+     }
+    ],
+    "systemDecisions": []
+   },
+   "journeys": [
+    {
+     "schemaVersion": "2026-09-10-ns5-journey-v1",
+     "journeyId": "openTabAndAddItems",
+     "business": {
+      "actorRef": "garcom",
+      "title": "Abrir comanda e lançar itens",
+      "goal": "Abrir uma comanda para uma mesa e registrar os itens consumidos.",
+      "entry": {
+       "mode": "coldStart"
+      },
+      "steps": [
+       {
+        "stepId": "locateTable",
+        "kind": "locate",
+        "entity": "Table",
+        "title": "Localizar mesa",
+        "description": "Encontrar a mesa do cliente para abrir a comanda."
+       },
+       {
+        "stepId": "openTab",
+        "kind": "act",
+        "entity": "Tab",
+        "effect": "create",
+        "title": "Abrir comanda",
+        "description": "Criar a comanda vinculada à mesa para registrar o consumo."
+       },
+       {
+        "stepId": "locateMenuItem",
+        "kind": "locate",
+        "entity": "MenuItem",
+        "title": "Localizar item do cardápio",
+        "description": "Encontrar no cardápio o item consumido, com seu preço."
+       },
+       {
+        "stepId": "addTabItem",
+        "kind": "act",
+        "entity": "TabItem",
+        "effect": "create",
+        "title": "Lançar item",
+        "description": "Adicionar o item à comanda com quantidade e observação."
+       }
+      ],
+      "outcome": {
+       "statement": "A comanda está aberta na mesa e os itens consumidos foram registrados.",
+       "evidence": [
+        "Comanda aberta para a mesa",
+        "Itens lançados com quantidade e observação"
+       ]
+      }
+     }
+    },
+    {
+     "schemaVersion": "2026-09-10-ns5-journey-v1",
+     "journeyId": "cancelTabItem",
+     "business": {
+      "actorRef": "garcom",
+      "title": "Cancelar item da comanda",
+      "goal": "Cancelar um item lançado por engano enquanto a comanda está aberta.",
+      "entry": {
+       "mode": "contextOrLookup"
+      },
+      "steps": [
+       {
+        "stepId": "locateOpenTab",
+        "kind": "locate",
+        "entity": "Tab",
+        "title": "Localizar comanda aberta",
+        "description": "Encontrar a comanda aberta que contém o item a corrigir."
+       },
+       {
+        "stepId": "reviewTabItems",
+        "kind": "inspect",
+        "entity": "Tab",
+        "title": "Ver itens da comanda",
+        "description": "Conferir os itens lançados para identificar o item lançado por engano."
+       },
+       {
+        "stepId": "cancelItem",
+        "kind": "act",
+        "entity": "TabItem",
+        "effect": "transition",
+        "transitionRef": "cancelItem",
+        "title": "Cancelar item",
+        "description": "Marcar o item como cancelado, mantendo o histórico na comanda aberta."
+       }
+      ],
+      "outcome": {
+       "statement": "O item lançado por engano foi cancelado e a comanda permanece aberta.",
+       "evidence": [
+        "Item marcado como cancelado",
+        "Comanda permanece aberta"
+       ]
+      }
+     }
+    },
+    {
+     "schemaVersion": "2026-09-10-ns5-journey-v1",
+     "journeyId": "closeTab",
+     "business": {
+      "actorRef": "caixa",
+      "title": "Fechar comanda",
+      "goal": "Conferir o total, aplicar desconto, registrar o pagamento e liberar a mesa.",
+      "entry": {
+       "mode": "contextOrLookup"
+      },
+      "steps": [
+       {
+        "stepId": "locateOpenTab",
+        "kind": "locate",
+        "entity": "Tab",
+        "title": "Localizar comanda aberta",
+        "description": "Encontrar a comanda aberta que o cliente deseja fechar."
+       },
+       {
+        "stepId": "reviewTotal",
+        "kind": "inspect",
+        "entity": "Tab",
+        "title": "Conferir total",
+        "description": "Conferir o total e os itens consumidos antes de fechar."
+       },
+       {
+        "stepId": "applyDiscount",
+        "kind": "act",
+        "entity": "Tab",
+        "effect": "update",
+        "title": "Aplicar desconto",
+        "description": "Registrar o desconto opcional sobre o total da comanda."
+       },
+       {
+        "stepId": "registerPayment",
+        "kind": "act",
+        "entity": "Payment",
+        "effect": "create",
+        "title": "Registrar forma de pagamento",
+        "description": "Registrar a forma de pagamento utilizada pelo cliente."
+       },
+       {
+        "stepId": "closeTab",
+        "kind": "act",
+        "entity": "Tab",
+        "effect": "transition",
+        "transitionRef": "closeTab",
+        "title": "Encerrar comanda",
+        "description": "Encerrar a comanda e liberar a mesa para novos clientes."
+       }
+      ],
+      "outcome": {
+       "statement": "A comanda foi fechada, o pagamento registrado e a mesa está livre.",
+       "evidence": [
+        "Comanda fechada com total e desconto aplicados",
+        "Forma de pagamento registrada",
+        "Mesa liberada"
+       ]
+      }
+     }
+    }
+   ],
+   "entityIds": [
+    "Table",
+    "MenuItem",
+    "Tab",
+    "TabItem",
+    "Payment"
+   ]
+  },
+  "post276": {
+   "journeyIndex": {
+    "schemaVersion": "2026-09-10-ns5-journey-v1",
+    "moduleName": "comandaRestaurante",
+    "journeys": [
+     {
+      "journeyId": "openTabAndAddItems",
+      "actorRef": "garcom",
+      "title": "Abrir comanda e lançar itens"
+     },
+     {
+      "journeyId": "cancelTabItem",
+      "actorRef": "garcom",
+      "title": "Cancelar item da comanda"
+     },
+     {
+      "journeyId": "closeTab",
+      "actorRef": "caixa",
+      "title": "Fechar comanda"
+     },
+     {
+      "title": "Cadastrar e editar mesas",
+      "actorRef": "gerente",
+      "journeyId": "gerenteCadastraEditaMesas"
+     },
+     {
+      "title": "Cadastrar e editar itens do cardápio",
+      "actorRef": "gerente",
+      "journeyId": "gerenteCadastraEditaMenuItems"
+     }
+    ],
+    "systemDecisions": []
+   },
+   "journeys": [
+    {
+     "schemaVersion": "2026-09-10-ns5-journey-v1",
+     "journeyId": "openTabAndAddItems",
+     "business": {
+      "actorRef": "garcom",
+      "title": "Abrir comanda e lançar itens",
+      "goal": "Abrir uma comanda para uma mesa e registrar os itens consumidos.",
+      "entry": {
+       "mode": "coldStart"
+      },
+      "steps": [
+       {
+        "stepId": "locateTable",
+        "kind": "locate",
+        "entity": "Table",
+        "title": "Localizar mesa",
+        "description": "Encontrar a mesa do cliente para abrir a comanda."
+       },
+       {
+        "stepId": "openTab",
+        "kind": "act",
+        "entity": "Tab",
+        "effect": "create",
+        "title": "Abrir comanda",
+        "description": "Criar a comanda vinculada à mesa para registrar o consumo."
+       },
+       {
+        "stepId": "locateMenuItem",
+        "kind": "locate",
+        "entity": "MenuItem",
+        "title": "Localizar item do cardápio",
+        "description": "Encontrar no cardápio o item consumido, com seu preço."
+       },
+       {
+        "stepId": "addTabItem",
+        "kind": "act",
+        "entity": "TabItem",
+        "effect": "create",
+        "title": "Lançar item",
+        "description": "Adicionar o item à comanda com quantidade e observação."
+       }
+      ],
+      "outcome": {
+       "statement": "A comanda está aberta na mesa e os itens consumidos foram registrados.",
+       "evidence": [
+        "Comanda aberta para a mesa",
+        "Itens lançados com quantidade e observação"
+       ]
+      }
+     }
+    },
+    {
+     "schemaVersion": "2026-09-10-ns5-journey-v1",
+     "journeyId": "cancelTabItem",
+     "business": {
+      "actorRef": "garcom",
+      "title": "Cancelar item da comanda",
+      "goal": "Cancelar um item lançado por engano enquanto a comanda está aberta.",
+      "entry": {
+       "mode": "contextOrLookup"
+      },
+      "steps": [
+       {
+        "stepId": "locateOpenTab",
+        "kind": "locate",
+        "entity": "Tab",
+        "title": "Localizar comanda aberta",
+        "description": "Encontrar a comanda aberta que contém o item a corrigir."
+       },
+       {
+        "stepId": "reviewTabItems",
+        "kind": "inspect",
+        "entity": "Tab",
+        "title": "Ver itens da comanda",
+        "description": "Conferir os itens lançados para identificar o item lançado por engano."
+       },
+       {
+        "stepId": "cancelItem",
+        "kind": "act",
+        "entity": "TabItem",
+        "effect": "transition",
+        "transitionRef": "cancelItem",
+        "title": "Cancelar item",
+        "description": "Marcar o item como cancelado, mantendo o histórico na comanda aberta."
+       }
+      ],
+      "outcome": {
+       "statement": "O item lançado por engano foi cancelado e a comanda permanece aberta.",
+       "evidence": [
+        "Item marcado como cancelado",
+        "Comanda permanece aberta"
+       ]
+      }
+     }
+    },
+    {
+     "schemaVersion": "2026-09-10-ns5-journey-v1",
+     "journeyId": "closeTab",
+     "business": {
+      "actorRef": "caixa",
+      "title": "Fechar comanda",
+      "goal": "Conferir o total, aplicar desconto, registrar o pagamento e liberar a mesa.",
+      "entry": {
+       "mode": "contextOrLookup"
+      },
+      "steps": [
+       {
+        "stepId": "locateOpenTab",
+        "kind": "locate",
+        "entity": "Tab",
+        "title": "Localizar comanda aberta",
+        "description": "Encontrar a comanda aberta que o cliente deseja fechar."
+       },
+       {
+        "stepId": "reviewTotal",
+        "kind": "inspect",
+        "entity": "Tab",
+        "title": "Conferir total",
+        "description": "Conferir o total e os itens consumidos antes de fechar."
+       },
+       {
+        "stepId": "applyDiscount",
+        "kind": "act",
+        "entity": "Tab",
+        "effect": "update",
+        "title": "Aplicar desconto",
+        "description": "Registrar o desconto opcional sobre o total da comanda."
+       },
+       {
+        "stepId": "registerPayment",
+        "kind": "act",
+        "entity": "Payment",
+        "effect": "create",
+        "title": "Registrar forma de pagamento",
+        "description": "Registrar a forma de pagamento utilizada pelo cliente."
+       },
+       {
+        "stepId": "closeTab",
+        "kind": "act",
+        "entity": "Tab",
+        "effect": "transition",
+        "transitionRef": "closeTab",
+        "title": "Encerrar comanda",
+        "description": "Encerrar a comanda e liberar a mesa para novos clientes."
+       }
+      ],
+      "outcome": {
+       "statement": "A comanda foi fechada, o pagamento registrado e a mesa está livre.",
+       "evidence": [
+        "Comanda fechada com total e desconto aplicados",
+        "Forma de pagamento registrada",
+        "Mesa liberada"
+       ]
+      }
+     }
+    },
+    {
+     "business": {
+      "goal": "Cadastrar novas mesas e editar as mesas do salão.",
+      "entry": {
+       "mode": "coldStart"
+      },
+      "steps": [
+       {
+        "kind": "locate",
+        "title": "Localizar mesa",
+        "entity": "Table",
+        "stepId": "locateTable",
+        "description": "Encontrar a mesa do salão para cadastrar ou editar."
+       },
+       {
+        "kind": "act",
+        "title": "Cadastrar mesa",
+        "effect": "create",
+        "entity": "Table",
+        "stepId": "createTable",
+        "description": "Registrar uma nova mesa no salão."
+       },
+       {
+        "kind": "act",
+        "title": "Editar mesa",
+        "effect": "update",
+        "entity": "Table",
+        "stepId": "updateTable",
+        "description": "Alterar os dados de uma mesa existente."
+       }
+      ],
+      "title": "Cadastrar e editar mesas",
+      "outcome": {
+       "evidence": [
+        "Mesa cadastrada",
+        "Mesa editada"
+       ],
+       "statement": "As mesas do salão estão cadastradas e atualizadas."
+      },
+      "actorRef": "gerente"
+     },
+     "journeyId": "gerenteCadastraEditaMesas",
+     "schemaVersion": "2026-09-10-ns5-journey-v1"
+    },
+    {
+     "business": {
+      "goal": "Cadastrar novos itens do cardápio com nome e preço e editar itens existentes.",
+      "entry": {
+       "mode": "coldStart"
+      },
+      "steps": [
+       {
+        "kind": "locate",
+        "title": "Localizar item do cardápio",
+        "entity": "MenuItem",
+        "stepId": "locateMenuItem",
+        "description": "Encontrar no cardápio o item para cadastrar ou editar."
+       },
+       {
+        "kind": "act",
+        "title": "Cadastrar item",
+        "effect": "create",
+        "entity": "MenuItem",
+        "stepId": "createMenuItem",
+        "description": "Registrar um novo item no cardápio com nome e preço."
+       },
+       {
+        "kind": "act",
+        "title": "Editar item",
+        "effect": "update",
+        "entity": "MenuItem",
+        "stepId": "updateMenuItem",
+        "description": "Alterar o nome ou o preço de um item existente."
+       }
+      ],
+      "title": "Cadastrar e editar itens do cardápio",
+      "outcome": {
+       "evidence": [
+        "Item cadastrado com nome e preço",
+        "Item editado"
+       ],
+       "statement": "O cardápio está atualizado com os itens cadastrados e editados."
+      },
+      "actorRef": "gerente"
+     },
+     "journeyId": "gerenteCadastraEditaMenuItems",
+     "schemaVersion": "2026-09-10-ns5-journey-v1"
+    }
+   ],
+   "entityIds": [
+    "Table",
+    "MenuItem",
+    "Tab",
+    "TabItem",
+    "Payment"
+   ]
+  }
+ },
+ "cases": {
+  "a276_1": {
+   "base": "pre276",
+   "request": "Criar o ator gerente (interno, Gerente do restaurante), que monta o salão e o cardápio: uma jornada para cadastrar e editar as mesas (Table) e outra para cadastrar e editar os itens do cardápio (MenuItem, com nome e preço), com uma grant do gerente sobre Table e MenuItem. Nada mais muda.",
+   "order": {
+    "mode": "model",
+    "kind": "journeys",
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "journeys",
+      "access"
+     ],
+     "targets": [
+      "Table",
+      "MenuItem"
+     ],
+     "intent": "Criar o ator gerente, duas jornadas (cadastrar/editar mesas e cadastrar/editar itens do cardápio), uma grant do gerente sobre Table e MenuItem, e adicionar os campos name e price ao MenuItem.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "Os campos do MenuItem são criados como name (string) e price (money), seguindo o padrão em inglês dos campos existentes.",
+      "A grant do gerente usa o escopo organization, igual às grants existentes."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "name",
+       "kind": "field",
+       "owner": "ontology"
+      },
+      {
+       "id": "price",
+       "kind": "field",
+       "owner": "ontology"
+      },
+      {
+       "id": "manageTables",
+       "kind": "journey",
+       "owner": "journeys"
+      },
+      {
+       "id": "manageMenuItems",
+       "kind": "journey",
+       "owner": "journeys"
+      }
+     ]
+    },
+    "rest": [
+     {
+      "mode": "model",
+      "kind": "access"
+     }
+    ]
+   }
+  },
+  "b276_2": {
+   "base": "pre276",
+   "request": "Criar o ator gerente (interno, Gerente do restaurante), que monta o salão e o cardápio: uma jornada para cadastrar e editar as mesas (Table) e outra para cadastrar e editar os itens do cardápio (MenuItem, com nome e preço), com uma grant do gerente sobre Table e MenuItem. Nada mais muda.",
+   "order": {
+    "mode": "model",
+    "kind": "journeys",
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "journeys",
+      "access"
+     ],
+     "targets": [
+      "Table",
+      "MenuItem"
+     ],
+     "intent": "Criar o ator gerente (interno, Gerente do restaurante), uma grant do gerente sobre Table e MenuItem, duas jornadas do gerente para cadastrar e editar mesas e itens do cardápio, e adicionar os campos nome e preço em MenuItem.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "O campo 'name' em MenuItem é do tipo string (nome) e 'price' é do tipo money (preço).",
+      "A grant do gerente usa o escopo organization, como as grants existentes."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "gerenteCadastraEditaMesas",
+       "kind": "journey",
+       "owner": "journeys"
+      },
+      {
+       "id": "gerenteCadastraEditaMenuItems",
+       "kind": "journey",
+       "owner": "journeys"
+      },
+      {
+       "id": "name",
+       "kind": "field",
+       "owner": "ontology"
+      },
+      {
+       "id": "price",
+       "kind": "field",
+       "owner": "ontology"
+      }
+     ]
+    },
+    "rest": [
+     {
+      "mode": "model",
+      "kind": "access"
+     }
+    ]
+   }
+  },
+  "c278": {
+   "base": "post276",
+   "request": "Criar para o garçom uma jornada para ver as mesas do salão, com a situação de cada uma (livre ou ocupada), e, numa mesa, abrir a comanda ou continuar a comanda aberta dela. Nada mais muda.",
+   "order": {
+    "mode": "model",
+    "kind": "journeys",
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [],
+     "intent": "Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, em uma mesa, abrir uma comanda nova ou continuar a comanda aberta dela.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "A situação livre/ocupada é derivada do campo Table.details.occupied, em linha com a regra umaComandaAbertaPorMesa.",
+      "Abrir comanda reutiliza o comportamento do passo openTab já existente; continuar a comanda aberta localiza a comanda aberta da mesa."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "verMesasEAbrirComanda",
+       "kind": "journey",
+       "owner": "journeys"
+      }
+     ]
+    },
+    "rest": []
+   }
+  }
+ }
+}
