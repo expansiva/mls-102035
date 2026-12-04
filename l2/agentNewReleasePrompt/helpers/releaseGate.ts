@@ -463,10 +463,10 @@ function idInText(hay: string, id: string): boolean {
 export const NRP_REPAIR_SYSTEM_PROMPT = `<!-- modelType: reasoning -->
 Repair the L4 files named in the message. The full user request is in the message. Keep every rule and value the request does not change.
 Call submitNrpEdit. Return small operations. Do not repeat a file.
-operations is a list of {file, op, pointer, expectedJson, valueJson, reason}. Every field is required. Use an empty string when a field does not apply.
+operations is a list of {file, op, pointer, expected, value, reason}. Every field is required. Use null for expected or value when it does not apply.
 op is set, add, remove, or create.
 pointer is an RFC 6901 pointer. add on a list ends with /- or with an index from 0 through the list length, which inserts before that item. add on an object ends with the new key.
-valueJson is one small JSON value, not the file. expectedJson is the current JSON value and is required for set and remove.
+value is the JSON value at the pointer: an object, list, text, number, boolean, or null, not a text that contains JSON. It is read for set, add, and create; for create it is the whole new file as an object. expected is the current JSON value at the pointer, written the same way; it is read for set and remove and must match the file. In the other cases the field is ignored and is null.
 A twin error asks you to extend the journey that already existed with what the request adds, and to remove the redundant file. Change the actor, the entity, or the operations only when the request is about something different; an act step that applies a transition counts with that transition, so journeys that apply different transitions of one entity are not twins. A uniqueness error asks you to change the cited file or remove the redundant one.
 A reference error asks you to create or correct the file the error names.
 An error that is not about the index is not fixed by editing only the index.`;

@@ -233,8 +233,8 @@ void test('a twin repair sees both journeys, and an index-only repair is refused
       file: 'duplicarTarefa',
       op: 'set',
       pointer: '/business/steps/2/entity',
-      expectedJson: '"Tarefa"',
-      valueJson: '"Lista"',
+      expected: 'Tarefa',
+      value: 'Lista',
       reason: 'Change one cited journey so the pair no longer shares operations.',
     }],
   };
@@ -255,8 +255,8 @@ void test('a twin repair sees both journeys, and an index-only repair is refused
       file: 'index',
       op: 'add',
       pointer: '/journeys/-',
-      expectedJson: '',
-      valueJson: '{"journeyId":"outra","actorRef":"gestor","title":"Outra"}',
+      expected: null,
+      value: {"journeyId":"outra","actorRef":"gestor","title":"Outra"},
       reason: 'Repeat an index entry.',
     }],
   }, scope);
@@ -348,7 +348,7 @@ void test('a new error gets a second repair, the same error stops, and a third r
   const scope = { present: catalog.map(file => file.id), creates: [] as string[], files: catalog };
   const withView = applyJourneyOps(artifacts, scope, [{
     file: 'duplicarTarefa', op: 'set', pointer: '/business/steps/2/kind',
-    expectedJson: '"locate"', valueJson: '"view"', reason: 'A first repair that trades the twin for a bad kind.',
+    expected: 'locate', value: 'view', reason: 'A first repair that trades the twin for a bad kind.',
   }]);
   const afterView = nrpFreshIssues(classifyNrpGateIssues(baseline, checkNrpGates(withView, NRP_ARTIFACT_KINDS, [])));
   assert.equal(afterView.some(issue => issue.code === 'NS5_JOURNEY_STEP_KIND'), true);
@@ -363,11 +363,11 @@ void test('a new error gets a second repair, the same error stops, and a third r
   }, [
     {
       file: 'duplicarTarefa', op: 'set', pointer: '/business/steps/2/kind',
-      expectedJson: '"view"', valueJson: '"locate"', reason: 'Restore a known step kind.',
+      expected: 'view', value: 'locate', reason: 'Restore a known step kind.',
     },
     {
       file: 'duplicarTarefa', op: 'set', pointer: '/business/steps/2/entity',
-      expectedJson: '"Tarefa"', valueJson: '"Lista"', reason: 'Separate the operations of one cited journey.',
+      expected: 'Tarefa', value: 'Lista', reason: 'Separate the operations of one cited journey.',
     },
   ]);
   const left = nrpFreshIssues(classifyNrpGateIssues(baseline, checkNrpGates(fixed, NRP_ARTIFACT_KINDS, [])));
@@ -406,8 +406,8 @@ void test('a step-kind error names the journey file and the pointer inside it', 
         file: 'index',
         op: 'set',
         pointer: '/journeys/14/business',
-        expectedJson: '{}',
-        valueJson: '{}',
+        expected: {},
+        value: {},
         reason: 'Edit the kind path.',
       }],
     }, scope);
@@ -469,7 +469,7 @@ void test('an initialState error is owned by ontology', () => {
 function applyJourneyOps(
   artifacts: NrpModuleArtifacts,
   scope: { present: string[]; creates: string[]; files: { id: string; artifact: unknown }[] },
-  operations: Array<{ file: string; op: string; pointer: string; expectedJson: string; valueJson: string; reason: string }>,
+  operations: Array<{ file: string; op: string; pointer: string; expected: unknown; value: unknown; reason: string }>,
 ): NrpModuleArtifacts {
   const edited = normalizeNrpEdit('journeys', { operations }, scope);
   return {

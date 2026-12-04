@@ -137,10 +137,10 @@ void test('a recorded edit response applies one operation to the current file', 
   assert.equal(new Set(edited.reasons).size, edited.reasons.length);
   assert.throws(() => normalizeNrpEdit('rules', { artifactJson: '{"rules":[]}' }, scope), /list operations/);
   assert.throws(() => normalizeNrpEdit('rules', {
-    operations: [{ file: 'rules', op: 'set', pointer: '/rules', expectedJson: '[]', valueJson: '{"journeys":[]}', reason: 'bad' }],
+    operations: [{ file: 'rules', op: 'set', pointer: '/rules', expected: [], value: {"journeys":[]}, reason: 'bad' }],
   }, scope), /wrong shape/);
   assert.throws(() => normalizeNrpEdit('ontology', {
-    operations: [{ file: 'NewThing', op: 'set', pointer: '/title', expectedJson: '"x"', valueJson: '"y"', reason: 'no' }],
+    operations: [{ file: 'NewThing', op: 'set', pointer: '/title', expected: 'x', value: 'y', reason: 'no' }],
   }, { present: ['WorkItem'], creates: [], files: [{ id: 'WorkItem', artifact: { entityId: 'WorkItem', title: 'x' } }] }), /not a target/);
 });
 
@@ -178,14 +178,14 @@ void test('a field called moduleName inside an entity is editable; the identity 
     creates: [],
     files: [{ id: 'Tool', artifact: { schemaVersion: 'v', entityId: 'Tool', moduleName: 'agents', record: { fields: { moduleName: { type: 'string', maxLength: 100 } } } } }],
   } as unknown as NrpFileScope;
-  const op = (pointer: string, expectedJson: string) => ({
-    operations: [{ file: 'Tool', op: 'remove', pointer, expectedJson, valueJson: '', reason: 'no own limit' }],
+  const op = (pointer: string, expected: unknown) => ({
+    operations: [{ file: 'Tool', op: 'remove', pointer, expected, value: null, reason: 'no own limit' }],
   });
-  const edited = normalizeNrpEdit('ontology', op('/record/fields/moduleName/maxLength', '100'), scope);
+  const edited = normalizeNrpEdit('ontology', op('/record/fields/moduleName/maxLength', 100), scope);
   const fields = (edited.files[0].artifact as { record: { fields: { moduleName: Record<string, unknown> } } }).record.fields;
   assert.equal('maxLength' in fields.moduleName, false);
-  assert.throws(() => normalizeNrpEdit('ontology', op('/moduleName', '"agents"'), scope), /cannot change/);
-  assert.throws(() => normalizeNrpEdit('ontology', op('/schemaVersion', '"v"'), scope), /cannot change/);
+  assert.throws(() => normalizeNrpEdit('ontology', op('/moduleName', 'agents'), scope), /cannot change/);
+  assert.throws(() => normalizeNrpEdit('ontology', op('/schemaVersion', 'v'), scope), /cannot change/);
 });
 
 void test('mechanical marks change the artifact and leave the other kind to the model', () => {
@@ -309,8 +309,8 @@ function workItemScope(): NrpFileScope {
   return { present: ['WorkItem'], creates: [], files: [{ id: 'WorkItem', artifact }] };
 }
 
-function op(partial: Record<string, string>): Record<string, string> {
-  return { file: 'WorkItem', op: 'set', pointer: '/title', expectedJson: '"Work item"', valueJson: '"Task"', reason: 'rename', ...partial };
+function op(partial: Record<string, unknown>): Record<string, unknown> {
+  return { file: 'WorkItem', op: 'set', pointer: '/title', expected: 'Work item', value: 'Task', reason: 'rename', ...partial };
 }
 
 void test('operations set text, add a details field, append a list, and remove', () => {
@@ -321,8 +321,8 @@ void test('operations set text, add a details field, append a list, and remove',
     operations: [op({
       op: 'add',
       pointer: '/record/fields/details/fields/hours',
-      expectedJson: '',
-      valueJson: '{"type":"number","title":"Hours"}',
+      expected: null,
+      value: {"type":"number","title":"Hours"},
       reason: 'add hours',
     })],
   }, scope);
@@ -330,7 +330,7 @@ void test('operations set text, add a details field, append a list, and remove',
   assert.equal(fields.hours.title, 'Hours');
   assert.equal(fields.note.title, 'Note');
   const listed = normalizeNrpEdit('ontology', {
-    operations: [op({ op: 'add', pointer: '/tags/-', expectedJson: '', valueJson: '"closed"', reason: 'append' })],
+    operations: [op({ op: 'add', pointer: '/tags/-', expected: null, value: 'closed', reason: 'append' })],
   }, scope);
   assert.deepEqual((listed.files[0].artifact as { tags: string[] }).tags, ['open', 'closed']);
   const two = {
@@ -339,12 +339,12 @@ void test('operations set text, add a details field, append a list, and remove',
     files: [{ id: 'WorkItem', artifact: { ...(scope.files[0].artifact as object), tags: ['open', 'shut'] } }],
   };
   const inserted = normalizeNrpEdit('ontology', {
-    operations: [op({ op: 'add', pointer: '/tags/1', expectedJson: '', valueJson: '"mid"', reason: 'insert' })],
+    operations: [op({ op: 'add', pointer: '/tags/1', expected: null, value: 'mid', reason: 'insert' })],
   }, two);
   assert.deepEqual((inserted.files[0].artifact as { tags: string[] }).tags, ['open', 'mid', 'shut']);
   assert.throws(
     () => normalizeNrpEdit('ontology', {
-      operations: [op({ op: 'add', pointer: '/tags/4', expectedJson: '', valueJson: '"late"', reason: 'out' })],
+      operations: [op({ op: 'add', pointer: '/tags/4', expected: null, value: 'late', reason: 'out' })],
     }, two),
     /outside 0\.\.2/,
   );
@@ -352,8 +352,8 @@ void test('operations set text, add a details field, append a list, and remove',
     operations: [op({
       op: 'remove',
       pointer: '/record/fields/details/fields/note',
-      expectedJson: '{"type":"text","title":"Note"}',
-      valueJson: '',
+      expected: {"type":"text","title":"Note"},
+      value: null,
       reason: 'drop note',
     })],
   }, scope);
@@ -367,36 +367,36 @@ void test('create adds a journey only when triage asked for it', () => {
       file: 'gestorCopia',
       op: 'create',
       pointer: '',
-      expectedJson: '',
-      valueJson: '{"schemaVersion":"2026-09-10-ns5-journey-v1","journeyId":"gestorCopia","business":{"actorRef":"gestor","title":"Copy","goal":"Copy","entry":{"mode":"coldStart"},"steps":[],"outcome":{"statement":"Copied"}}}',
+      expected: null,
+      value: {"schemaVersion":"2026-09-10-ns5-journey-v1","journeyId":"gestorCopia","business":{"actorRef":"gestor","title":"Copy","goal":"Copy","entry":{"mode":"coldStart"},"steps":[],"outcome":{"statement":"Copied"}}},
       reason: 'new journey',
     }],
   }, { present: [], creates: ['gestorCopia'], files: [] });
   assert.equal((created.files[0].artifact as { journeyId: string }).journeyId, 'gestorCopia');
   const entity = normalizeNrpEdit('ontology', {
-    operations: [{ file: 'NewThing', op: 'create', pointer: '', expectedJson: '', valueJson: '{"entityId":"NewThing","schemaVersion":"v","displayField":"name"}', reason: 'new entity' }],
+    operations: [{ file: 'NewThing', op: 'create', pointer: '', expected: null, value: {"entityId":"NewThing","schemaVersion":"v","displayField":"name"}, reason: 'new entity' }],
   }, { present: [], creates: ['NewThing'], files: [] });
   assert.equal((entity.files[0].artifact as { entityId: string }).entityId, 'NewThing');
   assert.throws(() => normalizeNrpEdit('journeys', {
-    operations: [{ file: 'other', op: 'create', pointer: '', expectedJson: '', valueJson: '{"journeyId":"other"}', reason: 'no' }],
+    operations: [{ file: 'other', op: 'create', pointer: '', expected: null, value: {"journeyId":"other"}, reason: 'no' }],
   }, { present: ['index'], creates: [], files: [{ id: 'index', artifact: { journeys: [] } }] }), /not a target/);
 });
 
-void test('a mismatched expectedJson and a missing pointer are refused and the mismatch is recorded', async () => {
+void test('a mismatched expected and a missing pointer are refused and the mismatch is recorded', async () => {
   const scope = workItemScope();
   assert.throws(() => normalizeNrpEdit('ontology', {
-    operations: [op({ expectedJson: '"Other"' })],
-  }, scope), /expectedJson does not match/);
+    operations: [op({ expected: 'Other' })],
+  }, scope), /expected does not match/);
   assert.throws(() => normalizeNrpEdit('ontology', {
     operations: [op({ pointer: '/missing' })],
   }, scope), /does not exist/);
   let stored: unknown;
   const info = pipelineJsonFileForProject(1, 'sample', 'newReleasePrompt-refused');
-  const citation = await recordNrpTriageRefusal(info, 'expectedJson does not match the current value at /title.', { operations: [] }, async (_file: Ns5FileInfo, value: unknown) => {
+  const citation = await recordNrpTriageRefusal(info, 'expected does not match the current value at /title.', { operations: [] }, async (_file: Ns5FileInfo, value: unknown) => {
     stored = value;
   });
   assert.match(citation, /newReleasePrompt-refused\.json$/);
-  assert.equal((stored as { reason: string }).reason.includes('expectedJson'), true);
+  assert.equal((stored as { reason: string }).reason.includes('expected does not match'), true);
 });
 
 void test('operation count and value size are refused', () => {
@@ -404,7 +404,7 @@ void test('operation count and value size are refused', () => {
   const many = Array.from({ length: 41 }, () => op({}));
   assert.throws(() => normalizeNrpEdit('ontology', { operations: many }, scope), /40/);
   assert.throws(() => normalizeNrpEdit('ontology', {
-    operations: [op({ valueJson: JSON.stringify('x'.repeat(6001)) })],
+    operations: [op({ value: 'x'.repeat(6001) })],
   }, scope), /6000/);
 });
 
@@ -587,14 +587,14 @@ void test('a journey named only by a text mark is an allowed file, and an empty 
   const edited = normalizeNrpEdit('journeys', {
     operations: [{
       file: 'memberList', op: 'set', pointer: '/business/steps/0/text',
-      expectedJson: JSON.stringify('The member sees etiquetas on the list.'),
-      valueJson: JSON.stringify('The member sees the list.'),
+      expected: 'The member sees etiquetas on the list.',
+      value: 'The member sees the list.',
       reason: 'Drop the removed field name.',
     }],
   }, scope);
   assert.equal(edited.files[0].id, 'memberList');
   assert.throws(() => normalizeNrpEdit('journeys', {
-    operations: [{ file: 'other', op: 'set', pointer: '/title', expectedJson: '"a"', valueJson: '"b"', reason: 'no' }],
+    operations: [{ file: 'other', op: 'set', pointer: '/title', expected: 'a', value: 'b', reason: 'no' }],
   }, scope), /Allowed: memberList/);
   const pending = nrpUnresolvedTextMarks('journeys', scope, marked.textMarks, [], marked.artifacts);
   assert.equal(pending.length > 0, true);
@@ -683,11 +683,11 @@ void test('a new gestor journey shows occupied signatures and retries once befor
   const edited = normalizeNrpEdit('journeys', {
     operations: [
       {
-        file: 'index', op: 'add', pointer: '/journeys/-', expectedJson: '',
-        valueJson: '{"journeyId":"duplicarTarefa","actorRef":"gestor","title":"Duplicar"}',
+        file: 'index', op: 'add', pointer: '/journeys/-', expected: null,
+        value: {"journeyId":"duplicarTarefa","actorRef":"gestor","title":"Duplicar"},
         reason: 'list the new journey',
       },
-      { file: 'duplicarTarefa', op: 'create', pointer: '', expectedJson: '', valueJson: JSON.stringify(twinBody), reason: 'new journey' },
+      { file: 'duplicarTarefa', op: 'create', pointer: '', expected: null, value: twinBody, reason: 'new journey' },
     ],
   }, scope);
   assert.deepEqual(nrpIndexFileGaps('journeys', scope, edited.files), { messages: [], createIds: [] });
@@ -707,11 +707,11 @@ void test('a new gestor journey shows occupied signatures and retries once befor
   const free = normalizeNrpEdit('journeys', {
     operations: [
       {
-        file: 'index', op: 'add', pointer: '/journeys/-', expectedJson: '',
-        valueJson: '{"journeyId":"duplicarTarefa","actorRef":"gestor","title":"Duplicar"}',
+        file: 'index', op: 'add', pointer: '/journeys/-', expected: null,
+        value: {"journeyId":"duplicarTarefa","actorRef":"gestor","title":"Duplicar"},
         reason: 'list the new journey',
       },
-      { file: 'duplicarTarefa', op: 'create', pointer: '', expectedJson: '', valueJson: JSON.stringify(freeBody), reason: 'new journey' },
+      { file: 'duplicarTarefa', op: 'create', pointer: '', expected: null, value: freeBody, reason: 'new journey' },
     ],
   }, scope);
   assert.equal(nrpCreatedTwinMessage(scope, free.files), null);
@@ -734,8 +734,8 @@ void test('an index id without a file is retried once', () => {
   ] };
   const edited = normalizeNrpEdit('journeys', {
     operations: [{
-      file: 'index', op: 'add', pointer: '/journeys/-', expectedJson: '',
-      valueJson: '{"journeyId":"duplicarTarefa","actorRef":"gestor","title":"Duplicar"}',
+      file: 'index', op: 'add', pointer: '/journeys/-', expected: null,
+      value: {"journeyId":"duplicarTarefa","actorRef":"gestor","title":"Duplicar"},
       reason: 'list the new journey',
     }],
   }, scope);
@@ -811,13 +811,13 @@ void test('the recorded duplicate-journey response, rewritten with business, pas
   const edited = normalizeNrpEdit('journeys', {
     operations: [
       {
-        file: 'index', op: 'add', pointer: '/journeys/-', expectedJson: '',
-        valueJson: JSON.stringify({ journeyId: 'duplicarTarefa', actorRef: 'gestor', title: 'Duplicar tarefa mantendo o responsável' }),
+        file: 'index', op: 'add', pointer: '/journeys/-', expected: null,
+        value: { journeyId: 'duplicarTarefa', actorRef: 'gestor', title: 'Duplicar tarefa mantendo o responsável' },
         reason: 'list the journey',
       },
       {
-        file: 'duplicarTarefa', op: 'create', pointer: '', expectedJson: '',
-        valueJson: JSON.stringify(DUPLICAR),
+        file: 'duplicarTarefa', op: 'create', pointer: '', expected: null,
+        value: DUPLICAR,
         reason: 'create the journey file',
       },
     ],
@@ -863,7 +863,7 @@ void test('a refusal with a repair left is a warning; with none left it is an er
 void test('what the provider lets through in an edit (empty file, long values, too many operations) is refused with a typed refusal or leaves the artifact valid', () => {
   const example = { operations: [op({})] };
   const cases = providerEdgeCases(NRP_EDIT_SCHEMA, example);
-  assert.ok(cases.length >= 6, `cases found: ${cases.length}`);
+  assert.ok(cases.length >= 4, `cases found: ${cases.length}`);
   for (const item of cases) {
     const label = `${item.path} ${item.rule} ${item.variant}`;
     try {
@@ -884,8 +884,8 @@ function integrationScope(artifact: Record<string, unknown>): NrpFileScope {
   return { present: ['integration'], creates: [], files: [{ id: 'integration', artifact }] };
 }
 
-function integrationOp(partial: Record<string, string>): Record<string, string> {
-  return { file: 'integration', op: 'set', pointer: '/inbound/0/description', expectedJson: '"Arrived."', valueJson: '"Noted."', reason: 'wording', ...partial };
+function integrationOp(partial: Record<string, unknown>): Record<string, unknown> {
+  return { file: 'integration', op: 'set', pointer: '/inbound/0/description', expected: 'Arrived.', value: 'Noted.', reason: 'wording', ...partial };
 }
 
 void test('an integration edit prompt states the arrival shape; rules, access and workflows do not', () => {
@@ -916,13 +916,13 @@ void test('replacing the old arrival pair with entityEffects writes schema versi
   };
   const edited = normalizeNrpEdit('integration', {
     operations: [
-      integrationOp({ op: 'remove', pointer: '/inbound/0/writes', expectedJson: '["Item"]', valueJson: '', reason: 'arrival names effects' }),
-      integrationOp({ op: 'remove', pointer: '/inbound/0/effect', expectedJson: '"create"', valueJson: '', reason: 'arrival names effects' }),
+      integrationOp({ op: 'remove', pointer: '/inbound/0/writes', expected: ["Item"], value: null, reason: 'arrival names effects' }),
+      integrationOp({ op: 'remove', pointer: '/inbound/0/effect', expected: 'create', value: null, reason: 'arrival names effects' }),
       integrationOp({
         op: 'add',
         pointer: '/inbound/0/entityEffects',
-        expectedJson: '',
-        valueJson: '[{"entityId":"Item","effects":["create","update"]},{"entityId":"Remote","effects":["create"]}]',
+        expected: null,
+        value: [{"entityId":"Item","effects":["create","update"]},{"entityId":"Remote","effects":["create"]}],
         reason: 'arrival names effects',
       }),
     ],
@@ -966,8 +966,8 @@ void test('a call description edit and an old file with no new arrival keep thei
   const callEdit = normalizeNrpEdit('integration', {
     operations: [integrationOp({
       pointer: '/connections/0/description',
-      expectedJson: '"Asks."',
-      valueJson: '"Asks once."',
+      expected: 'Asks.',
+      value: 'Asks once.',
       reason: 'wording',
     })],
   }, integrationScope(callFile));
@@ -1041,13 +1041,13 @@ void test('editing one arrival into entityEffects rewrites the other arrivals an
   };
   const edited = normalizeNrpEdit('integration', {
     operations: [
-      integrationOp({ op: 'remove', pointer: '/inbound/0/writes', expectedJson: '["Item"]', valueJson: '', reason: 'arrival names effects' }),
-      integrationOp({ op: 'remove', pointer: '/inbound/0/effect', expectedJson: '"update"', valueJson: '', reason: 'arrival names effects' }),
+      integrationOp({ op: 'remove', pointer: '/inbound/0/writes', expected: ["Item"], value: null, reason: 'arrival names effects' }),
+      integrationOp({ op: 'remove', pointer: '/inbound/0/effect', expected: 'update', value: null, reason: 'arrival names effects' }),
       integrationOp({
         op: 'add',
         pointer: '/inbound/0/entityEffects',
-        expectedJson: '',
-        valueJson: '[{"entityId":"Item","effects":["create","update"]}]',
+        expected: null,
+        value: [{"entityId":"Item","effects":["create","update"]}],
         reason: 'arrival names effects',
       }),
     ],
@@ -1085,8 +1085,8 @@ void test('set on schemaVersion is still refused', () => {
     () => normalizeNrpEdit('integration', {
       operations: [integrationOp({
         pointer: '/schemaVersion',
-        expectedJson: JSON.stringify(NS5_INTEGRATION_SCHEMA_VERSION),
-        valueJson: JSON.stringify(NS5_INTEGRATION_SCHEMA_VERSION_V5),
+        expected: NS5_INTEGRATION_SCHEMA_VERSION,
+        value: NS5_INTEGRATION_SCHEMA_VERSION_V5,
         reason: 'version',
       })],
     }, integrationScope(file)),
@@ -1100,7 +1100,7 @@ void test('l4_p4_200: a created entity needs displayField (and connectionId on a
     entities: [{ entityId: 'Bot', kind: 'entity' }], relationships: [],
   };
   const create = (value: Record<string, unknown>, id = 'DeliveryStatus') => normalizeNrpEdit('ontology', {
-    operations: [{ file: id, op: 'create', pointer: '', expectedJson: '', valueJson: JSON.stringify(value), reason: 'new entity' }],
+    operations: [{ file: id, op: 'create', pointer: '', expected: null, value, reason: 'new entity' }],
   }, { present: ['index'], creates: [id], files: [{ id: 'index', artifact: structuredClone(index) }] });
   const written = {
     schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: 'sample', entityId: 'DeliveryStatus', kind: 'external', title: 'Delivery status',
@@ -1121,7 +1121,7 @@ void test('l4_p4_201: a key the type of an external system does not have is refu
   const file = { id: 'integration', artifact: { schemaVersion: '2026-09-10-ns5-integration-v3', inbound: [], outbound: [], connections: [], externalSystems: [structuredClone(system)] } };
   const scope = { present: ['integration'], creates: [], files: [file] };
   const edit = (pointer: string, value: unknown) => normalizeNrpEdit('integration', {
-    operations: [{ file: 'integration', op: 'add', pointer, expectedJson: '', valueJson: JSON.stringify(value), reason: 'edit' }],
+    operations: [{ file: 'integration', op: 'add', pointer, expected: null, value, reason: 'edit' }],
   }, scope);
   assert.throws(() => edit('/externalSystems/0/entities', [{ id: 'TelegramDeliveryStatus' }]), /NRP_INTEGRATION_UNKNOWN_KEY: externalSystems\[telegram\]\.entities is not a key of an external system/);
   assert.throws(() => edit('/externalSystems/0/settings/0/mask', true), /externalSystems\[telegram\]\.settings\[k\]\.mask/);
@@ -1130,6 +1130,6 @@ void test('l4_p4_201: a key the type of an external system does not have is refu
   // a key the system carried before the edit does not block an unrelated edit
   const carried = { id: 'integration', artifact: { ...file.artifact, externalSystems: [{ ...system, entities: [] }] } };
   assert.doesNotThrow(() => normalizeNrpEdit('integration', {
-    operations: [{ file: 'integration', op: 'set', pointer: '/externalSystems/0/title', expectedJson: JSON.stringify('Telegram'), valueJson: JSON.stringify('Telegram Bot'), reason: 'title' }],
+    operations: [{ file: 'integration', op: 'set', pointer: '/externalSystems/0/title', expected: 'Telegram', value: 'Telegram Bot', reason: 'title' }],
   }, { present: ['integration'], creates: [], files: [carried] }));
 });

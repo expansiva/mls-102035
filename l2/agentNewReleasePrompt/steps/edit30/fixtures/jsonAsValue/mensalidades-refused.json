@@ -1,0 +1,15 @@
+{
+  "reason": "Edit operation expectedJson must be JSON text.",
+  "raw": {
+    "operations": [
+      {
+        "op": "set",
+        "file": "access",
+        "reason": "Atualizar a description do disclosure da grant gerenciaEstatisticaPayment; title e description já estão com os valores solicitados.",
+        "pointer": "/grants/2/disclosure/description",
+        "valueJson": "Totais e contagens dos pagamentos, para o total recebido no mês no painel de recebimento.",
+        "expectedJson": "A gerência visualiza o total recebido no mês, que é a soma dos pagamentos registrados (Payment), mas a gerência não cobre a entidade Payment."
+      }
+    ]
+  }
+}

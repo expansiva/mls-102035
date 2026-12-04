@@ -77,7 +77,7 @@ export const NRP_EDIT_JSON_LIMIT = 6000;
 export const NRP_EDIT_REASON_LIMIT = 300;
 
 export const NRP_EDIT_SCHEMA: Record<string, unknown> = {
-  $id: 'https://collab.codes/schemas/agentNewReleasePrompt/edit/2026-10-27-nrp-edit-ops-v1',
+  $id: 'https://collab.codes/schemas/agentNewReleasePrompt/edit/2026-12-04-nrp-edit-ops-v2',
   type: 'object',
   additionalProperties: false,
   required: ['operations'],
@@ -88,13 +88,14 @@ export const NRP_EDIT_SCHEMA: Record<string, unknown> = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['file', 'op', 'pointer', 'expectedJson', 'valueJson', 'reason'],
+        required: ['file', 'op', 'pointer', 'expected', 'value', 'reason'],
         properties: {
           file: { type: 'string', minLength: 1 },
           op: { type: 'string', enum: [...NRP_EDIT_OPS] },
           pointer: { type: 'string' },
-          expectedJson: { type: 'string', maxLength: NRP_EDIT_JSON_LIMIT },
-          valueJson: { type: 'string', maxLength: NRP_EDIT_JSON_LIMIT },
+          // Any JSON value (no `type`): an object, list, text, number, boolean or null. The size limit is checked in `readOperations`.
+          expected: {},
+          value: {},
           reason: { type: 'string', maxLength: NRP_EDIT_REASON_LIMIT },
         },
       },
@@ -105,13 +106,13 @@ export const NRP_EDIT_SCHEMA: Record<string, unknown> = {
 export const NRP_EDIT_SYSTEM_PROMPT = `<!-- modelType: reasoning -->
 Edit the L4 files named in the message. You receive only those files, the intent, and the target ids.
 Call submitNrpEdit. Return small operations. Do not repeat a file.
-operations is a list of {file, op, pointer, expectedJson, valueJson, reason}. Every field is required. Use an empty string when a field does not apply.
+operations is a list of {file, op, pointer, expected, value, reason}. Every field is required. Use null for expected or value when it does not apply.
 op is set, add, remove, or create.
 file is the id you were given: the entity id or the journey id, index for that kind's index, or the kind name for a single file: rules, access, workflows, integration.
 A file is allowed when triage named it, when the message marks it so its text stops citing a term, or when triage creates it. Stay inside that list.
 pointer is an RFC 6901 pointer inside that file. add on a list ends with /- or with an index from 0 through the list length, which inserts before that item. add on an object ends with the new key.
-valueJson is one small JSON value, not the file. expectedJson is the current JSON value and is required for set and remove.
-create adds a journey file or an ontology entity when Creates lists that id, or when this same list adds that id to the index. Its pointer is empty. When the message includes a sibling, the new file uses that shape. The sibling is a reference, not an example module.
+value is the JSON value at the pointer: an object, list, text, number, boolean, or null, not a text that contains JSON. It is read for set, add, and create. expected is the current JSON value at the pointer, written the same way; it is read for set and remove and must match the file. In the other cases the field is ignored and is null.
+create adds a journey file or an ontology entity when Creates lists that id, or when this same list adds that id to the index. Its pointer is empty and its value is the whole new file as an object. When the message includes a sibling, the new file uses that shape. The sibling is a reference, not an example module.
 Change only what the request requires. Keep every other value.
 When the message lists marked texts, rewrite only those texts so they no longer cite the named item.
 Do not invent an example module.`;
@@ -271,8 +272,10 @@ export interface NrpEditOperation {
   file: string;
   op: NrpEditOp;
   pointer: string;
-  expectedJson: string;
-  valueJson: string;
+  /** The current JSON value at the pointer. Read for `set` and `remove`; null when it does not apply. */
+  expected: unknown;
+  /** The JSON value to write; for `create`, the whole file as an object. Read for `set`, `add` and `create`; null when it does not apply. */
+  value: unknown;
   reason: string;
 }
 
@@ -439,11 +442,11 @@ function readOperations(value: unknown): NrpEditOperation[] {
     const op = row.op;
     if (typeof op !== 'string' || !NRP_EDIT_OPS.includes(op as NrpEditOp)) throw new Error('Edit operation op is not set, add, remove, or create.');
     const pointer = requireText(row.pointer, 'Edit operation pointer', true);
-    const expectedJson = boundedJson(row.expectedJson, 'expectedJson');
-    const valueJson = boundedJson(row.valueJson, 'valueJson');
+    const expected = readJsonValue(row, 'expected');
+    const value = readJsonValue(row, 'value');
     const reason = requireText(row.reason, 'Edit operation reason', true);
     if (reason.length > NRP_EDIT_REASON_LIMIT) throw new Error(`Edit operation reason is longer than ${NRP_EDIT_REASON_LIMIT} characters.`);
-    return { file, op: op as NrpEditOp, pointer, expectedJson, valueJson, reason };
+    return { file, op: op as NrpEditOp, pointer, expected, value, reason };
   });
 }
 
@@ -465,15 +468,14 @@ function applyOperation(
   const tokens = pointerTokens(operation.pointer);
   assertMutable(tokens);
   if (operation.op === 'add') {
-    current.artifact = addAt(current.artifact, tokens, parseJsonText(operation.valueJson, 'valueJson'));
+    current.artifact = addAt(current.artifact, tokens, operation.value);
     return;
   }
-  const expected = parseJsonText(operation.expectedJson, 'expectedJson');
   if (operation.op === 'remove') {
-    current.artifact = removeAt(current.artifact, tokens, expected);
+    current.artifact = removeAt(current.artifact, tokens, operation.expected);
     return;
   }
-  current.artifact = setAt(current.artifact, tokens, expected, parseJsonText(operation.valueJson, 'valueJson'));
+  current.artifact = setAt(current.artifact, tokens, operation.expected, operation.value);
 }
 
 function createFile(
@@ -489,7 +491,7 @@ function createFile(
   }
   if (operation.pointer !== '') throw new Error('create uses an empty pointer.');
   if (working.has(operation.file)) throw new Error(`Edit file ${operation.file} already exists.`);
-  const artifact = parseJsonText(operation.valueJson, 'valueJson');
+  const artifact = operation.value;
   assertFile(kind, operation.file, artifact);
   if (kind === 'journeys') assertNewJourney(artifact);
   const completed = kind === 'ontology' ? completeNewEntity(operation.file, artifact, working.get('index')?.artifact) : artifact;
@@ -667,7 +669,7 @@ function addAt(root: unknown, tokens: readonly string[], value: unknown): unknow
 
 function setAt(root: unknown, tokens: readonly string[], expected: unknown, value: unknown): unknown {
   const current = requireAt(root, tokens);
-  if (!sameJson(current, expected)) throw new Error(`expectedJson does not match the current value at ${formatPointer(tokens)}.`);
+  if (!sameJson(current, expected)) throw new Error(`expected does not match the current value at ${formatPointer(tokens)}.`);
   if (!tokens.length) return value;
   const next = cloneJson(root);
   const parent = requireAt(next, tokens.slice(0, -1));
@@ -679,7 +681,7 @@ function setAt(root: unknown, tokens: readonly string[], expected: unknown, valu
 function removeAt(root: unknown, tokens: readonly string[], expected: unknown): unknown {
   if (!tokens.length) throw new Error('remove needs a pointer.');
   const current = requireAt(root, tokens);
-  if (!sameJson(current, expected)) throw new Error(`expectedJson does not match the current value at ${formatPointer(tokens)}.`);
+  if (!sameJson(current, expected)) throw new Error(`expected does not match the current value at ${formatPointer(tokens)}.`);
   const next = cloneJson(root);
   const parent = requireAt(next, tokens.slice(0, -1));
   const leaf = tokens[tokens.length - 1];
@@ -730,20 +732,12 @@ function formatPointer(tokens: readonly string[]): string {
   return `/${tokens.map(token => token.replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}`;
 }
 
-function parseJsonText(value: string, label: string): unknown {
-  if (!value.trim()) throw new Error(`Edit operation ${label} must be JSON text.`);
-  try {
-    return JSON.parse(value);
-  } catch (error) {
-    console.error(`[agentNewReleasePrompt] edit ${label} is not JSON`, error);
-    throw new Error(`Edit operation ${label} must be JSON text.`);
-  }
-}
-
-function boundedJson(value: unknown, label: string): string {
-  const text = requireText(value, `Edit operation ${label}`, true);
-  if (text.length > NRP_EDIT_JSON_LIMIT) throw new Error(`Edit operation ${label} is longer than ${NRP_EDIT_JSON_LIMIT} characters.`);
-  return text;
+/** `expected` and `value` arrive as JSON values, null when the field does not apply. A missing field (the old `valueJson` form) is refused. */
+function readJsonValue(row: Record<string, unknown>, label: 'expected' | 'value'): unknown {
+  const field = row[label];
+  if (field === undefined) throw new Error(`Edit operation ${label} is required (null when it does not apply).`);
+  if (JSON.stringify(field).length > NRP_EDIT_JSON_LIMIT) throw new Error(`Edit operation ${label} is longer than ${NRP_EDIT_JSON_LIMIT} characters.`);
+  return cloneJson(field);
 }
 
 function requireText(value: unknown, label: string, allowEmpty = false): string {

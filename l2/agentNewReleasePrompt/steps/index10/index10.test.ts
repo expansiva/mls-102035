@@ -138,7 +138,7 @@ void test('a hook that plants a step closes itself last', async () => {
     {
       planId: 'edit30', stepId: 7, when: 'after',
       prompt: encodeNrpEditPrompt(MODULE, REQUEST, { mode: 'model', kind: 'rules', triage: { ...TRIAGE, mechanical: [], artifacts: ['rules'], mechanicalOnly: false }, rest: [], applied: [] }),
-      payload: { operations: [{ file: 'rules', op: 'add', pointer: '/rules/-', expectedJson: '', valueJson: '{"ruleId":"keep","description":"Keep the catalog."}', reason: 'Add a rule.' }] },
+      payload: { operations: [{ file: 'rules', op: 'add', pointer: '/rules/-', expected: null, value: {"ruleId":"keep","description":"Keep the catalog."}, reason: 'Add a rule.' }] },
       plants: true,
     },
     {
@@ -160,7 +160,7 @@ void test('a hook that plants a step closes itself last', async () => {
           repaired: [], modelCalls: 1,
         },
       }),
-      payload: { operations: [{ file: 'rules', op: 'set', pointer: '/rules', expectedJson: '{"BadId":""}', valueJson: '[]', reason: 'Replace the broken catalog.' }] },
+      payload: { operations: [{ file: 'rules', op: 'set', pointer: '/rules', expected: {"BadId":""}, value: [], reason: 'Replace the broken catalog.' }] },
       plants: true,
     },
     {
