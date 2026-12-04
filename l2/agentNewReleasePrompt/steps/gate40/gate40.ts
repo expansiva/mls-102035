@@ -29,8 +29,16 @@ import { applyNrpMechanical } from '/_102035_/l2/agentNewReleasePrompt/helpers/m
 import { nrpRepairReferenceLines } from '/_102035_/l2/agentNewReleasePrompt/helpers/repairReferences.js';
 import { pipelineJsonFileForProject, setModuleRoot, writeJson } from '/_102035_/l2/solution/fs.js';
 import { readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
-import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
-import { unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
+import type { Ns5AccessGrant, Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
+import { ns5OntologyEdges, ns5OntologyEntityViews } from '/_102035_/l2/solution/ontologyView.js';
+import {
+  NS5_ACCESS_STAT_SYSTEM_PROMPT,
+  buildNs5AccessStatHumanPrompt,
+  buildNs5AccessStatTool,
+  parseNs5AccessStatPayload,
+} from '/_102035_/l2/solution/gates/accessStat/judge.js';
+import { runNs5AccessStat } from '/_102035_/l2/solution/gates/accessStat/run.js';
+import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import {
   NrpEditRefusal,
@@ -51,6 +59,28 @@ import {
 import { fieldsOnlyFix } from '/_102035_/l2/agentNewReleasePrompt/helpers/accessCoherence.js';
 import { createWrite50Step } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
 
+/** One statistic item the judge proposed and the code refused, with the reason. */
+export interface NrpStatDiscard {
+  code: string;
+  actorRef: string;
+  entityRef: string;
+  stepRef: string;
+  reason: string;
+}
+
+/**
+ * The statistics judge (l4_p4_271) runs inside gate40, once, after the gate passes and before write50.
+ * `ask` is the step that calls the model; `done` carries the outcome to the write. Absent when the judge did not run.
+ * `added` are grantIds; `grants` is the access grant list with them, present only when something was added.
+ */
+export interface NrpStatState {
+  phase: 'ask' | 'done';
+  added: string[];
+  discarded: NrpStatDiscard[];
+  grants?: Ns5AccessGrant[];
+  error?: string;
+}
+
 export interface NrpGateCursor {
   moduleName: string;
   request: string;
@@ -58,7 +88,11 @@ export interface NrpGateCursor {
   applied: NrpAppliedEdit[];
   repaired: NrpRepairRound[];
   modelCalls: number;
+  stat?: NrpStatState;
 }
+
+/** The artifact kinds whose edit can change what an actor sees of an entity. */
+const NRP_STAT_KINDS: readonly NrpArtifactKind[] = ['journeys', 'ontology', 'access'];
 
 export function createGate40Step(cursor: NrpGateCursor): mls.msg.AIAgentStep {
   return {
@@ -68,7 +102,9 @@ export function createGate40Step(cursor: NrpGateCursor): mls.msg.AIAgentStep {
     nextSteps: [],
     status: 'waiting_human_input',
     agentName: NRP_AGENT_NAME,
-    stepTitle: cursor.repaired.length ? `Repair ${cursor.repaired[cursor.repaired.length - 1].kind}` : 'Verify the edit',
+    stepTitle: cursor.stat?.phase === 'ask'
+      ? 'Judge statistics'
+      : cursor.repaired.length ? `Repair ${cursor.repaired[cursor.repaired.length - 1].kind}` : 'Verify the edit',
     prompt: JSON.stringify({ moduleName: cursor.moduleName, request: cursor.request, nrpGate: cursor }),
     rags: [],
     planning: { planId: 'gate40', dependsOn: ['edit30-done'], executionMode: 'sequential', executionHost: 'client' },
@@ -91,13 +127,47 @@ export async function beforeNrpGateStep(
     setModuleRoot(cursor.moduleName, `${cursor.moduleName}/${NRP_CANDIDATE_REL}`);
     const baseArtifacts = await loadNrpArtifacts(cursor.moduleName);
     const merged = overlayNrpEdits(baseArtifacts, cursor.applied);
+    if (cursor.stat?.phase === 'ask') {
+      const tool = buildNs5AccessStatTool(createNs4FlexibleWorkerTool);
+      return [{
+        type: 'prompt_ready',
+        args: String(step.prompt || ''),
+        messageId: context.message.orderAt,
+        threadId: context.message.threadId,
+        taskId: context.task?.PK || '',
+        hookSequential,
+        parentStepId: parentStep.stepId,
+        systemPrompt: NS5_ACCESS_STAT_SYSTEM_PROMPT,
+        humanPrompt: buildNs5AccessStatHumanPrompt({
+          userLanguage: merged.module.userLanguage,
+          actors: merged.access.actors || [],
+          grants: merged.access.grants || [],
+          journeys: merged.journeys,
+          entities: ns5OntologyEntityViews(merged.entities),
+        }),
+        tools: [tool],
+        toolChoice: { type: 'function', function: { name: tool.function.name } },
+      }];
+    }
     const siblingSystems = await readGateSiblingSystems(cursor.moduleName);
     const issues = gateIssues(baseArtifacts, merged, siblingSystems);
     const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
     if (decision.action === 'write') {
+      if (!cursor.stat && cursor.triage.artifacts.some(kind => NRP_STAT_KINDS.includes(kind))) {
+        const asking: NrpGateCursor = { ...cursor, stat: { phase: 'ask', added: [], discarded: [] } };
+        return [
+          { type: 'add-step', ...base, step: createGate40Step(asking) },
+          done(base, step, hookSequential, 'gate40 scheduled the statistics judge.'),
+        ];
+      }
       const fix = fieldsOnlyFix(baseArtifacts, merged, baseArtifacts.module.userLanguage);
       const fixed = fix.notes.length > 0;
-      const artifacts = fixed ? { ...merged, access: fix.access } : merged;
+      const fixedArtifacts = fixed ? { ...merged, access: fix.access } : merged;
+      const statGrants = statAddedGrants(cursor.stat);
+      const artifacts = statGrants.length
+        ? { ...fixedArtifacts, access: { ...fixedArtifacts.access, grants: [...(fixedArtifacts.access.grants || []), ...statGrants] } }
+        : fixedArtifacts;
+      const changed = fixed || statGrants.length > 0;
       return [
         {
           type: 'add-step', ...base, step: createWrite50Step({
@@ -107,8 +177,8 @@ export async function beforeNrpGateStep(
             triage: cursor.triage,
             artifacts,
             applied: cursor.applied,
-            notes: fix.notes,
-            issues: fixed ? gateIssues(baseArtifacts, artifacts, siblingSystems) : issues,
+            notes: [...fix.notes, ...statNotes(cursor.stat)],
+            issues: changed ? gateIssues(baseArtifacts, artifacts, siblingSystems) : issues,
             allowWrite: true,
             modelCalls: cursor.modelCalls,
             repairRounds: cursor.repaired,
@@ -176,6 +246,17 @@ export async function afterNrpGateStep(
     setModuleRoot(cursor.moduleName, `${cursor.moduleName}/${NRP_CANDIDATE_REL}`);
     const baseArtifacts = await loadNrpArtifacts(cursor.moduleName);
     const merged = overlayNrpEdits(baseArtifacts, cursor.applied);
+    if (cursor.stat?.phase === 'ask') {
+      const settled: NrpGateCursor = {
+        ...cursor,
+        modelCalls: cursor.modelCalls + 1,
+        stat: settleStatistics(cursor, merged, step.interaction.payload[0]),
+      };
+      return [
+        { type: 'add-step', ...base, step: createGate40Step(settled) },
+        done(base, step, hookSequential, `gate40 statistics judge added ${settled.stat?.added.length ?? 0} grant(s).`),
+      ];
+    }
     const siblingSystems = await readGateSiblingSystems(cursor.moduleName);
     const issues = gateIssues(baseArtifacts, merged, siblingSystems);
     const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
@@ -200,6 +281,64 @@ export async function afterNrpGateStep(
     const cited = await citeRepairRefusal(step, error);
     return [fail(context, parentStep, step, hookSequential, cited)];
   }
+}
+
+/** The judge never fails the round: an unusable answer or a throw is recorded in `error` and nothing is added. */
+function settleStatistics(cursor: NrpGateCursor, merged: NrpModuleArtifacts, raw: unknown): NrpStatState {
+  const payload = unwrapNs4FlexibleWorkerPayload(raw);
+  const items = payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? (payload as { items?: unknown }).items
+    : undefined;
+  if (!Array.isArray(items)) {
+    const text = payload && typeof payload === 'object' ? (payload as { result?: unknown }).result : undefined;
+    const reason = typeof text === 'string' && text.trim() ? text.trim() : 'The statistics judge returned no usable payload.';
+    console.error(`[agentNewReleasePrompt] gate40 statistics judge gave no usable payload: ${reason}`);
+    return { phase: 'done', added: [], discarded: [], error: reason };
+  }
+  try {
+    const result = runNs5AccessStat({
+      items: parseNs5AccessStatPayload(payload),
+      actors: merged.access.actors || [],
+      entities: ns5OntologyEntityViews(merged.entities),
+      relationships: ns5OntologyEdges(merged.ontologyIndex),
+      journeys: merged.journeys,
+      grants: merged.access.grants || [],
+      moduleName: cursor.moduleName,
+    });
+    const added = result.added.map(grant => grant.grantId);
+    return {
+      phase: 'done',
+      added,
+      discarded: result.discarded.map(entry => ({
+        code: entry.code,
+        actorRef: entry.item.actorRef,
+        entityRef: entry.item.entityRef,
+        stepRef: entry.item.stepRef,
+        reason: entry.reason,
+      })),
+      ...(added.length ? { grants: [...result.grants] } : {}),
+    };
+  } catch (error) {
+    console.error('[agentNewReleasePrompt] gate40 statistics judge failed', error);
+    return { phase: 'done', added: [], discarded: [], error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The grants the judge added, in the order it added them. */
+function statAddedGrants(stat: NrpStatState | undefined): Ns5AccessGrant[] {
+  if (!stat?.added.length || !stat.grants) return [];
+  const added = new Set(stat.added);
+  return stat.grants.filter(grant => added.has(grant.grantId));
+}
+
+function statNotes(stat: NrpStatState | undefined): string[] {
+  if (!stat) return [];
+  return [
+    ...statAddedGrants(stat).map(grant => `statistics judge added grant ${grant.grantId}: ${grant.title}`),
+    ...stat.discarded.map(item =>
+      `statistics judge discarded ${item.actorRef} ${item.entityRef} (${item.stepRef}) ${item.code}: ${item.reason}`),
+    ...(stat.error ? [`statistics judge added nothing: ${stat.error}`] : []),
+  ];
 }
 
 async function citeRepairRefusal(step: mls.msg.AIAgentStep, error: unknown): Promise<unknown> {
@@ -349,7 +488,40 @@ function readCursor(prompt: string, project: number): NrpGateCursor {
     applied: appliedOf(body.applied),
     repaired,
     modelCalls,
+    ...(body.stat === undefined ? {} : { stat: statOf(body.stat) }),
   };
+}
+
+function statOf(value: unknown): NrpStatState {
+  const root = record(value, 'Gate stat');
+  const phase = root.phase;
+  if (phase !== 'ask' && phase !== 'done') throw new Error('Gate stat phase must be ask or done.');
+  const discarded = root.discarded;
+  if (!Array.isArray(discarded)) throw new Error('Gate stat discarded must be an array.');
+  const grants = root.grants;
+  if (grants !== undefined && (!Array.isArray(grants) || grants.some(item => !item || typeof item !== 'object'))) {
+    throw new Error('Gate stat grants must be a list of grants.');
+  }
+  const error = root.error;
+  if (error !== undefined && typeof error !== 'string') throw new Error('Gate stat error must be a string.');
+  return {
+    phase,
+    added: stringList(root.added, 'Gate stat added'),
+    discarded: discarded.map(item => {
+      const row = record(item, 'Gate stat discard');
+      return {
+        code: statText(row.code), actorRef: statText(row.actorRef), entityRef: statText(row.entityRef),
+        stepRef: statText(row.stepRef), reason: statText(row.reason),
+      };
+    }),
+    ...(grants === undefined ? {} : { grants: grants as Ns5AccessGrant[] }),
+    ...(error === undefined ? {} : { error }),
+  };
+}
+
+function statText(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('Gate stat discard fields must be strings.');
+  return value;
 }
 
 function appliedOf(value: unknown): NrpAppliedEdit[] {

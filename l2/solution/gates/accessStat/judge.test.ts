@@ -1,8 +1,12 @@
 /// <mls fileReference="_102035_/l2/solution/gates/accessStat/judge.test.ts" enhancement="_blank"/>
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   NS5_ACCESS_STAT_SCHEMA,
+  NS5_ACCESS_STAT_SYSTEM_PROMPT,
   buildNs5AccessStatHumanPrompt,
   buildNs5AccessStatTool,
   parseNs5AccessStatPayload,
@@ -128,4 +132,31 @@ test('parse keeps a well formed item and drops an empty list, a partial item and
   }), []);
   assert.deepEqual(parseNs5AccessStatPayload('junk'), []);
   assert.deepEqual(parseNs5AccessStatPayload(null), []);
+});
+
+const MARKERS = [
+  '<!-- modelType: reasoning -->',
+  '<!-- reasoningEffort: high -->',
+  '<!-- x-tool-strict: true -->',
+];
+
+test('the judge system prompt starts with the three markers of the access60 prompt, one per line', () => {
+  const lines = NS5_ACCESS_STAT_SYSTEM_PROMPT.split('\n');
+  assert.deepEqual(lines.slice(0, 3), MARKERS);
+  assert.equal(lines.slice(3).some(line => line.startsWith('<!--')), false);
+});
+
+test('the access60 prompt carries the same three markers', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const access60 = readFileSync(join(here, '../../../agentNewSolution5/steps/access60/prompt.md'), 'utf8');
+  const lines = access60.split('\n').map(line => line.trim());
+  for (const marker of MARKERS) assert.equal(lines.includes(marker), true, marker);
+});
+
+test('the judge system prompt ends with the sentence that counts the source of a total as read by the actor (l4_p4_271, decision 63)', () => {
+  const lines = NS5_ACCESS_STAT_SYSTEM_PROMPT.split('\n');
+  assert.equal(
+    lines[lines.length - 1],
+    'The source of a total or of a derived value is also read by the actor: when a step shows a total, a count or a derived value computed from records of another entity, that entity is one this actor reads.',
+  );
 });

@@ -245,12 +245,12 @@ export function moduleTokenOk(moduleName: string): boolean {
 export function createNs5RetryStep(
   stepId: Ns5StepId,
   moduleName: string,
-  kind: 'repair' | 'transport',
+  kind: 'repair' | 'transport' | 'stat',
   attempt: number,
   extra: Record<string, unknown> = {},
 ): mls.msg.AIAgentStep {
   const planId = `${stepId}-${kind}-${attempt}`;
-  const suffix = kind === 'repair' ? `R${attempt}` : `T${attempt}`;
+  const suffix = kind === 'repair' ? `R${attempt}` : kind === 'transport' ? `T${attempt}` : `J${attempt}`;
   return {
     type: 'agent',
     stepId: 0,

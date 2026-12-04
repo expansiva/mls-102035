@@ -1044,6 +1044,15 @@ export interface Ns5PipelineStepState {
    * rewritten by a later finalize, so a reader re-runs the check instead of trusting this list.
    */
   openIssues?: Ns5PipelineOpenIssue[];
+  /**
+   * access60 statistics judge (l4_p4_271). `added` lists the grantIds kept.
+   * Absent until that phase has run.
+   */
+  statJudge?: {
+    added: string[];
+    discarded: { code: string; actorRef: string; entityRef: string; stepRef: string; reason: string }[];
+    error?: string;
+  };
 }
 
 export interface Ns5Invocation {

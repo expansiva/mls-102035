@@ -47,7 +47,11 @@ export function buildNs5AccessStatTool(
   );
 }
 
+/** The markers are the same three the access60 prompt carries, so the judge call uses the same model alias and strict tool. */
 export const NS5_ACCESS_STAT_SYSTEM_PROMPT = [
+  '<!-- modelType: reasoning -->',
+  '<!-- reasoningEffort: high -->',
+  '<!-- x-tool-strict: true -->',
   'Does the journey of this actor show a total, a count or a statistic of an entity that no grant of this actor covers?',
   'An empty items list is the normal answer.',
   'stepRef is journeyId.stepId of the step of this actor that shows the statistic.',
@@ -55,6 +59,7 @@ export const NS5_ACCESS_STAT_SYSTEM_PROMPT = [
   'Write title and description in the userLanguage. The description says what the actor sees.',
   'Do not choose a scope or a disclosure mode, and do not judge write permission.',
   'Use only the journeys and the capabilities as evidence. Invent nothing.',
+  'The source of a total or of a derived value is also read by the actor: when a step shows a total, a count or a derived value computed from records of another entity, that entity is one this actor reads.',
 ].join('\n');
 
 export interface Ns5AccessStatHumanInput {

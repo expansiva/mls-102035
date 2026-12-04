@@ -1268,9 +1268,12 @@ void test('l4_p4_265 s1: with the missing grant added the same draft is approved
   const draft = JSON.parse(readInscricao('access60-draft.json')) as { grants: Array<{ actorRef: string; entityRefs: string[] }> };
   const fixed = draft.grants.map(grant => grant.actorRef === 'publico' ? { ...grant, entityRefs: [...grant.entityRefs, 'Evento'] } : grant);
   const { intents, retry } = await runInscricaoAccess(fixed);
-  assert.equal(retry, undefined);
+  // l4_p4_271 s2b: a green gate schedules the statistics judge before approval.
+  const prompt = JSON.parse(retry?.prompt || '{}') as { statAttempt?: number };
+  assert.equal(prompt.statAttempt, 1);
   const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
-  assert.match(String(status?.traceMsg), /^access60 approved/);
+  assert.match(String(status?.traceMsg), /scheduled the statistics judge/);
+  assert.equal((await readPipeline('inscricaoEvento'))?.steps.access60?.status, 'running');
 });
 
 // l4_p4_265 s3: a failed step records the codes of the check that failed, next to the message.

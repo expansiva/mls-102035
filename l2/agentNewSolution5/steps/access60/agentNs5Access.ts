@@ -69,6 +69,13 @@ import {
   formatNs5AccessGate,
   validateNs5Access,
 } from '/_102035_/l2/solution/gates/access60/gate.js';
+import { runNs5AccessStat } from '/_102035_/l2/solution/gates/accessStat/run.js';
+import {
+  buildNs5AccessStatHumanPrompt,
+  buildNs5AccessStatTool,
+  NS5_ACCESS_STAT_SYSTEM_PROMPT,
+  parseNs5AccessStatPayload,
+} from '/_102035_/l2/solution/gates/accessStat/judge.js';
 
 export function buildNs5AccessTool(
   schema: Record<string, unknown>,
@@ -89,6 +96,7 @@ interface AccessArgs {
   moduleName: string;
   repairAttempt: number;
   transportAttempt: number;
+  statAttempt: number;
   gateFeedback: string;
 }
 
@@ -149,6 +157,31 @@ export async function beforeNs5AccessPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     const moduleArtifact = await readModule(moduleName);
+    if (parsed.statAttempt >= 1) {
+      const [journeys, ontology, actors, draft] = await Promise.all([
+        readJourneys(moduleName),
+        readOntology(moduleName),
+        readNs5Actors(moduleName),
+        readJson<{ grants?: Ns5AccessGrant[] }>(draftFile(moduleName, 'access60')),
+      ]);
+      const humanPrompt = buildNs5AccessStatHumanPrompt({
+        userLanguage: moduleArtifact.userLanguage,
+        actors,
+        grants: draft?.grants || [],
+        journeys,
+        entities: ontology.entities,
+      });
+      const tool = buildNs5AccessStatTool(createStrictArtifactTool);
+      return [promptReady(
+        context,
+        parentStep,
+        hookSequential,
+        args || String(step.prompt || ''),
+        NS5_ACCESS_STAT_SYSTEM_PROMPT,
+        humanPrompt,
+        tool,
+      )];
+    }
     const [journeys, ontology, actors] = await Promise.all([
       readJourneys(moduleName),
       readOntology(moduleName),
@@ -195,6 +228,9 @@ export async function afterNs5AccessPromptStep(
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
     const mutationParent = findMutableParent(context, parentStep);
+    if (parsed.statAttempt >= 1) {
+      return finishStatisticsJudge(context, mutationParent, step, hookSequential, moduleName);
+    }
     const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'access60 returned no usable access artifact.');
@@ -256,7 +292,7 @@ export async function afterNs5AccessPromptStep(
       throw ns5CheckFailure(feedback, codes);
     }
 
-    const { artifactPath, compile } = await persistArtifacts(moduleName, merged.actors, grants, pipeline, normalizations);
+    const { compile } = await persistArtifacts(moduleName, merged.actors, grants, pipeline, normalizations, { approve: false });
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
       if (parsed.repairAttempt < MAX_REPAIRS) {
@@ -267,9 +303,10 @@ export async function afterNs5AccessPromptStep(
       }
       throw new Error(feedback);
     }
+    await writeJson(draftFile(moduleName, 'access60'), { grants, normalizations, actors: merged.actors });
     return [
-      doneAnchor(context, mutationParent, moduleName, [artifactPath]),
-      updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 approved: ${artifactPath}`),
+      addStep(context, mutationParent, createNs5RetryStep('access60', moduleName, 'stat', 1)),
+      updateStatus(context, mutationParent, step, hookSequential, 'completed', 'access60 scheduled the statistics judge.'),
     ];
   } catch (error) {
     const message = errorMessage(error);
@@ -287,6 +324,7 @@ async function persistArtifacts(
   grants: Ns5AccessGrant[],
   pipeline: Ns5PipelineState,
   normalizations: Ns5AccessFormNormalization[] = [],
+  options: { approve?: boolean; statJudge?: NonNullable<Ns5PipelineState['steps']['access60']>['statJudge'] } = {},
 ): Promise<{ artifactPath: string; compile: Ns5CompileRecord }> {
   const artifact = buildNs5AccessArtifact(moduleName, actors, grants);
   const artifactPath = await writeDefs(accessFile(moduleName), `${moduleName}Access`, artifact, 'Ns5AccessArtifact');
@@ -296,15 +334,102 @@ async function persistArtifacts(
   });
   // p4_20: the compiler is the last gate; errors go back to this step's repair, never approved.
   const compile = await compileNs5Defs([accessFile(moduleName)]);
+  const approve = options.approve !== false && compile.status !== 'errors';
   await writeStepState(pipeline, {
-    status: compile.status === 'errors' ? 'running' : 'approved',
+    status: approve ? 'approved' : 'running',
     updatedAt: new Date().toISOString(),
     artifactPaths: [artifactPath],
     compile,
     ...(normalizations.length ? { normalizations } : {}),
     ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
+    ...(options.statJudge ? { statJudge: options.statJudge } : {}),
   });
   return { artifactPath, compile };
+}
+
+async function finishStatisticsJudge(
+  context: mls.msg.ExecutionContext,
+  mutationParent: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  moduleName: string,
+): Promise<mls.msg.AgentIntent[]> {
+  const draft = await readJson<{
+    grants?: Ns5AccessGrant[];
+    actors?: Ns5AccessActor[];
+    normalizations?: Ns5AccessFormNormalization[];
+  }>(draftFile(moduleName, 'access60'));
+  const grants = draft?.grants || [];
+  const actors = draft?.actors?.length
+    ? draft.actors
+    : (await readNs5Actors(moduleName)).map(actor => ({ ...actor, personEntity: '' }));
+  const normalizations = draft?.normalizations || [];
+  let pipeline = await requirePipeline(moduleName);
+  const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+  const usable = isRecord(payload) && Array.isArray(payload.items);
+  if (!usable) {
+    const failure = readPromptFailure(step, 'access60 statistics judge returned no usable payload.');
+    const { artifactPath } = await persistArtifacts(moduleName, actors, grants, pipeline, normalizations, {
+      statJudge: { added: [], discarded: [], error: failure },
+    });
+    return [
+      doneAnchor(context, mutationParent, moduleName, [artifactPath]),
+      updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 approved: ${artifactPath}`),
+    ];
+  }
+  const [journeys, ontology] = await Promise.all([
+    readJourneys(moduleName),
+    readOntology(moduleName),
+  ]);
+  const result = runNs5AccessStat({
+    items: parseNs5AccessStatPayload(payload),
+    actors,
+    entities: ontology.entities,
+    relationships: ontology.relationships,
+    journeys,
+    grants,
+    moduleName,
+  });
+  const discarded = result.discarded.map(entry => ({
+    code: entry.code,
+    actorRef: entry.item.actorRef,
+    entityRef: entry.item.entityRef,
+    stepRef: entry.item.stepRef,
+    reason: entry.reason,
+  }));
+  const statJudge = {
+    added: result.added.map(grant => grant.grantId),
+    discarded,
+  };
+  let persisted = await persistArtifacts(moduleName, actors, [...result.grants], pipeline, normalizations, {
+    approve: false,
+    statJudge,
+  });
+  if (persisted.compile.status === 'errors') {
+    pipeline = await requirePipeline(moduleName);
+    persisted = await persistArtifacts(moduleName, actors, grants, pipeline, normalizations, {
+      statJudge: {
+        added: [],
+        discarded,
+        error: formatNs5CompileFeedback(persisted.compile),
+      },
+    });
+  } else {
+    pipeline = await requirePipeline(moduleName);
+    await writeStepState(pipeline, {
+      status: 'approved',
+      updatedAt: new Date().toISOString(),
+      artifactPaths: [persisted.artifactPath],
+      compile: persisted.compile,
+      ...(normalizations.length ? { normalizations } : {}),
+      ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
+      statJudge,
+    });
+  }
+  return [
+    doneAnchor(context, mutationParent, moduleName, [persisted.artifactPath]),
+    updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 approved: ${persisted.artifactPath}`),
+  ];
 }
 
 async function readModule(moduleName: string): Promise<Ns5ModuleArtifact> {
@@ -393,6 +518,7 @@ function resolveArgs(context: mls.msg.ExecutionContext, value: unknown): AccessA
     moduleName,
     repairAttempt: integer(root.repairAttempt),
     transportAttempt: integer(root.transportAttempt),
+    statAttempt: integer(root.statAttempt),
     gateFeedback: text(root.gateFeedback),
   };
 }
