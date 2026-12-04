@@ -119,15 +119,15 @@ void test('l4_p4_268: the platform record the model reads shows filledBy next to
   const status = lines.find(line => line.startsWith('- details.identification.status'))!;
   assert.match(status, /required · filledBy system\+indexed · /u);
   const subtype = lines.find(line => line.startsWith('- details.identification.subtype'))!;
-  assert.match(subtype, /required · derived\+indexed · /u);
+  assert.match(subtype, /required · filledBy system\+indexed · /u);
 });
 
 void test('l4_p4_268: the id and the version of a role follow the platform record', () => {
-  // Today's platform: both are derived, as they always were.
+  // Today's platform: both are filled by the system.
   const today = buildRole(mdm as unknown as MdmOntology, {}).record.fields;
   for (const key of ['id', 'version']) {
-    assert.equal(today[key].derived, true, key);
-    assert.equal('filledBy' in today[key], false, key);
+    assert.equal(today[key].filledBy, 'system', key);
+    assert.equal(today[key].derived, undefined, key);
     assert.equal(today[key].required, true, key);
   }
   assert.equal(today.version.writePrecondition, true);
