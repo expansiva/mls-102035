@@ -142,11 +142,10 @@ export function nrpLocateIssue(
   const parts = pathParts(path);
   if (!parts.length) return null;
   const head = parts[0];
-  const files = catalog.filter(file => file.id !== 'index');
   if ((head.key === 'journeys' || head.key === 'entities') && head.index !== null) {
-    const file = files[head.index];
+    const file = nrpPositionalFileId(path, catalog.map(entry => entry.id));
     const pointer = pointerFrom(parts.slice(1));
-    return file && pointer ? { file: file.id, pointer } : null;
+    return file && pointer ? { file, pointer } : null;
   }
   if (head.key === 'journeyIndex' || head.key === 'ontologyIndex') {
     const pointer = pointerFrom(parts.slice(1));
@@ -159,6 +158,17 @@ export function nrpLocateIssue(
   if (catalog.length !== 1) return null;
   const pointer = pointerFrom(parts);
   return pointer ? { file: catalog[0].id, pointer } : null;
+}
+
+/**
+ * The file a positional path (`journeys[N]...`, `entities[N]...`) names: the Nth file of the catalog, not counting the index.
+ * Null for any other path and for a position outside the catalog.
+ */
+export function nrpPositionalFileId(path: string, catalogIds: readonly string[]): string | null {
+  if (path.includes('/')) return null;
+  const head = pathParts(path)[0];
+  if (!head || (head.key !== 'journeys' && head.key !== 'entities') || head.index === null) return null;
+  return catalogIds.filter(id => id !== 'index')[head.index] ?? null;
 }
 
 /** Adds the file and pointer the error expects when the repair names a place that is not there. */
@@ -302,19 +312,20 @@ export function nrpKindCatalog(artifacts: NrpModuleArtifacts, kind: NrpArtifactK
   return [{ id: kind, artifact: slice }];
 }
 
-/** File ids named in an error message or path. Longer ids win, so one id is not a piece of another. */
+/** File ids named in an error message or path, or by position in a path. Longer ids win, so one id is not a piece of another. */
 export function nrpCitedFileIds(
   issues: readonly NrpGateIssue[],
   kind: NrpArtifactKind,
   ids: readonly string[],
 ): string[] {
-  const haystacks = nrpFreshIssues(issues)
-    .filter(issue => nrpIssueOwner(issue) === kind)
-    .map(issue => `${issue.path}\n${issue.message}`);
+  const owned = nrpFreshIssues(issues).filter(issue => nrpIssueOwner(issue) === kind);
+  const haystacks = owned.map(issue => `${issue.path}\n${issue.message}`);
+  // A positional path (`journeys[5]...`) names its file by place; the same order the repair prompt locates it by.
+  const positional = new Set(owned.map(issue => nrpPositionalFileId(issue.path, ids)));
   const cited: string[] = [];
   const ranked = [...ids].filter(id => id && id !== 'index').sort((a, b) => b.length - a.length);
   for (const id of ranked) {
-    if (haystacks.some(hay => idInText(hay, id))) cited.push(id);
+    if (positional.has(id) || haystacks.some(hay => idInText(hay, id))) cited.push(id);
   }
   return cited;
 }
