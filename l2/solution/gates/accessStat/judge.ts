@@ -12,6 +12,9 @@ import type {
 } from '/_102035_/l2/solution/types.js';
 import type { Ns5AccessStatItem } from '/_102035_/l2/solution/gates/accessStat/contracts.js';
 
+const TITLE_RULE = 'what the actor sees, in a few words';
+const DESCRIPTION_RULE = 'the access the grant gives (totals and counts of <entity> for <what the step shows>), without mentioning coverage or what is missing';
+
 /** Strict object schema. `oneOf`, `allOf` and `not` are refused by the provider strict converter. */
 export const NS5_ACCESS_STAT_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -29,8 +32,8 @@ export const NS5_ACCESS_STAT_SCHEMA: Record<string, unknown> = {
           actorRef: { type: 'string', minLength: 1 },
           entityRef: { type: 'string', minLength: 1 },
           stepRef: { type: 'string', minLength: 1 },
-          title: { type: 'string', minLength: 1 },
-          description: { type: 'string', minLength: 1 },
+          title: { type: 'string', minLength: 1, description: `The title: ${TITLE_RULE}.` },
+          description: { type: 'string', minLength: 1, description: `The description: ${DESCRIPTION_RULE}.` },
         },
       },
     },
@@ -56,7 +59,8 @@ export const NS5_ACCESS_STAT_SYSTEM_PROMPT = [
   'An empty items list is the normal answer.',
   'stepRef is journeyId.stepId of the step of this actor that shows the statistic.',
   'entityRef is the entity whose statistic appears and that this actor does not cover.',
-  'Write title and description in the userLanguage. The description says what the actor sees.',
+  'Write title and description in the userLanguage.',
+  `title = ${TITLE_RULE}; description = ${DESCRIPTION_RULE}.`,
   'Do not choose a scope or a disclosure mode, and do not judge write permission.',
   'Use only the journeys and the capabilities as evidence. Invent nothing.',
   'The source of a total or of a derived value is also read by the actor: when a step shows a total, a count or a derived value computed from records of another entity, that entity is one this actor reads.',
