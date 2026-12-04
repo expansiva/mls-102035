@@ -9,6 +9,14 @@ import {
 import { preserveModuleRoots } from '/_102035_/l2/solution/fs.js';
 import { beforeImproveEntryStep } from '/_102035_/l2/agentImproveSolution/steps/entry10/entry10.js';
 import { beforeImproveContextStep } from '/_102035_/l2/agentImproveSolution/steps/context10/context10.js';
+import {
+  afterImproveResearchStep,
+  beforeImproveResearchStep,
+} from '/_102035_/l2/agentImproveSolution/steps/research20/research20.js';
+import {
+  afterImproveMoscowStep,
+  beforeImproveMoscowStep,
+} from '/_102035_/l2/agentImproveSolution/steps/moscow30/moscow30.js';
 
 export function createAgent(): IAgentAsync {
   return {
@@ -82,21 +90,32 @@ async function runBeforePromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   if (step.planning?.planId === 'entry10') return beforeImproveEntryStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'context10') return beforeImproveContextStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'research20') return beforeImproveResearchStep(context, parentStep, step, hookSequential);
+  if (isMoscow30(step)) return beforeImproveMoscowStep(context, parentStep, step, hookSequential);
   if (!step.planning?.planId) {
     return [update(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed without LLM.')];
   }
   return [update(context, parentStep, step, hookSequential, 'failed', `Step ${step.planning.planId} is not enabled.`)];
 }
 
-/** No step of this agent has a model call yet, so nothing follows a step. */
+/** Only the two model steps have an after hook: research20 and moscow30 with its repair steps. */
 export function afterPromptStep(
   _agent: IAgentMeta,
-  _context: mls.msg.ExecutionContext,
-  _parentStep: mls.msg.AIAgentStep,
-  _step: mls.msg.AIAgentStep,
-  _hookSequential: number,
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
 ): Promise<mls.msg.AgentIntent[]> {
-  return Promise.resolve([]);
+  return preserveModuleRoots(async () => {
+    if (step.planning?.planId === 'research20') return afterImproveResearchStep(context, parentStep, step, hookSequential);
+    if (isMoscow30(step)) return afterImproveMoscowStep(context, parentStep, step, hookSequential);
+    return [];
+  });
+}
+
+/** `moscow30` and the planIds of its repair steps, `moscow30-repair-<n>`. */
+function isMoscow30(step: mls.msg.AIAgentStep): boolean {
+  return /^moscow30(?:-repair-\d+)?$/u.test(step.planning?.planId || '');
 }
 
 export function update(

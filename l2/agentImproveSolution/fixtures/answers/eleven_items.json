@@ -1,0 +1,143 @@
+{
+  "type": "flexible",
+  "status": "completed",
+  "stepId": -1,
+  "interaction": null,
+  "nextSteps": null,
+  "result": {
+    "suggestions": [
+      {
+        "priority": "should",
+        "title": "Entrada no estoque",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 1 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Quem abriu",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 2 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Momentos de cada etapa",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 3 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Situacao pesquisavel",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 4 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Limites de texto",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 5 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Acesso do almoxarife",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 6 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Fornecedor inativo",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 7 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Historico de precos",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 8 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Anexos",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 9 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Aviso de atraso",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 10 no L4."
+      },
+      {
+        "priority": "could",
+        "title": "Moeda do pedido",
+        "value": {
+          "gain": "Menos retrabalho.",
+          "who": "Comprador",
+          "example": "O comprador encontra a solicitacao em segundos."
+        },
+        "basis": "idea",
+        "requestQuote": "",
+        "change": "Campo novo numero 11 no L4."
+      }
+    ]
+  }
+}

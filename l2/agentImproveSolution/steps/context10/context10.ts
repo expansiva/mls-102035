@@ -1,12 +1,13 @@
 /// <mls fileReference="_102035_/l2/agentImproveSolution/steps/context10/context10.ts" enhancement="_blank" />
 
-import { parseImproveInvocation } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
+import { parseImproveInvocation, serializeImproveInvocation } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
 import { loadImproveArtifacts } from '/_102035_/l2/agentImproveSolution/helpers/artifacts.js';
 import {
   IMPROVE_CONTEXT_MAX_CHARS,
   buildImproveContext,
   improveSectionChars,
 } from '/_102035_/l2/agentImproveSolution/helpers/context.js';
+import { createResearch20Step } from '/_102035_/l2/agentImproveSolution/steps/research20/research20.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
 
 /**
@@ -60,6 +61,7 @@ export async function beforeImproveContextStep(
           planning: { planId: 'context10-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
         } as mls.msg.AIResultStep,
       },
+      { type: 'add-step', ...base, step: createResearch20Step(serializeImproveInvocation(invocation)) },
       {
         type: 'update-status', ...base, stepId: step.stepId, hookSequential, status: 'completed',
         cleaner: 'input_output',

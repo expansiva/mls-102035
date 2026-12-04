@@ -1,9 +1,9 @@
 {
   "flowId": "agentImproveSolution",
-  "schemaVersion": "2026-12-03-improve-flow-v1",
-  "status": "entry10-context10",
+  "schemaVersion": "2026-12-03-improve-flow-v2",
+  "status": "entry10-context10-research20-moscow30",
   "visibility": "private",
-  "description": "Read a generated module and prepare the context an analysis needs. This version has no model step: research, suggestions and the written result come in later steps.",
+  "description": "Read a generated module, research what market systems of its kind have, and suggest prioritized improvements (MoSCoW). The written result comes in a later step. The agent never changes the L4: a change is a New Release request made by someone else.",
   "invocation": {
     "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"}",
     "project": "Required from mls.actualProject",
@@ -11,14 +11,22 @@
     "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan and writes no L4 file."
   },
   "contextRule": {
-    "whole": ["module", "ontology index", "ontology entities", "rules", "access", "workflows", "integration"],
+    "whole": [
+      "module",
+      "ontology index",
+      "ontology entities",
+      "rules",
+      "access",
+      "workflows",
+      "integration"
+    ],
     "summary": {
       "journeys": "journeyId, actorRef, goal and steps, each step as kind:entity:effect; the effect segment is empty when the step has none"
     },
     "request": "module.sourcePrompt and module.userLanguage",
     "limitChars": 600000,
     "overLimit": "entities also go as a summary: entityId, title and first-level field ids; nothing else is cut",
-    "persistence": "The task record keeps only the measure (characters, counts, characters per part). A step that needs the context builds it again, with the same function, from the canonical files."
+    "persistence": "The task record keeps only the measure (characters, counts, characters per part). A step that needs the context (moscow30) builds it again, with the same function, from the canonical files."
   },
   "executableSteps": [
     {
@@ -28,7 +36,9 @@
       "modelAlias": null,
       "dependsOn": [],
       "doneAnchor": "entry10-done",
-      "reads": ["canonical l4/<module>/module.defs.ts (exists)"],
+      "reads": [
+        "canonical l4/<module>/module.defs.ts (exists)"
+      ],
       "writes": [],
       "goal": "Check the invocation and that the module exists."
     },
@@ -37,11 +47,116 @@
       "agentName": "agentImproveSolution",
       "kind": "deterministic",
       "modelAlias": null,
-      "dependsOn": ["entry10-done"],
+      "dependsOn": [
+        "entry10-done"
+      ],
       "doneAnchor": "context10-done",
-      "reads": ["canonical l4/<module>/*.defs.ts"],
-      "writes": ["the measure of the context in the step result"],
-      "goal": "Build the analysis context in code and record its size."
+      "reads": [
+        "canonical l4/<module>/*.defs.ts"
+      ],
+      "writes": [
+        "the measure of the context in the step result"
+      ],
+      "goal": "Build the analysis context in code, record its size and plant research20."
+    },
+    {
+      "id": "research20",
+      "agentName": "agentImproveSolution",
+      "kind": "model",
+      "modelAlias": "reasoning_max",
+      "dependsOn": [
+        "context10-done"
+      ],
+      "doneAnchor": "research20-done",
+      "prompt": "steps/research20/prompt.md",
+      "tool": null,
+      "webSearch": true,
+      "reads": [
+        "module.sourcePrompt (canonical l4/<module>/module.defs.ts)",
+        "the direction"
+      ],
+      "writes": [
+        "the research20-done anchor: research, web{requested,usedReportedByModel}, calls"
+      ],
+      "answerShape": "{\"type\":\"flexible\",\"result\":\"<notes>\",\"webUsed\":true|false}",
+      "goal": "Write short notes on what market systems of this kind usually have that matters for the request."
+    },
+    {
+      "id": "moscow30",
+      "agentName": "agentImproveSolution",
+      "kind": "model",
+      "modelAlias": "reasoning_max",
+      "dependsOn": [
+        "research20-done"
+      ],
+      "doneAnchor": "moscow30-done",
+      "prompt": "steps/moscow30/prompt.md",
+      "tool": "submitImproveSuggestions",
+      "toolStrict": true,
+      "repairPlanIds": [
+        "moscow30-repair-1"
+      ],
+      "reads": [
+        "the context, built again by buildImproveContext from the canonical files",
+        "the direction",
+        "the research text of the research20-done anchor"
+      ],
+      "writes": [
+        "the moscow30-done anchor: suggestions, userLanguage, repairAttempts, calls"
+      ],
+      "goal": "Compare the request and the market with the module and suggest at most 10 improvements with a MoSCoW priority."
     }
-  ]
+  ],
+  "researchRule": {
+    "input": "module.sourcePrompt and the direction; the module itself is not sent",
+    "output": "short working notes in English with no product, brand, company or site name; kept in the research20-done anchor",
+    "web": "The prompt carries <!-- x-web-search: true -->. collab-messages writes the trace line \"x-web-search: requested\"; collab-llm turns the search on only when the model of the alias has supports_web_search, and tells nobody when it does not. The platform has no signal that a search was used, so the anchor keeps requested (from the trace) and usedReportedByModel (what the model said about its own answer, null when it said nothing). The model trace lines (provider, model, alias, fallback) are kept in the anchor too, because the step is completed with the input_output cleaner."
+  },
+  "suggestionsRule": {
+    "tool": "submitImproveSuggestions",
+    "schema": "schemas/suggestions.schema.json",
+    "maxItems": 10,
+    "itemFields": [
+      "priority",
+      "title",
+      "value{gain,who,example}",
+      "basis",
+      "requestQuote",
+      "change"
+    ],
+    "priority": [
+      "must",
+      "should",
+      "could",
+      "wont"
+    ],
+    "basis": [
+      "request",
+      "essential",
+      "idea"
+    ],
+    "requestQuote": "required in the schema; empty unless basis is request (the reader drops a quote on any other basis)",
+    "language": "title, value and change in module.userLanguage",
+    "checks": [
+      {
+        "code": "IMPROVE_TOO_MANY",
+        "rule": "at most 10 items"
+      },
+      {
+        "code": "IMPROVE_QUOTE",
+        "rule": "basis request needs a non-empty requestQuote that is in sourcePrompt, ignoring letter case and repeated spaces"
+      },
+      {
+        "code": "IMPROVE_MUST_BASIS",
+        "rule": "priority must only with basis request or essential"
+      }
+    ],
+    "unreadable": "IMPROVE_UNREADABLE is not a content check: the answer is not a list of typed suggestions",
+    "repair": {
+      "maxRepairs": 1,
+      "planId": "moscow30-repair-<n>",
+      "prompt": "moduleName, direction, repairAttempt, gateFeedback, previous (the first 12 items of the refused answer)",
+      "ceiling": "a second refusal fails the step with the feedback"
+    }
+  }
 }

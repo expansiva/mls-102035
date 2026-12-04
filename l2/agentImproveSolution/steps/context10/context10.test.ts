@@ -196,7 +196,7 @@ void test('context10 records the measure in its result, keeps the context out of
   const prompt = JSON.stringify({ moduleName: MODULE, direction: 'closer to the market leaders' });
   const intents = await beforePromptStep(META, context(), parent(), contextStep(prompt), 1);
   const planted = intents.filter(item => item.type === 'add-step') as mls.msg.AgentIntentAddStep[];
-  assert.equal(planted.length, 1);
+  assert.equal(planted.length, 2);
   const done = planted[0].step as mls.msg.AIResultStep;
   assert.equal(done.planning?.planId, 'context10-done');
   const result = JSON.parse(done.result) as ImproveContextResult;
@@ -214,6 +214,12 @@ void test('context10 records the measure in its result, keeps the context out of
   assert.ok(result.sectionChars.module > 0);
   assert.ok(done.result.length < built.chars / 2, 'the result is the measure, not the context');
   assert.equal(done.result.includes(artifacts.module.sourcePrompt), false);
+
+  // The next step is the research, with the invocation unchanged, planted before context10 closes itself.
+  const research = planted[1].step as mls.msg.AIAgentStep;
+  assert.equal(research.planning?.planId, 'research20');
+  assert.deepEqual(research.planning?.dependsOn, ['context10-done']);
+  assert.deepEqual(JSON.parse(String(research.prompt)), { moduleName: MODULE, direction: 'closer to the market leaders' });
 
   const last = intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus;
   assert.equal(last.type, 'update-status');
