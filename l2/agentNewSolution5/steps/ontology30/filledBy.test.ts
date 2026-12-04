@@ -3,12 +3,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { MdmOntology } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
+import { ddm } from '/_102034_/l4/ontology/ddm.defs.js';
 import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
+import { tdm } from '/_102034_/l4/ontology/tdm.defs.js';
+import { resolvePlatformEntity } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import {
+  formatNs5PlatformStartingPoint,
   normalizeNs5OntologyEntityV3,
   normalizeNs5OntologyPlanV3,
 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { entityShapeIssuesV3 } from '/_102035_/l2/solution/gates/ontology30/entityShapeV3.js';
+import { validateNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
+import type { Ns5OntologyRoleV3 } from '/_102035_/l2/solution/types.js';
 
 function build(fields: Record<string, unknown>[]) {
   const plan = normalizeNs5OntologyPlanV3({
@@ -40,4 +47,77 @@ void test('l4_p4_263: filledBy "system" is stored; "person" leaves no key, on a 
   assert.equal(fields.id?.derived, true);
   assert.equal('filledBy' in fields.id!, false);
   assert.deepEqual(entityShapeIssuesV3(built), []);
+});
+
+// --- l4_p4_268: the role follows the filledBy of the platform field --------
+
+/** The platform record with `identification.status` moved from `derived` to `filledBy: "system"` (the runtime's step 2). */
+function platformWithFilledBy(): MdmOntology {
+  const wide = JSON.parse(JSON.stringify(mdm)) as { groups: { identification: { fields: Record<string, Record<string, unknown>> } } };
+  const status = wide.groups.identification.fields.status;
+  delete status.derived;
+  status.filledBy = 'system';
+  return wide as unknown as MdmOntology;
+}
+
+function rolePlan() {
+  return normalizeNs5OntologyPlanV3({
+    businessDomain: 'Clinic',
+    entities: [{ entityId: 'Patient', kind: 'role', subtype: 'Person', title: 'Patient', description: 'x', displayField: 'name', writer: 'journey' }],
+    relationships: [],
+  } as never, 'clinic');
+}
+
+function buildRole(platform: MdmOntology, statusMarks: Record<string, unknown>) {
+  return normalizeNs5OntologyEntityV3({
+    entityId: 'Patient',
+    record: { fields: [{ id: 'details', type: 'object', fields: [
+      { id: 'identification', type: 'object', fields: [
+        { id: 'name', type: 'string', required: true, title: 'Name' },
+        { id: 'status', type: 'enum', required: true, title: 'Status', ...statusMarks },
+      ] },
+    ] }] },
+    relationships: [], capabilities: [], rules: [],
+  } as never, 'Patient', { moduleName: 'clinic', mdm: platform, plan: rolePlan() }, [])! as Ns5OntologyRoleV3;
+}
+
+void test('l4_p4_268: a role inherits filledBy from the platform field and a module cannot take it off', () => {
+  const platform = platformWithFilledBy();
+  // The module writes the field plainly, or tries to say a person fills it: the platform's mark is restored.
+  for (const marks of [{}, { filledBy: 'person' }]) {
+    const status = buildRole(platform, marks).record.fields.details!.fields!.identification.fields!.status;
+    assert.equal(status.filledBy, 'system');
+    assert.equal('derived' in status, false, 'the platform field is not derived, so the role does not say it is');
+  }
+  // The restored role is clean for the gate; the same role with the mark taken off is refused, with the same message.
+  const gateContext = { moduleName: 'clinic', mdm: platform, tdm, ddm };
+  const plan = rolePlan();
+  const clean = buildRole(platform, {});
+  const codesOf = (entity: Ns5OntologyRoleV3) =>
+    validateNs5OntologyEntityV3(entity, plan, gateContext).issues
+      .filter(issue => issue.code === 'NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED');
+  assert.deepEqual(codesOf(clean), []);
+  // A role field carrying filledBy is a legal shape, and the gate raises nothing the same role over today's platform does not.
+  assert.deepEqual(entityShapeIssuesV3(clean), []);
+  const issueCodes = (entity: Ns5OntologyRoleV3, context: typeof gateContext) =>
+    [...new Set(validateNs5OntologyEntityV3(entity, plan, context).issues.map(issue => issue.code))].sort();
+  assert.deepEqual(
+    issueCodes(clean, gateContext),
+    issueCodes(buildRole(mdm as unknown as MdmOntology, {}), { ...gateContext, mdm: mdm as unknown as MdmOntology }),
+  );
+  const stripped = JSON.parse(JSON.stringify(clean)) as Ns5OntologyRoleV3;
+  delete stripped.record.fields.details!.fields!.identification.fields!.status.filledBy;
+  const refused = codesOf(stripped);
+  assert.equal(refused.length, 1);
+  assert.equal(refused[0].message, 'The engine writes this field; a module cannot make it writable.');
+  assert.equal(refused[0].path.endsWith('identification.status.derived'), true);
+});
+
+void test('l4_p4_268: the platform record the model reads shows filledBy next to derived', () => {
+  const lines = formatNs5PlatformStartingPoint(resolvePlatformEntity(platformWithFilledBy(), 'Person', 'clinic'), 'Person')
+    .split('\n').map(line => line.trim());
+  const status = lines.find(line => line.startsWith('- details.identification.status'))!;
+  assert.match(status, /required · filledBy system\+indexed · /u);
+  const subtype = lines.find(line => line.startsWith('- details.identification.subtype'))!;
+  assert.match(subtype, /required · derived\+indexed · /u);
 });

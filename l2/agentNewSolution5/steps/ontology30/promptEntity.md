@@ -33,7 +33,7 @@ record, one line per field. **Copy and personalise it**:
    attachment or a link to a file is the capability `attach.document`; a phone, a WhatsApp handle or an
    e-mail is the capability `link.contact` plus a `HasContact` link.
 
-`id` and `version` are written for you. So are the structure, the type and the `derived`/`indexed`
+`id` and `version` are written for you. So are the structure, the type and the `derived`/`filledBy`/`indexed`
 flags of every platform field you keep.
 
 ## When the entity is a table (`kind: entity`)

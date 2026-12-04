@@ -920,6 +920,7 @@ function fromPlatform(field: MdmDefField | undefined): FieldDraftV3 {
   if (field.unique) out.unique = true;
   if (field.indexed) out.indexed = true;
   if (field.derived) out.derived = true;
+  if (field.filledBy) out.filledBy = field.filledBy;
   if (field.writePrecondition) out.writePrecondition = true;
   if (field.values?.length) out.values = field.values;
   if (field.pattern) out.pattern = field.pattern;
@@ -935,7 +936,7 @@ function fromPlatform(field: MdmDefField | undefined): FieldDraftV3 {
 /**
  * What the module wrote about a field the platform owns, over what the platform says. The module may
  * only TIGHTEN: `required` false to true, a subset of `values`, a stricter `pattern` or `maxLength`.
- * Structure (`type`, `collection`, `of`, `derived`, `writePrecondition`, `indexed`, `unique`) is the platform's and is
+ * Structure (`type`, `collection`, `of`, `derived`, `filledBy`, `writePrecondition`, `indexed`, `unique`) is the platform's and is
  * restored whatever the model wrote — a module cannot make a derived field writable by omitting a flag.
  */
 function mergeWithPlatform(
@@ -1401,6 +1402,7 @@ export interface Ns5PlatformNodeView {
   required: boolean;
   collection: boolean;
   derived: boolean;
+  filledBy?: 'system';
   indexed: boolean;
   unique: boolean;
   of?: string;
@@ -1433,7 +1435,7 @@ export interface Ns5PlatformTreeView {
 
 /**
  * The platform record of a subtype as the starting point of a role: one line per field
- * (`path · type · required · derived/indexed · description`), then the links, the capabilities with
+ * (`path · type · required · derived/filledBy/indexed · description`), then the links, the capabilities with
  * their platform status and the rules. Compact on purpose — the model has to read it whole.
  */
 export function formatNs5PlatformStartingPoint(view: Ns5PlatformTreeView, subtype: string): string {
@@ -1508,6 +1510,7 @@ function catalogFieldLine(id: string, field: MdmDefField): string {
   parts.push(field.required ? 'required' : 'optional');
   const marks: string[] = [];
   if (field.derived) marks.push('derived');
+  if (field.filledBy) marks.push(`filledBy ${field.filledBy}`);
   if (field.indexed) marks.push('indexed');
   if (field.unique) marks.push('unique');
   if (marks.length) parts.push(marks.join('+'));
@@ -1521,6 +1524,7 @@ function fieldLine(node: Ns5PlatformNodeView): string {
   parts.push(node.required ? 'required' : 'optional');
   const marks: string[] = [];
   if (node.derived) marks.push('derived');
+  if (node.filledBy) marks.push(`filledBy ${node.filledBy}`);
   if (node.indexed) marks.push('indexed');
   if (node.unique) marks.push('unique');
   if (node.of) marks.push(`of ${node.of}`);

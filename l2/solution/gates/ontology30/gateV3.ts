@@ -15,6 +15,7 @@ import type {
   MdmOntology,
   MdmSubtypeName,
 } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
+import { isEngineOwned } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import {
   isNs5OntologyV3Version,
   type Ns5OntologyEntityV3,
@@ -1125,7 +1126,7 @@ function checkTightening(
       });
     }
   }
-  if (platform.derived === true && mine.derived !== true) {
+  if (isEngineOwned(platform) && !isEngineOwned(mine)) {
     issues.push({
       severity: 'error',
       code: 'NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED',

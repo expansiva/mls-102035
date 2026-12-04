@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-03 (l4_p4_268 s1)
+
+- A role copies `filledBy` from the platform field (`fromPlatform`), so the module cannot take it off; `NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED` reads `isEngineOwned` on both sides (same message); `promptEntity` names `derived`/`filledBy`/`indexed`, and the starting point shows `filledBy` next to `derived`.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - A failure records `codes` in `steps.ontology30` next to `error` when a check caused it: the plan gate, the entity gates that still reject at the end of the repair (e.g. `NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH` in round 10, the message "entities remain invalid after repair" is unchanged) and the assembly gate. A missing draft, the compile and other failures record no `codes`.
