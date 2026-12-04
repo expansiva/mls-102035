@@ -83,8 +83,8 @@ test('facets, empty search, filtered search, next page and item use simulated /e
   assert.equal(detail.comments.length, 1);
 });
 
-test('server error remains visible to caller', async () => {
-  await assert.rejects(() => catalogRequest(() => Promise.resolve({ ok: false, status: 403, body: { code: 'DENIED', error: 'Access denied by catalog' } }), { action: 'catalogItem' }), /Access denied by catalog/);
+test('server error preserves its code without exposing the raw message', async () => {
+  await assert.rejects(() => catalogRequest(() => Promise.resolve({ ok: false, status: 403, body: { code: 'DENIED', error: 'Access denied by catalog' } }), { action: 'catalogItem' }), { code: 'DENIED' });
 });
 
 test('changed filters restart cursor', () => {
@@ -126,11 +126,10 @@ test('regional Studio locales select the interface and the search and item reque
 });
 
 test('a facet failure stays visible when search restarts and after it succeeds', async t => {
-  const facetError = 'Catalog filters are unavailable';
   t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
     const body = JSON.parse(String(options.body));
     if (body.action === 'catalogFacets') {
-      if (body.project === 1) return Response.json({ error: facetError }, { status: 503 });
+      if (body.project === 1) return Response.json({ code: 'catalog.unknown', error: 'Catalog filters are unavailable' }, { status: 503 });
       return Response.json({ countries: [], categories: [], languages: [] });
     }
     return Response.json({ items: [first], nextCursor: null });
@@ -142,7 +141,7 @@ test('a facet failure stays visible when search restarts and after it succeeds',
   browser.updated(new Map());
   await setImmediate();
   const facetAlertVisible = () => browser.render().values.some(
-    value => value?.strings?.[0].includes('role="alert"') && value.values[0] === facetError,
+    value => value?.strings?.[0].includes('role="alert"') && value.values[0] === 'Could not load catalog. Please try again.',
   );
   assert.equal(facetAlertVisible(), true);
 
@@ -155,6 +154,30 @@ test('a facet failure stays visible when search restarts and after it succeeds',
   browser.updated(new Map([['project', 1]]));
   await setImmediate();
   assert.equal(facetAlertVisible(), false);
+});
+
+test('simultaneous errors render once by code in each language; empty search has a filter message', async t => {
+  let failing = true;
+  t.mock.method(globalThis, 'fetch', async () => failing
+    ? Response.json({ code: 'catalog.not_configured', msg: 'Raw English server error' }, { status: 503 })
+    : Response.json({ items: [], nextCursor: null, countries: [], categories: [], languages: [] }));
+  for (const [lang, expected, empty] of [
+    ['pt-BR', 'Este projeto não está ligado ao catálogo. Crie ou refaça o projeto para usar o catálogo.', 'Nenhum módulo encontrado com esses filtros.'],
+    ['en-US', 'This project is not connected to the catalog. Create or recreate the project to use the catalog.', 'No modules found with these filters.'],
+    ['es-MX', 'Este proyecto no está conectado al catálogo. Crea o vuelve a crear el proyecto para usar el catálogo.', 'No se encontraron módulos con estos filtros.'],
+  ]) {
+    const browser = new NewReleaseCatalogBrowser102035();
+    browser.lang = lang;
+    browser.firstUpdated();
+    await setImmediate();
+    const alert = browser.render().values.filter(value => value?.strings?.[0].includes('role="alert"'));
+    assert.equal(alert.length, 1);
+    assert.equal(alert[0].values[0], expected);
+    failing = false;
+    await Promise.all([browser['loadFacets'](), browser['search'](false)]);
+    assert.ok(JSON.stringify(browser.render()).includes(empty));
+    failing = true;
+  }
 });
 
 const archive = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xa2]);

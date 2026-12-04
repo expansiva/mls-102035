@@ -5,12 +5,12 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { StateLitElement } from '/_102029_/l2/stateLitElement.js';
 import { CATALOG_IMPORT_DRAFT_SAVE_FAILED, CATALOG_IMPORT_MODULE_EXISTS, CatalogImportRefusal, importModule } from '/_102035_/l2/newRelease/catalog/import.js';
 import { liveFiles } from '/_102035_/l2/solution/fs.js';
-import { appendPage, catalogRequest, emptyCatalogFilters, searchBody, type CatalogCard, type CatalogDetail, type CatalogFacets, type CatalogFilters, type CatalogPage } from './browserCore.js';
+import { appendPage, catalogRequest, CatalogRequestError, emptyCatalogFilters, searchBody, type CatalogCard, type CatalogDetail, type CatalogFacets, type CatalogFilters, type CatalogPage } from './browserCore.js';
 
 const words = {
-  en: { search: 'Search modules', query: 'Search', country: 'Country', all: 'All', other: 'Include other countries', category: 'Category', language: 'Language', sort: 'Sort', relevance: 'Relevance', copies: 'Most copied', copyCount: 'copies', stars: 'Top rated', recent: 'Newest', load: 'More modules', empty: 'No modules found.', loading: 'Loading catalog…', back: 'Back to results', detail: 'Details', versions: 'Versions', comments: 'Comments', ratings: 'Ratings', copy: 'Copy', error: 'Could not load catalog.' },
-  pt: { search: 'Pesquisar módulos', query: 'Pesquisar', country: 'País', all: 'Todos', other: 'Incluir outros países', category: 'Categoria', language: 'Idioma', sort: 'Ordem', relevance: 'Relevância', copies: 'Mais copiados', copyCount: 'cópias', stars: 'Mais estrelas', recent: 'Mais recentes', load: 'Mais módulos', empty: 'Nenhum módulo encontrado.', loading: 'Carregando catálogo…', back: 'Voltar aos resultados', detail: 'Detalhes', versions: 'Versões', comments: 'Comentários', ratings: 'Avaliações', copy: 'Copiar', error: 'Não foi possível carregar o catálogo.' },
-  es: { search: 'Buscar módulos', query: 'Buscar', country: 'País', all: 'Todos', other: 'Incluir otros países', category: 'Categoría', language: 'Idioma', sort: 'Orden', relevance: 'Relevancia', copies: 'Más copiados', copyCount: 'copias', stars: 'Mejor valorados', recent: 'Más recientes', load: 'Más módulos', empty: 'No se encontraron módulos.', loading: 'Cargando catálogo…', back: 'Volver a resultados', detail: 'Detalles', versions: 'Versiones', comments: 'Comentarios', ratings: 'Valoraciones', copy: 'Copiar', error: 'No se pudo cargar el catálogo.' },
+  en: { search: 'Search modules', query: 'Search', country: 'Country', all: 'All', other: 'Include other countries', category: 'Category', language: 'Language', sort: 'Sort', relevance: 'Relevance', copies: 'Most copied', copyCount: 'copies', stars: 'Top rated', recent: 'Newest', load: 'More modules', empty: 'No modules found with these filters.', loading: 'Loading catalog…', back: 'Back to results', detail: 'Details', versions: 'Versions', comments: 'Comments', ratings: 'Ratings', copy: 'Copy', error: 'Could not load catalog. Please try again.', notConfigured: 'This project is not connected to the catalog. Create or recreate the project to use the catalog.' },
+  pt: { search: 'Pesquisar módulos', query: 'Pesquisar', country: 'País', all: 'Todos', other: 'Incluir outros países', category: 'Categoria', language: 'Idioma', sort: 'Ordem', relevance: 'Relevância', copies: 'Mais copiados', copyCount: 'cópias', stars: 'Mais estrelas', recent: 'Mais recentes', load: 'Mais módulos', empty: 'Nenhum módulo encontrado com esses filtros.', loading: 'Carregando catálogo…', back: 'Voltar aos resultados', detail: 'Detalhes', versions: 'Versões', comments: 'Comentários', ratings: 'Avaliações', copy: 'Copiar', error: 'Não foi possível carregar o catálogo. Tente novamente.', notConfigured: 'Este projeto não está ligado ao catálogo. Crie ou refaça o projeto para usar o catálogo.' },
+  es: { search: 'Buscar módulos', query: 'Buscar', country: 'País', all: 'Todos', other: 'Incluir otros países', category: 'Categoría', language: 'Idioma', sort: 'Orden', relevance: 'Relevancia', copies: 'Más copiados', copyCount: 'copias', stars: 'Mejor valorados', recent: 'Más recientes', load: 'Más módulos', empty: 'No se encontraron módulos con estos filtros.', loading: 'Cargando catálogo…', back: 'Volver a resultados', detail: 'Detalles', versions: 'Versiones', comments: 'Comentarios', ratings: 'Valoraciones', copy: 'Copiar', error: 'No se pudo cargar el catálogo. Inténtalo de nuevo.', notConfigured: 'Este proyecto no está conectado al catálogo. Crea o vuelve a crear el proyecto para usar el catálogo.' },
 };
 
 const copyWords = {
@@ -127,6 +127,7 @@ export class NewReleaseCatalogBrowser102035 extends StateLitElement {
   createRenderRoot() { return this; }
   private get w() { return words[this.uiLang]; }
   private get copyText() { return copyWords[this.uiLang]; }
+  private errorText(error: unknown) { return error instanceof CatalogRequestError && error.code === 'catalog.not_configured' ? this.w.notConfigured : this.w.error; }
   private get uiLang() {
     const language = this.lang.trim().toLowerCase().split('-')[0];
     return language === 'pt' || language === 'es' ? language : 'en';
@@ -161,7 +162,7 @@ export class NewReleaseCatalogBrowser102035 extends StateLitElement {
       const facets = await catalogRequest<CatalogFacets>(body => this.post(body), { action: 'catalogFacets', project: this.project });
       if (epoch === this.facetsEpoch) this.facets = facets;
     } catch (error) {
-      if (epoch === this.facetsEpoch) this.facetsError = error instanceof Error ? error.message : this.w.error;
+      if (epoch === this.facetsEpoch) this.facetsError = this.errorText(error);
     }
   }
 
@@ -177,7 +178,7 @@ export class NewReleaseCatalogBrowser102035 extends StateLitElement {
       if (epoch !== this.epoch) return;
       this.items = appendPage(more ? this.items : [], page);
       this.cursor = page.nextCursor;
-    } catch (error) { if (epoch === this.epoch) this.error = error instanceof Error ? error.message : this.w.error; }
+    } catch (error) { if (epoch === this.epoch) this.error = this.errorText(error); }
     finally { if (epoch === this.epoch) this.busy = false; }
   }
 
@@ -197,7 +198,7 @@ export class NewReleaseCatalogBrowser102035 extends StateLitElement {
     try {
       const detail = await catalogRequest<CopyableCatalogDetail>(body => this.post(body), { action: 'catalogItem', project: this.project, itemId: id, lang: this.uiLang });
       if (epoch === this.epoch) this.detail = detail;
-    } catch (error) { if (epoch === this.epoch) this.error = error instanceof Error ? error.message : this.w.error; }
+    } catch (error) { if (epoch === this.epoch) this.error = this.errorText(error); }
     finally { if (epoch === this.epoch) this.busy = false; }
   }
 
@@ -330,8 +331,7 @@ export class NewReleaseCatalogBrowser102035 extends StateLitElement {
         ${this.cursor ? html`<button type="button" ?disabled=${this.busy} @click=${() => void this.search(true)}>${w.load}</button>` : nothing}
       `}
       ${this.busy ? html`<p role="status">${w.loading}</p>` : nothing}
-      ${this.facetsError ? html`<p role="alert">${this.facetsError}</p>` : nothing}
-      ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
+      ${this.error || this.facetsError ? html`<p role="alert">${this.error === w.notConfigured || this.facetsError === w.notConfigured ? w.notConfigured : this.error || this.facetsError}</p>` : nothing}
     </section>`;
   }
 }

@@ -43,11 +43,15 @@ export interface CatalogFacets {
 
 export type CatalogPost = (body: Record<string, unknown>) => Promise<{ ok: boolean; status: number; body: unknown }>;
 
+export class CatalogRequestError extends Error {
+  constructor(readonly code: string | undefined) { super(code ?? 'catalog.unknown'); }
+}
+
 export async function catalogRequest<T>(post: CatalogPost, body: Record<string, unknown>): Promise<T> {
   const response = await post(body);
   const data = response.body as Record<string, unknown> | null;
   if (!response.ok || response.status < 200 || response.status >= 300 || (typeof data?.statusCode === 'number' && data.statusCode >= 400)) {
-    throw new Error(typeof data?.msg === 'string' ? data.msg : typeof data?.error === 'string' ? data.error : `HTTP ${response.status}`);
+    throw new CatalogRequestError(typeof data?.code === 'string' ? data.code : undefined);
   }
   if (!data || typeof data !== 'object') throw new Error('Invalid catalog response');
   return data as T;
