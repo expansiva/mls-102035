@@ -1,6 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.ts" enhancement="_blank" />
 
-import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
+import { isNs5OntologyV3Entity, ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import { ns5RuleEntries } from '/_102035_/l2/solution/rulesView.js';
 import type {
   Ns5AccessArtifact,
@@ -35,6 +35,8 @@ export interface NrpEntityIndex {
   kind: string;
   fields: NrpFieldIndex[];
   transitions: NrpTransitionIndex[];
+  /** Ids of the entity's capabilities, in file order. Present only when the entity declares some; the text stays out. */
+  capabilities?: string[];
 }
 
 export interface NrpRuleIndex {
@@ -169,6 +171,11 @@ function transitionsOf(entity: Ns5OntologyAnyEntity): NrpTransitionIndex[] {
   });
 }
 
+function capabilityIdsOf(entity: Ns5OntologyAnyEntity): string[] {
+  if (!isNs5OntologyV3Entity(entity)) return [];
+  return Object.keys(entity.capabilities ?? {});
+}
+
 function triggerOf(process: Ns5WorkflowsArtifact['processes'][number]): string {
   const trigger = process.trigger as { kind?: string; actorRef?: string; event?: string } | undefined;
   if (!trigger) return '';
@@ -182,12 +189,15 @@ export function buildNrpIndex(artifacts: NrpModuleArtifacts): NrpCompactIndex {
   const entities = entityOrder.map(entityId => {
     const entity = byId.get(entityId);
     if (!entity) return { entityId, kind: '', fields: [], transitions: [] };
-    return {
+    const row: NrpEntityIndex = {
       entityId,
       kind: String((entity as { kind?: string }).kind || ''),
       fields: fieldsOf(entity),
       transitions: transitionsOf(entity),
     };
+    const capabilities = capabilityIdsOf(entity);
+    if (capabilities.length) row.capabilities = capabilities;
+    return row;
   });
   const journeys = artifacts.journeys.map(journey => ({
     journeyId: journey.journeyId,

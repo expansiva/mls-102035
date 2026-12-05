@@ -146,6 +146,7 @@ How a request in the user's own words becomes a specification change:
 - Removing or renaming an entity or field, changing the type of a field, or taking access away from an actor that uses it can break data or users: ask once, explaining the effect, with no default filled in.
 - When unsure which of these the user means, pick the most probable one, apply it and record the choice in assumptions. Ask only in the cases of the clarification line above.
 - The index lists the journeys and grants that exist today per actor; use it so you do not duplicate a screen or grant.
+- The capabilities list of an entity is edited by the ontology kind, with the entity as target: adding or removing a capability is an ontology edit, not a mechanical mark.
 
 Do not restate the index. Do not invent an example module.
 ${NRP_JSON_FENCE_NOTE}`;

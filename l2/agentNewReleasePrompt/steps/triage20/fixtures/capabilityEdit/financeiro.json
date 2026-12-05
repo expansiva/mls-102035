@@ -1,0 +1,1497 @@
+{
+  "module": {
+    "schemaVersion": "2026-09-10-ns5-module-v2",
+    "moduleName": "financeiro",
+    "title": "Financeiro",
+    "userLanguage": "pt-BR",
+    "productLanguages": [
+      "pt-BR"
+    ],
+    "defaultLanguage": "pt-BR",
+    "sourcePrompt": "criar o módulo financeiro em português. é o contas a receber da organização: toda cobrança nasce em outro módulo — a comanda fechada no restaurante, a mensalidade gerada na academia, a ordem de serviço entregue na assistência técnica — e aparece aqui como um título a receber com pagador, valor, vencimento e origem. o caixa recebe títulos (dinheiro, pix ou cartão via Stripe), pode dar baixa parcial e estornar um recebimento no mesmo dia. o gerente financeiro vê o painel de recebíveis por período e por origem, os títulos vencidos, e emite um extrato por pagador. o pagador acessa um portal e vê só os próprios títulos e recebimentos, e pode pagar um título em aberto com cartão. perfis: caixa, gerente financeiro e pagador."
+  },
+  "journeyIndex": {
+    "schemaVersion": "2026-09-10-ns5-journey-v1",
+    "moduleName": "financeiro",
+    "journeys": [
+      {
+        "journeyId": "receberTitulo",
+        "actorRef": "caixa",
+        "title": "Receber título"
+      },
+      {
+        "journeyId": "estornarRecebimento",
+        "actorRef": "caixa",
+        "title": "Estornar recebimento"
+      },
+      {
+        "journeyId": "consultarPainelRecebiveis",
+        "actorRef": "gerenteFinanceiro",
+        "title": "Painel de recebíveis"
+      },
+      {
+        "journeyId": "consultarTitulosVencidos",
+        "actorRef": "gerenteFinanceiro",
+        "title": "Títulos vencidos"
+      },
+      {
+        "journeyId": "emitirExtrato",
+        "actorRef": "gerenteFinanceiro",
+        "title": "Emitir extrato"
+      },
+      {
+        "journeyId": "consultarMeusTitulos",
+        "actorRef": "pagador",
+        "title": "Meus títulos"
+      },
+      {
+        "journeyId": "pagarTitulo",
+        "actorRef": "pagador",
+        "title": "Pagar título"
+      }
+    ],
+    "systemDecisions": []
+  },
+  "journeys": [
+    {
+      "schemaVersion": "2026-09-10-ns5-journey-v1",
+      "journeyId": "receberTitulo",
+      "business": {
+        "actorRef": "caixa",
+        "title": "Receber título",
+        "goal": "Receber um título a receber, de forma integral ou parcial, pelo método de pagamento escolhido.",
+        "entry": {
+          "mode": "contextOrLookup"
+        },
+        "steps": [
+          {
+            "stepId": "localizarTitulo",
+            "kind": "locate",
+            "entity": "Titulo",
+            "title": "Localizar título",
+            "description": "Encontrar o título a receber pelo pagador, documento ou vencimento."
+          },
+          {
+            "stepId": "consultarTitulo",
+            "kind": "inspect",
+            "entity": "Titulo",
+            "title": "Consultar título",
+            "description": "Ver o pagador, valor, vencimento e origem do título."
+          },
+          {
+            "stepId": "registrarRecebimento",
+            "kind": "act",
+            "entity": "Recebimento",
+            "effect": "create",
+            "title": "Registrar recebimento",
+            "description": "Registrar o recebimento em dinheiro, pix ou cartão via Stripe e dar baixa total ou parcial no título."
+          }
+        ],
+        "outcome": {
+          "statement": "O título foi recebido, integral ou parcialmente, e o recebimento ficou registrado com o método escolhido.",
+          "evidence": [
+            "Recebimento criado com valor e método de pagamento",
+            "Título com saldo atualizado, pago ou parcialmente pago"
+          ]
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-10-ns5-journey-v1",
+      "journeyId": "estornarRecebimento",
+      "business": {
+        "actorRef": "caixa",
+        "title": "Estornar recebimento",
+        "goal": "Estornar um recebimento feito no mesmo dia, revertendo a baixa no título.",
+        "entry": {
+          "mode": "contextOrLookup"
+        },
+        "steps": [
+          {
+            "stepId": "localizarRecebimento",
+            "kind": "locate",
+            "entity": "Recebimento",
+            "title": "Localizar recebimento",
+            "description": "Encontrar o recebimento pelo pagador, data ou método."
+          },
+          {
+            "stepId": "consultarRecebimento",
+            "kind": "inspect",
+            "entity": "Recebimento",
+            "title": "Consultar recebimento",
+            "description": "Ver o valor, o método e o título vinculado ao recebimento."
+          },
+          {
+            "stepId": "estornar",
+            "kind": "act",
+            "entity": "Recebimento",
+            "effect": "transition",
+            "transitionRef": "estornar",
+            "title": "Estornar recebimento",
+            "description": "Reverter o recebimento do mesmo dia e restaurar o saldo do título."
+          }
+        ],
+        "outcome": {
+          "statement": "O recebimento foi estornado e o título voltou ao estado anterior.",
+          "evidence": [
+            "Recebimento marcado como estornado",
+            "Saldo do título restaurado"
+          ]
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-10-ns5-journey-v1",
+      "journeyId": "consultarPainelRecebiveis",
+      "business": {
+        "actorRef": "gerenteFinanceiro",
+        "title": "Painel de recebíveis",
+        "goal": "Acompanhar o painel de recebíveis por período e por origem.",
+        "entry": {
+          "mode": "coldStart"
+        },
+        "steps": [
+          {
+            "stepId": "filtrarRecebiveis",
+            "kind": "locate",
+            "entity": "PainelRecebiveis",
+            "title": "Filtrar recebíveis",
+            "description": "Escolher o período e a origem para montar o painel de recebíveis."
+          },
+          {
+            "stepId": "verPainel",
+            "kind": "inspect",
+            "entity": "PainelRecebiveis",
+            "title": "Ver painel",
+            "description": "Visualizar os recebíveis consolidados por período e por origem."
+          }
+        ],
+        "outcome": {
+          "statement": "O gerente visualizou os recebíveis por período e por origem.",
+          "evidence": [
+            "Painel com valores de recebíveis por período",
+            "Recebíveis agrupados por origem"
+          ]
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-10-ns5-journey-v1",
+      "journeyId": "consultarTitulosVencidos",
+      "business": {
+        "actorRef": "gerenteFinanceiro",
+        "title": "Títulos vencidos",
+        "goal": "Consultar os títulos vencidos e acompanhar a inadimplência.",
+        "entry": {
+          "mode": "coldStart"
+        },
+        "steps": [
+          {
+            "stepId": "filtrarVencidos",
+            "kind": "locate",
+            "entity": "Titulo",
+            "title": "Filtrar vencidos",
+            "description": "Listar os títulos vencidos e ainda não quitados."
+          },
+          {
+            "stepId": "consultarTitulo",
+            "kind": "inspect",
+            "entity": "Titulo",
+            "title": "Consultar título",
+            "description": "Ver o pagador, valor, dias de atraso e origem do título vencido."
+          }
+        ],
+        "outcome": {
+          "statement": "O gerente identificou os títulos vencidos e seus pagadores.",
+          "evidence": [
+            "Lista de títulos vencidos",
+            "Dias de atraso e origem de cada título"
+          ]
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-10-ns5-journey-v1",
+      "journeyId": "emitirExtrato",
+      "business": {
+        "actorRef": "gerenteFinanceiro",
+        "title": "Emitir extrato",
+        "goal": "Emitir o extrato de um pagador com seus títulos e recebimentos.",
+        "entry": {
+          "mode": "coldStart"
+        },
+        "steps": [
+          {
+            "stepId": "escolherPagador",
+            "kind": "locate",
+            "entity": "Pagador",
+            "title": "Escolher pagador",
+            "description": "Encontrar o pagador por nome ou documento."
+          },
+          {
+            "stepId": "verExtrato",
+            "kind": "inspect",
+            "entity": "Extrato",
+            "title": "Ver extrato",
+            "description": "Visualizar e exportar o extrato do pagador com seus títulos e recebimentos."
+          }
+        ],
+        "outcome": {
+          "statement": "O extrato do pagador foi emitido com seus títulos e recebimentos.",
+          "evidence": [
+            "Extrato com títulos e recebimentos do pagador",
+            "Extrato exportável"
+          ]
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-10-ns5-journey-v1",
+      "journeyId": "consultarMeusTitulos",
+      "business": {
+        "actorRef": "pagador",
+        "title": "Meus títulos",
+        "goal": "Visualizar somente os próprios títulos e recebimentos.",
+        "entry": {
+          "mode": "coldStart"
+        },
+        "steps": [
+          {
+            "stepId": "listarMeusTitulos",
+            "kind": "locate",
+            "entity": "Titulo",
+            "title": "Meus títulos",
+            "description": "Listar apenas os títulos do próprio pagador."
+          },
+          {
+            "stepId": "consultarTitulo",
+            "kind": "inspect",
+            "entity": "Titulo",
+            "title": "Consultar título",
+            "description": "Ver valor, vencimento, origem e situação do título."
+          },
+          {
+            "stepId": "verRecebimentos",
+            "kind": "inspect",
+            "entity": "Recebimento",
+            "title": "Meus recebimentos",
+            "description": "Ver os recebimentos já realizados nos próprios títulos."
+          }
+        ],
+        "outcome": {
+          "statement": "O pagador visualizou somente os próprios títulos e recebimentos.",
+          "evidence": [
+            "Títulos listados apenas do pagador autenticado",
+            "Recebimentos exibidos apenas do pagador"
+          ]
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-10-ns5-journey-v1",
+      "journeyId": "pagarTitulo",
+      "business": {
+        "actorRef": "pagador",
+        "title": "Pagar título",
+        "goal": "Pagar um título em aberto com cartão.",
+        "entry": {
+          "mode": "contextOrLookup"
+        },
+        "steps": [
+          {
+            "stepId": "escolherTitulo",
+            "kind": "locate",
+            "entity": "Titulo",
+            "title": "Escolher título",
+            "description": "Selecionar um título em aberto para pagamento."
+          },
+          {
+            "stepId": "consultarTitulo",
+            "kind": "inspect",
+            "entity": "Titulo",
+            "title": "Consultar título",
+            "description": "Ver o valor e o vencimento do título em aberto."
+          },
+          {
+            "stepId": "pagarComCartao",
+            "kind": "act",
+            "entity": "Recebimento",
+            "effect": "create",
+            "title": "Pagar com cartão",
+            "description": "Pagar o título em aberto com cartão via Stripe e dar baixa no título."
+          }
+        ],
+        "outcome": {
+          "statement": "O título foi pago com cartão e o pagamento ficou registrado.",
+          "evidence": [
+            "Recebimento criado com cartão",
+            "Título baixado"
+          ]
+        }
+      }
+    }
+  ],
+  "ontologyIndex": {
+    "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+    "moduleName": "financeiro",
+    "businessDomain": "Contas a receber da organização",
+    "platformOntology": "/_102034_/l4/ontology/mdm.defs.ts",
+    "moduleNamespace": {
+      "key": "financeiro",
+      "description": "Branch details.financeiro of the master records this module has a role on; only this module writes it."
+    },
+    "entities": [
+      {
+        "entityId": "Pagador",
+        "kind": "role",
+        "subtype": "Person"
+      },
+      {
+        "entityId": "Titulo",
+        "kind": "entity",
+        "class": "core"
+      },
+      {
+        "entityId": "Recebimento",
+        "kind": "entity",
+        "class": "event"
+      },
+      {
+        "entityId": "PainelRecebiveis",
+        "kind": "entity",
+        "class": "supporting"
+      },
+      {
+        "entityId": "Extrato",
+        "kind": "entity",
+        "class": "supporting"
+      }
+    ],
+    "relationships": [
+      {
+        "relationshipId": "pagadorDoTitulo",
+        "from": "Titulo",
+        "to": "Pagador",
+        "type": "manyToOne",
+        "required": true,
+        "mode": "fk",
+        "description": "Cada título a receber pertence a um pagador; o pagador enxerga somente os títulos dele.",
+        "field": "Titulo.pagadorId"
+      },
+      {
+        "relationshipId": "tituloDoRecebimento",
+        "from": "Recebimento",
+        "to": "Titulo",
+        "type": "manyToOne",
+        "required": true,
+        "mode": "fk",
+        "description": "Cada recebimento baixa um título; um título pode ter vários recebimentos (baixa total ou parcial).",
+        "field": "Recebimento.tituloId"
+      },
+      {
+        "relationshipId": "recebimentosDoPagador",
+        "from": "Pagador",
+        "to": "Recebimento",
+        "type": "oneToMany",
+        "required": false,
+        "mode": "throughTable",
+        "description": "Recebimentos de um pagador, percorridos pelos títulos dele.",
+        "through": "Titulo",
+        "path": "Pagador.id = Titulo.pagadorId; Titulo.id = Recebimento.tituloId",
+        "derived": true
+      },
+      {
+        "relationshipId": "pagadorDoExtrato",
+        "from": "Extrato",
+        "to": "Pagador",
+        "type": "oneToOne",
+        "required": true,
+        "mode": "fk",
+        "description": "O extrato é o resumo de um pagador.",
+        "field": "Extrato.pagadorId"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "financeiro",
+      "entityId": "Pagador",
+      "title": "Pagador",
+      "description": "Pessoa que deve os títulos a receber e acessa o portal para ver e pagar somente os próprios títulos.",
+      "displayField": "details.identification.name",
+      "relationships": {
+        "pagadorDoTitulo": {
+          "relationshipId": "pagadorDoTitulo",
+          "to": "Titulo",
+          "via": "Titulo.pagadorId",
+          "cardinality": "1:N",
+          "title": "Títulos a receber do pagador",
+          "description": "Cada título a receber pertence a um pagador; o pagador enxerga somente os títulos dele.",
+          "mode": "fk",
+          "direction": "to",
+          "required": true
+        },
+        "recebimentosDoPagador": {
+          "relationshipId": "recebimentosDoPagador",
+          "to": "Recebimento",
+          "via": "Titulo",
+          "cardinality": "1:N",
+          "title": "Recebimentos do pagador",
+          "description": "Recebimentos de um pagador, percorridos pelos títulos dele.",
+          "mode": "throughTable",
+          "path": "Pagador.id = Titulo.pagadorId; Titulo.id = Recebimento.tituloId",
+          "derived": true
+        },
+        "pagadorDoExtrato": {
+          "relationshipId": "pagadorDoExtrato",
+          "to": "Extrato",
+          "via": "Extrato.pagadorId",
+          "cardinality": "1:1",
+          "title": "Extrato do pagador",
+          "description": "O extrato é o resumo de um pagador.",
+          "mode": "fk",
+          "direction": "to",
+          "required": true
+        }
+      },
+      "capabilities": {
+        "read.byId": "Lê um pagador pelo id, para preencher listas de títulos, recebimentos e o extrato.",
+        "locate.byName": "Encontra o pagador pelo nome digitado, para o gerente escolher o pagador do extrato.",
+        "locate.byDocument": "Encontra o pagador pelo CPF ou CNPJ, para deduplicar antes de criar e para escolher no extrato.",
+        "register.createOrAttach": "Cria o pagador quando não existe e marca com o papel financeiro, quando um título nasce em outro módulo.",
+        "edit.platformFields": "Edita nome, documento, consentimento e demais campos do cadastro do pagador.",
+        "edit.moduleNamespace": "Edita o que o financeiro sabe sobre o pagador no espaço do próprio módulo.",
+        "inactivate": "Inativa o pagador sem apagar, quando ele deixa de ter vínculo com o financeiro.",
+        "invite.login": "Dá ao pagador um login para acessar o portal e ver somente os próprios títulos.",
+        "locate.byLogin": "Encontra o pagador por trás do e-mail de login, para o portal resolver a sessão.",
+        "link.contact": "Adiciona telefone, WhatsApp ou e-mail do pagador como canal de contato.",
+        "listLinks": "Mostra os títulos, recebimentos e extrato relacionados ao pagador.",
+        "audit": "Mostra quem mudou o quê e quando no cadastro do pagador.",
+        "comment": "Deixa uma nota no cadastro do pagador.",
+        "tag": "Marca o pagador com rótulos do financeiro."
+      },
+      "rules": [
+        "rule-foreign-namespace-refused",
+        "rule-delete-blocked-by-relationships",
+        "rule-identity-never-in-namespace",
+        "rule-person-privacy-consent-required-br-eu",
+        "rule-document-shape-validated"
+      ],
+      "writer": "inbound",
+      "kind": "role",
+      "subtype": "Person",
+      "roleTag": "financeiro.Pagador",
+      "source": "/_102034_/l4/ontology/mdm.defs.ts",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "indexed": true,
+            "derived": true,
+            "description": "mdmId; stable through promotion and merge."
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true,
+            "writePrecondition": true,
+            "description": "Bumped by the engine on every write; optimistic concurrency."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "description": "The JSONB document, as a map of groups (see groups).",
+            "fields": {
+              "identification": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "subtype": {
+                    "type": "enum",
+                    "required": true,
+                    "indexed": true,
+                    "derived": true,
+                    "values": [
+                      {
+                        "value": "Person",
+                        "title": "Pessoa"
+                      }
+                    ],
+                    "description": "Sempre Pessoa: o pagador é uma pessoa natural.",
+                    "title": "Subtipo"
+                  },
+                  "name": {
+                    "type": "string",
+                    "required": true,
+                    "indexed": true,
+                    "maxLength": 200,
+                    "description": "Como o pagador é reconhecido; é o texto usado para encontrá-lo.",
+                    "title": "Nome"
+                  },
+                  "status": {
+                    "type": "enum",
+                    "required": true,
+                    "indexed": true,
+                    "derived": true,
+                    "values": [
+                      {
+                        "value": "Active",
+                        "title": "Ativo"
+                      },
+                      {
+                        "value": "Inactive",
+                        "title": "Inativo"
+                      },
+                      {
+                        "value": "Merged",
+                        "title": "Mesclado"
+                      },
+                      {
+                        "value": "Blocked",
+                        "title": "Bloqueado"
+                      }
+                    ],
+                    "title": "Status",
+                    "description": "Situação do cadastro na plataforma, escrita pela própria plataforma."
+                  },
+                  "docType": {
+                    "type": "enum",
+                    "indexed": true,
+                    "values": [
+                      {
+                        "value": "SSN",
+                        "title": "SSN"
+                      },
+                      {
+                        "value": "EIN",
+                        "title": "EIN"
+                      },
+                      {
+                        "value": "Passport",
+                        "title": "Passaporte"
+                      },
+                      {
+                        "value": "DriversLicense",
+                        "title": "Carteira de motorista"
+                      },
+                      {
+                        "value": "NationalId",
+                        "title": "Identidade nacional"
+                      },
+                      {
+                        "value": "CPF",
+                        "title": "CPF"
+                      },
+                      {
+                        "value": "CNPJ",
+                        "title": "CNPJ"
+                      },
+                      {
+                        "value": "VAT",
+                        "title": "VAT"
+                      },
+                      {
+                        "value": "Other",
+                        "title": "Outro"
+                      }
+                    ],
+                    "title": "Tipo de documento",
+                    "description": "Tipo do documento nacional do pagador; CPF para pessoa física no Brasil."
+                  },
+                  "docId": {
+                    "type": "string",
+                    "indexed": true,
+                    "description": "Número do documento nacional do pagador (CPF), usado para deduplicar.",
+                    "title": "Documento"
+                  },
+                  "countryCode": {
+                    "type": "string",
+                    "required": true,
+                    "indexed": true,
+                    "pattern": "^[A-Z]{2}$",
+                    "maxLength": 2,
+                    "default": "US",
+                    "description": "País do documento e das regras legais do pagador (ISO 3166-1 alpha-2).",
+                    "title": "País"
+                  },
+                  "tags": {
+                    "type": "string",
+                    "required": true,
+                    "collection": true,
+                    "derived": true,
+                    "description": "Papéis do módulo sobre o registro, como financeiro.Pagador; escrito ao anexar o papel.",
+                    "title": "Papéis"
+                  }
+                },
+                "description": "Also columns of the index table; that is what makes them filterable and sortable. A field earns a column only when something has to filter or sort by it."
+              },
+              "base": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "contacts": {
+                    "type": "object",
+                    "required": true,
+                    "collection": true,
+                    "of": "ContactSummary",
+                    "derived": true,
+                    "description": "Resumo dos canais de contato do pagador, vindos dos registros ContactChannel ligados por HasContact.",
+                    "title": "Contatos"
+                  },
+                  "relationshipRefs": {
+                    "type": "object",
+                    "required": true,
+                    "derived": true,
+                    "description": "Chaves compactas de relacionamento, recalculadas pela plataforma a cada vínculo.",
+                    "title": "Vínculos"
+                  }
+                },
+                "description": "What every record has, whatever its subtype, and which nothing filters by."
+              },
+              "person": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "privacyConsent": {
+                    "type": "object",
+                    "of": "PrivacyConsent",
+                    "description": "Consentimento do pagador para tratamento dos dados, exigido pela LGPD no Brasil.",
+                    "title": "Consentimento de privacidade"
+                  }
+                },
+                "description": "Natural persons: customers, employees, partners, dependents."
+              },
+              "general": {
+                "type": "object",
+                "owner": "organization",
+                "open": true,
+                "description": "Fields promoted by the organization when more than one module needed them; the schema lives in the project registry, so a module reads this branch and does not declare it."
+              },
+              "financeiro": {
+                "type": "object",
+                "owner": "module",
+                "fields": {},
+                "description": "Module namespace; the prompt asked for no data of this module about the record."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "financeiro",
+      "entityId": "Titulo",
+      "title": "Título a receber",
+      "description": "Cobrança que nasce em outro módulo — comanda fechada, mensalidade gerada, ordem de serviço entregue — e chega aqui com pagador, valor, vencimento e origem.",
+      "displayField": "numero",
+      "relationships": {
+        "pagador": {
+          "relationshipId": "pagadorDoTitulo",
+          "to": "Pagador",
+          "via": "Titulo.pagadorId",
+          "cardinality": "N:1",
+          "title": "Pagador do título",
+          "description": "Cada título pertence a um pagador; o pagador enxerga somente os títulos dele.",
+          "mode": "fk",
+          "required": true
+        },
+        "recebimentos": {
+          "relationshipId": "tituloDoRecebimento",
+          "to": "Recebimento",
+          "via": "Recebimento.tituloId",
+          "cardinality": "1:N",
+          "title": "Recebimentos do título",
+          "description": "Cada recebimento baixa este título; um título pode ter vários recebimentos, na baixa total ou parcial.",
+          "mode": "fk",
+          "direction": "to",
+          "required": true
+        }
+      },
+      "capabilities": {
+        "read.byId": "Abrir um título quando a tela já tem o id, para consultar pagador, valor, vencimento e origem.",
+        "locate.byColumn": "Localizar títulos pelo pagador, pelo vencimento ou pela origem nas listas do caixa, do gerente e do portal do pagador.",
+        "locate.byText": "Buscar um título digitando parte do número ou da descrição.",
+        "count": "Contar os títulos de uma listagem, para o cabeçalho do painel de recebíveis e da tela de vencidos.",
+        "listByForeignKey": "Listar os recebimentos que baixam este título, para ver tudo o que já foi pago.",
+        "create": "Registrar um novo título quando a cobrança chega do módulo de origem (comanda, mensalidade, ordem de serviço).",
+        "update": "Corrigir dados de um título, como vencimento ou descrição.",
+        "uniqueKey": "Recusar um segundo título com o mesmo número.",
+        "read.mdmRecord": "Ler o nome e o documento do pagador a partir do id guardado no título, em toda tela que o mostra.",
+        "sequence.next": "Emitir o número do título pela sequência de numeração do módulo quando a cobrança chega.",
+        "attach.document": "Anexar um boleto, comprovante ou arquivo ao título.",
+        "comment": "Deixar uma nota no título, com resposta e janela de edição, para o caixa e o gerente."
+      },
+      "rules": [
+        "tituloValorPositivo",
+        "tituloQuitadoNaoRecebe",
+        "tituloVencidoSomenteNaoQuitado"
+      ],
+      "writer": "inbound",
+      "kind": "entity",
+      "class": "core",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "financeiro_titulo",
+        "kind": "relational"
+      },
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "numero": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Número",
+            "description": "Número do título, emitido pela sequência de numeração do módulo quando a cobrança chega; é o número que as pessoas citam."
+          },
+          "pagadorId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "Pagador"
+            ],
+            "title": "Pagador",
+            "description": "Pagador do título: quem deve pagar. Guarda o id do registro no MDM; nome e documento são lidos do registro e nunca copiados para cá."
+          },
+          "vencimento": {
+            "type": "date",
+            "required": true,
+            "indexed": true,
+            "title": "Vencimento",
+            "description": "Data de vencimento do título; é por ela que se listam os vencidos e se agrupa o painel por período."
+          },
+          "origem": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "title": "Origem",
+            "description": "Origem da cobrança: o módulo que gerou o título (restaurante, academia, assistência técnica); agrupa o painel de recebíveis por origem."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Detalhes",
+            "description": "O que mais o título guarda além das colunas: o valor e a descrição da cobrança.",
+            "fields": {
+              "valor": {
+                "type": "money",
+                "required": true,
+                "title": "Valor",
+                "description": "Valor nominal do título a receber."
+              },
+              "descricao": {
+                "type": "text",
+                "title": "Descrição",
+                "description": "Descrição da cobrança como aparece na origem, por exemplo 'Comanda 42' ou 'Mensalidade de março'."
+              },
+              "valorRecebido": {
+                "type": "money",
+                "derived": true,
+                "title": "Total recebido",
+                "description": "Soma dos valores dos recebimentos baixados neste título."
+              },
+              "saldo": {
+                "type": "money",
+                "derived": true,
+                "title": "Saldo em aberto",
+                "description": "Quanto ainda falta receber: o valor do título menos o total já recebido."
+              },
+              "situacao": {
+                "type": "enum",
+                "derived": true,
+                "title": "Situação",
+                "description": "Situação do título calculada pelo saldo: em aberto quando nada foi recebido, parcial quando recebido em parte, quitado quando o saldo é zero.",
+                "values": [
+                  {
+                    "value": "aberto",
+                    "title": "Em aberto"
+                  },
+                  {
+                    "value": "parcial",
+                    "title": "Parcial"
+                  },
+                  {
+                    "value": "quitado",
+                    "title": "Quitado"
+                  }
+                ]
+              },
+              "vencido": {
+                "type": "boolean",
+                "derived": true,
+                "title": "Vencido",
+                "description": "Verdadeiro quando o vencimento já passou e o título ainda não foi quitado."
+              },
+              "diasAtraso": {
+                "type": "integer",
+                "derived": true,
+                "title": "Dias de atraso",
+                "description": "Quantos dias se passaram do vencimento até hoje, quando o título está vencido e não quitado."
+              }
+            }
+          }
+        }
+      },
+      "uniqueKeys": [
+        [
+          "numero"
+        ]
+      ]
+    },
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "financeiro",
+      "entityId": "Recebimento",
+      "title": "Recebimento",
+      "description": "Recebimento de um título em dinheiro, pix ou cartão via Stripe, com baixa total ou parcial; estornável no mesmo dia.",
+      "displayField": "numero",
+      "relationships": {
+        "tituloDoRecebimento": {
+          "relationshipId": "tituloDoRecebimento",
+          "to": "Titulo",
+          "via": "Recebimento.tituloId",
+          "cardinality": "N:1",
+          "title": "Título do recebimento",
+          "description": "Cada recebimento baixa um título; um título pode ter vários recebimentos (baixa total ou parcial).",
+          "mode": "fk",
+          "required": true
+        },
+        "recebimentosDoPagador": {
+          "relationshipId": "recebimentosDoPagador",
+          "to": "Pagador",
+          "via": "Titulo",
+          "cardinality": "N:1",
+          "title": "Pagador do recebimento",
+          "description": "Recebimentos de um pagador, percorridos pelos títulos dele.",
+          "mode": "throughTable",
+          "path": "Pagador.id = Titulo.pagadorId; Titulo.id = Recebimento.tituloId",
+          "derived": true,
+          "direction": "to"
+        }
+      },
+      "capabilities": {
+        "read.byId": "Ler um recebimento pelo id, quando a tela já tem o id; usado ao consultar um recebimento para estorno e ao abrir um recebimento no portal do pagador.",
+        "locate.byColumn": "Listar recebimentos filtrados por título, data, método ou situação, ordenados e paginados; usado pelo caixa ao localizar um recebimento para estorno e pelo pagador ao ver os próprios recebimentos.",
+        "locate.byText": "Encontrar recebimentos pelo número digitado; usado na busca por número de recebimento.",
+        "listByForeignKey": "Listar os recebimentos que apontam para um título; usado na tela do título para ver as baixas já realizadas.",
+        "count": "Contar os recebimentos que um filtro encontra; usado nos totais do extrato e nos cabeçalhos de lista.",
+        "create": "Registrar um novo recebimento em dinheiro, pix ou cartão; usado pelo caixa ao receber um título e pelo pagador ao pagar com cartão.",
+        "transition": "Mover o recebimento de registrado para estornado; usado pelo caixa ao estornar um recebimento do mesmo dia.",
+        "uniqueKey": "Recusar um segundo recebimento com o mesmo número; usado pelo motor na escrita.",
+        "read.mdmRecord": "Ler o título a que o recebimento aponta e, por ele, o pagador; usado em toda tela que mostra o nome do pagador por trás do recebimento.",
+        "sequence.next": "Emitir o próximo número de recebimento; usado na criação do recebimento.",
+        "financeiro.pagarComCartao": "Processa o pagamento de um título em aberto com cartão via Stripe e registra o recebimento com baixa no título; usado pelo pagador no portal."
+      },
+      "rules": [
+        "estornoSomenteMesmoDia"
+      ],
+      "kind": "entity",
+      "class": "event",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "financeiro_recebimento",
+        "kind": "relational"
+      },
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "tituloId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "Titulo"
+            ],
+            "title": "Título",
+            "description": "Título a receber que este recebimento baixa, de forma total ou parcial."
+          },
+          "numero": {
+            "type": "string",
+            "required": true,
+            "unique": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Número",
+            "description": "Número do recebimento emitido automaticamente pela sequência da plataforma ao criar o recebimento."
+          },
+          "status": {
+            "type": "enum",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "values": [
+              {
+                "value": "registrado",
+                "title": "Registrado"
+              },
+              {
+                "value": "estornado",
+                "title": "Estornado"
+              }
+            ],
+            "title": "Situação",
+            "description": "Situação do recebimento: registrado ao ser criado e estornado quando revertido no mesmo dia."
+          },
+          "dataRecebimento": {
+            "type": "date",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Data do recebimento",
+            "description": "Data em que o recebimento foi registrado, gravada pelo sistema; o estorno só é permitido nesta mesma data."
+          },
+          "metodoPagamento": {
+            "type": "enum",
+            "required": true,
+            "indexed": true,
+            "values": [
+              {
+                "value": "cash",
+                "title": "Dinheiro"
+              },
+              {
+                "value": "pix",
+                "title": "Pix"
+              },
+              {
+                "value": "card",
+                "title": "Cartão"
+              }
+            ],
+            "title": "Método de pagamento",
+            "description": "Como o título foi pago: dinheiro, pix ou cartão via Stripe."
+          },
+          "valor": {
+            "type": "money",
+            "required": true,
+            "indexed": true,
+            "title": "Valor",
+            "description": "Valor recebido, que pode ser a totalidade do título ou uma baixa parcial."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Detalhes",
+            "description": "Documento com os demais dados do recebimento.",
+            "fields": {
+              "stripePaymentIntentId": {
+                "type": "string",
+                "filledBy": "system",
+                "title": "Pagamento no Stripe",
+                "description": "Identificador do pagamento no Stripe, gravado pelo sistema e presente apenas quando o método é cartão."
+              },
+              "observacao": {
+                "type": "text",
+                "title": "Observação",
+                "description": "Observação livre do caixa sobre o recebimento."
+              },
+              "estornavel": {
+                "type": "boolean",
+                "derived": true,
+                "title": "Estornável",
+                "description": "Pode ser estornado quando o recebimento está registrado e foi feito hoje, pois o estorno só é permitido no mesmo dia."
+              }
+            }
+          }
+        }
+      },
+      "uniqueKeys": [
+        [
+          "numero"
+        ]
+      ],
+      "lifecycleStates": [
+        {
+          "state": "registrado",
+          "reachedBy": "actor"
+        },
+        {
+          "state": "estornado",
+          "reachedBy": "actor"
+        }
+      ],
+      "transitions": [
+        {
+          "transitionId": "estornar",
+          "from": [
+            "registrado"
+          ],
+          "to": "estornado",
+          "by": [
+            "caixa"
+          ],
+          "description": "Reverter o recebimento do mesmo dia e restaurar o saldo do título.",
+          "ruleRefs": [
+            "estornoSomenteMesmoDia"
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "financeiro",
+      "entityId": "PainelRecebiveis",
+      "title": "Painel de recebíveis",
+      "description": "Consolidação recalculada dos títulos a receber por período e por origem para o acompanhamento do gerente financeiro.",
+      "displayField": "periodo",
+      "relationships": {},
+      "capabilities": {
+        "aggregate.byWindow": "Reconsolida os títulos a receber por período e por origem, para montar o painel do gerente financeiro.",
+        "read.window": "Lê o painel consolidado por período e por origem, para o gerente financeiro filtrar e visualizar os recebíveis.",
+        "rebuild": "Recomputa o painel inteiro a partir dos títulos a receber, numa migração ou publicação."
+      },
+      "rules": [],
+      "kind": "entity",
+      "class": "supporting",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "financeiro_painelrecebiveis",
+        "kind": "relational"
+      },
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "periodo": {
+            "type": "timestamp",
+            "required": true,
+            "indexed": true,
+            "derived": true,
+            "title": "Período",
+            "description": "Início da janela que a linha resume — o período do painel de recebíveis."
+          },
+          "origem": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "derived": true,
+            "title": "Origem",
+            "description": "Origem dos títulos consolidados: o módulo de onde nasceu a cobrança (a comanda fechada no restaurante, a mensalidade gerada na academia, a ordem de serviço entregue na assistência técnica)."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Medidas",
+            "description": "Medidas consolidadas dos títulos a receber no período e na origem.",
+            "fields": {
+              "quantidadeTitulos": {
+                "type": "integer",
+                "required": true,
+                "derived": true,
+                "title": "Quantidade de títulos",
+                "description": "Número de títulos a receber no período e na origem."
+              },
+              "valorTotal": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor total",
+                "description": "Soma do valor de todos os títulos do período e da origem."
+              },
+              "valorRecebido": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor recebido",
+                "description": "Soma do que já foi recebido, por baixas totais e parciais, dos títulos do período e da origem."
+              },
+              "valorAberto": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor em aberto",
+                "description": "Soma do que ainda falta receber dos títulos do período e da origem."
+              },
+              "quantidadeVencidos": {
+                "type": "integer",
+                "required": true,
+                "derived": true,
+                "title": "Títulos vencidos",
+                "description": "Número de títulos vencidos e ainda em aberto no período e na origem."
+              },
+              "valorVencido": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor vencido",
+                "description": "Soma do valor vencido e ainda em aberto no período e na origem."
+              }
+            },
+            "derived": true
+          }
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "financeiro",
+      "entityId": "Extrato",
+      "title": "Extrato do pagador",
+      "description": "Resumo recalculado dos títulos e recebimentos de um pagador, para emissão e exportação do extrato.",
+      "displayField": "pagadorId",
+      "relationships": {
+        "pagador": {
+          "relationshipId": "pagadorDoExtrato",
+          "to": "Pagador",
+          "via": "Extrato.pagadorId",
+          "cardinality": "1:1",
+          "title": "Pagador do extrato",
+          "description": "O extrato é o resumo de um pagador.",
+          "mode": "fk",
+          "required": true
+        }
+      },
+      "capabilities": {
+        "read.window": "Lê o extrato de um pagador — o resumo é filtrado pelo pagador — para o gerente financeiro visualizar e exportar o extrato.",
+        "read.mdmRecord": "Lê o registro do pagador (nome e documento) para rotular o extrato na emissão.",
+        "rebuild": "Recomputa o extrato inteiro a partir dos títulos e recebimentos do pagador, na migração ou na publicação."
+      },
+      "rules": [],
+      "kind": "entity",
+      "class": "supporting",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "financeiro_extrato",
+        "kind": "relational"
+      },
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "pagadorId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "derived": true,
+            "to": [
+              "Pagador"
+            ],
+            "title": "Pagador",
+            "description": "O pagador cujos títulos e recebimentos este extrato resume, identificado pelo id do registro no MDM."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Medidas do extrato",
+            "description": "Os números recalculados do extrato: totais de títulos e recebimentos do pagador.",
+            "fields": {
+              "quantidadeTitulos": {
+                "type": "integer",
+                "required": true,
+                "derived": true,
+                "title": "Quantidade de títulos",
+                "description": "Número total de títulos a receber do pagador."
+              },
+              "valorTotalTitulos": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor total dos títulos",
+                "description": "Soma dos valores de todos os títulos do pagador."
+              },
+              "valorEmAberto": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor em aberto",
+                "description": "Soma dos valores dos títulos do pagador que ainda estão em aberto."
+              },
+              "valorVencido": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor vencido",
+                "description": "Soma dos valores dos títulos do pagador vencidos e ainda não recebidos."
+              },
+              "valorRecebido": {
+                "type": "money",
+                "required": true,
+                "derived": true,
+                "title": "Valor recebido",
+                "description": "Soma dos valores já recebidos (baixas) dos títulos do pagador."
+              },
+              "quantidadeRecebimentos": {
+                "type": "integer",
+                "required": true,
+                "derived": true,
+                "title": "Quantidade de recebimentos",
+                "description": "Número total de recebimentos registrados para o pagador."
+              }
+            },
+            "derived": true
+          }
+        }
+      }
+    }
+  ],
+  "rules": {
+    "schemaVersion": "2026-09-16-ns5-rules-v2",
+    "moduleName": "financeiro",
+    "rules": {
+      "estornoSomenteMesmoDia": "Um recebimento só pode ser estornado no mesmo dia em que foi registrado.",
+      "tituloValorPositivo": "O valor de um título a receber deve ser positivo.",
+      "tituloQuitadoNaoRecebe": "Um título quitado não pode receber novos recebimentos.",
+      "tituloVencidoSomenteNaoQuitado": "Um título é vencido somente quando o vencimento já passou e ele ainda não foi quitado."
+    }
+  },
+  "workflows": {
+    "schemaVersion": "2026-09-17-ns5-workflows-v3",
+    "moduleName": "financeiro",
+    "processes": [],
+    "journeyDecisions": [
+      {
+        "journeyId": "receberTitulo",
+        "inProcess": false
+      },
+      {
+        "journeyId": "estornarRecebimento",
+        "inProcess": false
+      },
+      {
+        "journeyId": "consultarPainelRecebiveis",
+        "inProcess": false
+      },
+      {
+        "journeyId": "consultarTitulosVencidos",
+        "inProcess": false
+      },
+      {
+        "journeyId": "emitirExtrato",
+        "inProcess": false
+      },
+      {
+        "journeyId": "consultarMeusTitulos",
+        "inProcess": false
+      },
+      {
+        "journeyId": "pagarTitulo",
+        "inProcess": false
+      }
+    ]
+  },
+  "access": {
+    "schemaVersion": "2026-09-12-ns5-access-v3",
+    "moduleName": "financeiro",
+    "actors": [
+      {
+        "actorId": "caixa",
+        "kind": "internal",
+        "origin": "named",
+        "title": "Caixa",
+        "description": "Pessoa da organização que recebe os títulos a receber (dinheiro, pix ou cartão via Stripe), dá baixa parcial e estorna um recebimento no mesmo dia.",
+        "personEntity": ""
+      },
+      {
+        "actorId": "gerenteFinanceiro",
+        "kind": "internal",
+        "origin": "named",
+        "title": "Gerente Financeiro",
+        "description": "Pessoa da organização que acompanha o painel de recebíveis por período e por origem, consulta os títulos vencidos e emite extrato por pagador.",
+        "personEntity": ""
+      },
+      {
+        "actorId": "pagador",
+        "kind": "external",
+        "origin": "named",
+        "title": "Pagador",
+        "description": "Pessoa que acessa o portal, visualiza somente os próprios títulos e recebimentos e paga um título em aberto com cartão.",
+        "personEntity": "Pagador"
+      }
+    ],
+    "grants": [
+      {
+        "grantId": "caixaRecebimentos",
+        "actorRef": "caixa",
+        "title": "Caixa — títulos e recebimentos",
+        "description": "Permite ao caixa localizar pagadores e títulos a receber, consultar o título, registrar recebimentos em dinheiro, pix ou cartão via Stripe com baixa total ou parcial e estornar um recebimento feito no mesmo dia.",
+        "entityRefs": [
+          "Pagador",
+          "Titulo",
+          "Recebimento"
+        ],
+        "dataScope": {
+          "mode": "organization",
+          "description": "Registros de toda a organização: o caixa trabalha com qualquer pagador, título e recebimento do contas a receber."
+        },
+        "disclosure": {
+          "mode": "fullRecord",
+          "description": "Lê o registro completo do pagador, do título e do recebimento para localizar, consultar, receber e estornar."
+        }
+      },
+      {
+        "grantId": "gerenteFinanceiroRecebiveis",
+        "actorRef": "gerenteFinanceiro",
+        "title": "Gerente financeiro — recebíveis, vencidos e extrato",
+        "description": "Permite ao gerente financeiro acompanhar o painel de recebíveis por período e origem, consultar os títulos vencidos, visualizar títulos e recebimentos e emitir o extrato por pagador.",
+        "entityRefs": [
+          "Pagador",
+          "Titulo",
+          "Recebimento",
+          "PainelRecebiveis",
+          "Extrato"
+        ],
+        "dataScope": {
+          "mode": "organization",
+          "description": "Registros de toda a organização para o acompanhamento financeiro e a emissão de extratos."
+        },
+        "disclosure": {
+          "mode": "fullRecord",
+          "description": "Lê o registro completo dos pagadores, títulos, recebimentos e das consolidações do painel e do extrato."
+        }
+      },
+      {
+        "grantId": "pagadorPortal",
+        "actorRef": "pagador",
+        "title": "Pagador — portal do cliente",
+        "description": "Permite ao pagador visualizar somente os próprios títulos e recebimentos e pagar um título em aberto com cartão.",
+        "entityRefs": [
+          "Titulo",
+          "Recebimento"
+        ],
+        "dataScope": {
+          "mode": "own",
+          "description": "Somente os títulos e recebimentos do próprio pagador, alcançados a partir do pagador da sessão: Titulo.pagadorId e, via título, o Recebimento.",
+          "anchorEntity": "Pagador"
+        },
+        "disclosure": {
+          "mode": "fieldsOnly",
+          "description": "Lê os próprios títulos por completo e os próprios recebimentos sem o identificador interno do Stripe nem a observação interna do caixa.",
+          "deniedFields": [
+            "Recebimento.details.stripePaymentIntentId",
+            "Recebimento.details.observacao"
+          ]
+        }
+      }
+    ]
+  },
+  "integration": {
+    "schemaVersion": "2026-11-20-ns5-integration-v5",
+    "moduleName": "financeiro",
+    "inbound": [
+      {
+        "id": "comandaFechada",
+        "kind": "event",
+        "from": "comandaRestaurante",
+        "description": "A comanda fechada no restaurante chega como um título a receber com pagador, valor, vencimento e origem. Cria o título e cria ou atualiza o pagador.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Titulo",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Pagador",
+            "effects": [
+              "create",
+              "update"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mensalidadeGerada",
+        "kind": "event",
+        "from": "mensalidadesAcademia",
+        "description": "A mensalidade gerada na academia chega como um título a receber com pagador, valor, vencimento e origem. Cria o título e cria ou atualiza o pagador.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Titulo",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Pagador",
+            "effects": [
+              "create",
+              "update"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ordenEntregada",
+        "kind": "event",
+        "from": "ordenServicio",
+        "description": "A ordem de serviço entregue na assistência técnica chega como um título a receber com pagador, valor, vencimento e origem. Cria o título e cria ou atualiza o pagador.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Titulo",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Pagador",
+            "effects": [
+              "create",
+              "update"
+            ]
+          }
+        ]
+      }
+    ],
+    "outbound": [],
+    "plugins": [
+      {
+        "pluginId": "stripe",
+        "description": "Processa pagamentos com cartão via Stripe quando o caixa registra um recebimento em cartão e quando o pagador paga um título em aberto com cartão no portal.",
+        "usedBy": [
+          "receberTitulo.registrarRecebimento",
+          "pagarTitulo.pagarComCartao"
+        ]
+      }
+    ]
+  }
+}

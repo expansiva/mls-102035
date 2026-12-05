@@ -96,6 +96,32 @@ void test('an enum past 12 values keeps only the count', () => {
   const wide = index.entities[0]?.fields.find(field => field.id === 'wide');
   assert.equal(wide?.values, undefined);
   assert.equal(wide?.valueCount, 13);
+  assert.equal(
+    JSON.stringify(index.entities[0]),
+    '{"entityId":"Item","kind":"","fields":[{"id":"wide","type":"enum","required":false,"valueCount":13}],"transitions":[]}',
+    'an entity with no capabilities keeps the entry it had before the capabilities were listed',
+  );
+});
+
+void test('a v3 entity lists its capability ids in file order and never their text', () => {
+  const capabilities = { 'read.byId': 'Reads one record.', 'financeiro.custom': 'A module capability.', count: 'Counts.' };
+  const index = buildNrpIndex({
+    module: { moduleName: 'm' },
+    journeyIndex: { journeys: [] },
+    journeys: [],
+    ontologyIndex: { schemaVersion: '2026-09-17-ns5-ontology-v3.1', entities: [{ entityId: 'Item', kind: 'entity', class: 'core' }, { entityId: 'Bare', kind: 'entity', class: 'core' }] },
+    entities: [
+      { schemaVersion: '2026-09-17-ns5-ontology-v3.1', entityId: 'Item', kind: 'entity', capabilities, record: { fields: {} } },
+      { schemaVersion: '2026-09-17-ns5-ontology-v3.1', entityId: 'Bare', kind: 'entity', capabilities: {}, record: { fields: {} } },
+    ],
+    rules: { rules: [] },
+    workflows: { processes: [] },
+    access: { grants: [] },
+    integration: { inbound: [], outbound: [] },
+  } as unknown as NrpModuleArtifacts);
+  assert.deepEqual(index.entities[0]?.capabilities, ['read.byId', 'financeiro.custom', 'count']);
+  assert.equal(JSON.stringify(index).includes('Reads one record'), false);
+  assert.equal('capabilities' in (index.entities[1] ?? {}), false);
 });
 
 void test('malformed invocation creates no model step', async () => {
