@@ -93,14 +93,20 @@ export function formatIntegrationMapsGuide(guide: IntegrationMapsGuide): string 
 }
 
 /**
- * What the gate of `integration70` needs to check the FORM of `maps`: the paths of each entity of this module, and the
- * paths of the record each sibling publishes under each event. A producer that publishes nothing under an event has no entry.
+ * What the gate of `integration70` needs to check `maps`: the paths of each entity of this module, the fields an arrival
+ * has to fill, and the paths of the record each sibling publishes under each event. A producer that publishes nothing under an event has no entry.
  */
 export interface IntegrationMapsGateContext {
   /** `<Entity>.<path>` of every node of each entity, without the root. */
   entityPaths: Readonly<Record<string, readonly string[]>>;
   /** Producer module, then event: `<Entity>.<path>` of the record it publishes. */
   offers: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+  /**
+   * Per entity of this module: the `<Entity>.<path>` an arrival that creates it has to fill (`requiredNeedsOfEntities`, the
+   * rule of the fit and of the prompt). A `maps` row of an arrival names one of the entities it creates, so its `field` is
+   * checked against the union of these lists.
+   */
+  needs: Readonly<Record<string, readonly string[]>>;
 }
 
 export function integrationMapsGateContext(
@@ -108,7 +114,11 @@ export function integrationMapsGateContext(
   siblings: Readonly<Record<string, IntegrationFitModule | null>>,
 ): IntegrationMapsGateContext {
   const entityPaths: Record<string, string[]> = {};
-  for (const entity of entities) entityPaths[entity.entityId] = resolvableFieldPaths(entity).filter(ref => ref !== entity.entityId);
+  const needs: Record<string, string[]> = {};
+  for (const entity of entities) {
+    entityPaths[entity.entityId] = resolvableFieldPaths(entity).filter(ref => ref !== entity.entityId);
+    needs[entity.entityId] = requiredNeedsOfEntities([entity.entityId], entities).map(need => need.field);
+  }
   const offers: Record<string, Record<string, string[]>> = {};
   for (const [moduleName, module] of Object.entries(siblings)) {
     if (!module) continue;
@@ -121,5 +131,5 @@ export function integrationMapsGateContext(
     }
     offers[moduleName] = byEvent;
   }
-  return { entityPaths, offers };
+  return { entityPaths, offers, needs };
 }

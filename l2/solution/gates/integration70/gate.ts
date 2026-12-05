@@ -274,9 +274,10 @@ function validateInbound(
 const MAPS_FIELD = /^([A-Z][A-Za-z0-9]*)\.[A-Za-z][A-Za-z0-9.]*$/;
 
 /**
- * The FORM of `maps` only (l4_p4_284): a list of `{ field, from }` on an event arrival, `field` a path of an entity of this
- * module, `from` empty or a path of the record the producer publishes. Whether `maps` is complete is the fit's business
- * and is never an error here; a missing `maps` is not looked at at all. Without `ctx.maps` a path gets no verdict, and a
+ * The shape of `maps` (l4_p4_284): a list of `{ field, from }` on an event arrival, `field` a path of an entity of this
+ * module that the arrival has to fill, `from` empty or a path of the record the producer publishes. Whether `maps` is
+ * complete is the fit's business and is never an error here; a missing or empty `maps` is not looked at at all.
+ * Without `ctx.maps` a path gets no verdict (nor whether `field` is a need), and a
  * producer that publishes nothing under the event gives no verdict on `from` (the fit reports it as `noSource`).
  */
 function validateMaps(
@@ -295,6 +296,14 @@ function validateMaps(
     return;
   }
   const offer = ctx.maps?.offers[item.from]?.[inboundEventId(item)];
+  // With the context, a `field` has to be a need of the arrival: a required field of an entity it creates.
+  const arrivalNeeds = ctx.maps
+    ? new Set(
+        ns5ArrivalEffects(item, 'inbound')
+          .filter(entry => entry.effects.includes('create'))
+          .flatMap(entry => ctx.maps?.needs[entry.entityId] || []),
+      )
+    : null;
   const seen = new Set<string>();
   item.maps.forEach((row: unknown, index: number) => {
     const at = `${where}[${index}]`;
@@ -310,6 +319,13 @@ function validateMaps(
       error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field} is not a path of ${entity}.`, `${at}.field`);
     } else if (seen.has(value.field)) {
       error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field} is listed twice.`, `${at}.field`);
+    } else if (arrivalNeeds && !arrivalNeeds.has(value.field)) {
+      error(
+        issues,
+        'NS5_INTEGRATION_MAPS_FIELD',
+        `maps field ${value.field} is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform. Use a field listed as required.`,
+        `${at}.field`,
+      );
     }
     seen.add(value.field);
     if (value.from && offer && !offer.includes(value.from)) {

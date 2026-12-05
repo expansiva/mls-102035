@@ -260,3 +260,72 @@ void test('the prompt asks for maps on a sibling arrival, with the rule of from,
   assert.match(prompt, /Maps of sibling arrivals/);
   assert.doesNotMatch(prompt, /comanda|garcom|waiter|stock|stripe|financeiro|pagador|titulo/i);
 });
+
+const NOT_A_NEED = /is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform/;
+
+/** The controleEstoque arrival of the fixture with the two rows the model added in the second measurement (id and version). */
+function stockArrivalWithSystemRows(): Ns5IntegrationItem[] {
+  const [found] = load('controleEstoque').integration.inbound;
+  assert.ok(found?.maps);
+  return [{
+    ...found,
+    maps: [
+      { field: 'StockMovement.id', from: 'Recebimento.id' },
+      { field: 'StockMovement.version', from: 'Recebimento.version' },
+      ...found.maps,
+    ],
+  }];
+}
+
+void test('the gate refuses a maps row whose field is id or version: NS5_INTEGRATION_MAPS_FIELD, one fresh issue per row, the other rows pass', () => {
+  assert.deepEqual(gateIssues('controleEstoque', stockArrivalWithSystemRows(), true), [
+    'NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[0].field',
+    'NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[1].field',
+  ]);
+  const module = load('controleEstoque');
+  const siblings = siblingsOf('controleEstoque');
+  const result = validateNs5Integration(stockArrivalWithSystemRows(), [], [], {
+    actors: [], entities: module.entities.map(entity => ({ entityId: entity.entityId })), registryModuleNames: Object.keys(siblings), sourcePrompt: '',
+    maps: integrationMapsGateContext(module.entities, siblings),
+  }, [], []);
+  const issue = result.issues.find(item => item.code === 'NS5_INTEGRATION_MAPS_FIELD');
+  assert.ok(issue);
+  assert.equal(issue.severity, 'error');
+  assert.equal(result.ok, false);
+  assert.match(issue.message, /maps field StockMovement\.id/);
+  assert.match(issue.message, NOT_A_NEED);
+});
+
+void test('the gate refuses a field that is derived, filledBy system or of a role, and keeps accepting the needs', () => {
+  const rows = (fields: string[]) => arrivalWith([...fields.map(field => ({ field, from: '' })), { field: 'Titulo.vencimento', from: '' }]);
+  const refused = ['Titulo.numero', 'Titulo.details.saldo', 'Titulo.id', 'Pagador.details.identification.name'];
+  assert.deepEqual(gateIssues('financeiro', rows(refused), true), refused.map((_, index) => `NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[${index}].field`));
+  assert.deepEqual(gateIssues('financeiro', arrivalWith([{ field: 'Titulo.vencimento', from: '' }]), true), []);
+});
+
+void test('a field of an entity that the arrival does not create is not a need of the arrival', () => {
+  const [found] = load('financeiro').integration.inbound.filter(item => item.id === 'comandaFechada');
+  const updateOnly = { ...found, entityEffects: [{ entityId: 'Titulo', effects: ['update'] }], maps: [{ field: 'Titulo.vencimento', from: '' }] } as Ns5IntegrationItem;
+  assert.deepEqual(gateIssues('financeiro', [updateOnly], true), ['NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[0].field']);
+  const legacy = { ...found, entityEffects: undefined, writes: ['Titulo'], effect: 'create', maps: [{ field: 'Titulo.vencimento', from: '' }] } as Ns5IntegrationItem;
+  assert.deepEqual(gateIssues('financeiro', [legacy], true), [], 'the legacy form (writes + effect) creates too');
+});
+
+void test('without the context the gate stays on the form: a system field passes, and no or empty maps is never an error', () => {
+  assert.deepEqual(gateIssues('controleEstoque', stockArrivalWithSystemRows(), false), []);
+  assert.deepEqual(gateIssues('financeiro', arrivalWith([{ field: 'Pagador.details.identification.name', from: '' }]), false), []);
+  assert.deepEqual(gateIssues('financeiro', arrivalWith([]), true), []);
+  const [found] = stockArrivalWithSystemRows();
+  const { maps: _maps, ...noMaps } = found;
+  assert.deepEqual(gateIssues('controleEstoque', [noMaps as Ns5IntegrationItem], true), []);
+});
+
+void test('the needs of the context are the ones of the fit and of the guide: one rule', () => {
+  const module = load('financeiro');
+  const context = integrationMapsGateContext(module.entities, siblingsOf('financeiro'));
+  const guide = guideOf('financeiro', ['comandaRestaurante'], ['Titulo', 'Pagador']);
+  assert.ok(guide);
+  assert.deepEqual([...context.needs.Titulo, ...(context.needs.Pagador || [])].sort(), guide.needs.map(need => need.field));
+  assert.deepEqual(context.needs.Pagador, [], 'a role gives no need');
+  assert.equal(context.needs.Titulo.some(field => field === 'Titulo.id' || field === 'Titulo.version' || field === 'Titulo.numero'), false);
+});

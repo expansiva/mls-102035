@@ -271,3 +271,58 @@ void test('the section of the helper is empty with nothing read, and for a modul
   assert.equal(nrpIntegrationMapsSection(artifacts, REQUEST, { registry: [], siblings: {} }), '');
   assert.equal(nrpIntegrationMapsSection(artifacts, REQUEST, { registry: ['comandaRestaurante'], siblings: {} }), '', 'nothing read: no record to list, so no section is the safe answer');
 });
+
+/** The controleEstoque integration with `id` and `version` rows added to the arrival, as the model did in the second measurement. */
+function stockWithSystemRows(): Ns5IntegrationArtifact {
+  const { integration } = load('controleEstoque');
+  return {
+    ...integration,
+    inbound: integration.inbound.map(item => ({
+      ...item,
+      maps: [
+        { field: 'StockMovement.id', from: 'Recebimento.id' },
+        { field: 'StockMovement.version', from: 'Recebimento.version' },
+        ...(item.maps || []),
+      ],
+    })),
+  };
+}
+
+void test('a maps row of id or version is refused: a fresh NS5_INTEGRATION_MAPS_FIELD, a repair of the integration file, and the repair prompt shows the lists', async () => {
+  installDisk('controleEstoque', withoutMaps(load('controleEstoque').integration), ['StockMovement']);
+  const human = promptOf(await gate(cursorOf('controleEstoque', ['integration'], stockWithSystemRows())));
+  assert.match(human, /^Kind: integration/u);
+  for (const index of [0, 1]) {
+    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/${index}/field: maps field StockMovement\\.(id|version) is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform`));
+  }
+  assert.equal((human.match(/NS5_INTEGRATION_MAPS_FIELD/g) || []).length, 2, 'only the two system rows');
+  assert.ok(human.includes(SECTION));
+  assert.ok(human.includes('- StockMovement.details.quantity'));
+  assert.ok(human.includes('Recebimento.details.quantidadeRecebida'));
+});
+
+void test('the hand-written maps of controleEstoque pass with no fresh issue, and a field that is derived, filledBy system or of a role is refused at gate40', async () => {
+  installDisk('controleEstoque', withoutMaps(load('controleEstoque').integration), ['StockMovement']);
+  const write = writeOf(await gate(cursorOf('controleEstoque', ['integration'], load('controleEstoque').integration)));
+  assert.deepEqual(write.issues.filter(issue => !issue.baseline), []);
+  assert.equal(write.issues.some(issue => issue.code.startsWith('NS5_INTEGRATION_MAPS')), false);
+
+  installDisk('financeiro', withoutMaps(load('financeiro').integration));
+  for (const field of ['Titulo.numero', 'Titulo.details.saldo', 'Pagador.details.identification.name']) {
+    const bad = edited({ id: 'comandaFechada', field: 'Titulo.details.valor', set: { field } });
+    const human = promptOf(await gate(cursorOf('financeiro', ['integration'], bad)));
+    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/\\d+/field: maps field ${field.replace(/\./g, '\\.')} is not a need of this arrival`), field);
+  }
+});
+
+void test('a system row already in the module before the edit is a baseline, and the other kinds keep the form check alone', async () => {
+  const bad = stockWithSystemRows();
+  installDisk('controleEstoque', bad, ['StockMovement']);
+  const write = writeOf(await gate(cursorOf('controleEstoque', ['integration'], bad)));
+  assert.deepEqual(write.issues.filter(issue => !issue.baseline), []);
+  assert.ok(write.issues.some(issue => issue.code === 'NS5_INTEGRATION_MAPS_FIELD' && issue.baseline === true));
+
+  installDisk('controleEstoque', withoutMaps(load('controleEstoque').integration), ['StockMovement']);
+  const other = writeOf(await gate(cursorOf('controleEstoque', ['rules'], bad)));
+  assert.equal(other.issues.some(issue => issue.code === 'NS5_INTEGRATION_MAPS_FIELD'), false);
+});
