@@ -834,6 +834,13 @@ export interface Ns5IntegrationItem {
    * v5 arrival: one or more effects per entity. When this array is present, `writes` and `effect` are absent.
    */
   entityEffects?: Ns5ArrivalEntityEffects[];
+  /** Inbound from a sibling: where each field this arrival needs comes from in the producer's published record. */
+  maps?: Array<{
+    /** `<Entity>.<path>` of this module that the arrival fills (a required field of an entity it creates). */
+    field: string;
+    /** `<ProducerEntity>.<path>` in the record the producer publishes (`outbound.on`), or "" when the producer has no such data. */
+    from: string;
+  }>;
   /**
    * Outbound: when this module publishes. `Entity.transitionId` or `Entity.create`.
    * Payload is the entity record at that moment (not declared in l4). I12 checks it exists.

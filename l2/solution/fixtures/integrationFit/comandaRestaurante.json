@@ -1,0 +1,145 @@
+{
+  "moduleName": "comandaRestaurante",
+  "integration": {
+    "schemaVersion": "2026-11-17-ns5-integration-v3",
+    "moduleName": "comandaRestaurante",
+    "inbound": [],
+    "outbound": [
+      {
+        "id": "comandaFechada",
+        "kind": "event",
+        "to": "any",
+        "event": "comandaFechada",
+        "on": "Tab.closeTab",
+        "description": "Publica o fechamento da comanda: total, desconto opcional e forma de pagamento registrada, com a mesa liberada.",
+        "entityRefs": [
+          "Tab"
+        ]
+      },
+      {
+        "id": "itemCancelado",
+        "kind": "event",
+        "to": "any",
+        "event": "itemCancelado",
+        "on": "TabItem.cancelItem",
+        "description": "Publica o cancelamento de um item lançado por engano em uma comanda aberta.",
+        "entityRefs": [
+          "TabItem"
+        ]
+      }
+    ],
+    "plugins": []
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "comandaRestaurante",
+      "entityId": "Tab",
+      "kind": "entity",
+      "class": "core",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "number": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Número",
+            "description": "Número da comanda, emitido pelo sequenciador do módulo no momento da abertura."
+          },
+          "tableId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "Table"
+            ],
+            "title": "Mesa",
+            "description": "Mesa em que a comanda foi aberta."
+          },
+          "status": {
+            "type": "enum",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "values": [
+              {
+                "value": "open",
+                "title": "Aberta"
+              },
+              {
+                "value": "closed",
+                "title": "Fechada"
+              }
+            ],
+            "title": "Situação",
+            "description": "Situação da comanda: aberta enquanto há consumo, fechada após o pagamento."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "fields": {
+              "openedAt": {
+                "type": "timestamp",
+                "required": true,
+                "filledBy": "system",
+                "title": "Abertura",
+                "description": "Data e hora em que o garçom abriu a comanda."
+              },
+              "closedAt": {
+                "type": "timestamp",
+                "filledBy": "system",
+                "title": "Fechamento",
+                "description": "Data e hora em que o caixa fechou a comanda."
+              },
+              "discount": {
+                "type": "object",
+                "title": "Desconto",
+                "description": "Desconto opcional aplicado pelo caixa sobre o total da comanda.",
+                "fields": {
+                  "discountType": {
+                    "type": "enum",
+                    "values": [
+                      {
+                        "value": "percentual",
+                        "title": "Percentual"
+                      },
+                      {
+                        "value": "valor",
+                        "title": "Valor fixo"
+                      }
+                    ],
+                    "title": "Tipo de desconto"
+                  },
+                  "discountValue": {
+                    "type": "number",
+                    "title": "Valor do desconto",
+                    "description": "Percentual (em %) ou valor fixo (em reais), conforme o tipo."
+                  }
+                }
+              },
+              "total": {
+                "type": "money",
+                "derived": true,
+                "title": "Total",
+                "description": "Soma dos itens lançados na comanda que não estão cancelados, menos o desconto aplicado. Calculado quando a comanda é lida."
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

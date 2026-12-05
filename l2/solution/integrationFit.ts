@@ -1,0 +1,317 @@
+/// <mls fileReference="_102035_/l2/solution/integrationFit.ts" enhancement="_blank"/>
+
+/**
+ * The integration fit of one module (l4_p4_284 F1): does what a module needs from its siblings exist in what they publish?
+ *
+ * PURE ON PURPOSE, like `ontologyView.ts` and `arrivalEffects.ts`: types and data in, data out. No I/O, no `node:*`,
+ * no `mls.*`, no clock. The caller reads the L4 of the module and of its siblings, and writes the result.
+ * It only produces DATA. Turning a pending need into a warning is the caller's job, and a fit never fails:
+ * a missing sibling, a missing event or a missing `maps` is a state of the report, not an error.
+ *
+ * Two roles, one rule:
+ *  - consumer: each inbound event from a sibling needs the required fields of the entities it creates.
+ *    `inbound.maps` says where each one comes from in the record the producer publishes (`outbound.on`).
+ *  - producer: the same check, run from the other side, for every sibling inbound that cites an event of this module.
+ */
+
+import {
+  ns5ArrivalEffects,
+} from '/_102035_/l2/solution/arrivalEffects.js';
+import { resolvableFieldPaths } from '/_102035_/l2/solution/ontologyPaths.js';
+import {
+  isNs5OntologyEntityV3,
+  type Ns5IntegrationArtifact,
+  type Ns5IntegrationItem,
+  type Ns5OntologyAnyEntity,
+  type Ns5OntologyFieldsV3,
+} from '/_102035_/l2/solution/types.js';
+
+export const INTEGRATION_FIT_SCHEMA_VERSION = '2026-12-05-integration-fit-v1';
+
+/** `missing`: the sibling has no L4 yet. `noEvent`: it has one, but does not publish the event (with an `on`). */
+export type IntegrationFitProducer = 'present' | 'missing' | 'noEvent';
+/**
+ * `ok`: `maps` names the field and its `from` exists in the published record.
+ * `noSource`: `from` is "" or does not exist in the published record.
+ * `notMapped`: the arrival has no `maps`, or `maps` has no row for the field.
+ * `noSystem`: a `serve` connection of a system that only a sibling declares.
+ */
+export type IntegrationFitStatus = 'ok' | 'noSource' | 'notMapped' | 'noSystem';
+/** `confirmed` and `declined` are written by the screen (F2); the check only keeps them. */
+export type IntegrationFitState = 'open' | 'ok' | 'confirmed' | 'declined';
+
+export interface IntegrationFitSuggestion {
+  kind: 'alterModule';
+  moduleName: string;
+  /** Text made by code; it serves as the request of a New Release of that module. */
+  request: string;
+}
+
+export interface IntegrationFitNeed {
+  field: string;
+  from: string;
+  status: IntegrationFitStatus;
+  suggestion?: IntegrationFitSuggestion;
+}
+
+export interface IntegrationFitConsumer {
+  key: string;
+  inboundId: string;
+  from: string;
+  event: string;
+  producer: IntegrationFitProducer;
+  needs: IntegrationFitNeed[];
+  state: IntegrationFitState;
+}
+
+export interface IntegrationFitProducerRow {
+  outboundId: string;
+  consumers: Array<{ moduleName: string; inboundId: string; unmet: string[] }>;
+}
+
+export interface IntegrationFitReport {
+  schemaVersion: typeof INTEGRATION_FIT_SCHEMA_VERSION;
+  moduleName: string;
+  asConsumer: IntegrationFitConsumer[];
+  asProducer: IntegrationFitProducerRow[];
+}
+
+/** What the check reads of one module: its integration artifact and its ontology entities. */
+export interface IntegrationFitModule {
+  integration: Ns5IntegrationArtifact;
+  entities: readonly Ns5OntologyAnyEntity[];
+}
+
+/** A row of the report written before (`asConsumer`); only what the preservation of `state` reads. */
+export interface IntegrationFitPrevious {
+  key: string;
+  state: IntegrationFitState;
+  needs: ReadonlyArray<{ field: string; status: IntegrationFitStatus }>;
+}
+
+export interface IntegrationFitInput {
+  moduleName: string;
+  module: IntegrationFitModule;
+  /** Every sibling module: its L4, or `null` when the sibling is known and has no L4 yet. A name absent here is not a sibling. */
+  siblings: Readonly<Record<string, IntegrationFitModule | null>>;
+  /** `connectionId` of the closed platform catalogs (`ns5ConnectionCatalogs()`), which a module never declares. */
+  catalogConnectionIds?: readonly string[];
+  /** `asConsumer` of the report written before, to keep `confirmed` and `declined` by `key`. */
+  previous?: readonly IntegrationFitPrevious[];
+}
+
+interface OfferView {
+  producer: IntegrationFitProducer;
+  /** `<Entity>.<path>` of everything the published record holds. */
+  paths: ReadonlySet<string>;
+}
+
+interface NeedSpec {
+  field: string;
+  description: string;
+}
+
+function byText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function eventOf(item: Ns5IntegrationItem): string {
+  return item.event || item.id;
+}
+
+function entityIdOfOn(on: string): string {
+  const dot = on.indexOf('.');
+  return dot < 0 ? on : on.slice(0, dot);
+}
+
+function walkRequired(fields: Ns5OntologyFieldsV3 | undefined, parent: string, entityId: string, out: NeedSpec[]): void {
+  for (const [id, field] of Object.entries(fields ?? {})) {
+    const path = parent ? `${parent}.${id}` : id;
+    if (field.fields) walkRequired(field.fields, path, entityId, out);
+    if (!parent && (id === 'id' || id === 'version')) continue;
+    if (field.type === 'object') continue;
+    if (!field.required || field.derived || field.filledBy === 'system') continue;
+    out.push({ field: `${entityId}.${path}`, description: (field.description || '').trim() });
+  }
+}
+
+/**
+ * The fields the arrival has to fill: required, not `derived`, not `filledBy: 'system'`, leaf of each entity it creates.
+ * Only an ontology v3 entity is read; an older flat entity gives no need.
+ */
+function requiredNeeds(inbound: Ns5IntegrationItem, entities: readonly Ns5OntologyAnyEntity[]): NeedSpec[] {
+  const out: NeedSpec[] = [];
+  const seen = new Set<string>();
+  for (const entry of ns5ArrivalEffects(inbound, 'inbound')) {
+    if (!entry.effects.includes('create') || seen.has(entry.entityId)) continue;
+    seen.add(entry.entityId);
+    const entity = entities.find(item => item.entityId === entry.entityId);
+    if (!entity || !isNs5OntologyEntityV3(entity)) continue;
+    walkRequired(entity.record.fields, '', entity.entityId, out);
+  }
+  const unique = new Map<string, NeedSpec>();
+  for (const need of out) if (!unique.has(need.field)) unique.set(need.field, need);
+  return [...unique.values()].sort((a, b) => byText(a.field, b.field));
+}
+
+function offerOf(module: IntegrationFitModule | null, event: string): OfferView {
+  if (!module) return { producer: 'missing', paths: new Set() };
+  const outbound = (module.integration.outbound || []).find(item => item.kind === 'event' && !!item.on && eventOf(item) === event);
+  if (!outbound || !outbound.on) return { producer: 'noEvent', paths: new Set() };
+  const entityId = entityIdOfOn(outbound.on);
+  const entity = module.entities.find(item => item.entityId === entityId);
+  const paths = new Set(entity ? resolvableFieldPaths(entity).filter(ref => ref !== entityId) : []);
+  return { producer: 'present', paths };
+}
+
+function suggestionFor(consumer: string, producer: string, event: string, need: NeedSpec): IntegrationFitSuggestion {
+  const detail = need.description ? ` (${need.description})` : '';
+  return {
+    kind: 'alterModule',
+    moduleName: producer,
+    request: `Publish, in the record of the event "${event}", the data that the module "${consumer}" needs for ${need.field}${detail}.`,
+  };
+}
+
+function judgeNeeds(
+  consumer: string,
+  producer: string,
+  inbound: Ns5IntegrationItem,
+  entities: readonly Ns5OntologyAnyEntity[],
+  offer: OfferView,
+): IntegrationFitNeed[] {
+  const maps = inbound.maps;
+  const event = eventOf(inbound);
+  return requiredNeeds(inbound, entities).map((need): IntegrationFitNeed => {
+    const row = maps ? maps.find(item => item.field === need.field) : undefined;
+    if (!row) return { field: need.field, from: '', status: 'notMapped' };
+    const from = (row.from || '').trim();
+    if (from && offer.paths.has(from)) return { field: need.field, from, status: 'ok' };
+    const result: IntegrationFitNeed = { field: need.field, from, status: 'noSource' };
+    if (offer.producer === 'present') result.suggestion = suggestionFor(consumer, producer, event, need);
+    return result;
+  });
+}
+
+function pendingSignature(needs: ReadonlyArray<{ field: string; status: IntegrationFitStatus }>): string {
+  return needs
+    .filter(need => need.status !== 'ok')
+    .map(need => `${need.field}:${need.status}`)
+    .sort(byText)
+    .join('|');
+}
+
+function stateOf(
+  key: string,
+  needs: readonly IntegrationFitNeed[],
+  previous: ReadonlyMap<string, IntegrationFitPrevious>,
+): IntegrationFitState {
+  if (needs.every(need => need.status === 'ok')) return 'ok';
+  const before = previous.get(key);
+  if (
+    before
+    && (before.state === 'confirmed' || before.state === 'declined')
+    && pendingSignature(before.needs) === pendingSignature(needs)
+  ) return before.state;
+  return 'open';
+}
+
+/** The systems a module declares in its own integration artifact. */
+function declaredSystemIds(module: IntegrationFitModule): Set<string> {
+  return new Set((module.integration.externalSystems || []).map(system => system.id));
+}
+
+function noSystemRows(
+  input: IntegrationFitInput,
+  previous: ReadonlyMap<string, IntegrationFitPrevious>,
+): IntegrationFitConsumer[] {
+  const own = declaredSystemIds(input.module);
+  const catalog = new Set(input.catalogConnectionIds || []);
+  const siblingNames = Object.keys(input.siblings).sort(byText);
+  const rows = new Map<string, IntegrationFitConsumer>();
+  for (const connection of input.module.integration.connections || []) {
+    if (connection.direction !== 'serve') continue;
+    const { connectionId, operationId } = connection;
+    if (own.has(connectionId) || catalog.has(connectionId)) continue;
+    const declarer = siblingNames.find(name => {
+      const sibling = input.siblings[name];
+      return !!sibling && declaredSystemIds(sibling).has(connectionId);
+    });
+    if (!declarer) continue;
+    const key = `${connectionId}.${operationId}`;
+    if (rows.has(key)) continue;
+    const needs: IntegrationFitNeed[] = [{ field: key, from: '', status: 'noSystem' }];
+    rows.set(key, {
+      key,
+      inboundId: key,
+      from: declarer,
+      event: operationId,
+      producer: 'present',
+      needs,
+      state: stateOf(key, needs, previous),
+    });
+  }
+  return [...rows.values()];
+}
+
+function consumerRows(
+  input: IntegrationFitInput,
+  previous: ReadonlyMap<string, IntegrationFitPrevious>,
+): IntegrationFitConsumer[] {
+  const rows: IntegrationFitConsumer[] = [];
+  for (const inbound of input.module.integration.inbound || []) {
+    const from = inbound.from;
+    if (inbound.kind !== 'event' || !from || !Object.prototype.hasOwnProperty.call(input.siblings, from)) continue;
+    const event = eventOf(inbound);
+    const sibling = input.siblings[from];
+    const offer = offerOf(sibling, event);
+    const needs = judgeNeeds(input.moduleName, from, inbound, input.module.entities, offer);
+    const key = `${from}.${event}`;
+    rows.push({ key, inboundId: inbound.id, from, event, producer: offer.producer, needs, state: stateOf(key, needs, previous) });
+  }
+  return rows;
+}
+
+function producerRows(input: IntegrationFitInput): IntegrationFitProducerRow[] {
+  const siblingNames = Object.keys(input.siblings).sort(byText);
+  const rows: IntegrationFitProducerRow[] = [];
+  for (const outbound of input.module.integration.outbound || []) {
+    if (outbound.kind !== 'event') continue;
+    const event = eventOf(outbound);
+    const offer = offerOf(input.module, event);
+    const consumers: IntegrationFitProducerRow['consumers'] = [];
+    for (const name of siblingNames) {
+      const sibling = input.siblings[name];
+      if (!sibling) continue;
+      const inbounds = (sibling.integration.inbound || [])
+        .filter(item => item.kind === 'event' && item.from === input.moduleName && eventOf(item) === event)
+        .sort((a, b) => byText(a.id, b.id));
+      for (const inbound of inbounds) {
+        const needs = judgeNeeds(name, input.moduleName, inbound, sibling.entities, offer);
+        consumers.push({
+          moduleName: name,
+          inboundId: inbound.id,
+          unmet: needs.filter(need => need.status !== 'ok').map(need => need.field),
+        });
+      }
+    }
+    rows.push({ outboundId: outbound.id, consumers });
+  }
+  return rows.sort((a, b) => byText(a.outboundId, b.outboundId));
+}
+
+/**
+ * The integration fit of `input.moduleName`. Deterministic: no clock, rows by `key` / `outboundId`, needs by `field`.
+ * `previous` keeps a `confirmed` or `declined` state by `key` while the set of pending needs is the same.
+ */
+export function checkIntegrationFit(input: IntegrationFitInput): IntegrationFitReport {
+  const previous = new Map((input.previous || []).map(row => [row.key, row] as const));
+  const asConsumer = [...consumerRows(input, previous), ...noSystemRows(input, previous)]
+    .sort((a, b) => byText(a.key, b.key));
+  return {
+    schemaVersion: INTEGRATION_FIT_SCHEMA_VERSION,
+    moduleName: input.moduleName,
+    asConsumer,
+    asProducer: producerRows(input),
+  };
+}

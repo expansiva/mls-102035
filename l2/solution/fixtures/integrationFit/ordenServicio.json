@@ -1,0 +1,250 @@
+{
+  "moduleName": "ordenServicio",
+  "integration": {
+    "schemaVersion": "2026-11-17-ns5-integration-v3",
+    "moduleName": "ordenServicio",
+    "inbound": [],
+    "outbound": [
+      {
+        "id": "ordenPresupuestada",
+        "kind": "event",
+        "to": "any",
+        "event": "ordenPresupuestada",
+        "on": "OrdenServicio.presupuestar",
+        "description": "Publica que la orden quedó presupuestada, con el diagnóstico y el valor del presupuesto para el cliente.",
+        "entityRefs": [
+          "OrdenServicio"
+        ]
+      },
+      {
+        "id": "ordenAprobada",
+        "kind": "event",
+        "to": "any",
+        "event": "ordenAprobada",
+        "on": "OrdenServicio.aprobar",
+        "description": "Publica que el cliente aprobó el presupuesto y la orden quedó aprobada para la reparación.",
+        "entityRefs": [
+          "OrdenServicio"
+        ]
+      },
+      {
+        "id": "ordenRechazada",
+        "kind": "event",
+        "to": "any",
+        "event": "ordenRechazada",
+        "on": "OrdenServicio.rechazar",
+        "description": "Publica que el cliente rechazó el presupuesto y la orden quedó cerrada como rechazada.",
+        "entityRefs": [
+          "OrdenServicio"
+        ]
+      },
+      {
+        "id": "ordenLista",
+        "kind": "event",
+        "to": "any",
+        "event": "ordenLista",
+        "on": "OrdenServicio.marcarLista",
+        "description": "Publica que la reparación terminó y la orden quedó lista para la entrega.",
+        "entityRefs": [
+          "OrdenServicio"
+        ]
+      },
+      {
+        "id": "ordenEntregada",
+        "kind": "event",
+        "to": "any",
+        "event": "ordenEntregada",
+        "on": "OrdenServicio.entregar",
+        "description": "Publica que el aparato fue entregado al cliente y la orden quedó finalizada.",
+        "entityRefs": [
+          "OrdenServicio"
+        ]
+      }
+    ],
+    "plugins": []
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "ordenServicio",
+      "entityId": "OrdenServicio",
+      "kind": "entity",
+      "class": "core",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "numero": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Número",
+            "description": "Número de la orden, emitido por la secuencia de números de la plataforma al crearse la orden."
+          },
+          "clienteId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "Cliente"
+            ],
+            "title": "Cliente",
+            "description": "El cliente que trajo el aparato; referencia al registro maestro de la persona."
+          },
+          "status": {
+            "type": "enum",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "values": [
+              {
+                "value": "abierta",
+                "title": "Abierta"
+              },
+              {
+                "value": "presupuestada",
+                "title": "Presupuestada"
+              },
+              {
+                "value": "aprobada",
+                "title": "Aprobada"
+              },
+              {
+                "value": "rechazada",
+                "title": "Rechazada"
+              },
+              {
+                "value": "lista",
+                "title": "Lista"
+              },
+              {
+                "value": "finalizada",
+                "title": "Finalizada"
+              }
+            ],
+            "title": "Estado",
+            "description": "Estado del ciclo de vida de la orden; el sistema lo escribe al avanzar la orden mediante las transiciones."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Detalles",
+            "description": "Datos del aparato, defecto informado, diagnóstico, piezas, presupuesto y reparación de la orden.",
+            "fields": {
+              "fechaApertura": {
+                "type": "timestamp",
+                "filledBy": "system",
+                "title": "Fecha de apertura",
+                "description": "Fecha y hora en que el recepcionista abre la orden."
+              },
+              "fechaEntrega": {
+                "type": "timestamp",
+                "filledBy": "system",
+                "title": "Fecha de entrega",
+                "description": "Fecha y hora en que el recepcionista entrega el aparato y finaliza la orden."
+              },
+              "aparato": {
+                "type": "object",
+                "required": true,
+                "title": "Aparato",
+                "description": "El aparato que el cliente trajo para reparar.",
+                "fields": {
+                  "tipo": {
+                    "type": "string",
+                    "required": true,
+                    "title": "Tipo",
+                    "description": "Tipo de aparato (televisor, notebook, celular…)."
+                  },
+                  "marca": {
+                    "type": "string",
+                    "required": true,
+                    "title": "Marca",
+                    "description": "Marca del aparato."
+                  },
+                  "modelo": {
+                    "type": "string",
+                    "title": "Modelo",
+                    "description": "Modelo del aparato."
+                  },
+                  "numeroSerie": {
+                    "type": "string",
+                    "title": "Número de serie",
+                    "description": "Número de serie del aparato."
+                  },
+                  "accesorios": {
+                    "type": "text",
+                    "title": "Accesorios",
+                    "description": "Accesorios entregados junto con el aparato (cargador, cables, control…)."
+                  }
+                }
+              },
+              "defectoInformado": {
+                "type": "text",
+                "required": true,
+                "title": "Defecto informado",
+                "description": "El defecto que el cliente informa al entregar el aparato."
+              },
+              "diagnostico": {
+                "type": "text",
+                "title": "Diagnóstico",
+                "description": "Diagnóstico técnico del aparato, registrado por el técnico al presupuestar."
+              },
+              "piezas": {
+                "type": "object",
+                "collection": true,
+                "title": "Piezas",
+                "description": "Piezas necesarias para la reparación, cada una con su costo interno; el costo interno nunca se muestra al cliente.",
+                "fields": {
+                  "descripcion": {
+                    "type": "string",
+                    "required": true,
+                    "title": "Descripción",
+                    "description": "Descripción de la pieza necesaria."
+                  },
+                  "cantidad": {
+                    "type": "integer",
+                    "required": true,
+                    "title": "Cantidad",
+                    "description": "Cantidad de la pieza."
+                  },
+                  "costoInterno": {
+                    "type": "money",
+                    "required": true,
+                    "title": "Costo interno",
+                    "description": "Costo interno de la pieza; el cliente nunca lo ve."
+                  }
+                }
+              },
+              "valorPresupuesto": {
+                "type": "money",
+                "title": "Valor del presupuesto",
+                "description": "Valor del presupuesto presentado al cliente por la reparación."
+              },
+              "reparacionRealizada": {
+                "type": "text",
+                "title": "Reparación realizada",
+                "description": "Descripción del trabajo realizado por el técnico, registrado al marcar la orden como lista."
+              },
+              "anotaciones": {
+                "type": "text",
+                "title": "Anotaciones del técnico",
+                "description": "Anotaciones internas del técnico; el cliente nunca las ve."
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "moduleName": "mensalidadesAcademia",
+  "integration": {
+    "schemaVersion": "2026-11-17-ns5-integration-v3",
+    "moduleName": "mensalidadesAcademia",
+    "inbound": [],
+    "outbound": [
+      {
+        "id": "matriculaRealizada",
+        "kind": "event",
+        "to": "any",
+        "event": "matriculaRealizada",
+        "on": "Enrollment.create",
+        "description": "Quando a recepção matricula um aluno em um plano a partir de uma data, publica a matrícula criada para que outros módulos possam reagir.",
+        "entityRefs": [
+          "Enrollment"
+        ]
+      },
+      {
+        "id": "matriculaCancelada",
+        "kind": "event",
+        "to": "any",
+        "event": "matriculaCancelada",
+        "on": "Enrollment.cancel",
+        "description": "Quando o aluno cancela a matrícula, publica o cancelamento, que encerra a geração de mensalidades futuras.",
+        "entityRefs": [
+          "Enrollment"
+        ]
+      },
+      {
+        "id": "mensalidadeGerada",
+        "kind": "event",
+        "to": "any",
+        "event": "mensalidadeGerada",
+        "on": "MonthlyFee.create",
+        "description": "Quando a gerência gera as mensalidades do mês para os alunos ativos, publica cada mensalidade criada com o valor do plano e o dia de vencimento.",
+        "entityRefs": [
+          "MonthlyFee"
+        ]
+      },
+      {
+        "id": "pagamentoRegistrado",
+        "kind": "event",
+        "to": "any",
+        "event": "pagamentoRegistrado",
+        "on": "Payment.create",
+        "description": "Quando a recepção registra um pagamento com data, valor e forma, publica o pagamento que baixa a mensalidade.",
+        "entityRefs": [
+          "Payment"
+        ]
+      }
+    ],
+    "plugins": []
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "mensalidadesAcademia",
+      "entityId": "MonthlyFee",
+      "kind": "entity",
+      "class": "core",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "enrollmentId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "to": [
+              "Enrollment"
+            ],
+            "title": "Matrícula",
+            "description": "Matrícula da qual a mensalidade foi gerada; determina o aluno e o plano."
+          },
+          "reference": {
+            "type": "string",
+            "required": true,
+            "unique": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Referência",
+            "description": "Número da mensalidade, emitido pela sequência de números no momento da geração."
+          },
+          "referenceMonth": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "title": "Mês de referência",
+            "description": "Mês (competência) ao qual a mensalidade se refere, no formato AAAA-MM; informado pela gerência ao gerar as mensalidades do mês.",
+            "pattern": "^\\d{4}-\\d{2}$"
+          },
+          "dueDate": {
+            "type": "date",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Vencimento",
+            "description": "Data de vencimento, calculada a partir do dia de vencimento do plano e do mês de referência."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "filledBy": "system",
+            "title": "Detalhes",
+            "description": "Documento JSONB com o que é apenas exibido; guarda o valor da mensalidade.",
+            "fields": {
+              "value": {
+                "type": "money",
+                "required": true,
+                "filledBy": "system",
+                "title": "Valor",
+                "description": "Valor da mensalidade, copiado do valor do plano no momento da geração."
+              },
+              "situation": {
+                "type": "enum",
+                "derived": true,
+                "title": "Situação",
+                "description": "Situação da mensalidade, calculada na leitura: aberta quando não há pagamento e o vencimento ainda não chegou; vencida quando não há pagamento e o vencimento já passou; paga quando há pagamento registrado.",
+                "values": [
+                  {
+                    "value": "open",
+                    "title": "Em aberto",
+                    "description": "Sem pagamento e vencimento ainda não vencido."
+                  },
+                  {
+                    "value": "overdue",
+                    "title": "Vencida",
+                    "description": "Sem pagamento e vencimento anterior a hoje."
+                  },
+                  {
+                    "value": "paid",
+                    "title": "Paga",
+                    "description": "Com pagamento registrado."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "moduleName": "conteudo",
+  "integration": {
+    "schemaVersion": "2026-11-20-ns5-integration-v5",
+    "moduleName": "conteudo",
+    "inbound": [],
+    "outbound": [],
+    "plugins": [],
+    "connections": [
+      {
+        "connectionId": "github",
+        "operationId": "listRepositoryItems",
+        "direction": "call",
+        "usedBy": [
+          "explorarConteudo.localizarPasta",
+          "criarConteudo.escolherPasta",
+          "editarSalvarArquivo.abrirArquivo"
+        ],
+        "description": "Lista as pastas e os arquivos markdown do repositório de conteúdo para o editor navegar pelas pastas blog, docs e site e localizar os arquivos.",
+        "entityRefs": [
+          "ContentFolder",
+          "ContentFile"
+        ],
+        "effect": "list"
+      },
+      {
+        "connectionId": "github",
+        "operationId": "readFile",
+        "direction": "call",
+        "usedBy": [
+          "explorarConteudo.lerArquivo",
+          "editarSalvarArquivo.revisarConteudo"
+        ],
+        "description": "Lê o conteúdo markdown de um arquivo do repositório para o editor visualizar e revisar antes de editar.",
+        "entityRefs": [
+          "ContentFile"
+        ],
+        "effect": "read"
+      },
+      {
+        "connectionId": "github",
+        "operationId": "writeFile",
+        "direction": "call",
+        "usedBy": [
+          "criarConteudo.criarArquivo",
+          "publicarNovoConteudo.criarArquivo",
+          "editarSalvarArquivo.salvarAlteracoes",
+          "publicarEdicao.editarArquivo"
+        ],
+        "description": "Grava um arquivo markdown novo ou alterado no repositório de conteúdo, na pasta escolhida, com o título, o texto e a mensagem de registro da edição."
+      },
+      {
+        "connectionId": "github",
+        "operationId": "repositoryChanged",
+        "direction": "serve",
+        "usedBy": [
+          "Atualiza a lista de pastas e arquivos markdown do módulo conforme a mudança vinda do GitHub."
+        ],
+        "description": "O GitHub avisa o módulo quando o repositório de conteúdo muda por fora; o módulo fica sabendo e atualiza a lista de pastas e arquivos markdown.",
+        "entityEffects": []
+      }
+    ]
+  },
+  "entities": []
+}

@@ -246,7 +246,7 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
     const arrival = lane === 'inbound' && Array.isArray(item.entityEffects);
     return html`<dl>${Object.entries(item).filter(([key]) => !arrival || !['writes', 'effect', 'entityRefs'].includes(key)).map(([key, value]) => key === 'entityEffects'
       ? (arrival ? this.renderArrivalDetail(ns5ArrivalEffects(item, 'inbound'), 'inbound') : nothing)
-      : html`<div><dt>${this.t(INTEGRATION_ITEM_LABELS[key as keyof Ns5IntegrationItem])}</dt><dd>${Array.isArray(value) ? value.join(', ') : value}</dd></div>`)}</dl>`;
+      : html`<div><dt>${this.t(INTEGRATION_ITEM_LABELS[key as keyof Ns5IntegrationItem])}</dt><dd>${key === 'maps' && Array.isArray(value) ? (value as Array<{ field: string; from: string }>).map(entry => `${entry.field} ← ${entry.from || '—'}`).join(', ') : Array.isArray(value) ? value.join(', ') : value}</dd></div>`)}</dl>`;
   }
 
   private transitionOptions() { return this.entities().flatMap(entity => ['create', ...ns5OntologyEntityView(entity).transitions.map(transition => transition.transitionId)].map(transition => `${entity.entityId}.${transition}`)); }

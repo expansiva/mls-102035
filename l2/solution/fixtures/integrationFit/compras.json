@@ -1,0 +1,178 @@
+{
+  "moduleName": "compras",
+  "integration": {
+    "schemaVersion": "2026-11-20-ns5-integration-v5",
+    "moduleName": "compras",
+    "inbound": [
+      {
+        "id": "produtoCriado",
+        "kind": "event",
+        "from": "organization",
+        "event": "mdmCreated",
+        "description": "Quando o catálogo da organização cria um produto, o módulo cria o registro de Produto correspondente.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Produto",
+            "effects": [
+              "create"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "produtoAtualizado",
+        "kind": "event",
+        "from": "organization",
+        "event": "mdmUpdated",
+        "description": "Quando o catálogo da organização atualiza um produto, o módulo atualiza o registro de Produto.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Produto",
+            "effects": [
+              "update"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "produtoInativado",
+        "kind": "event",
+        "from": "organization",
+        "event": "mdmInactivated",
+        "description": "Quando o catálogo da organização inativa um produto, o módulo marca o Produto como inativo.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Produto",
+            "effects": [
+              "update"
+            ]
+          }
+        ]
+      }
+    ],
+    "outbound": [
+      {
+        "id": "entradaEstoqueRegistrada",
+        "kind": "event",
+        "to": "controleEstoque",
+        "event": "entradaEstoqueRegistrada",
+        "on": "Recebimento.create",
+        "description": "Publica o recebimento total ou parcial dos produtos para que o módulo de estoque registre a entrada no estoque dos produtos recebidos.",
+        "entityRefs": [
+          "Recebimento"
+        ]
+      }
+    ],
+    "plugins": [],
+    "connections": [
+      {
+        "connectionId": "cm",
+        "operationId": "runAiPrompt",
+        "direction": "call",
+        "usedBy": [
+          "fluxoSolicitacaoCompra.pesquisarOpcoes"
+        ],
+        "description": "A IA lê a solicitação de compra e as compras, fornecedores, produtos e preços já registrados no módulo, pesquisa na web e devolve até três opções de fornecedor e preço, preenchendo em cada opção o nome e o CNPJ pesquisados do fornecedor; cada opção é guardada como estimativa na solicitação, sem autorizar nem comprar nada.",
+        "entityRefs": [
+          "OpcaoFornecedor"
+        ],
+        "effect": "create"
+      },
+      {
+        "connectionId": "cm",
+        "operationId": "notifyPerson",
+        "direction": "call",
+        "usedBy": [
+          "acompanharEntregaPedido.lembrarAlmoxarifeEntrega"
+        ],
+        "description": "Lê os pedidos que ainda não chegaram e pede ao cm que lembre o almoxarife na data prevista de entrega e a cada dia de atraso.",
+        "entityRefs": [
+          "PedidoCompra"
+        ],
+        "effect": "read"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "compras",
+      "entityId": "Recebimento",
+      "kind": "entity",
+      "class": "event",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "pedidoId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "PedidoCompra"
+            ],
+            "title": "Pedido de compra",
+            "description": "O pedido de compra que está sendo recebido, total ou parcialmente."
+          },
+          "dataRecebimento": {
+            "type": "timestamp",
+            "required": true,
+            "indexed": true,
+            "title": "Data do recebimento",
+            "description": "Data e hora em que o almoxarife registrou a chegada do pedido."
+          },
+          "tipoRecebimento": {
+            "type": "enum",
+            "required": true,
+            "indexed": true,
+            "values": [
+              {
+                "value": "total",
+                "title": "Total"
+              },
+              {
+                "value": "parcial",
+                "title": "Parcial"
+              }
+            ],
+            "title": "Tipo de recebimento",
+            "description": "Indica se este recebimento é total ou parcial."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Detalhes do recebimento",
+            "description": "A quantidade recebida e as observações do almoxarife.",
+            "fields": {
+              "quantidadeRecebida": {
+                "type": "integer",
+                "required": true,
+                "title": "Quantidade recebida",
+                "description": "Quantidade do produto recebida neste registro, que dá entrada no estoque.",
+                "min": 1
+              },
+              "observacao": {
+                "type": "text",
+                "title": "Observação",
+                "description": "Anotações do almoxarife sobre o recebimento."
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

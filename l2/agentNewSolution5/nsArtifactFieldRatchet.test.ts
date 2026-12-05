@@ -350,6 +350,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     description: { reader: 'solution/gates/integration70/gate.ts, master backend (payload mapping rule)', since: '2026-09-10' },
     entityRefs: { reader: 'solution/gates/integration70/gate.ts', since: '2026-09-10' },
     entityEffects: { reader: 'solution/gates/integration70/gate.ts, solution/arrivalEffects.ts, solution/entityWriter.ts, finalize80 I1 I10 I12, master backend', since: '2026-11-20' },
+    maps: { reader: 'solution/integrationFit.ts (checkIntegrationFit; l4_p4_284 s2 calls it from finalize80 and gate40)', since: '2026-12-05' },
   },
   Ns5IntegrationPlugin: {
     pluginId: { reader: 'solution/gates/integration70/gate.ts', since: '2026-09-10' },

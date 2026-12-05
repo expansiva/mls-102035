@@ -1,0 +1,487 @@
+{
+  "moduleName": "financeiro",
+  "integration": {
+    "schemaVersion": "2026-11-20-ns5-integration-v5",
+    "moduleName": "financeiro",
+    "inbound": [
+      {
+        "id": "comandaFechada",
+        "kind": "event",
+        "from": "comandaRestaurante",
+        "description": "A comanda fechada no restaurante chega como um título a receber com pagador, valor, vencimento e origem. Cria o título e cria ou atualiza o pagador.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Titulo",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Pagador",
+            "effects": [
+              "create",
+              "update"
+            ]
+          }
+        ],
+        "maps": [
+          {
+            "field": "Titulo.pagadorId",
+            "from": ""
+          },
+          {
+            "field": "Titulo.vencimento",
+            "from": ""
+          },
+          {
+            "field": "Titulo.origem",
+            "from": ""
+          },
+          {
+            "field": "Titulo.details.valor",
+            "from": "Tab.details.total"
+          },
+          {
+            "field": "Pagador.details.identification.name",
+            "from": ""
+          },
+          {
+            "field": "Pagador.details.identification.countryCode",
+            "from": ""
+          }
+        ]
+      },
+      {
+        "id": "mensalidadeGerada",
+        "kind": "event",
+        "from": "mensalidadesAcademia",
+        "description": "A mensalidade gerada na academia chega como um título a receber com pagador, valor, vencimento e origem. Cria o título e cria ou atualiza o pagador.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Titulo",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Pagador",
+            "effects": [
+              "create",
+              "update"
+            ]
+          }
+        ],
+        "maps": [
+          {
+            "field": "Titulo.pagadorId",
+            "from": ""
+          },
+          {
+            "field": "Titulo.vencimento",
+            "from": "MonthlyFee.dueDate"
+          },
+          {
+            "field": "Titulo.origem",
+            "from": ""
+          },
+          {
+            "field": "Titulo.details.valor",
+            "from": "MonthlyFee.details.value"
+          },
+          {
+            "field": "Pagador.details.identification.name",
+            "from": ""
+          },
+          {
+            "field": "Pagador.details.identification.countryCode",
+            "from": ""
+          }
+        ]
+      },
+      {
+        "id": "ordenEntregada",
+        "kind": "event",
+        "from": "ordenServicio",
+        "description": "A ordem de serviço entregue na assistência técnica chega como um título a receber com pagador, valor, vencimento e origem. Cria o título e cria ou atualiza o pagador.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "Titulo",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Pagador",
+            "effects": [
+              "create",
+              "update"
+            ]
+          }
+        ],
+        "maps": [
+          {
+            "field": "Titulo.pagadorId",
+            "from": "OrdenServicio.clienteId"
+          },
+          {
+            "field": "Titulo.vencimento",
+            "from": ""
+          },
+          {
+            "field": "Titulo.origem",
+            "from": ""
+          },
+          {
+            "field": "Titulo.details.valor",
+            "from": "OrdenServicio.details.valorPresupuesto"
+          },
+          {
+            "field": "Pagador.details.identification.name",
+            "from": ""
+          },
+          {
+            "field": "Pagador.details.identification.countryCode",
+            "from": ""
+          }
+        ]
+      }
+    ],
+    "outbound": [],
+    "plugins": [
+      {
+        "pluginId": "stripe",
+        "description": "Processa pagamentos com cartão via Stripe quando o caixa registra um recebimento em cartão e quando o pagador paga um título em aberto com cartão no portal.",
+        "usedBy": [
+          "receberTitulo.registrarRecebimento",
+          "pagarTitulo.pagarComCartao"
+        ]
+      }
+    ]
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "financeiro",
+      "entityId": "Titulo",
+      "kind": "entity",
+      "class": "core",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "numero": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "filledBy": "system",
+            "title": "Número",
+            "description": "Número do título, emitido pela sequência de numeração do módulo quando a cobrança chega; é o número que as pessoas citam."
+          },
+          "pagadorId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "Pagador"
+            ],
+            "title": "Pagador",
+            "description": "Pagador do título: quem deve pagar. Guarda o id do registro no MDM; nome e documento são lidos do registro e nunca copiados para cá."
+          },
+          "vencimento": {
+            "type": "date",
+            "required": true,
+            "indexed": true,
+            "title": "Vencimento",
+            "description": "Data de vencimento do título; é por ela que se listam os vencidos e se agrupa o painel por período."
+          },
+          "origem": {
+            "type": "string",
+            "required": true,
+            "indexed": true,
+            "title": "Origem",
+            "description": "Origem da cobrança: o módulo que gerou o título (restaurante, academia, assistência técnica); agrupa o painel de recebíveis por origem."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Detalhes",
+            "description": "O que mais o título guarda além das colunas: o valor e a descrição da cobrança.",
+            "fields": {
+              "valor": {
+                "type": "money",
+                "required": true,
+                "title": "Valor",
+                "description": "Valor nominal do título a receber."
+              },
+              "descricao": {
+                "type": "text",
+                "title": "Descrição",
+                "description": "Descrição da cobrança como aparece na origem, por exemplo 'Comanda 42' ou 'Mensalidade de março'."
+              },
+              "valorRecebido": {
+                "type": "money",
+                "derived": true,
+                "title": "Total recebido",
+                "description": "Soma dos valores dos recebimentos baixados neste título."
+              },
+              "saldo": {
+                "type": "money",
+                "derived": true,
+                "title": "Saldo em aberto",
+                "description": "Quanto ainda falta receber: o valor do título menos o total já recebido."
+              },
+              "situacao": {
+                "type": "enum",
+                "derived": true,
+                "title": "Situação",
+                "description": "Situação do título calculada pelo saldo: em aberto quando nada foi recebido, parcial quando recebido em parte, quitado quando o saldo é zero.",
+                "values": [
+                  {
+                    "value": "aberto",
+                    "title": "Em aberto"
+                  },
+                  {
+                    "value": "parcial",
+                    "title": "Parcial"
+                  },
+                  {
+                    "value": "quitado",
+                    "title": "Quitado"
+                  }
+                ]
+              },
+              "vencido": {
+                "type": "boolean",
+                "derived": true,
+                "title": "Vencido",
+                "description": "Verdadeiro quando o vencimento já passou e o título ainda não foi quitado."
+              },
+              "diasAtraso": {
+                "type": "integer",
+                "derived": true,
+                "title": "Dias de atraso",
+                "description": "Quantos dias se passaram do vencimento até hoje, quando o título está vencido e não quitado."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "financeiro",
+      "entityId": "Pagador",
+      "kind": "role",
+      "subtype": "Person",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "indexed": true,
+            "derived": true,
+            "description": "mdmId; stable through promotion and merge."
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true,
+            "writePrecondition": true,
+            "description": "Bumped by the engine on every write; optimistic concurrency."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "description": "The JSONB document, as a map of groups (see groups).",
+            "fields": {
+              "identification": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "subtype": {
+                    "type": "enum",
+                    "required": true,
+                    "indexed": true,
+                    "derived": true,
+                    "values": [
+                      {
+                        "value": "Person",
+                        "title": "Pessoa"
+                      }
+                    ],
+                    "description": "Sempre Pessoa: o pagador é uma pessoa natural.",
+                    "title": "Subtipo"
+                  },
+                  "name": {
+                    "type": "string",
+                    "required": true,
+                    "indexed": true,
+                    "maxLength": 200,
+                    "description": "Como o pagador é reconhecido; é o texto usado para encontrá-lo.",
+                    "title": "Nome"
+                  },
+                  "status": {
+                    "type": "enum",
+                    "required": true,
+                    "indexed": true,
+                    "derived": true,
+                    "values": [
+                      {
+                        "value": "Active",
+                        "title": "Ativo"
+                      },
+                      {
+                        "value": "Inactive",
+                        "title": "Inativo"
+                      },
+                      {
+                        "value": "Merged",
+                        "title": "Mesclado"
+                      },
+                      {
+                        "value": "Blocked",
+                        "title": "Bloqueado"
+                      }
+                    ],
+                    "title": "Status",
+                    "description": "Situação do cadastro na plataforma, escrita pela própria plataforma."
+                  },
+                  "docType": {
+                    "type": "enum",
+                    "indexed": true,
+                    "values": [
+                      {
+                        "value": "SSN",
+                        "title": "SSN"
+                      },
+                      {
+                        "value": "EIN",
+                        "title": "EIN"
+                      },
+                      {
+                        "value": "Passport",
+                        "title": "Passaporte"
+                      },
+                      {
+                        "value": "DriversLicense",
+                        "title": "Carteira de motorista"
+                      },
+                      {
+                        "value": "NationalId",
+                        "title": "Identidade nacional"
+                      },
+                      {
+                        "value": "CPF",
+                        "title": "CPF"
+                      },
+                      {
+                        "value": "CNPJ",
+                        "title": "CNPJ"
+                      },
+                      {
+                        "value": "VAT",
+                        "title": "VAT"
+                      },
+                      {
+                        "value": "Other",
+                        "title": "Outro"
+                      }
+                    ],
+                    "title": "Tipo de documento",
+                    "description": "Tipo do documento nacional do pagador; CPF para pessoa física no Brasil."
+                  },
+                  "docId": {
+                    "type": "string",
+                    "indexed": true,
+                    "description": "Número do documento nacional do pagador (CPF), usado para deduplicar.",
+                    "title": "Documento"
+                  },
+                  "countryCode": {
+                    "type": "string",
+                    "required": true,
+                    "indexed": true,
+                    "pattern": "^[A-Z]{2}$",
+                    "maxLength": 2,
+                    "default": "US",
+                    "description": "País do documento e das regras legais do pagador (ISO 3166-1 alpha-2).",
+                    "title": "País"
+                  },
+                  "tags": {
+                    "type": "string",
+                    "required": true,
+                    "collection": true,
+                    "derived": true,
+                    "description": "Papéis do módulo sobre o registro, como financeiro.Pagador; escrito ao anexar o papel.",
+                    "title": "Papéis"
+                  }
+                },
+                "description": "Also columns of the index table; that is what makes them filterable and sortable. A field earns a column only when something has to filter or sort by it."
+              },
+              "base": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "contacts": {
+                    "type": "object",
+                    "required": true,
+                    "collection": true,
+                    "of": "ContactSummary",
+                    "derived": true,
+                    "description": "Resumo dos canais de contato do pagador, vindos dos registros ContactChannel ligados por HasContact.",
+                    "title": "Contatos"
+                  },
+                  "relationshipRefs": {
+                    "type": "object",
+                    "required": true,
+                    "derived": true,
+                    "description": "Chaves compactas de relacionamento, recalculadas pela plataforma a cada vínculo.",
+                    "title": "Vínculos"
+                  }
+                },
+                "description": "What every record has, whatever its subtype, and which nothing filters by."
+              },
+              "person": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "privacyConsent": {
+                    "type": "object",
+                    "of": "PrivacyConsent",
+                    "description": "Consentimento do pagador para tratamento dos dados, exigido pela LGPD no Brasil.",
+                    "title": "Consentimento de privacidade"
+                  }
+                },
+                "description": "Natural persons: customers, employees, partners, dependents."
+              },
+              "general": {
+                "type": "object",
+                "owner": "organization",
+                "open": true,
+                "description": "Fields promoted by the organization when more than one module needed them; the schema lives in the project registry, so a module reads this branch and does not declare it."
+              },
+              "financeiro": {
+                "type": "object",
+                "owner": "module",
+                "fields": {},
+                "description": "Module namespace; the prompt asked for no data of this module about the record."
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

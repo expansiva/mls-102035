@@ -1,0 +1,124 @@
+{
+  "moduleName": "controleEstoque",
+  "integration": {
+    "schemaVersion": "2026-11-20-ns5-integration-v5",
+    "moduleName": "controleEstoque",
+    "inbound": [
+      {
+        "id": "entradaEstoqueRegistrada",
+        "kind": "event",
+        "from": "compras",
+        "event": "entradaEstoqueRegistrada",
+        "description": "Quando o módulo de compras registra o recebimento de mercadorias, o controle de estoque registra a movimentação de entrada correspondente e atualiza o saldo atual do produto.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "StockMovement",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Product",
+            "effects": [
+              "update"
+            ]
+          }
+        ],
+        "maps": [
+          {
+            "field": "StockMovement.productId",
+            "from": ""
+          },
+          {
+            "field": "StockMovement.movementType",
+            "from": ""
+          },
+          {
+            "field": "StockMovement.occurredAt",
+            "from": "Recebimento.dataRecebimento"
+          },
+          {
+            "field": "StockMovement.details.quantity",
+            "from": "Recebimento.details.quantidadeRecebida"
+          }
+        ]
+      }
+    ],
+    "outbound": [],
+    "plugins": []
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "controleEstoque",
+      "entityId": "StockMovement",
+      "kind": "entity",
+      "class": "event",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "productId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "Product"
+            ],
+            "title": "Produto",
+            "description": "Produto que recebe a entrada ou a saída de itens."
+          },
+          "movementType": {
+            "type": "enum",
+            "required": true,
+            "indexed": true,
+            "values": [
+              {
+                "value": "entry",
+                "title": "Entrada"
+              },
+              {
+                "value": "exit",
+                "title": "Saída"
+              }
+            ],
+            "title": "Tipo de movimentação",
+            "description": "Entrada (itens entram no estoque) ou saída (itens saem do estoque)."
+          },
+          "occurredAt": {
+            "type": "timestamp",
+            "required": true,
+            "indexed": true,
+            "title": "Data da movimentação",
+            "description": "Data e hora em que a movimentação foi registrada."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Detalhes",
+            "fields": {
+              "quantity": {
+                "type": "number",
+                "required": true,
+                "title": "Quantidade",
+                "description": "Quantidade de itens movimentados, sempre positiva; o sinal no saldo é dado pelo tipo de movimentação.",
+                "min": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
