@@ -35,6 +35,7 @@ import * as agentM12Tests from '/_102021_/l2/agentMaterializeL1/steps/tests60/ag
 import * as agentM12TestsPage from '/_102021_/l2/agentMaterializeL1/steps/tests60/agentM12TestsPage.js';
 import * as agentM12UsecaseUnit from '/_102021_/l2/agentMaterializeL1/steps/usecases40/agentM12UsecaseUnit.js';
 import * as agentM12Usecases from '/_102021_/l2/agentMaterializeL1/steps/usecases40/agentM12Usecases.js';
+import * as agentM12UsesFromCode from '/_102021_/l2/agentMaterializeL1/steps/usesFromCode/agentM12UsesFromCode.js';
 import * as agentM12WorkflowUnit from '/_102021_/l2/agentMaterializeL1/steps/workflows45/agentM12WorkflowUnit.js';
 import * as agentM12Workflows from '/_102021_/l2/agentMaterializeL1/steps/workflows45/agentM12Workflows.js';
 import * as agentDefsL1 from '/_102021_/l2/agentDefsL1/agentDefsL1.js';
@@ -170,7 +171,7 @@ void test('tarefas, rule only: the whole L1 chain on the recorded answers: prepa
     const command = '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE });
     const materialize = { message: { threadId: 'thread-ensaio', senderId: 'ensaio', content: command, createAt: 'm2', orderAt: '' }, isTest: true } as mls.msg.ExecutionContext;
     const result = await runUntilDone(agentMaterializeL1, materialize, {}, [
-      agentM12Controllers, agentM12Domain, agentM12Finalize, agentM12Persistence, agentM12Register, agentM12RequestService, agentM12Requests, agentM12SeedRowUnit, agentM12SeedRows, agentM12Tests, agentM12TestsPage, agentM12UsecaseUnit, agentM12Usecases, agentM12WorkflowUnit, agentM12Workflows
+      agentM12Controllers, agentM12Domain, agentM12Finalize, agentM12Persistence, agentM12Register, agentM12RequestService, agentM12Requests, agentM12SeedRowUnit, agentM12SeedRows, agentM12Tests, agentM12TestsPage, agentM12UsecaseUnit, agentM12Usecases, agentM12UsesFromCode, agentM12WorkflowUnit, agentM12Workflows
     ], llm);
     assert.equal(materialize.task?.status, 'done', 'agentMaterializeL1');
     assert.equal(result.executedPlans.length >= 10, true);
@@ -188,11 +189,11 @@ void test('tarefas, rule only: the REAL agentMaterializeL1 runs its ten steps in
     const command = '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE });
     const context = { message: { threadId: 'thread-ensaio', senderId: 'ensaio', content: command, createAt: 'm1', orderAt: '' }, isTest: true } as mls.msg.ExecutionContext;
     const result = await runUntilDone(agentMaterializeL1, context, {}, [
-      agentM12Controllers, agentM12Domain, agentM12Finalize, agentM12Persistence, agentM12Register, agentM12RequestService, agentM12Requests, agentM12SeedRowUnit, agentM12SeedRows, agentM12Tests, agentM12TestsPage, agentM12UsecaseUnit, agentM12Usecases, agentM12WorkflowUnit, agentM12Workflows
+      agentM12Controllers, agentM12Domain, agentM12Finalize, agentM12Persistence, agentM12Register, agentM12RequestService, agentM12Requests, agentM12SeedRowUnit, agentM12SeedRows, agentM12Tests, agentM12TestsPage, agentM12UsecaseUnit, agentM12Usecases, agentM12UsesFromCode, agentM12WorkflowUnit, agentM12Workflows
     ], llm);
     assert.equal(context.task?.status, 'done');
     assert.deepEqual(result.executedPlans.map(plan => plan.replace(`-${MODULE}`, '')),
-      ['domain10', 'persistence20', 'seedRows25', 'usecases40', 'workflows45', 'requests50', 'controllers30', 'tests60', 'register70', 'finalize80']);
+      ['domain10', 'persistence20', 'seedRows25', 'usecases40', 'workflows45', 'requests50', 'usesFromCode', 'controllers30', 'tests60', 'register70', 'finalize80']);
     assert.deepEqual(asked, [], 'the module is already materialized: nothing asks the model');
   } finally { stor.restore(); }
 });
