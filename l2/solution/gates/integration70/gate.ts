@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/gates/integration70/gate.ts" enhancement="_blank"/>
 
 import { ns5ArrivalEffects, ns5ArrivalWriteEffects } from '/_102035_/l2/solution/arrivalEffects.js';
+import type { IntegrationMapsGateContext } from '/_102035_/l2/solution/integrationMapsGuide.js';
 import type { Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5ConnectionCatalogs, ns5ConnectionOperation } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import type { Ns5IntegrationConnection, Ns5IntegrationExternalSystem, Ns5IntegrationItem, Ns5IntegrationPlugin } from '/_102035_/l2/solution/types.js';
@@ -51,6 +52,12 @@ export interface Ns5IntegrationGateContext {
    * `null`: those files were not read, so checks that need them do not run. Absent or `[]`: they were read and none exist.
    */
   siblingSystems?: readonly Ns5IntegrationExternalSystem[] | null;
+  /**
+   * Paths of the entities of this module and of the records the siblings publish, for the existence checks of `maps`
+   * (`NS5_INTEGRATION_MAPS_FIELD`, `NS5_INTEGRATION_MAPS_FROM`). Absent: only the form of `maps` is checked, as callers
+   * that never read the siblings' L4 get no verdict on a path.
+   */
+  maps?: IntegrationMapsGateContext;
 }
 
 export function validateNs5Integration(
@@ -87,7 +94,7 @@ export function validateNs5Integration(
   }
 
   inbound.forEach((item, index) => {
-    validateInbound(item, `inbound[${index}]`, { entityIds, entityById, registry, itemIds, issues, platformEventIds: context.platformEventIds || [] });
+    validateInbound(item, `inbound[${index}]`, { entityIds, entityById, registry, itemIds, issues, platformEventIds: context.platformEventIds || [], maps: context.maps });
   });
   outbound.forEach((item, index) => {
     validateOutbound(item, `outbound[${index}]`, { entityIds, entityById, registry, itemIds, issues });
@@ -188,9 +195,11 @@ function validateInbound(
     itemIds: Set<string>;
     issues: Ns5IntegrationGateIssue[];
     platformEventIds: readonly string[];
+    maps?: IntegrationMapsGateContext;
   },
 ): void {
   validateCommon(item, path, ctx);
+  if (item.maps !== undefined) validateMaps(item, path, ctx);
   if (!item.from) {
     error(ctx.issues, 'NS5_INTEGRATION_FROM', 'Inbound items name from.', `${path}.from`);
   } else {
@@ -260,6 +269,58 @@ function validateInbound(
       );
     }
   }
+}
+
+const MAPS_FIELD = /^([A-Z][A-Za-z0-9]*)\.[A-Za-z][A-Za-z0-9.]*$/;
+
+/**
+ * The FORM of `maps` only (l4_p4_284): a list of `{ field, from }` on an event arrival, `field` a path of an entity of this
+ * module, `from` empty or a path of the record the producer publishes. Whether `maps` is complete is the fit's business
+ * and is never an error here; a missing `maps` is not looked at at all. Without `ctx.maps` a path gets no verdict, and a
+ * producer that publishes nothing under the event gives no verdict on `from` (the fit reports it as `noSource`).
+ */
+function validateMaps(
+  item: Ns5IntegrationItem,
+  path: string,
+  ctx: { entityIds: Set<string>; issues: Ns5IntegrationGateIssue[]; maps?: IntegrationMapsGateContext },
+): void {
+  const where = `${path}.maps`;
+  const { issues } = ctx;
+  if (!Array.isArray(item.maps)) {
+    error(issues, 'NS5_INTEGRATION_MAPS_SHAPE', 'maps is a list of { field, from } rows.', where);
+    return;
+  }
+  if (item.kind !== 'event' || !item.from || item.from === 'organization') {
+    error(issues, 'NS5_INTEGRATION_MAPS_SHAPE', 'maps belongs to an inbound event from a sibling module, and to nothing else.', where);
+    return;
+  }
+  const offer = ctx.maps?.offers[item.from]?.[inboundEventId(item)];
+  const seen = new Set<string>();
+  item.maps.forEach((row: unknown, index: number) => {
+    const at = `${where}[${index}]`;
+    const value = row && typeof row === 'object' && !Array.isArray(row) ? row as { field?: unknown; from?: unknown } : null;
+    if (!value || typeof value.field !== 'string' || typeof value.from !== 'string') {
+      error(issues, 'NS5_INTEGRATION_MAPS_SHAPE', 'A maps row is { field, from }, both text; from is "" when the producer has no such data.', at);
+      return;
+    }
+    const entity = MAPS_FIELD.exec(value.field)?.[1];
+    if (!entity || !ctx.entityIds.has(entity)) {
+      error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field || '(empty)'} is not <Entity>.<path> of an entity of this module.`, `${at}.field`);
+    } else if (ctx.maps && !(ctx.maps.entityPaths[entity] || []).includes(value.field)) {
+      error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field} is not a path of ${entity}.`, `${at}.field`);
+    } else if (seen.has(value.field)) {
+      error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field} is listed twice.`, `${at}.field`);
+    }
+    seen.add(value.field);
+    if (value.from && offer && !offer.includes(value.from)) {
+      error(
+        issues,
+        'NS5_INTEGRATION_MAPS_FROM',
+        `maps from ${value.from} is not a path of the record that ${item.from} publishes in ${inboundEventId(item)}. Use a listed path, or "" when the producer has no such data.`,
+        `${at}.from`,
+      );
+    }
+  });
 }
 
 function validateOutbound(

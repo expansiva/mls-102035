@@ -101,6 +101,18 @@
         "event": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
         "entityEffects": { "$ref": "#/$defs/entityEffects" },
         "transitionRef": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+        "maps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "from"],
+            "properties": {
+              "field": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*$" },
+              "from": { "type": "string", "pattern": "^([A-Z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*)?$" }
+            }
+          }
+        },
         "description": { "type": "string", "minLength": 1 }
       }
     },

@@ -452,7 +452,26 @@ export function collectNs5InboundPending(
   return pending;
 }
 
+/**
+ * `maps` of an arrival (l4_p4_284): every row is kept as `{ field, from }` with both as text, so that the gate sees what the
+ * model wrote (an empty `field` is a gate error, never a silent drop). Absent or empty is no `maps`, so the artifact of a
+ * module that has none stays byte for byte what it was.
+ */
+function readMaps(value: unknown): Ns5IntegrationItem['maps'] {
+  if (!Array.isArray(value) || !value.length) return undefined;
+  return value.map(row => {
+    const item = record(row);
+    return { field: text(item.field), from: text(item.from) };
+  });
+}
+
 function normalizeInbound(value: unknown, normalizations: Ns5IntegrationFormNormalization[]): Ns5IntegrationItem {
+  const item = normalizeInboundArrival(value, normalizations);
+  const maps = readMaps(record(value).maps);
+  return maps ? { ...item, maps } : item;
+}
+
+function normalizeInboundArrival(value: unknown, normalizations: Ns5IntegrationFormNormalization[]): Ns5IntegrationItem {
   const source = record(value);
   const kind = text(source.kind);
   const from = memberId(text(source.from), '');

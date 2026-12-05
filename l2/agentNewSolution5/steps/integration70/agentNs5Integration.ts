@@ -37,6 +37,13 @@ import {
   writePipeline,
 } from '/_102035_/l2/solution/fs.js';
 import { createStrictArtifactTool, unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
+import { readIntegrationFitSiblings } from '/_102035_/l2/solution/integrationFitRun.js';
+import {
+  formatIntegrationMapsGuide,
+  integrationMapsGateContext,
+  integrationMapsGuide,
+  type IntegrationMapsGuide,
+} from '/_102035_/l2/solution/integrationMapsGuide.js';
 import {
   ns5OntologyEntityIds,
   ns5OntologyEntityViews,
@@ -65,6 +72,7 @@ import {
   parseNs5InboundEventRef,
   dropOwnEntityReadsFromUsedBy,
   normalizeNs5IntegrationPayload,
+  promptMentionsTerm,
 } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import {
   formatNs5IntegrationGate,
@@ -105,9 +113,10 @@ interface IntegrationArgs {
  * Every ref `usedBy` may name. The gate refuses anything else (`NS5_INTEGRATION_USED_BY`), and the prompt
  * used to promise this list without anyone building it — so the model invented plausible names.
  */
-async function readUsedByRefs(moduleName: string): Promise<{ refs: string[]; texts: Record<string, string>; arrivals: string[] }> {
+async function readUsedByRefs(moduleName: string): Promise<{ refs: string[]; texts: Record<string, string>; arrivals: string[]; triggerModules: string[] }> {
   const refs: string[] = [];
   const arrivals: string[] = [];
+  const triggerModules: string[] = [];
   const texts: Record<string, string> = {};
   const index = await readDefsJson<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName));
   for (const entry of index?.journeys || []) {
@@ -120,8 +129,10 @@ async function readUsedByRefs(moduleName: string): Promise<{ refs: string[]; tex
   }
   const workflows = await readDefsJson<Ns5WorkflowsArtifact>(workflowsFile(moduleName));
   for (const process of workflows?.processes || []) {
-    if (process.trigger?.kind === 'event' && process.trigger.event && parseNs5InboundEventRef(process.trigger.event)) {
+    const trigger = process.trigger?.kind === 'event' && process.trigger.event ? parseNs5InboundEventRef(process.trigger.event) : null;
+    if (trigger) {
       arrivals.push(`${process.processId} · ${process.trigger.event}`);
+      triggerModules.push(trigger.moduleName);
     }
     for (const task of process.tasks || []) {
       const ref = `${process.processId}.${task.taskId}`;
@@ -129,7 +140,28 @@ async function readUsedByRefs(moduleName: string): Promise<{ refs: string[]; tex
       texts[ref] = clipUsedByText(`${task.kind}: ${task.description}`);
     }
   }
-  return { refs, texts, arrivals };
+  return { refs, texts, arrivals, triggerModules };
+}
+
+/**
+ * The siblings this module is expected to receive from, by what code can read BEFORE the model writes the arrivals:
+ * a sibling the source request names, one whose event triggers a process of this module, and one an arrival of the
+ * previous draft comes from. None of them: no `maps` section in the prompt, which stays what it was.
+ */
+export function ns5IntegrationSiblingsOfInterest(input: {
+  sourcePrompt: string;
+  registryNames: readonly string[];
+  triggerModules?: readonly string[];
+  draftInbound?: readonly Ns5IntegrationItem[];
+}): string[] {
+  const registry = new Set(input.registryNames.filter(Boolean));
+  const names = new Set<string>();
+  for (const name of registry) if (promptMentionsTerm(input.sourcePrompt, name)) names.add(name);
+  for (const name of input.triggerModules || []) if (registry.has(name)) names.add(name);
+  for (const item of input.draftInbound || []) {
+    if (item.kind === 'event' && item.from && registry.has(item.from)) names.add(item.from);
+  }
+  return [...names].sort();
 }
 
 export function buildNs5IntegrationHumanPrompt(input: {
@@ -148,6 +180,8 @@ export function buildNs5IntegrationHumanPrompt(input: {
   siblingSystems?: ReadonlyArray<{ moduleName: string; systems: readonly Ns5IntegrationExternalSystem[] }>;
   inboundWriters: string[];
   platformEventIds: string[];
+  /** Required fields and published records for the `maps` of an arrival from a sibling. Absent: the prompt has no such section. */
+  mapsGuide?: IntegrationMapsGuide | null;
   gateFeedback?: string;
   previousDraft?: unknown;
 }): string {
@@ -196,6 +230,7 @@ export function buildNs5IntegrationHumanPrompt(input: {
       ? input.siblings.flatMap(item => item.events.map(event => `- ${item.moduleName}.${event.eventId} on ${event.on}`)).join('\n')
       : '(none — inbound of a sibling event the sibling does not publish is queued as a request)',
     '',
+    ...(input.mapsGuide ? [formatIntegrationMapsGuide(input.mapsGuide)] : []),
     '## Platform events (inbound.from = organization)',
     input.platformEventIds.length ? input.platformEventIds.map(id => `- ${id}`).join('\n') : '(none)',
     '',
@@ -238,10 +273,11 @@ export async function beforeNs5IntegrationPromptStep(
     const actors = await readNs5Actors(moduleName);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
     const siblings = await readNs5Siblings(moduleName);
-    const [entities, siblingSystemGroups] = await Promise.all([
-      readEntities(moduleName),
+    const [rawEntities, siblingSystemGroups] = await Promise.all([
+      readRawEntities(moduleName),
       readSiblingSystems(siblings),
     ]);
+    const entities = ns5OntologyEntityViews(rawEntities);
     const integrationEntities = entities.map(integrationEntityOf);
     const signals = collectNs5IntegrationSignals(actors, sourcePrompt, siblings, {
       entities: integrationEntities,
@@ -264,6 +300,15 @@ export async function beforeNs5IntegrationPromptStep(
       moduleName ? readJson(draftFile(moduleName, 'integration70')) : Promise.resolve(null),
     ]);
     const siblingSystems = siblingSystemGroups;
+    const inboundWriters = entities.filter(entity => entity.writer === 'inbound').map(entity => entity.entityId);
+    const mapsGuide = await buildMapsGuide({
+      sourcePrompt,
+      siblings,
+      rawEntities,
+      inboundWriters,
+      triggerModules: usedBy.triggerModules,
+      previous,
+    });
     const tool = buildNs5IntegrationTool(schema, createStrictArtifactTool);
     const humanPrompt = buildNs5IntegrationHumanPrompt({
       sourcePrompt,
@@ -275,8 +320,9 @@ export async function beforeNs5IntegrationPromptStep(
       usedByRefs: usedBy.refs,
       usedByTexts: usedBy.texts,
       processArrivals: usedBy.arrivals,
-      inboundWriters: entities.filter(entity => entity.writer === 'inbound').map(entity => entity.entityId),
+      inboundWriters,
       platformEventIds: ns5PlatformEventIds(),
+      ...(mapsGuide ? { mapsGuide } : {}),
       gateFeedback: parsed.gateFeedback,
       previousDraft: previous,
     });
@@ -316,12 +362,13 @@ export async function afterNs5IntegrationPromptStep(
     }
 
     const moduleArtifact = await readModule(moduleName);
-    const [entities, actors, siblings, coverage] = await Promise.all([
-      readEntities(moduleName),
+    const [rawEntities, actors, siblings, coverage] = await Promise.all([
+      readRawEntities(moduleName),
       readNs5Actors(moduleName),
       readNs5Siblings(moduleName),
       readCoverage(moduleName),
     ]);
+    const entities = ns5OntologyEntityViews(rawEntities);
     const siblingSystems = (await readSiblingSystems(siblings)).flatMap(item => item.systems);
     const { inbound, outbound, plugins, connections: normalizedConnections, externalSystems, normalizations } = normalizeNs5IntegrationPayload(payload, siblingSystems);
     const connections = dropOwnEntityReadsFromUsedBy(
@@ -355,6 +402,7 @@ export async function afterNs5IntegrationPromptStep(
       processTasks: coverage.processTasks,
       platformEventIds: ns5PlatformEventIds(),
       siblingSystems,
+      ...(await mapsGateContext(inbound, siblings, rawEntities)),
     }, connections, externalSystems);
     if (!gate.ok) {
       const feedback = formatNs5IntegrationGate(gate.issues);
@@ -473,7 +521,51 @@ function formatCitedSystems(
   return lines.length ? ['## Systems the ontology cites', ...lines].join('\n') : '';
 }
 
-async function readEntities(moduleName: string): Promise<Ns5OntologyEntityViewItem[]> {
+/**
+ * The `maps` section of the human prompt, or null when no sibling is expected to send anything (see
+ * `ns5IntegrationSiblingsOfInterest`). Only then the L4 of those siblings is read.
+ */
+async function buildMapsGuide(input: {
+  sourcePrompt: string;
+  siblings: readonly Ns5SiblingModule[];
+  rawEntities: readonly Ns5OntologyAnyEntity[];
+  inboundWriters: readonly string[];
+  triggerModules: readonly string[];
+  previous: unknown;
+}): Promise<IntegrationMapsGuide | null> {
+  const draftInbound = isRecord(input.previous) && Array.isArray(input.previous.inbound)
+    ? input.previous.inbound as Ns5IntegrationItem[]
+    : [];
+  const interest = ns5IntegrationSiblingsOfInterest({
+    sourcePrompt: input.sourcePrompt,
+    registryNames: input.siblings.map(item => item.moduleName),
+    triggerModules: input.triggerModules,
+    draftInbound,
+  });
+  if (!interest.length) return null;
+  const read = await readIntegrationFitSiblings(input.siblings.filter(item => interest.includes(item.moduleName)));
+  return integrationMapsGuide({
+    entities: input.rawEntities,
+    inboundWriters: input.inboundWriters,
+    draftInbound,
+    interest,
+    siblings: read,
+  });
+}
+
+/** The paths the gate checks `maps` against; empty (so the gate checks only the form) when no arrival carries `maps`. */
+async function mapsGateContext(
+  inbound: readonly Ns5IntegrationItem[],
+  siblings: readonly Ns5SiblingModule[],
+  rawEntities: readonly Ns5OntologyAnyEntity[],
+): Promise<{ maps?: ReturnType<typeof integrationMapsGateContext> }> {
+  const producers = new Set(inbound.filter(item => item.maps && item.from).map(item => item.from as string));
+  if (!producers.size) return {};
+  const read = await readIntegrationFitSiblings(siblings.filter(item => producers.has(item.moduleName)));
+  return { maps: integrationMapsGateContext(rawEntities, read) };
+}
+
+async function readRawEntities(moduleName: string): Promise<Ns5OntologyAnyEntity[]> {
   const index = await readDefsJson<Ns5OntologyAnyIndex>(ontologyIndexFile(moduleName));
   if (!index) throw new Error(`ontology/index.defs.ts is missing for ${moduleName}; ontology30 must run first.`);
   const entities: Ns5OntologyAnyEntity[] = [];
@@ -482,7 +574,7 @@ async function readEntities(moduleName: string): Promise<Ns5OntologyEntityViewIt
     if (!artifact) throw new Error(`ontology/${entityId}.defs.ts is missing for ${moduleName}.`);
     entities.push(artifact);
   }
-  return ns5OntologyEntityViews(entities);
+  return entities;
 }
 
 async function readJourneyReadSteps(moduleName: string): Promise<Array<{ journeyId: string; stepId: string; kind: string; entityId: string }>> {

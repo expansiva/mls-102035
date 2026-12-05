@@ -68,3 +68,7 @@ not a signal and is not an integration item.
   context.
 - The catalog is platform, not domain. Do not grow it from a module prompt.
 - p4_21: `gate.ts`, `contracts.ts` moved to `solution/gates/integration70/` (pure normalize/validate, used outside the agent; `mls-base/skills/agentCodeIsPrivate.md`). The LLM tool (buildNs5IntegrationTool) stayed in the agent: it moved, body unchanged, to `agentNs5Integration.ts`. Dated reexport left at the old path of `gate.ts` for consumers of another owner (newRelease, agentReviewSolution); delete it when they switch.
+
+## `maps` of an arrival from a sibling (l4_p4_284)
+
+An inbound `kind: event` from a sibling may carry `maps`, one `{ field, from }` row for each required field of the entities it creates: `field` is `<Entity>.<path>` of this module, `from` is `<ProducerEntity>.<path>` of the record the producer publishes (`outbound.on`), or `""` when the producer has no such data. The human prompt lists both sides (`solution/integrationMapsGuide.ts`, with the rule of `solution/integrationFit.ts`). The gate checks only the form (`NS5_INTEGRATION_MAPS_*`); whether the arrival is complete is the integration fit of finalize80 and gate40, as a warning.

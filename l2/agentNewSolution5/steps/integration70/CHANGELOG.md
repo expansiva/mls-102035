@@ -1,5 +1,11 @@
 # integration70
 
+## 2026-12-05 (l4_p4_284 s3)
+
+- An inbound `kind: event` from a sibling may carry `maps`: a list of `{ field, from }` (optional; both keys required in each row; `from` is `""` when the producer has no such data). `submitNs5Integration` takes it, the normalize keeps it (an absent or empty `maps` leaves no key), and `prompt.md` describes it.
+- The human prompt gains `## Maps of sibling arrivals` only when a sibling is expected to send something (the request names it, an event of it triggers a process, or an arrival of the previous draft comes from it) and an entity has required fields to fill: the required fields of the entities declared `writer: inbound` plus those an arrival of the draft creates (the rule of `solution/integrationFit.ts`), and the paths of the record each of those siblings publishes. Without such a sibling the human prompt is byte for byte what it was.
+- Gate: `NS5_INTEGRATION_MAPS_SHAPE` (not a list of `{ field, from }` text rows, or `maps` on an arrival that is not an event from a sibling), `NS5_INTEGRATION_MAPS_FIELD` (`field` is not `<Entity>.<path>` of an entity of the module, or is listed twice) and `NS5_INTEGRATION_MAPS_FROM` (`from` is not a path of the record the producer publishes). The path checks run only when the caller gives the paths (`context.maps`); only this step does. An absent `maps` is never an error.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - A step that fails on a gate after the last repair records `codes` (the codes of the error issues that rejected it, once each) in its `pipeline.json` state next to `error`; the message is unchanged. The compile failure and any failure with no check behind it record no `codes`.

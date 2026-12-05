@@ -19,11 +19,12 @@ structural signal (no `kind: system` actor, no platform-plugin term, no connecti
 ontology entity whose connection this module must declare). This call does not run in that case.
 
 The payload of an event is not declared here. `outbound.on` is the entity record at that transition
-or create. The receiving module maps that record in the inbound `description` (cite `inbound.id`).
+or create. The receiving module says in the inbound `description` what it does with that record (cite
+`inbound.id`); for an event from a sibling, `maps` says where each field it needs comes from (see Inbound).
 
 ## Inbound
 
-Each inbound row is `{ id, kind, from, event?, entityEffects, transitionRef?, description }`.
+Each inbound row is `{ id, kind, from, event?, entityEffects, transitionRef?, maps?, description }`.
 `id` is lowerCamel. `entityEffects` names each entity of **this** module that the arrival touches,
 with the effects of that entity. One entity may have more than one effect, for example create and
 update. Effects here are `create`, `update` or `transition`. `transitionRef` only when one entry
@@ -40,6 +41,12 @@ has `transition` (at most one such entry). An arrival that only informs and writ
 An entity listed in the human prompt as `writer=inbound` **must** appear in some inbound
 `entityEffects` entry whose effects include `create` or `update`, or in the `entityEffects` of a
 `serve` row of `connections` whose effects include `create` or `update`.
+
+`maps` only on a `kind: event` row whose `from` is a sibling module. When the human prompt lists
+`## Maps of sibling arrivals`, write one `{ field, from }` row for each listed required field that the
+entities of this arrival fill. `field` is `<Entity>.<path>` of this module, as listed. `from` is
+`<ProducerEntity>.<path>` of the record that sibling publishes for that event, as listed; `from` is
+empty when the producer has no such data; never invent. Leave `maps` out when nothing is listed.
 
 An arrival from a connection (the platform catalog `## Connection catalog` or a system declared in
 `externalSystems`) is **never** an inbound row: it is a `serve` row of `connections`. Do not write an `inbound` of

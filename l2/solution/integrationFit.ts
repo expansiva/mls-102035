@@ -102,14 +102,18 @@ export interface IntegrationFitInput {
 
 interface OfferView {
   producer: IntegrationFitProducer;
-  /** `<Entity>.<path>` of everything the published record holds. */
+  /** The entity of `outbound.on`; "" when the producer publishes nothing under that event. */
+  entityId: string;
+  /** `<Entity>.<path>` of everything the published record holds, in declaration order. */
   paths: ReadonlySet<string>;
 }
 
-interface NeedSpec {
+/** One field an arrival has to fill: `<Entity>.<path>` and the description the ontology gives it. */
+export interface IntegrationFitNeedSpec {
   field: string;
   description: string;
 }
+type NeedSpec = IntegrationFitNeedSpec;
 
 function byText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -118,6 +122,9 @@ function byText(a: string, b: string): number {
 function eventOf(item: Ns5IntegrationItem): string {
   return item.event || item.id;
 }
+
+/** The event id of an integration row: `event`, or the `id` when the row names none. */
+export const integrationEventOf = eventOf;
 
 function entityIdOfOn(on: string): string {
   const dot = on.indexOf('.');
@@ -140,12 +147,23 @@ function walkRequired(fields: Ns5OntologyFieldsV3 | undefined, parent: string, e
  * Only an ontology v3 entity is read; an older flat entity gives no need.
  */
 function requiredNeeds(inbound: Ns5IntegrationItem, entities: readonly Ns5OntologyAnyEntity[]): NeedSpec[] {
+  const created = ns5ArrivalEffects(inbound, 'inbound')
+    .filter(entry => entry.effects.includes('create'))
+    .map(entry => entry.entityId);
+  return requiredNeedsOfEntities(created, entities);
+}
+
+/**
+ * The same rule for a list of entity ids, with no arrival in hand: `integration70` has to show these fields before
+ * the model has written the arrival, so the prompt, the gate and the fit read one rule.
+ */
+export function requiredNeedsOfEntities(entityIds: readonly string[], entities: readonly Ns5OntologyAnyEntity[]): NeedSpec[] {
   const out: NeedSpec[] = [];
   const seen = new Set<string>();
-  for (const entry of ns5ArrivalEffects(inbound, 'inbound')) {
-    if (!entry.effects.includes('create') || seen.has(entry.entityId)) continue;
-    seen.add(entry.entityId);
-    const entity = entities.find(item => item.entityId === entry.entityId);
+  for (const entityId of entityIds) {
+    if (seen.has(entityId)) continue;
+    seen.add(entityId);
+    const entity = entities.find(item => item.entityId === entityId);
     if (!entity || !isNs5OntologyEntityV3(entity)) continue;
     walkRequired(entity.record.fields, '', entity.entityId, out);
   }
@@ -155,13 +173,25 @@ function requiredNeeds(inbound: Ns5IntegrationItem, entities: readonly Ns5Ontolo
 }
 
 function offerOf(module: IntegrationFitModule | null, event: string): OfferView {
-  if (!module) return { producer: 'missing', paths: new Set() };
+  if (!module) return { producer: 'missing', entityId: '', paths: new Set() };
   const outbound = (module.integration.outbound || []).find(item => item.kind === 'event' && !!item.on && eventOf(item) === event);
-  if (!outbound || !outbound.on) return { producer: 'noEvent', paths: new Set() };
+  if (!outbound || !outbound.on) return { producer: 'noEvent', entityId: '', paths: new Set() };
   const entityId = entityIdOfOn(outbound.on);
   const entity = module.entities.find(item => item.entityId === entityId);
   const paths = new Set(entity ? resolvableFieldPaths(entity).filter(ref => ref !== entityId) : []);
-  return { producer: 'present', paths };
+  return { producer: 'present', entityId, paths };
+}
+
+/**
+ * What `module` publishes under `event`: the entity of `outbound.on` and every `<Entity>.<path>` of that record
+ * (the set a `from` is checked against), or null when the module has no such event. Same reading the fit uses.
+ */
+export function publishedRecordOf(
+  module: IntegrationFitModule | null,
+  event: string,
+): { entityId: string; paths: string[] } | null {
+  const offer = offerOf(module, event);
+  return offer.producer === 'present' ? { entityId: offer.entityId, paths: [...offer.paths] } : null;
 }
 
 function suggestionFor(consumer: string, producer: string, event: string, need: NeedSpec): IntegrationFitSuggestion {
