@@ -719,3 +719,57 @@ void test('l4_p4_177: a request while an accepted implementation owns the active
     assert.deepEqual([...fixture.contents.entries()], before);
   } finally { fixture.restore(); }
 });
+
+void test('l4_p4_284: persistNrp writes integrationFit.json in the edited version when the fit says so, and the warnings reach the report only', async () => {
+  const fixture = installRemovalFixture();
+  try {
+    const payload = structuredClone(fixture.payload);
+    payload.artifacts.rules = { schemaVersion: 'fixture', updated: true } as typeof payload.artifacts.rules;
+    const fit = {
+      schemaVersion: '2026-12-05-integration-fit-v1', moduleName, asProducer: [],
+      asConsumer: [{
+        key: 'compras.entradaEstoqueRegistrada', inboundId: 'entradaEstoqueRegistrada', from: 'compras',
+        event: 'entradaEstoqueRegistrada', producer: 'present', state: 'open',
+        needs: [{ field: 'StockMovement.productId', from: '', status: 'noSource' }],
+      }],
+    };
+    const warnings = [{
+      checkId: 'I11', code: 'NS5_FINALIZE_INTEGRATION_FIT', path: 'integration.inbound.entradaEstoqueRegistrada',
+      message: 'compras.entradaEstoqueRegistrada StockMovement.productId: noSource.',
+    }];
+    payload.integrationFit = { fit, warnings, write: true } as unknown as NonNullable<typeof payload.integrationFit>;
+    const result = await persistNrp(payload);
+    assert.equal(result.reason, null);
+    const key = `${project}:4:${moduleName}/tobe/plan/pipeline:integrationFit.json`;
+    assert.deepEqual(JSON.parse(fixture.contents.get(key) || 'null'), fit);
+    assert.equal(fixture.contents.has(`${project}:4:${moduleName}/pipeline:integrationFit.json`), false);
+    assert.equal(result.fileStates.some(item => item.path.includes('integrationFit')), false, 'not a plan artifact: the sealed files do not change');
+    const report = nrpReport(payload, { written: true, reason: null, files: result.files }, '');
+    assert.deepEqual(report.integrationFitWarnings, warnings);
+    assert.deepEqual(report.freshIssues, []);
+    assert.equal(report.written, true);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_284: with no fit to write, the files and the report are what they were', async () => {
+  const base = installRemovalFixture();
+  let without: { files: string[]; report: string };
+  try {
+    const payload = structuredClone(base.payload);
+    payload.artifacts.rules = { schemaVersion: 'fixture', updated: true } as typeof payload.artifacts.rules;
+    const result = await persistNrp(payload);
+    without = { files: result.files.map(file => file.replace(/\d{14}-[^.]*/u, 'stamp')), report: JSON.stringify(nrpReport(payload, { written: true, reason: null, files: result.files }, '')) };
+  } finally { base.restore(); }
+  const quiet = installRemovalFixture();
+  try {
+    const payload = structuredClone(quiet.payload);
+    payload.artifacts.rules = { schemaVersion: 'fixture', updated: true } as typeof payload.artifacts.rules;
+    const empty = { schemaVersion: '2026-12-05-integration-fit-v1', moduleName, asConsumer: [], asProducer: [] };
+    payload.integrationFit = { fit: empty, warnings: [], write: false } as unknown as NonNullable<typeof payload.integrationFit>;
+    const result = await persistNrp(payload);
+    assert.equal(quiet.contents.has(`${project}:4:${moduleName}/tobe/plan/pipeline:integrationFit.json`), false);
+    assert.deepEqual(result.files.map(file => file.replace(/\d{14}-[^.]*/u, 'stamp')), without.files);
+    assert.equal(JSON.stringify(nrpReport(payload, { written: true, reason: null, files: result.files }, '')), without.report);
+    assert.equal('integrationFitWarnings' in nrpReport(payload, { written: true, reason: null, files: result.files }, ''), false);
+  } finally { quiet.restore(); }
+});

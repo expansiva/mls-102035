@@ -480,3 +480,16 @@ function applyJourneyOps(
     }),
   };
 }
+
+void test('l4_p4_284: the integration fit is outside the gate issues: gate40 runs it once, at the write, and passes it to write50', () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'gate40.ts'), 'utf8');
+  const gateIssues = /function gateIssues\([\s\S]*?\n\}\n/u.exec(source)?.[0] || '';
+  assert.ok(gateIssues.includes('checkNrpGates'));
+  assert.equal(/ntegrationFit/u.test(gateIssues), false, 'the issues that send a round to repair never carry the fit');
+  assert.equal(source.split('candidateIntegrationFit(').length - 1, 2, 'one definition and one call');
+  const write = /if \(decision\.action === 'write'\) \{[\s\S]*?\n    \}\n    if \(decision\.action === 'stop'/u.exec(source)?.[0] || '';
+  assert.ok(write.includes('candidateIntegrationFit('), 'the call is in the write branch');
+  const releaseGate = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../helpers/releaseGate.ts'), 'utf8');
+  const verify = /export function checkNrpGates\([\s\S]*?\n\}\n/u.exec(releaseGate)?.[0] || '';
+  assert.equal(/ntegrationFit/u.test(verify), false);
+});

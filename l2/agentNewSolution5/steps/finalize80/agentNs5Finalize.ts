@@ -24,6 +24,7 @@ import {
   accessFile,
   finalizeReportFile,
   integrationFile,
+  integrationFitFile,
   integrationRequestFile,
   journeyFile,
   journeyIndexFile,
@@ -92,6 +93,11 @@ import {
   type Ns5OracleSources,
 } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import {
+  shouldWriteIntegrationFit,
+  withIntegrationFitWarnings,
+} from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
+import { runIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
 
 const REQUIRED_STEP = 'integration70' as const;
 
@@ -130,8 +136,20 @@ export async function beforeNs5FinalizePromptStep(
         updateStatus(context, parentStep, step, hookSequential, 'failed', message),
       ];
     }
-    const report = runNs5Oracle(sources);
+    const oracle = runNs5Oracle(sources);
+    // l4_p4_284: the integration fit adds warnings only; a failed or missing fit leaves the oracle report as it is.
+    const fitRun = await runIntegrationFit({
+      moduleName,
+      module: { integration: sources.integration, entities: sources.entities.map(entity => entity.source) },
+      siblings: sources.siblings || [],
+      previousFiles: [integrationFitFile(moduleName)],
+    });
+    const report = fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle;
     reportPath = await writeJson(finalizeReportFile(moduleName), report);
+    const artifactPaths = [reportPath];
+    if (fitRun && shouldWriteIntegrationFit(fitRun.fit, fitRun.previous)) {
+      artifactPaths.push(await writeJson(integrationFitFile(moduleName), fitRun.fit));
+    }
     let pipeline = await requirePipeline(moduleName);
     if (report.finalStatus !== 'passed') {
       const message = formatNs5Oracle(report) || 'finalize80 oracle failed.';
@@ -140,7 +158,7 @@ export async function beforeNs5FinalizePromptStep(
         updatedAt: new Date().toISOString(),
         error: message,
         ...ns5CodesField(ns5IssueCodes(report.errors)),
-        artifactPaths: [reportPath],
+        artifactPaths,
       });
       await persistRunSummary(context, moduleName, 'failed', message, report, []);
       return [
@@ -149,7 +167,6 @@ export async function beforeNs5FinalizePromptStep(
       ];
     }
 
-    const artifactPaths = [reportPath];
     artifactPaths.push(await persistRegistry(moduleName, sources));
     artifactPaths.push(...await persistInboundRequests(moduleName, sources));
     const publishIssues = await persistL5(moduleName, sources.module.userLanguage);

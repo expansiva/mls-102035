@@ -14,6 +14,10 @@ import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4Wo
 import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_RULES, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
 import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import type { Ns5OracleIssue } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
+import { integrationFitWarnings, shouldWriteIntegrationFit } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
+import type { IntegrationFitReport } from '/_102035_/l2/solution/integrationFit.js';
+import type { IntegrationFitRun } from '/_102035_/l2/solution/integrationFitRun.js';
 
 export type NrpGateKind = NrpArtifactKind | 'coherence';
 
@@ -48,6 +52,27 @@ export interface NrpRepairRound {
   kind: NrpArtifactKind;
   keys: string[];
   lines: string[];
+}
+
+/**
+ * l4_p4_284: the integration fit of the candidate, carried to write50. It is NOT part of `NrpGateIssue[]`: that list is the
+ * errors, and `nrpGateAction` sends every fresh item of it to repair or stop. A pending need of the fit is a warning, so it
+ * travels on its own and reaches the report of the run and `integrationFit.json`, never the repair.
+ */
+export interface NrpIntegrationFit {
+  fit: IntegrationFitReport;
+  /** `NS5_FINALIZE_INTEGRATION_FIT`, one per need of a sibling arrival that is not ok. */
+  warnings: Ns5OracleIssue[];
+  /** False when the fit is empty and none was written before: such a module keeps the files it writes today. */
+  write: boolean;
+}
+
+export function nrpIntegrationFit(run: IntegrationFitRun): NrpIntegrationFit {
+  return {
+    fit: run.fit,
+    warnings: integrationFitWarnings(run.fit),
+    write: shouldWriteIntegrationFit(run.fit, run.previous),
+  };
 }
 
 export const NRP_REPAIR_ROUNDS = 2;

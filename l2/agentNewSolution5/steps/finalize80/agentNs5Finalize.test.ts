@@ -1047,6 +1047,16 @@ void test('finalize80 is hooked and never mentions a CB/CF handoff', () => {
   assert.doesNotMatch(source, /dispatchChangeBackendHandoff|agentChangeBackend|agentMaterializeL2|\/nochain/);
 });
 
+void test('l4_p4_284: the fit warns after the oracle, never changes the status, and writes its file only when there is a fit to keep', () => {
+  const source = readFileSync(path.join(HERE, 'agentNs5Finalize.ts'), 'utf8');
+  const hook = /export async function beforeNs5FinalizePromptStep[\s\S]*?\n\}\n/u.exec(source)?.[0] || '';
+  assert.ok(hook.indexOf('runNs5Oracle(') < hook.indexOf('runIntegrationFit('));
+  assert.ok(hook.indexOf('withIntegrationFitWarnings(') < hook.indexOf('writeJson(finalizeReportFile'));
+  assert.match(hook, /if \(fitRun && shouldWriteIntegrationFit\(fitRun\.fit, fitRun\.previous\)\) \{\s*artifactPaths\.push\(await writeJson\(integrationFitFile\(moduleName\), fitRun\.fit\)\);/u);
+  assert.match(hook, /report\.finalStatus !== 'passed'/u);
+  assert.doesNotMatch(hook, /integrationFit[^\n]*finalStatus|finalStatus[^\n]*integrationFit/u);
+});
+
 void test('afterPromptStep fails because finalize80 is deterministic', async () => {
   const root: mls.msg.AIAgentStep = {
     type: 'agent',

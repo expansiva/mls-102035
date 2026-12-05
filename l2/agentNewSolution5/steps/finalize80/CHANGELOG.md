@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-05 (l4_p4_284 s2)
+
+- After the oracle, the integration fit adds a warning `NS5_FINALIZE_INTEGRATION_FIT` (check I11) per need of a sibling arrival that is not `ok`, and `integrationFit.json` is written in `pipeline/` next to `finalize-report.json`, only when there is a fit to keep (a sibling arrival, a consumer of an event of the module, or a file written before). Errors, `finalStatus` and the report of a module with no sibling relation are unchanged.
+
 ## 2026-12-04 (l4_p4_269 s2)
 
 - The oracle input no longer carries `connectionSources` (the catalog source text had no reader after `EXTERNAL_FIELDS_NOT_CHECKED` left); the disk read and `externalCatalogConnectionIds` are gone. The oracle output is unchanged.

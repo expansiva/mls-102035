@@ -174,6 +174,16 @@ export function finalizeReportFileForProject(project: number, moduleName: string
   return pipelineJsonFileForProject(project, moduleName, 'finalize-report');
 }
 
+/** l4_p4_284: `pipeline/integrationFit.json`, beside the finalize report. Under a module root it follows the root. */
+export function integrationFitFile(moduleName: string): Ns5FileInfo {
+  return pipelineJsonFile(moduleName, 'integrationFit');
+}
+
+/** The integration fit of `l4/<mod>` itself, whatever root `setModuleRoot` points at. */
+export function canonicalIntegrationFitFileForProject(project: number, moduleName: string): Ns5FileInfo {
+  return { project, level: 4, folder: `${normalizeModuleName(moduleName)}/pipeline`, shortName: 'integrationFit', extension: '.json' };
+}
+
 export function listPipelineJsonShortNames(moduleName: string): string[] {
   const project = currentProject();
   const folder = `${moduleFolder(moduleName)}/pipeline`;

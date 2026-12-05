@@ -39,6 +39,11 @@ I10 asks `solution/entityWriter.ts` who writes an entity (`ns5WriterPlanOfOntolo
 
 A removed check keeps its number: the others are not renumbered.
 
+After the oracle, the integration fit (`solution/integrationFit.ts`, run by `solution/integrationFitRun.ts`) adds one warning
+`NS5_FINALIZE_INTEGRATION_FIT` (check id I11) per need of a sibling arrival that is not `ok`, and writes `pipeline/integrationFit.json`
+beside `finalize-report.json`. It is only a warning: `finalStatus` still comes from the errors. A module with no sibling relation
+gets no new warning and no new file.
+
 Errors fail the run with the report. Warnings only continue.
 
 ontology30 rejects `appendOnly` plus a transition `act` or a `decide` first, with repair. I2 still

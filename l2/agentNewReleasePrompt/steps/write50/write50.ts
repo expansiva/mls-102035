@@ -7,6 +7,7 @@ import {
   nrpMayWrite,
   nrpRepairRoundCounts,
   type NrpAppliedEdit,
+  type NrpIntegrationFit,
   type NrpGateIssue,
   type NrpGateKind,
   type NrpRepairRound,
@@ -22,6 +23,7 @@ import {
   ontologyIndexFile,
   fileExists,
   indexedFile,
+  integrationFitFile,
   pipelineJsonFileForProject,
   preserveModuleRoots,
   readSourceText,
@@ -52,6 +54,8 @@ export interface NrpWritePayload {
   repairRounds?: NrpRepairRound[];
   /** Decisions the code took after the edit (for example who sees a new field). */
   notes?: string[];
+  /** l4_p4_284: the integration fit of the candidate, computed by gate40. Absent when it could not be run. */
+  integrationFit?: NrpIntegrationFit;
 }
 
 export interface NrpFileState {
@@ -334,6 +338,8 @@ export async function persistNrp(payload: NrpWritePayload, taskId = ''): Promise
     };
     written.push(await writeJson(operation, record));
   }
+  // l4_p4_284: under the candidate root this is `tobe/plan/pipeline/integrationFit.json`. A module with no sibling relation writes none.
+  if (payload.integrationFit?.write) written.push(await writeJson(integrationFitFile(moduleName), payload.integrationFit.fit));
   const reportFile = pipelineJsonFileForProject(payload.project, payload.moduleName, 'newReleasePrompt');
   if (reportFile.folder.startsWith(`${payload.moduleName}/${NRP_CANDIDATE_REL}`)) {
     reportFile.folder = `${payload.moduleName}/pipeline`;
@@ -1033,6 +1039,8 @@ export function nrpReport(payload: NrpWritePayload, planned: NrpPersistPlan, sum
       note: 'não editado',
     })),
     pendingTextMarks: nrpPendingTextMarks(payload.artifacts, payload.triage),
+    // l4_p4_284: warnings of the integration fit; the key is absent when there is none, so the report stays as it was.
+    ...(payload.integrationFit?.warnings.length ? { integrationFitWarnings: payload.integrationFit.warnings } : {}),
   };
 }
 

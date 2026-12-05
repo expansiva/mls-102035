@@ -11,6 +11,7 @@ import {
   classifyNrpGateIssues,
   nrpGateAction,
   nrpIndexOnlyRepairMessage,
+  nrpIntegrationFit,
   nrpIssueKey,
   nrpIssueLines,
   nrpIssueOwner,
@@ -27,7 +28,14 @@ import {
 } from '/_102035_/l2/agentNewReleasePrompt/helpers/releaseGate.js';
 import { applyNrpMechanical } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import { nrpRepairReferenceLines } from '/_102035_/l2/agentNewReleasePrompt/helpers/repairReferences.js';
-import { pipelineJsonFileForProject, setModuleRoot, writeJson } from '/_102035_/l2/solution/fs.js';
+import {
+  canonicalIntegrationFitFileForProject,
+  integrationFitFile,
+  pipelineJsonFileForProject,
+  setModuleRoot,
+  writeJson,
+} from '/_102035_/l2/solution/fs.js';
+import { runIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
 import { readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
 import type { Ns5AccessGrant, Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
 import { ns5OntologyEdges, ns5OntologyEntityViews } from '/_102035_/l2/solution/ontologyView.js';
@@ -168,6 +176,7 @@ export async function beforeNrpGateStep(
         ? { ...fixedArtifacts, access: { ...fixedArtifacts.access, grants: [...(fixedArtifacts.access.grants || []), ...statGrants] } }
         : fixedArtifacts;
       const changed = fixed || statGrants.length > 0;
+      const integrationFit = await candidateIntegrationFit(cursor.moduleName, project, artifacts);
       return [
         {
           type: 'add-step', ...base, step: createWrite50Step({
@@ -182,6 +191,7 @@ export async function beforeNrpGateStep(
             allowWrite: true,
             modelCalls: cursor.modelCalls,
             repairRounds: cursor.repaired,
+            ...(integrationFit ? { integrationFit } : {}),
           }),
         },
         done(base, step, hookSequential, `gate40 passed. write50 will record the version. Rounds: ${roundNote(cursor.repaired)}.`),
@@ -280,6 +290,27 @@ export async function afterNrpGateStep(
     console.error('[agentNewReleasePrompt] gate40 repair rejected', error);
     const cited = await citeRepairRefusal(step, error);
     return [fail(context, parentStep, step, hookSequential, cited)];
+  }
+}
+
+/**
+ * l4_p4_284: the integration fit of the final candidate, run once when the gate passes. It only reports (warnings and
+ * `integrationFit.json`) and never fails the round: a fit that cannot be run is logged and the write goes on without it.
+ * The module as producer is recomputed here too (`asProducer`); another module's L4 is never written.
+ * `previous` is read from the edited version first, then from the module itself.
+ */
+async function candidateIntegrationFit(moduleName: string, project: number, artifacts: NrpModuleArtifacts) {
+  try {
+    const run = await runIntegrationFit({
+      moduleName,
+      module: { integration: artifacts.integration, entities: artifacts.entities },
+      siblings: await readNs5Siblings(moduleName),
+      previousFiles: [integrationFitFile(moduleName), canonicalIntegrationFitFileForProject(project, moduleName)],
+    });
+    return run ? nrpIntegrationFit(run) : undefined;
+  } catch (error) {
+    console.error('[agentNewReleasePrompt] gate40 could not run the integration fit', error);
+    return undefined;
   }
 }
 
