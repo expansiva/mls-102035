@@ -6,6 +6,7 @@ import { validateNs5Rules } from '/_102035_/l2/solution/gates/rules40/gate.js';
 import { validateNs5Workflows } from '/_102035_/l2/solution/gates/workflows50/gate.js';
 import { validateNs5Access } from '/_102035_/l2/solution/gates/access60/gate.js';
 import { validateNs5Integration } from '/_102035_/l2/solution/gates/integration70/gate.js';
+import type { IntegrationMapsGateContext } from '/_102035_/l2/solution/integrationMapsGuide.js';
 import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import type { Ns5FinalizeReport, Ns5OracleSources } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import { isNs5OntologyV3Entity, ns5OntologyEdges, ns5OntologyEntityViews, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
@@ -84,19 +85,21 @@ export function assembleCandidateModule(base: CandidateModule, applied: Candidat
  * so `ontology` is skipped here. The screen runs those gates in `validateV3Candidate` before this oracle.
  * Optional oracle inputs (`journeyDiskFiles`, `ontologyDiskFiles`, `liftedAggregateEntities`, `siblings`,
  * `platformEventIds`) stay out unless `extras` passes them. Only a new error blocks: see `classifyCandidateIssues`.
+ * `integrationMaps` (l4_p4_284) is the paths the integration gate checks the `maps` of an arrival against; absent, only the form is checked.
  */
 export function verifyCandidateModule(
   artifacts: CandidateModule,
   kinds: readonly CandidateGateKind[],
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
   extras?: CandidateOracleExtras,
+  integrationMaps?: IntegrationMapsGateContext,
 ): CandidateGateIssue[] {
   const shape = [...malformedEntityShapeIssues(artifacts.entities), ...unknownJourneyStepKeyIssues(artifacts.journeys)];
   if (shape.length) return shape;
   const issues: CandidateGateIssue[] = [];
   for (const kind of kinds) {
     if (kind === 'ontology') continue;
-    issues.push(...gateIssuesForKind(artifacts, kind, siblingSystems));
+    issues.push(...gateIssuesForKind(artifacts, kind, siblingSystems, integrationMaps));
   }
   issues.push(...runCandidateOracle(artifacts, extras).issues);
   return issues;
@@ -252,6 +255,7 @@ function gateIssuesForKind(
   artifacts: CandidateModule,
   kind: CandidateGateKind,
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
+  integrationMaps?: IntegrationMapsGateContext,
 ): CandidateGateIssue[] {
   try {
     if (kind === 'rules') {
@@ -303,6 +307,7 @@ function gateIssuesForKind(
             taskIds: process.tasks.map(task => task.taskId),
           })),
           siblingSystems,
+          ...(integrationMaps ? { maps: integrationMaps } : {}),
         },
         artifacts.integration.connections || [],
         artifacts.integration.externalSystems || [],

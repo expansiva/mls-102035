@@ -17,6 +17,7 @@ import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/
 import type { Ns5OracleIssue } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import { integrationFitWarnings, shouldWriteIntegrationFit } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
 import type { IntegrationFitReport } from '/_102035_/l2/solution/integrationFit.js';
+import type { IntegrationMapsGateContext } from '/_102035_/l2/solution/integrationMapsGuide.js';
 import type { IntegrationFitRun } from '/_102035_/l2/solution/integrationFitRun.js';
 
 export type NrpGateKind = NrpArtifactKind | 'coherence';
@@ -88,8 +89,9 @@ export function checkNrpGates(
   kinds: readonly NrpArtifactKind[],
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
   extras?: CandidateOracleExtras,
+  integrationMaps?: IntegrationMapsGateContext,
 ): NrpGateIssue[] {
-  return verifyCandidateModule(artifacts, kinds, siblingSystems, extras);
+  return verifyCandidateModule(artifacts, kinds, siblingSystems, extras, integrationMaps);
 }
 
 export function nrpIssueKey(issue: NrpGateIssue): string {
@@ -404,6 +406,7 @@ export function buildNrpRepairHumanPrompt(
   shape: { rule: string; file: { id: string; artifact: unknown } } | null = null,
   earlier: readonly string[] = [],
   references: readonly string[] = [],
+  mapsSection = '',
 ): string {
   const lines = nrpRepairIssueLines(issues, kind, catalog);
   const files = nrpRepairPromptFiles(kind, issues, catalog);
@@ -418,6 +421,7 @@ export function buildNrpRepairHumanPrompt(
   }
   if (allowed.length) parts.push(`Allowed files: ${allowed.join(', ')}`);
   parts.push(...references);
+  if (kind === 'integration' && mapsSection) parts.push(mapsSection);
   if (issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN' || issue.code === 'NS5_JOURNEY_STEP_KIND')) {
     parts.push(NRP_JOURNEY_RULES);
   }

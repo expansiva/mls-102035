@@ -29,6 +29,12 @@ import {
 import { applyNrpMechanical } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import { nrpRepairReferenceLines } from '/_102035_/l2/agentNewReleasePrompt/helpers/repairReferences.js';
 import {
+  nrpIntegrationMapsGateContext,
+  nrpIntegrationMapsSection,
+  readNrpIntegrationMaps,
+  type NrpIntegrationMapsRead,
+} from '/_102035_/l2/agentNewReleasePrompt/helpers/integrationMaps.js';
+import {
   canonicalIntegrationFitFileForProject,
   integrationFitFile,
   pipelineJsonFileForProject,
@@ -158,7 +164,8 @@ export async function beforeNrpGateStep(
       }];
     }
     const siblingSystems = await readGateSiblingSystems(cursor.moduleName);
-    const issues = gateIssues(baseArtifacts, merged, siblingSystems);
+    const maps = await readGateIntegrationMaps(cursor, baseArtifacts, merged);
+    const issues = gateIssues(baseArtifacts, merged, siblingSystems, maps);
     const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
     if (decision.action === 'write') {
       if (!cursor.stat && cursor.triage.artifacts.some(kind => NRP_STAT_KINDS.includes(kind))) {
@@ -187,7 +194,7 @@ export async function beforeNrpGateStep(
             artifacts,
             applied: cursor.applied,
             notes: [...fix.notes, ...statNotes(cursor.stat)],
-            issues: changed ? gateIssues(baseArtifacts, artifacts, siblingSystems) : issues,
+            issues: changed ? gateIssues(baseArtifacts, artifacts, siblingSystems, maps) : issues,
             allowWrite: true,
             modelCalls: cursor.modelCalls,
             repairRounds: cursor.repaired,
@@ -229,7 +236,7 @@ export async function beforeNrpGateStep(
       hookSequential,
       parentStepId: parentStep.stepId,
       systemPrompt: NRP_REPAIR_SYSTEM_PROMPT,
-      humanPrompt: repairHumanPrompt(cursor, baseArtifacts, siblingSystems),
+      humanPrompt: repairHumanPrompt(cursor, baseArtifacts, siblingSystems, maps),
       tools: [tool],
       toolChoice: { type: 'function', function: { name: tool.function.name } },
     }];
@@ -268,7 +275,8 @@ export async function afterNrpGateStep(
       ];
     }
     const siblingSystems = await readGateSiblingSystems(cursor.moduleName);
-    const issues = gateIssues(baseArtifacts, merged, siblingSystems);
+    const maps = await readGateIntegrationMaps(cursor, baseArtifacts, merged);
+    const issues = gateIssues(baseArtifacts, merged, siblingSystems, maps);
     const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
     if (decision.action !== 'repair' || !decision.kind) return [];
     const marks = applyNrpMechanical(baseArtifacts, cursor.triage.mechanical).textMarks;
@@ -380,7 +388,8 @@ async function citeRepairRefusal(step: mls.msg.AIAgentStep, error: unknown): Pro
     const info = pipelineJsonFileForProject(project, cursor.moduleName, 'newReleasePrompt-refused');
     const baseArtifacts = await loadNrpArtifacts(cursor.moduleName);
     const siblingSystems = await readGateSiblingSystems(cursor.moduleName);
-    const citation = await recordNrpTriageRefusal(info, error.message, error.raw, writeJson, repairHumanPrompt(cursor, baseArtifacts, siblingSystems));
+    const maps = await readGateIntegrationMaps(cursor, baseArtifacts, overlayNrpEdits(baseArtifacts, cursor.applied));
+    const citation = await recordNrpTriageRefusal(info, error.message, error.raw, writeJson, repairHumanPrompt(cursor, baseArtifacts, siblingSystems, maps));
     return new NrpEditRefusal(`${error.message} See ${citation}.`, error.raw);
   } catch (writeError) {
     console.error('[agentNewReleasePrompt] gate40 could not record the refused response', writeError);
@@ -393,9 +402,10 @@ export function repairHumanPrompt(
   cursor: NrpGateCursor,
   baseArtifacts: NrpModuleArtifacts,
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
+  maps?: NrpIntegrationMapsRead,
 ): string {
   const merged = overlayNrpEdits(baseArtifacts, cursor.applied);
-  const issues = gateIssues(baseArtifacts, merged, siblingSystems);
+  const issues = gateIssues(baseArtifacts, merged, siblingSystems, maps);
   const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
   if (!decision.kind) return '';
   const marks = applyNrpMechanical(baseArtifacts, cursor.triage.mechanical).textMarks;
@@ -413,6 +423,7 @@ export function repairHumanPrompt(
     shape,
     earlierLines(cursor.repaired, decision.kind),
     nrpRepairReferenceLines(merged, issues, decision.kind, cursor.triage.newIds ?? []),
+    decision.kind === 'integration' ? nrpIntegrationMapsSection(merged, cursor.request, maps) : '',
   );
 }
 
@@ -490,13 +501,31 @@ async function readGateSiblingSystems(moduleName: string): Promise<Ns5Integratio
   return read.groups.flatMap(group => group.systems);
 }
 
+/**
+ * l4_p4_284 s6: the siblings of the `maps` check, read in the hook and only when the triage edits the integration file.
+ * Absent for any other New Release: the gate then checks the form of `maps` as before. The siblings come from the one
+ * read, so the gate and the prompt of a round see the same L4.
+ */
+async function readGateIntegrationMaps(
+  cursor: NrpGateCursor,
+  base: NrpModuleArtifacts,
+  merged: NrpModuleArtifacts,
+): Promise<NrpIntegrationMapsRead | undefined> {
+  if (!cursor.triage.artifacts.includes('integration')) return undefined;
+  return readNrpIntegrationMaps(cursor.moduleName, cursor.request, [base, merged]);
+}
+
 function gateIssues(
   base: NrpModuleArtifacts,
   merged: NrpModuleArtifacts,
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
+  maps?: NrpIntegrationMapsRead,
 ): NrpGateIssue[] {
   const kinds = NRP_ARTIFACT_KINDS;
-  return classifyNrpGateIssues(checkNrpGates(base, kinds, siblingSystems), checkNrpGates(merged, kinds, siblingSystems));
+  return classifyNrpGateIssues(
+    checkNrpGates(base, kinds, siblingSystems, undefined, nrpIntegrationMapsGateContext(base, maps)),
+    checkNrpGates(merged, kinds, siblingSystems, undefined, nrpIntegrationMapsGateContext(merged, maps)),
+  );
 }
 
 function readCursor(prompt: string, project: number): NrpGateCursor {

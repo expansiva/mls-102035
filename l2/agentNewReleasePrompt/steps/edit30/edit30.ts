@@ -27,6 +27,7 @@ import {
 import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
+import { nrpIntegrationMapsSection, readNrpIntegrationMaps } from '/_102035_/l2/agentNewReleasePrompt/helpers/integrationMaps.js';
 import {
   NRP_ARTIFACT_KINDS,
   type NrpArtifactKind,
@@ -142,6 +143,7 @@ export function buildNrpEditHumanPrompt(
   editErrors: readonly string[] = [],
   reference: NrpEditFile | null = null,
   occupied: readonly NrpEditFile[] | null = null,
+  mapsSection = '',
 ): string {
   const marked = textMarks.filter(mark => mark.kind === kind);
   const lines = [
@@ -163,6 +165,7 @@ export function buildNrpEditHumanPrompt(
     lines.push(nrpOccupiedSignatureBlock(occupied ?? files));
   }
   if (kind === 'integration') lines.push(NRP_INTEGRATION_SHAPE);
+  if (kind === 'integration' && mapsSection) lines.push(mapsSection);
   if (kind === 'ontology') lines.push(`${NRP_LIFECYCLE_INTRO}\n${NS5_LIFECYCLE_FORM}`);
   if (kind === 'journeys') lines.push(NS5_STEP_WRITES_FORM);
   if (kind === 'workflows') lines.push(NS5_WORKFLOW_RECEIVES_FORM, NRP_WORKFLOW_EFFECTS_SHAPE);
@@ -1056,6 +1059,7 @@ export async function beforeNrpEditStep(
     const occupied = kind === 'journeys'
       ? edited.artifacts.journeys.map(journey => ({ id: journey.journeyId, artifact: journey }))
       : null;
+    const mapsSection = kind === 'integration' ? await integrationMapsSection(parsed.moduleName, parsed.request, edited.artifacts) : '';
     return [{
       type: 'prompt_ready',
       args: String(step.prompt || ''),
@@ -1066,7 +1070,7 @@ export async function beforeNrpEditStep(
       parentStepId: parentStep.stepId,
       systemPrompt: NRP_EDIT_SYSTEM_PROMPT,
       humanPrompt: buildNrpEditHumanPrompt(
-        parsed.request, parsed.order.triage, kind, scope.files, edited.textMarks, scope.creates, parsed.order.editErrors || [], reference, occupied,
+        parsed.request, parsed.order.triage, kind, scope.files, edited.textMarks, scope.creates, parsed.order.editErrors || [], reference, occupied, mapsSection,
       ),
       tools: [tool],
       toolChoice: { type: 'function', function: { name: tool.function.name } },
@@ -1074,6 +1078,19 @@ export async function beforeNrpEditStep(
   } catch (error) {
     console.error('[agentNewReleasePrompt] edit30 prompt failed', error);
     return [fail(context, parentStep, step, hookSequential, error)];
+  }
+}
+
+/**
+ * l4_p4_284: the two lists of the `maps` of an arrival from a sibling, for the integration edit. The lists are an aid to the
+ * prompt: a read that fails is logged and the prompt goes out without them; the gate of gate40 stays the judge of the paths.
+ */
+async function integrationMapsSection(moduleName: string, request: string, artifacts: NrpModuleArtifacts): Promise<string> {
+  try {
+    return nrpIntegrationMapsSection(artifacts, request, await readNrpIntegrationMaps(moduleName, request, [artifacts]));
+  } catch (error) {
+    console.error('[agentNewReleasePrompt] edit30 could not read the siblings for the maps lists', error);
+    return '';
   }
 }
 
