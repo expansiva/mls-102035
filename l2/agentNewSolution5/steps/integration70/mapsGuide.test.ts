@@ -84,6 +84,7 @@ void test('the guide of a consumer: its required fields and the records the prod
   const fields = guide.needs.map(need => need.field);
   assert.ok(fields.includes('Titulo.pagadorId') && fields.includes('Titulo.vencimento') && fields.includes('Titulo.details.valor'));
   assert.deepEqual(fields, [...fields].sort());
+  assert.equal(fields.some(field => field.startsWith('Pagador.')), false, 'a role gives no need of its own');
   const comanda = guide.records.find(record => record.moduleName === 'comandaRestaurante' && record.event === 'comandaFechada');
   assert.ok(comanda);
   assert.equal(comanda.entityId, 'Tab');
@@ -109,16 +110,17 @@ void test('the guide has no section when nothing is to be filled, and says (none
   assert.match(formatIntegrationMapsGuide(guide), /\(none\)\n`from` is empty/);
 });
 
-void test('an arrival of the previous draft that creates an entity adds its required fields to the list', () => {
-  const draft = [{
+void test('an arrival of the previous draft that creates an entity adds its required fields to the list; a role adds none', () => {
+  const arrival = (entityId: string) => [{
     id: 'comandaFechada', kind: 'event', from: 'comandaRestaurante', description: 'x', entityRefs: [],
-    entityEffects: [{ entityId: 'Pagador', effects: ['create', 'update'] }],
+    entityEffects: [{ entityId, effects: ['create', 'update'] }],
   }] as Ns5IntegrationItem[];
-  const without = guideOf('financeiro', ['comandaRestaurante'], ['Titulo']);
-  const withDraft = guideOf('financeiro', ['comandaRestaurante'], ['Titulo'], draft);
-  assert.ok(without && withDraft);
-  assert.equal(without.needs.some(need => need.field.startsWith('Pagador.')), false);
-  assert.equal(withDraft.needs.some(need => need.field.startsWith('Pagador.')), true);
+  const without = guideOf('financeiro', ['comandaRestaurante'], []);
+  const withDraft = guideOf('financeiro', ['comandaRestaurante'], [], arrival('Titulo'));
+  assert.equal(without, null, 'no entity an arrival creates');
+  assert.ok(withDraft);
+  assert.equal(withDraft.needs.some(need => need.field.startsWith('Titulo.')), true);
+  assert.equal(guideOf('financeiro', ['comandaRestaurante'], [], arrival('Pagador')), null, 'a role is the MDM record: no need of its own');
 });
 
 void test('normalize keeps maps in both forms of the arrival, and leaves none behind when the model sent none', () => {

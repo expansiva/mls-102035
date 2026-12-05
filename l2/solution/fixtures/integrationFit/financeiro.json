@@ -41,14 +41,6 @@
           {
             "field": "Titulo.details.valor",
             "from": "Tab.details.total"
-          },
-          {
-            "field": "Pagador.details.identification.name",
-            "from": ""
-          },
-          {
-            "field": "Pagador.details.identification.countryCode",
-            "from": ""
           }
         ]
       },
@@ -89,14 +81,6 @@
           {
             "field": "Titulo.details.valor",
             "from": "MonthlyFee.details.value"
-          },
-          {
-            "field": "Pagador.details.identification.name",
-            "from": ""
-          },
-          {
-            "field": "Pagador.details.identification.countryCode",
-            "from": ""
           }
         ]
       },
@@ -137,14 +121,6 @@
           {
             "field": "Titulo.details.valor",
             "from": "OrdenServicio.details.valorPresupuesto"
-          },
-          {
-            "field": "Pagador.details.identification.name",
-            "from": ""
-          },
-          {
-            "field": "Pagador.details.identification.countryCode",
-            "from": ""
           }
         ]
       }

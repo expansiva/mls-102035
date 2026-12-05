@@ -146,13 +146,13 @@ void test('financeiro: the needs are the required, not derived, not system-fille
   const report = fit('financeiro');
   for (const key of ['comandaRestaurante.comandaFechada', 'mensalidadesAcademia.mensalidadeGerada', 'ordenServicio.ordenEntregada']) {
     assert.deepEqual(row(report, key).needs.map(need => need.field), [
-      'Pagador.details.identification.countryCode',
-      'Pagador.details.identification.name',
       'Titulo.details.valor',
       'Titulo.origem',
       'Titulo.pagadorId',
       'Titulo.vencimento',
     ]);
+    // The arrival also creates Pagador, a role: it is the MDM record and gives no need of its own (Titulo.pagadorId points at it).
+    assert.equal(row(report, key).needs.some(need => need.field.startsWith('Pagador.')), false);
   }
   assert.deepEqual(report.asConsumer.map(item => item.key), [
     'comandaRestaurante.comandaFechada',
@@ -227,8 +227,6 @@ void test('as producer: the consumers of each event, with the fields still unmet
     moduleName: 'financeiro',
     inboundId: 'comandaFechada',
     unmet: [
-      'Pagador.details.identification.countryCode',
-      'Pagador.details.identification.name',
       'Titulo.origem',
       'Titulo.pagadorId',
       'Titulo.vencimento',

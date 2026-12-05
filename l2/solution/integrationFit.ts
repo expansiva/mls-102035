@@ -145,6 +145,8 @@ function walkRequired(fields: Ns5OntologyFieldsV3 | undefined, parent: string, e
 /**
  * The fields the arrival has to fill: required, not `derived`, not `filledBy: 'system'`, leaf of each entity it creates.
  * Only an ontology v3 entity is read; an older flat entity gives no need.
+ * A `role` the arrival creates gives no need of its own: it is the MDM record, and what points at it is the foreign
+ * key of a sibling entity, which is already a need. (Known gap: an arrival that creates ONLY a role has no person need.)
  */
 function requiredNeeds(inbound: Ns5IntegrationItem, entities: readonly Ns5OntologyAnyEntity[]): NeedSpec[] {
   const created = ns5ArrivalEffects(inbound, 'inbound')
@@ -164,7 +166,7 @@ export function requiredNeedsOfEntities(entityIds: readonly string[], entities: 
     if (seen.has(entityId)) continue;
     seen.add(entityId);
     const entity = entities.find(item => item.entityId === entityId);
-    if (!entity || !isNs5OntologyEntityV3(entity)) continue;
+    if (!entity || !isNs5OntologyEntityV3(entity) || entity.kind === 'role') continue;
     walkRequired(entity.record.fields, '', entity.entityId, out);
   }
   const unique = new Map<string, NeedSpec>();
