@@ -1,7 +1,7 @@
 {
  "note": "Frozen copies of the L4 of mls-102047/l4/<module>, byte for byte (cp, cmp and md5 checked on 2026-12-06). Each fixture file is the source file name plus a .txt suffix, so no typecheck glob reads it. pipeline/, pool/ and tobe/ are not part of the base module and were not copied.",
  "source": "mls-102047/l4 (its own git repo)",
- "sourceCommit": "2193dbf1",
+ "sourceCommit": "31ed0a1f",
  "moduleStates": {
   "inscricaoEvento": "HEAD of mls-102047 = 2193dbf1 (l4_p4_293: the process promoteFirstWaitlisted, last commit of the module); working tree clean",
   "locacaoEquipamentos": "HEAD of mls-102047 (2193dbf1); last commit of the module ab6958f0; working tree clean",
