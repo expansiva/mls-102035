@@ -64,7 +64,11 @@ export interface Ns5OracleSources {
    * when that map still has keys.
    */
   liftedAggregateEntities?: string[];
-  /** Sibling modules from the organization registry. I11/I12. */
+  /**
+   * Sibling modules from the organization registry. I11/I12.
+   * l4_p4_300b: its presence says the siblings were loaded (`[]` is a module with no sibling); absent means "siblings unknown",
+   * and then I11 is not calculated, because every inbound from a module would look unpublished (a false warning).
+   */
   siblings?: Ns5SiblingModule[];
   /**
    * l4_p4_300: the L4 each sibling wrote (`l4/<sibling>/integration.defs.ts`), by moduleName; `null` when it has none or could

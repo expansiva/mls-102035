@@ -13,7 +13,7 @@ import { validateNs5Access } from '/_102035_/l2/solution/gates/access60/gate.js'
 import { validateNs5Integration } from '/_102035_/l2/solution/gates/integration70/gate.js';
 import { ns5OntologyEdges, ns5OntologyEntityViews } from '/_102035_/l2/solution/ontologyView.js';
 import { ns5RuleRecord } from '/_102035_/l2/solution/rulesView.js';
-import { artifactForOraclePath, runCandidateOracle, type CandidateModule } from '/_102035_/l2/solution/candidate/moduleVerification.js';
+import { artifactForOraclePath, oracleI11NotCheckedNote, runCandidateOracle, type CandidateModule } from '/_102035_/l2/solution/candidate/moduleVerification.js';
 import { deriveOntologyPlan } from '/_102035_/l2/solution/candidate/ontologyPlanDerive.js';
 import { isNs5OntologyV3Version, type Ns5IntegrationExternalSystem, type Ns5OntologyEntityV3, type Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
 import type { NewReleaseOverlaySources, NewReleaseOverlayValidation, NewReleaseValidationIssue, Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
@@ -225,12 +225,17 @@ function validateV3CandidateRun(
     }
     coverage.oracle = result.issues.length
       ? { status: 'error', reason: result.issues[0]?.message }
-      : { status: 'checked' };
+      : { status: 'checked', ...noteOf(oracleI11NotCheckedNote(oracleModule)) };
   }
   return {
     validation: { ok: AREAS.every(area => coverage[area].status === 'checked') && !issues.some(item => item.severity === 'error'), issues, oracle, coverage },
     blame,
   };
+}
+
+/** l4_p4_300b: the oracle ran without siblings, so I11 was not calculated; the coverage says so and stays `checked`. */
+function noteOf(note: string | undefined): { reason?: string } {
+  return note ? { reason: note } : {};
 }
 
 function candidateModule(

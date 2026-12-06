@@ -639,6 +639,8 @@ export function ns5SiblingsWithPublishedEvents(
 }
 
 function checkI11(sources: Ns5OracleSources, warning: IssueFn): void {
+  // l4_p4_300b: no siblings loaded is not "no siblings": without them nothing is known about what a sibling publishes.
+  if (!sources.siblings) return;
   const pending = collectNs5InboundPending(
     sources.integration.inbound,
     sources.module.moduleName,

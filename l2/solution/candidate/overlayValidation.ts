@@ -29,7 +29,7 @@ import {
   type Ns5TobeArtifactPath,
 } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { applyScreenBaseline, screenIssueKey, validateV3Candidate, type CandidateArea, type CandidateCoverage, type ScreenBlame } from '/_102035_/l2/solution/candidate/candidateValidation.js';
-import { artifactForOraclePath, runCandidateOracle, type CandidateModule } from '/_102035_/l2/solution/candidate/moduleVerification.js';
+import { artifactForOraclePath, oracleI11NotCheckedNote, runCandidateOracle, type CandidateModule } from '/_102035_/l2/solution/candidate/moduleVerification.js';
 
 interface GateIssue {
   severity: 'error' | 'warning';
@@ -147,6 +147,9 @@ export async function validateNs5Overlay(
     oracle = result.report;
     if (oracle) {
       checked('oracle');
+      // l4_p4_300b: no siblings here, so I11 was not calculated; the coverage says so and stays `checked`.
+      const note = oracleI11NotCheckedNote(candidate, extras);
+      if (note) coverage.oracle = { status: 'checked', reason: note };
       for (const issue of [...oracle.errors, ...oracle.warnings]) {
         issues.push({
           artifact: artifactForOraclePath(issue.path),

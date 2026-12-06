@@ -8,6 +8,7 @@ import { validateNs5Access } from '/_102035_/l2/solution/gates/access60/gate.js'
 import { validateNs5Integration } from '/_102035_/l2/solution/gates/integration70/gate.js';
 import type { IntegrationMapsGateContext } from '/_102035_/l2/solution/integrationMapsGuide.js';
 import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import { collectNs5InboundPending } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import type { Ns5FinalizeReport, Ns5OracleSources } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import { isNs5OntologyV3Entity, ns5OntologyEdges, ns5OntologyEntityViews, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import { entityShapeIssuesV3 } from '/_102035_/l2/solution/gates/ontology30/entityShapeV3.js';
@@ -200,6 +201,18 @@ export function freshCandidateIssues(issues: readonly CandidateGateIssue[]): Can
 
 export type CandidateOracleExtras = Pick<Ns5OracleSources,
   'journeyDiskFiles' | 'ontologyDiskFiles' | 'liftedAggregateEntities' | 'siblings' | 'platformEventIds'>;
+
+/**
+ * l4_p4_300b: the note an oracle run without siblings carries, so that the missing I11 is not silent. The oracle skips I11 when
+ * `siblings` is absent (see `Ns5OracleSources.siblings`). It goes in the `reason` of the `oracle` coverage, which stays `checked`:
+ * `NewReleaseValidationIssue` has no info severity (a third value breaks the two-value copies under `l2/newRelease/widgets`),
+ * and a note there is neither a warning nor an error. Only when an inbound names a module, the one case I11 would have judged.
+ */
+export function oracleI11NotCheckedNote(artifacts: CandidateModule, extras?: CandidateOracleExtras): string | undefined {
+  if (extras?.siblings) return undefined;
+  if (!collectNs5InboundPending(artifacts.integration.inbound, artifacts.module.moduleName, []).length) return undefined;
+  return 'I11 not checked here: the sibling modules were not read, so what they publish is unknown. finalize80, the New Release gate and the Integration tab check it with the siblings.';
+}
 
 export function runCandidateOracle(artifacts: CandidateModule, extras?: CandidateOracleExtras): CandidateOracleResult {
   try {
