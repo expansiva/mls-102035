@@ -1,0 +1,153 @@
+{
+ "round": 117,
+ "spec": "l4_p4_288",
+ "module": "repoHost",
+ "taskStart": "20261205200913",
+ "extra": false,
+ "levantamento": {
+  "result": "GC",
+  "resultText": "GC — gate40 caiu; nada gravado",
+  "pedido": "publicar evento quando uma RepositoryChange é criada",
+  "kinds": "integration",
+  "tipo": "criar,integrar",
+  "promoted": []
+ },
+ "request": "Publicar um evento quando uma mudança do repositório é registrada (RepositoryChange criado), para que outros módulos do projeto saibam que o repositório mudou. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "integration"
+  ],
+  "targets": [
+   "RepositoryChange"
+  ],
+  "intent": "Publicar um evento de integração quando uma RepositoryChange é criada, para que outros módulos do projeto saibam que o repositório mudou.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "o evento se chama repositoryChangeCreated e carrega os dados da RepositoryChange criada"
+  ],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "repositoryChangeCreated",
+    "kind": "event",
+    "owner": "integration"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "b46c9814",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "integration"
+     ],
+     "targets": [
+      "RepositoryChange"
+     ],
+     "intent": "Publicar um evento de integração quando uma RepositoryChange é criada, para que outros módulos do projeto saibam que o repositório mudou.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "o evento se chama repositoryChangeCreated e carrega os dados da RepositoryChange criada"
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "repositoryChangeCreated",
+       "kind": "event",
+       "owner": "integration"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Repair integration"
+  },
+  {
+   "stepId": 12,
+   "title": "Repair integration",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "integration"
+     ],
+     "targets": [
+      "RepositoryChange"
+     ],
+     "intent": "Publicar um evento de integração quando uma RepositoryChange é criada, para que outros módulos do projeto saibam que o repositório mudou.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "o evento se chama repositoryChangeCreated e carrega os dados da RepositoryChange criada"
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "repositoryChangeCreated",
+       "kind": "event",
+       "owner": "integration"
+      }
+     ]
+    },
+    "repaired": [
+     {
+      "kind": "integration",
+      "keys": [
+       "integration\u0000NRP_GATE_FAILED\u0000$"
+      ],
+      "lines": [
+       "NRP_GATE_FAILED $: Cannot read properties of undefined (reading 'forEach')"
+      ]
+     }
+    ],
+    "modelCalls": 3
+   },
+   "recordedNext": "Verification failed"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "stop": {
+   "reason": "Repair of integration left the same errors. Nothing was written.",
+   "issues": [
+    {
+     "kind": "integration",
+     "code": "NRP_GATE_FAILED",
+     "path": "$",
+     "baseline": null
+    },
+    {
+     "kind": "coherence",
+     "code": "NRP_FINALIZE_FAILED",
+     "path": "$",
+     "baseline": null
+    }
+   ],
+   "repairRounds": {
+    "integration": 1
+   }
+  }
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "repoHost@b46c9814",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

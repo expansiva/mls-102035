@@ -1,0 +1,170 @@
+{
+ "round": 21,
+ "spec": "l4_p4_206",
+ "module": "telegram",
+ "taskStart": "20261130032128",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª; aplicado",
+  "pedido": "o mesmo texto, 5a execução",
+  "kinds": "ontology/entidades,integration,rules",
+  "tipo": "alterar",
+  "promoted": [
+   "806de562"
+  ]
+ },
+ "request": "In the bot delivery status, the last delivery error shown to the company admin is Telegram's error text with the opened bot's access key removed from it; nothing else is removed. Three places must say exactly this and no more: the description of the field lastDeliveryError of TelegramDeliveryStatus, the description of the Telegram delivery-status operation in the integration, and the rule deliveryStatusAdminOnly. None of them asks to remove the secret for incoming messages: that secret is kept by the platform, the module never reads it, Telegram's error text does not carry it, and there is no check for it. The sentence that the delivery status never exposes the access key or the secret stays true as written. Nothing structural changes: no field, entity, rule, journey or operation is added, removed or renamed, and the delivery-status operation keeps its name, direction, input and output.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "integration",
+   "rules"
+  ],
+  "targets": [
+   "TelegramDeliveryStatus",
+   "lastDeliveryError",
+   "deliveryStatusAdminOnly"
+  ],
+  "intent": "Update only the descriptions of TelegramDeliveryStatus.lastDeliveryError, the existing Telegram delivery-status operation, and deliveryStatusAdminOnly to specify that the last delivery error shown to the company admin is Telegram’s error text with only the opened bot’s access key removed, without adding any check or removal for the incoming-message secret, while preserving the existing non-exposure sentence and all structural definitions, including the operation’s name, direction, input, and output.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "a86a8943",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 15,
+   "title": "Verify the edit",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "integration",
+      "rules"
+     ],
+     "targets": [
+      "TelegramDeliveryStatus",
+      "lastDeliveryError",
+      "deliveryStatusAdminOnly"
+     ],
+     "intent": "Update only the descriptions of TelegramDeliveryStatus.lastDeliveryError, the existing Telegram delivery-status operation, and deliveryStatusAdminOnly to specify that the last delivery error shown to the company admin is Telegram’s error text with only the opened bot’s access key removed, without adding any check or removal for the incoming-message secret, while preserving the existing non-exposure sentence and all structural definitions, including the operation’s name, direction, input, and output.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 4
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/TelegramDeliveryStatus.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/registerBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/checkAndActivateBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/reviewAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "806de562",
+  "identical": false,
+  "differing": [
+   "journeys/registerBot.defs.ts",
+   "journeys/checkAndActivateBot.defs.ts",
+   "journeys/reviewAudit.defs.ts"
+  ]
+ },
+ "mergedHash": {
+  "module.defs.ts": "88b8e3d37015d319e82b92aa2ba93b97c96fbd62",
+  "journeys/index.defs.ts": "d82414767bb0dae9f18a6a588ba6fd83ec3570b2",
+  "ontology/index.defs.ts": "e84d09ca1d48582a2bcb8b3b8ac3155c40abcf40",
+  "rules.defs.ts": "9f755382b5c39d10e3cd23ec67486d5e3c678170",
+  "workflows.defs.ts": "efa7b57e2e3364989495d360d42b50c7156b660e",
+  "access.defs.ts": "182c3f0e888b7a445e94aa467bf2ba57b447f17c",
+  "integration.defs.ts": "b181bd1ad0ba8ff06fefd954ec828db1b3096635",
+  "journeys/registerBot.defs.ts": "6da7ea245f870c9e93742170aa768b3f4c712e21",
+  "journeys/checkAndActivateBot.defs.ts": "5bd39aa982c70424ad1e4b78399fd8ce7c2c1a10",
+  "journeys/pauseBot.defs.ts": "733761563ff1a47a0d814e70f569c091c6cf8b3b",
+  "journeys/resumeBot.defs.ts": "696ea067476bbec966c4e934fbf968348e1c74cf",
+  "journeys/changeBotAgent.defs.ts": "92fe61669027f6ac4ac1633ac925ed0a453bdd73",
+  "journeys/deactivateBot.defs.ts": "f1f91c70c0d52cefd763ce64d884f235dd5427b7",
+  "journeys/blockConversation.defs.ts": "159704912bb1780c0202ddc782c7db96e8124303",
+  "journeys/unblockConversation.defs.ts": "3276950c5db97e8447bbb799f658b487ac0605fb",
+  "journeys/reviewConversations.defs.ts": "97d72e45600ba3a431a824d4352dd763d27fa889",
+  "journeys/reviewAudit.defs.ts": "a601c51db80e8b5f69c8f27b2b13793759e7561a",
+  "journeys/changeBotAccessKey.defs.ts": "7fcb5a48a0c2998f199379476972786f2a237c4f",
+  "journeys/viewBotDeliveryStatus.defs.ts": "2cf7d5ef9367ef44a7833ea5c9baa050bb6fa2bd",
+  "ontology/TelegramBot.defs.ts": "e5e4cbd8b73006232407632659c99c95f22cfa2a",
+  "ontology/TelegramConversation.defs.ts": "b485dd1046d116269ec82aa1cad7c6eb80b230e4",
+  "ontology/MessageAudit.defs.ts": "dc2e31bde31944666b073c954105fd3a8a33156e",
+  "ontology/CmAgent.defs.ts": "01f69c8d6b42481bc861164cc45bbc87b741fd40",
+  "ontology/TelegramDeliveryStatus.defs.ts": "4e379aab7c2c26297b7070c30c867cb2e40177ec"
+ },
+ "base": "telegram@a86a8943",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

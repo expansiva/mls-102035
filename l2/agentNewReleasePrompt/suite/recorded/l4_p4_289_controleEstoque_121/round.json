@@ -1,0 +1,57 @@
+{
+ "round": 121,
+ "spec": "l4_p4_289",
+ "module": "controleEstoque",
+ "taskStart": "20261206042205",
+ "extra": false,
+ "levantamento": {
+  "result": "RE",
+  "resultText": "RE — edit de ontologia recusado ('Edited ontology file entradaEstoqueRegistrada has the wrong shape'); integration passou",
+  "pedido": "o mesmo, request revisado (com 87a2762)",
+  "kinds": "integration,ontology/entidades",
+  "tipo": "alterar,remover",
+  "promoted": []
+ },
+ "request": "Duas correções. 1) A chegada da entrada de estoque vinda do compras só cria a movimentação de entrada (StockMovement); ela não atualiza o produto, porque o saldo atual e o abaixo do mínimo do produto já são calculados na leitura a partir das movimentações: tirar o Product dos efeitos dessa chegada e tirar da descrição a frase de que ela atualiza o saldo. 2) O tipo da movimentação (StockMovement.movementType) é preenchido pelo sistema e nunca informado pela pessoa: marcar filledBy system na entidade. Nada mais muda; o maps da chegada fica como está.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "integration",
+   "ontology"
+  ],
+  "targets": [
+   "entradaEstoqueRegistrada",
+   "StockMovement",
+   "movementType"
+  ],
+  "intent": "Na chegada entradaEstoqueRegistrada vinda do compras, remover Product dos efeitos (mantendo apenas a criação da StockMovement) e remover da descrição a frase de que ela atualiza o saldo; marcar o campo movementType de StockMovement como preenchido pelo sistema (filledBy system).",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "be0a9c0a",
+ "refusals": [
+  {
+   "stepId": 11,
+   "title": "Edit ontology",
+   "message": "Edited ontology file entradaEstoqueRegistrada has the wrong shape. See l4/controleEstoque/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  {
+   "stepId": 12,
+   "title": "Edit ontology",
+   "message": "Edited ontology file entradaEstoqueRegistrada has the wrong shape. See l4/controleEstoque/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [],
+ "recorded": {
+  "taskStatus": "failed"
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "controleEstoque@be0a9c0a",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

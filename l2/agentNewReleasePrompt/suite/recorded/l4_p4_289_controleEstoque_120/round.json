@@ -1,0 +1,56 @@
+{
+ "round": 120,
+ "spec": "l4_p4_289",
+ "module": "controleEstoque",
+ "taskStart": "20261206040814",
+ "extra": false,
+ "levantamento": {
+  "result": "RE",
+  "resultText": "RE — edit recusado 2× ('expected does not match … /inbound/0/entityEffects')",
+  "pedido": "chegada do compras só cria StockMovement; movementType filledBy system",
+  "kinds": "integration,ontology/entidades",
+  "tipo": "alterar,remover",
+  "promoted": []
+ },
+ "request": "Duas correções. 1) A chegada da entrada de estoque vinda do compras só cria a movimentação de entrada (StockMovement); ela não atualiza o produto, porque o saldo atual e o abaixo do mínimo do produto já são calculados na leitura a partir das movimentações: tirar o Product dos efeitos dessa chegada e tirar da descrição a frase de que ela atualiza o saldo. 2) O tipo da movimentação (StockMovement.movementType) é preenchido pelo sistema e nunca informado pela pessoa (filledBy system): na chegada do compras é entrada. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "integration",
+   "ontology"
+  ],
+  "targets": [
+   "entradaEstoqueRegistrada",
+   "movementType"
+  ],
+  "intent": "No evento de integração entradaEstoqueRegistrada, remover Product dos efeitos e remover da descrição a frase sobre atualizar o saldo, deixando a chegada do compras criar apenas a movimentação de entrada; e definir StockMovement.movementType como preenchido pelo sistema (filledBy system), com valor 'entry' na chegada vinda do compras.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "be0a9c0a",
+ "refusals": [
+  {
+   "stepId": 9,
+   "title": "Edit integration",
+   "message": "expected does not match the current value at /inbound/0/entityEffects. See l4/controleEstoque/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  {
+   "stepId": 10,
+   "title": "Edit integration",
+   "message": "expected does not match the current value at /inbound/0/entityEffects. See l4/controleEstoque/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [],
+ "recorded": {
+  "taskStatus": "failed"
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "controleEstoque@be0a9c0a",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

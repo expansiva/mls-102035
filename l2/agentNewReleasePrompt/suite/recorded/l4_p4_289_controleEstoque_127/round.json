@@ -1,0 +1,256 @@
+{
+ "round": 127,
+ "spec": "l4_p4_289",
+ "module": "controleEstoque",
+ "taskStart": "20261206080013",
+ "extra": true,
+ "levantamento": null,
+ "request": "Duas correções. 1) A chegada da entrada de estoque vinda do compras só cria a movimentação de entrada (StockMovement); ela não atualiza o produto, porque o saldo atual e o abaixo do mínimo do produto já são calculados na leitura a partir das movimentações: tirar o Product dos efeitos dessa chegada e tirar da descrição a frase de que ela atualiza o saldo. 2) O tipo da movimentação (StockMovement.movementType) é preenchido pelo sistema e nunca informado pela pessoa: marcar filledBy system na entidade. Nada mais muda; o maps da chegada fica como está.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "integration"
+  ],
+  "targets": [
+   "entradaEstoqueRegistrada",
+   "StockMovement",
+   "movementType"
+  ],
+  "intent": "Remover o Product dos efeitos e da frase de atualização de saldo na descrição da chegada da entrada de estoque (evento entradaEstoqueRegistrada), mantendo apenas a criação da StockMovement e o maps como está; e marcar o campo StockMovement.movementType como preenchido pelo sistema (filledBy system).",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": null,
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "integration"
+     ],
+     "targets": [
+      "entradaEstoqueRegistrada",
+      "StockMovement",
+      "movementType"
+     ],
+     "intent": "Remover o Product dos efeitos e da frase de atualização de saldo na descrição da chegada da entrada de estoque (evento entradaEstoqueRegistrada), mantendo apenas a criação da StockMovement e o maps como está; e marcar o campo StockMovement.movementType como preenchido pelo sistema (filledBy system).",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Repair integration"
+  },
+  {
+   "stepId": 14,
+   "title": "Repair integration",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "integration"
+     ],
+     "targets": [
+      "entradaEstoqueRegistrada",
+      "StockMovement",
+      "movementType"
+     ],
+     "intent": "Remover o Product dos efeitos e da frase de atualização de saldo na descrição da chegada da entrada de estoque (evento entradaEstoqueRegistrada), mantendo apenas a criação da StockMovement e o maps como está; e marcar o campo StockMovement.movementType como preenchido pelo sistema (filledBy system).",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [
+     {
+      "kind": "integration",
+      "keys": [
+       "integration\u0000NS5_INTEGRATION_MAPS_FIELD\u0000inbound[0].maps[1].field"
+      ],
+      "lines": [
+       "NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[1].field: maps field StockMovement.movementType is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform. Use a field listed as required."
+      ]
+     }
+    ],
+    "modelCalls": 4
+   },
+   "recordedNext": "Judge statistics"
+  },
+  {
+   "stepId": 15,
+   "title": "Judge statistics",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "integration"
+     ],
+     "targets": [
+      "entradaEstoqueRegistrada",
+      "StockMovement",
+      "movementType"
+     ],
+     "intent": "Remover o Product dos efeitos e da frase de atualização de saldo na descrição da chegada da entrada de estoque (evento entradaEstoqueRegistrada), mantendo apenas a criação da StockMovement e o maps como está; e marcar o campo StockMovement.movementType como preenchido pelo sistema (filledBy system).",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [
+     {
+      "kind": "integration",
+      "keys": [
+       "integration\u0000NS5_INTEGRATION_MAPS_FIELD\u0000inbound[0].maps[1].field"
+      ],
+      "lines": [
+       "NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[1].field: maps field StockMovement.movementType is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform. Use a field listed as required."
+      ]
+     }
+    ],
+    "modelCalls": 4,
+    "stat": {
+     "phase": "ask",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Repair integration"
+  },
+  {
+   "stepId": 16,
+   "title": "Repair integration",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "integration"
+     ],
+     "targets": [
+      "entradaEstoqueRegistrada",
+      "StockMovement",
+      "movementType"
+     ],
+     "intent": "Remover o Product dos efeitos e da frase de atualização de saldo na descrição da chegada da entrada de estoque (evento entradaEstoqueRegistrada), mantendo apenas a criação da StockMovement e o maps como está; e marcar o campo StockMovement.movementType como preenchido pelo sistema (filledBy system).",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [
+     {
+      "kind": "integration",
+      "keys": [
+       "integration\u0000NS5_INTEGRATION_MAPS_FIELD\u0000inbound[0].maps[1].field"
+      ],
+      "lines": [
+       "NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[1].field: maps field StockMovement.movementType is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform. Use a field listed as required."
+      ]
+     }
+    ],
+    "modelCalls": 5,
+    "stat": {
+     "phase": "done",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/StockMovement.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "8521732c",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "ee2c05f097bb424dfad6861209c13aac413f4832",
+  "journeys/index.defs.ts": "611b9bde7eaca0dcf9ea39053b3649e456891268",
+  "ontology/index.defs.ts": "86f7e3aaab622194a42e762bf75b6a610e7eddab",
+  "rules.defs.ts": "c8c494fa4600b8ff3b2bdc397f6a1d3a607ec197",
+  "workflows.defs.ts": "9da2b78164b75bb4f6362b10b113801b421103c8",
+  "access.defs.ts": "53818fb80d825aa8be24d05e2f0c63a29be42c89",
+  "integration.defs.ts": "89f4c71a2d0ec7f515400a5fa8964dbe9ca70649",
+  "journeys/cadastrarProduto.defs.ts": "8294f2818ca84a8583416a05f2e5e3945186bb7b",
+  "journeys/registrarEntrada.defs.ts": "064a1de030d37cdaf290912b2e5184137daad8ab",
+  "journeys/registrarSaida.defs.ts": "b9e043253e52c3a0141a4f5e3040f6083355c433",
+  "journeys/consultarSaldoProduto.defs.ts": "bda2ff929cfa1588fff583c2871d3cba4dea46ea",
+  "journeys/atenderAvisoEstoqueMinimo.defs.ts": "1c1768fa9db5cd8857b869abee1d44016ac35317",
+  "ontology/Product.defs.ts": "336fb10ee25f90b574d7ab54d4253c44443ddc5b",
+  "ontology/StockMovement.defs.ts": "3c44ec18720db2cc426f00cee0d0c7a1a696fab4"
+ },
+ "base": "controleEstoque@8ea6617f",
+ "baseHow": "parent of the promoted commit"
+}

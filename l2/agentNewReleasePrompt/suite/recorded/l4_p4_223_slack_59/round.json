@@ -1,0 +1,144 @@
+{
+ "round": 59,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130093536",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou",
+  "pedido": "10f: subtypes; notText",
+  "kinds": "workflows",
+  "tipo": "alterar",
+  "promoted": [
+   "4eb834d9"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts of the process receiveSlackMessage, of its task and of the arrival in the integration only; no field, rule, task or process is added or removed. (1) A notice from Slack is a new message written by a person only when all of this holds: it is a message of a direct conversation; it has no subtype, or its subtype is file_share, me_message or thread_broadcast; it carries no bot identifier; and it carries the Slack conversation, the Slack account of the author and the ts. Every other notice is ignored, acknowledged with nothing recorded and nothing delivered: the subtypes message_changed, message_deleted, message_replied and bot_message and any other subtype; any notice that carries a bot identifier or whose author is the bot's own Slack account; a notice marked as hidden; and a notice with no Slack conversation, no author account or no ts. (2) A new message written by a person is text when its text is not empty; the text is carried and anything else in the message, such as files, is left out. When its text is empty it is not text: it is not delivered to the cm and it is recorded as refused with the reason code notText. (3) The occurrence of the process is never without a title: it is titled by the identification label of the conversation, or by the name of the person kept on the conversation when there is no identification; when the conversation has neither, by the words \"Slack message from\" followed by the Slack account of the author; and an arrival refused before any conversation exists, because there is no bot that is not deactivated, is titled \"Slack message refused\".",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows",
+   "integration"
+  ],
+  "targets": [
+   "receiveSlackMessage",
+   "deliverToCm"
+  ],
+  "intent": "Update only the text of receiveSlackMessage, its deliverToCm task, and the existing slack.messageArrived integration arrival to acknowledge without auditing or forwarding any notice other than a non-hidden direct-conversation message with a conversation, author Slack account, and ts, no bot identifier, an author other than the bot itself, and either no subtype or one of file_share, me_message, or thread_broadcast; for qualifying messages, carry only nonempty text and omit attachments and other content, or refuse and audit empty text as notText without forwarding to the cm; title each process occurrence using the conversation’s identification label, then its stored person name, then “Slack message from” followed by the author’s Slack account, with “Slack message refused” for a noBot refusal before a conversation exists.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "2b2f3ae8",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows",
+      "integration"
+     ],
+     "targets": [
+      "receiveSlackMessage",
+      "deliverToCm"
+     ],
+     "intent": "Update only the text of receiveSlackMessage, its deliverToCm task, and the existing slack.messageArrived integration arrival to acknowledge without auditing or forwarding any notice other than a non-hidden direct-conversation message with a conversation, author Slack account, and ts, no bot identifier, an author other than the bot itself, and either no subtype or one of file_share, me_message, or thread_broadcast; for qualifying messages, carry only nonempty text and omit attachments and other content, or refuse and audit empty text as notText without forwarding to the cm; title each process occurrence using the conversation’s identification label, then its stored person name, then “Slack message from” followed by the author’s Slack account, with “Slack message refused” for a noBot refusal before a conversation exists.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "4eb834d9",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "936ec800894421fada929c16f95de92b738a09bf",
+  "workflows.defs.ts": "9a9cbad7540608d8a44686e2cde9c7df48261e99",
+  "access.defs.ts": "51a53427023d3cacef009325882436e35a63e603",
+  "integration.defs.ts": "8869d70bec494e0f3959cc70e35996188bccfe3e",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "e69f57295d2d5ecba321b73d26c62c1c93a35be9",
+  "ontology/SlackBot.defs.ts": "0a23eda7fb6963c8b215fed31591217b17149ca1",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "edddbd6b719260a9e7bf80bb3c307f12e629ace1",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@2b2f3ae8",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

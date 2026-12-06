@@ -1,0 +1,132 @@
+{
+ "round": 118,
+ "spec": "l4_p4_293",
+ "module": "hiringPipeline",
+ "taskStart": "20261205201519",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — done; I6 limpo",
+  "pedido": "tarefa closeFilledPosition aplica a transição closeWhenFilled",
+  "kinds": "workflows",
+  "tipo": "alterar",
+  "promoted": [
+   "73054708"
+  ]
+ },
+ "request": "A tarefa mecânica closeFilledPosition do processo applicationPipeline deve aplicar a transição closeWhenFilled da JobPosition (effect transition, transitionRef closeWhenFilled), em vez de atualizar a vaga, para que a regra closeWhenHeadcountFilled e o evento de vaga fechada valham. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows"
+  ],
+  "targets": [
+   "closeFilledPosition"
+  ],
+  "intent": "Alterar a tarefa mecânica closeFilledPosition do processo applicationPipeline para aplicar a transição closeWhenFilled da JobPosition (effect transition, transitionRef closeWhenFilled) em vez de atualizar a vaga.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "a0f02046",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows"
+     ],
+     "targets": [
+      "closeFilledPosition"
+     ],
+     "intent": "Alterar a tarefa mecânica closeFilledPosition do processo applicationPipeline para aplicar a transição closeWhenFilled da JobPosition (effect transition, transitionRef closeWhenFilled) em vez de atualizar a vaga.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "73054708",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "f244fde32c8d2be48452a43dbc62f0031c267a3d",
+  "journeys/index.defs.ts": "eb9122d197b891071700bf060a2f90729307db29",
+  "ontology/index.defs.ts": "266fcefdc7e18ffbf2563592eb7ca436bec65269",
+  "rules.defs.ts": "ba5996ede522a2f14f572acd722125040975d21f",
+  "workflows.defs.ts": "15ffad5560617afbc72f0de96278c80de3a3cff3",
+  "access.defs.ts": "91cc82cb26438273d0c3ee275e8e80177dd7bda8",
+  "integration.defs.ts": "3b13410d5c29624f6ec0da533cfdc22270c43f6c",
+  "journeys/openJobPosition.defs.ts": "bd19a437f73fe42063cd9adb49c1daedf2791878",
+  "journeys/registerCandidate.defs.ts": "8b717b3270e5af861235d14fcbaffc58c6a141e2",
+  "journeys/recordApplication.defs.ts": "b821a5c92cf6bcfbdff01f4393b53b4580183b3d",
+  "journeys/advanceApplication.defs.ts": "a67ff1f4b3bbdb0a9c9427878658e9c045695de1",
+  "journeys/rejectApplication.defs.ts": "18143b841ff723cb410e918a637ee6c6c4eb1fbc",
+  "journeys/decideOffer.defs.ts": "e15f3a37b7c340c9f9864537371e2ceaa2137727",
+  "journeys/decideHire.defs.ts": "3fb48a1f72b3b854f43d9e33f429c87ef847aa37",
+  "ontology/Candidate.defs.ts": "1df0ba128a6e3e79d096f2e1c91a5bc697e62577",
+  "ontology/HiringManager.defs.ts": "ac5ffd8173cbaa3ccf81d3cf1cae0389255d1990",
+  "ontology/JobPosition.defs.ts": "e79d613366b9833e25f180f85c5e680988d49c97",
+  "ontology/Application.defs.ts": "d5e4f20cfc5c56f87da90b241ff0424e6fbfaf72"
+ },
+ "base": "hiringPipeline@a0f02046",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

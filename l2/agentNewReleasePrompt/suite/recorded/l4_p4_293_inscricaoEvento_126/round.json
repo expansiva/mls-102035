@@ -1,0 +1,172 @@
+{
+ "round": 126,
+ "spec": "l4_p4_293",
+ "module": "inscricaoEvento",
+ "taskStart": "20261206073506",
+ "extra": false,
+ "levantamento": {
+  "result": "RV",
+  "resultText": "RV — passou de 1ª no agente; typecheck 1 erro ('states' não existe no tipo); fica no tobe",
+  "pedido": "o mesmo processo, reenviado (com 295/296)",
+  "kinds": "workflows",
+  "tipo": "criar",
+  "promoted": []
+ },
+ "request": "Quando um inscrito que ocupava vaga (status active) cancela a inscrição, o primeiro da lista de espera do mesmo evento deve ser promovido automaticamente pela transição promote da Registration. Criar o processo que faz isso: ele começa no cancelamento de uma inscrição ativa e tem uma tarefa mecânica que aplica a transição promote (effect transition, transitionRef promote) no primeiro inscrito em espera. Se não houver ninguém em espera, o processo termina sem fazer nada. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows"
+  ],
+  "targets": [
+   "Registration",
+   "cancel",
+   "promote",
+   "Event"
+  ],
+  "intent": "Criar o processo que inicia no cancelamento de uma inscrição ativa (Registration.cancel) e executa uma tarefa mecânica que aplica a transição promote no primeiro inscrito em espera (waitlisted) do mesmo evento, encerrando sem efeito quando não houver inscrito em espera.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "promoteFirstWaitlistedTask",
+    "kind": "task",
+    "owner": "workflows"
+   },
+   {
+    "id": "promoteFirstWaitlistedStart",
+    "kind": "state",
+    "owner": "workflows"
+   },
+   {
+    "id": "promoteFirstWaitlistedGateway",
+    "kind": "state",
+    "owner": "workflows"
+   },
+   {
+    "id": "promoteFirstWaitlistedEnd",
+    "kind": "state",
+    "owner": "workflows"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "f4ebd199",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows"
+     ],
+     "targets": [
+      "Registration",
+      "cancel",
+      "promote",
+      "Event"
+     ],
+     "intent": "Criar o processo que inicia no cancelamento de uma inscrição ativa (Registration.cancel) e executa uma tarefa mecânica que aplica a transição promote no primeiro inscrito em espera (waitlisted) do mesmo evento, encerrando sem efeito quando não houver inscrito em espera.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "promoteFirstWaitlistedTask",
+       "kind": "task",
+       "owner": "workflows"
+      },
+      {
+       "id": "promoteFirstWaitlistedStart",
+       "kind": "state",
+       "owner": "workflows"
+      },
+      {
+       "id": "promoteFirstWaitlistedGateway",
+       "kind": "state",
+       "owner": "workflows"
+      },
+      {
+       "id": "promoteFirstWaitlistedEnd",
+       "kind": "state",
+       "owner": "workflows"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": null,
+ "mergedHash": {
+  "module.defs.ts": "15caff2bf87e0df1dad8f69544069ece1145ccc9",
+  "journeys/index.defs.ts": "2004a10df2361f0c2dad721a4aff1ff4da3fef37",
+  "ontology/index.defs.ts": "6d67b7709abd37394286af760e15d0c5c8c88271",
+  "rules.defs.ts": "7a8ad82239845adb280e898bbf6bc46faf05faa3",
+  "workflows.defs.ts": "fb1cdb1c46ee97addfdc1e7b3f6ea97039608ab4",
+  "access.defs.ts": "7f8806df691a75d48cd82adfc4f7dc4be3c1f8ac",
+  "integration.defs.ts": "25f039a64e3fce08d4038de562a6a2349817ad4d",
+  "journeys/publishEvent.defs.ts": "c5449ded33678e7dbdd497beb0c45281b0db46c4",
+  "journeys/monitorRegistrations.defs.ts": "cd55e78bc5b2c83536f25028de92dd77b7c4ebea",
+  "journeys/registerForEvent.defs.ts": "8c744fab61dcdb93ded943f3f79fecedf673009b",
+  "journeys/cancelRegistration.defs.ts": "4f0d33113d31a3d4a9281ee0a188eff018dfb11d",
+  "ontology/Registrant.defs.ts": "b6406dd17de7a396bc5395b484ef752d169f9792",
+  "ontology/Event.defs.ts": "627913ac2791513d417ea78822cec5d9261e9ef1",
+  "ontology/Registration.defs.ts": "f31fe559030bd6aa50703d1ddd3edb06c8bc63b6"
+ },
+ "base": "inscricaoEvento@f4ebd199",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

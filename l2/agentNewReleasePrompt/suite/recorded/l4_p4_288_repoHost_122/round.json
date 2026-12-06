@@ -1,0 +1,148 @@
+{
+ "round": 122,
+ "spec": "l4_p4_288",
+ "module": "repoHost",
+ "taskStart": "20261206053206",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª, sem reparo",
+  "pedido": "o mesmo, reenviado (com 295/296)",
+  "kinds": "integration",
+  "tipo": "criar,integrar",
+  "promoted": [
+   "d9851004"
+  ]
+ },
+ "request": "Publicar um evento quando uma mudança do repositório é registrada (RepositoryChange criado), para que outros módulos do projeto saibam que o repositório mudou. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "integration"
+  ],
+  "targets": [
+   "RepositoryChange"
+  ],
+  "intent": "Publicar o evento repositoryChanged quando um RepositoryChange for criado, para que outros módulos saibam que o repositório mudou.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "O evento se chama repositoryChanged."
+  ],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "repositoryChanged",
+    "kind": "event",
+    "owner": "integration"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "b46c9814",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "integration"
+     ],
+     "targets": [
+      "RepositoryChange"
+     ],
+     "intent": "Publicar o evento repositoryChanged quando um RepositoryChange for criado, para que outros módulos saibam que o repositório mudou.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "O evento se chama repositoryChanged."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "repositoryChanged",
+       "kind": "event",
+       "owner": "integration"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "d9851004",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "44f5921e46f9e0e946c918e29440e8a9a8bc8cfc",
+  "journeys/index.defs.ts": "3c54943772c41610c96af2279915f33a2ae32ea1",
+  "ontology/index.defs.ts": "9f7b4a0cb9d244b7c4acbbd421ccb2ba50da9c84",
+  "rules.defs.ts": "238125a8ddd8e7e201aa717b590229ea1a446e2d",
+  "workflows.defs.ts": "805cf09f3fb761d8ce8db588596b04dbde56cd5c",
+  "access.defs.ts": "070ed618d604febb2be0f3fa85cb450b90de1e83",
+  "integration.defs.ts": "2e36aafc83ed7b2419f2d83980a41a7ad9cf33ca",
+  "journeys/configureRepository.defs.ts": "118c12e8e297173f42516794970ad7f8b14c600d",
+  "journeys/listRepositoryContent.defs.ts": "c1c4574f57a5135961d2aa864a9437d468e34e77",
+  "journeys/readFile.defs.ts": "7196b0dec1451dbb10a9f4f6086d3c5b786b4b61",
+  "journeys/writeFile.defs.ts": "ab0a90d119e8325cbf44fda8c948d50c9cd0b630",
+  "journeys/reviewRepositoryChange.defs.ts": "139dde46d69818533049d5542a3951e62bd2ec9a",
+  "ontology/Repository.defs.ts": "c45e96383516b30a6101322910c63f9cd2c7c8f1",
+  "ontology/RepositoryItem.defs.ts": "34b40525de47aa38c9cc642eb605b4a6b9f5cf7b",
+  "ontology/File.defs.ts": "a05f64a4d0fca80ab510ea2507936a9654aba76a",
+  "ontology/RepositoryChange.defs.ts": "fa4f97ec1378ce32101912d1520aee203d9e9a33"
+ },
+ "base": "repoHost@b46c9814",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

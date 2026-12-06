@@ -1,0 +1,134 @@
+{
+ "round": 116,
+ "spec": "l4_p4_284",
+ "module": "controleEstoque",
+ "taskStart": "20261205173339",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — done; 4/4 linhas iguais às feitas à mão",
+  "pedido": "o mesmo, 3a vez (com s7)",
+  "kinds": "integration",
+  "tipo": "alterar,integrar",
+  "promoted": [
+   "c9607f88"
+  ]
+ },
+ "request": "Na chegada entradaEstoqueRegistrada, que vem do compras, preencher o maps: para cada campo obrigatório que essa chegada cria, dizer de que campo do registro que o compras publica ele vem, ou deixar o from vazio quando o compras não tem o dado. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "integration"
+  ],
+  "targets": [
+   "entradaEstoqueRegistrada"
+  ],
+  "intent": "Preencher o maps do evento de integração entradaEstoqueRegistrada: para os campos obrigatórios da StockMovement que a chegada cria, mapear productId←productId, occurredAt←occurredAt e details.quantity←quantity (publicados pelo compras) e deixar id, version e movementType com from vazio (gerados ou fixados pelo controleEstoque). Nada mais muda.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "A chegada entradaEstoqueRegistrada cria uma StockMovement de tipo entry; id, version e movementType ficam com from vazio porque são gerados ou fixados pelo controleEstoque, não pelo compras.",
+   "O compras publica productId, occurredAt e quantity; esses campos alimentam productId, occurredAt e details.quantity no maps."
+  ],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "18109ea9",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "integration"
+     ],
+     "targets": [
+      "entradaEstoqueRegistrada"
+     ],
+     "intent": "Preencher o maps do evento de integração entradaEstoqueRegistrada: para os campos obrigatórios da StockMovement que a chegada cria, mapear productId←productId, occurredAt←occurredAt e details.quantity←quantity (publicados pelo compras) e deixar id, version e movementType com from vazio (gerados ou fixados pelo controleEstoque). Nada mais muda.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "A chegada entradaEstoqueRegistrada cria uma StockMovement de tipo entry; id, version e movementType ficam com from vazio porque são gerados ou fixados pelo controleEstoque, não pelo compras.",
+      "O compras publica productId, occurredAt e quantity; esses campos alimentam productId, occurredAt e details.quantity no maps."
+     ],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "c9607f88",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "ee2c05f097bb424dfad6861209c13aac413f4832",
+  "journeys/index.defs.ts": "611b9bde7eaca0dcf9ea39053b3649e456891268",
+  "ontology/index.defs.ts": "86f7e3aaab622194a42e762bf75b6a610e7eddab",
+  "rules.defs.ts": "c8c494fa4600b8ff3b2bdc397f6a1d3a607ec197",
+  "workflows.defs.ts": "9da2b78164b75bb4f6362b10b113801b421103c8",
+  "access.defs.ts": "53818fb80d825aa8be24d05e2f0c63a29be42c89",
+  "integration.defs.ts": "973238bb459a887b17861f7c011db761f5aa4d82",
+  "journeys/cadastrarProduto.defs.ts": "8294f2818ca84a8583416a05f2e5e3945186bb7b",
+  "journeys/registrarEntrada.defs.ts": "064a1de030d37cdaf290912b2e5184137daad8ab",
+  "journeys/registrarSaida.defs.ts": "b9e043253e52c3a0141a4f5e3040f6083355c433",
+  "journeys/consultarSaldoProduto.defs.ts": "bda2ff929cfa1588fff583c2871d3cba4dea46ea",
+  "journeys/atenderAvisoEstoqueMinimo.defs.ts": "1c1768fa9db5cd8857b869abee1d44016ac35317",
+  "ontology/Product.defs.ts": "336fb10ee25f90b574d7ab54d4253c44443ddc5b",
+  "ontology/StockMovement.defs.ts": "740e29f9161793d70605e56c15eab7e22151f0f6"
+ },
+ "base": "controleEstoque@18109ea9",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

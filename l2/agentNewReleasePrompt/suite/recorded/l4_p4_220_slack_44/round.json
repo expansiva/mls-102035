@@ -1,0 +1,136 @@
+{
+ "round": 44,
+ "spec": "l4_p4_220",
+ "module": "slack",
+ "taskStart": "20261130074439",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "8e: textos das capacidades",
+  "kinds": "ontology/entidades",
+  "tipo": "alterar",
+  "promoted": [
+   "663457bb"
+  ]
+ },
+ "request": "Confirmed by the product owner; capability texts of the bot only. They follow the form of the sibling Telegram module. The capability create says: saves a new bot as not configured with its name, its answering agent and its access key; it is refused when there is a bot that is not deactivated; done by the company admin. The capability update says: changes the answering agent, changes the access key and records the result of the check with Slack; done by the company admin. The name of the bot does not change after registration. A new access key is checked with Slack first, by the operation that verifies the installation; if the check fails the old key is kept, the failed check is recorded and the reason is shown; the audit and the conversations of the bot stay as they are. The capability transition says: activates, pauses, resumes and deactivates the bot through its situation, and lets the cm process pause it; guarded by the module rules. The capability that lists the bots by situation is used by the bot screen and by the process that receives a message, to find the bot that is not deactivated. No capability, field or rule is added or removed.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology"
+  ],
+  "targets": [
+   "SlackBot"
+  ],
+  "intent": "Revise only SlackBot’s existing create, update, transition, and list-by-status capability descriptions in the sibling Telegram module’s style to document company-admin registration as not configured with a name, answering agent, and access key and refusal if any bot is not deactivated; company-admin updates to the answering agent and access key without renaming the bot or altering conversations or audit records, with installation verification before key replacement, the check result recorded, and the old key retained and failure reason shown if verification fails; activation, pausing, resuming, deactivation, and CM-initiated pausing under existing rules; and use of the status list by the bot screen and receiveSlackMessage to find the bot that is not deactivated, without adding or removing any capability, field, or rule.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "a6065123",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "SlackBot"
+     ],
+     "intent": "Revise only SlackBot’s existing create, update, transition, and list-by-status capability descriptions in the sibling Telegram module’s style to document company-admin registration as not configured with a name, answering agent, and access key and refusal if any bot is not deactivated; company-admin updates to the answering agent and access key without renaming the bot or altering conversations or audit records, with installation verification before key replacement, the check result recorded, and the old key retained and failure reason shown if verification fails; activation, pausing, resuming, deactivation, and CM-initiated pausing under existing rules; and use of the status list by the bot screen and receiveSlackMessage to find the bot that is not deactivated, without adding or removing any capability, field, or rule.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "663457bb",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "1f513cb3d3fcffbded9dd961aa4764532abb31bc",
+  "workflows.defs.ts": "90e36f6b1deb09f2bc5997bda79d1feb28becc95",
+  "access.defs.ts": "8cfa4b859abf57e8dceffab13a1093c78bc8410b",
+  "integration.defs.ts": "e2d5225720289d0608b7dbf693b1c95bb426afbc",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "dd0e6c066ac0f6e9d8bf583c63d8c026452eea13",
+  "ontology/SlackBot.defs.ts": "6f640c08db0056efc69eaa78d1fc51fc95bd7b62",
+  "ontology/SlackConversation.defs.ts": "f3be6096d55ccedd080f85edb6b2186d8e309d59",
+  "ontology/MessageAudit.defs.ts": "205908db39fdced0b4fc410701fb91d212302ddd",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@a6065123",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

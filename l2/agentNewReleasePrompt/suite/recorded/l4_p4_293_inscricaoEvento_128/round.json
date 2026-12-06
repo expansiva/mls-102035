@@ -1,0 +1,119 @@
+{
+ "round": 128,
+ "spec": "l4_p4_293",
+ "module": "inscricaoEvento",
+ "taskStart": "20261206080702",
+ "extra": true,
+ "levantamento": null,
+ "request": "No processo promoteFirstWaitlisted do workflows, tirar a chave states: o processo tem só processId, title, description, trigger e tasks. A tarefa mecânica promoteFirstWaitlistedTask continua como está, o trigger continua event Registration.cancel, e a descrição do processo continua dizendo que, sem ninguém em espera, o processo termina sem efeito. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows"
+  ],
+  "targets": [
+   "promoteFirstWaitlisted"
+  ],
+  "intent": "Remover a chave 'states' do processo promoteFirstWaitlisted, mantendo inalterados processId, title, description, trigger e a tarefa promoteFirstWaitlistedTask.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": null,
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows"
+     ],
+     "targets": [
+      "promoteFirstWaitlisted"
+     ],
+     "intent": "Remover a chave 'states' do processo promoteFirstWaitlisted, mantendo inalterados processId, title, description, trigger e a tarefa promoteFirstWaitlistedTask.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "2193dbf1",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "15caff2bf87e0df1dad8f69544069ece1145ccc9",
+  "journeys/index.defs.ts": "2004a10df2361f0c2dad721a4aff1ff4da3fef37",
+  "ontology/index.defs.ts": "6d67b7709abd37394286af760e15d0c5c8c88271",
+  "rules.defs.ts": "7a8ad82239845adb280e898bbf6bc46faf05faa3",
+  "workflows.defs.ts": "350d8266fbc6f19ee260e6945df3f97c8028f375",
+  "access.defs.ts": "7f8806df691a75d48cd82adfc4f7dc4be3c1f8ac",
+  "integration.defs.ts": "25f039a64e3fce08d4038de562a6a2349817ad4d",
+  "journeys/publishEvent.defs.ts": "c5449ded33678e7dbdd497beb0c45281b0db46c4",
+  "journeys/monitorRegistrations.defs.ts": "cd55e78bc5b2c83536f25028de92dd77b7c4ebea",
+  "journeys/registerForEvent.defs.ts": "8c744fab61dcdb93ded943f3f79fecedf673009b",
+  "journeys/cancelRegistration.defs.ts": "4f0d33113d31a3d4a9281ee0a188eff018dfb11d",
+  "ontology/Registrant.defs.ts": "b6406dd17de7a396bc5395b484ef752d169f9792",
+  "ontology/Event.defs.ts": "627913ac2791513d417ea78822cec5d9261e9ef1",
+  "ontology/Registration.defs.ts": "f31fe559030bd6aa50703d1ddd3edb06c8bc63b6"
+ },
+ "base": "inscricaoEvento@8521732c",
+ "baseHow": "parent of the promoted commit"
+}

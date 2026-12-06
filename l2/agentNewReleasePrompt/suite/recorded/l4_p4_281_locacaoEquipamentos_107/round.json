@@ -1,0 +1,274 @@
+{
+ "round": 107,
+ "spec": "l4_p4_281",
+ "module": "locacaoEquipamentos",
+ "taskStart": "20261204211346",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — done; juiz criou 2 grants",
+  "pedido": "descrição do passo verSituacaoEquipamento (vem dos contratos)",
+  "kinds": "journeys,access",
+  "tipo": "alterar,criar",
+  "promoted": [
+   "e02b3479"
+  ]
+ },
+ "request": "Na jornada consultarSituacaoEquipamentos, a descrição do passo verSituacaoEquipamento passa a dizer que a situação de cada equipamento vem dos contratos de locação ativos e dos itens desses contratos. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "journeys"
+  ],
+  "targets": [
+   "consultarSituacaoEquipamentos",
+   "verSituacaoEquipamento"
+  ],
+  "intent": "Na jornada consultarSituacaoEquipamentos, alterar a descrição do passo verSituacaoEquipamento para informar que a situação de cada equipamento vem dos contratos de locação ativos e dos itens desses contratos.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "026715b7",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [
+      "consultarSituacaoEquipamentos",
+      "verSituacaoEquipamento"
+     ],
+     "intent": "Na jornada consultarSituacaoEquipamentos, alterar a descrição do passo verSituacaoEquipamento para informar que a situação de cada equipamento vem dos contratos de locação ativos e dos itens desses contratos.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Judge statistics"
+  },
+  {
+   "stepId": 12,
+   "title": "Judge statistics",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [
+      "consultarSituacaoEquipamentos",
+      "verSituacaoEquipamento"
+     ],
+     "intent": "Na jornada consultarSituacaoEquipamentos, alterar a descrição do passo verSituacaoEquipamento para informar que a situação de cada equipamento vem dos contratos de locação ativos e dos itens desses contratos.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2,
+    "stat": {
+     "phase": "ask",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Verify the edit"
+  },
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [
+      "consultarSituacaoEquipamentos",
+      "verSituacaoEquipamento"
+     ],
+     "intent": "Na jornada consultarSituacaoEquipamentos, alterar a descrição do passo verSituacaoEquipamento para informar que a situação de cada equipamento vem dos contratos de locação ativos e dos itens desses contratos.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3,
+    "stat": {
+     "phase": "done",
+     "added": [
+      "gerenteEstatisticaContratoLocacao",
+      "gerenteEstatisticaContratoItem"
+     ],
+     "discarded": [],
+     "grants": [
+      {
+       "grantId": "atendenteLocacao",
+       "actorRef": "atendente",
+       "title": "Atendente de locação",
+       "description": "O atendente localiza clientes e equipamentos, cria contratos de locação com seus itens e registra a devolução com a data real.",
+       "entityRefs": [
+        "Cliente",
+        "Equipamento",
+        "ContratoLocacao",
+        "ContratoItem"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os clientes, equipamentos, contratos e itens de locação da organização."
+       },
+       "disclosure": {
+        "mode": "fullRecord",
+        "description": "O atendente lê o registro completo de clientes, equipamentos, contratos e itens para montar e devolver a locação."
+       }
+      },
+      {
+       "grantId": "gerenteEquipamentos",
+       "actorRef": "gerente",
+       "title": "Gerente de equipamentos",
+       "description": "O gerente consulta a situação dos equipamentos do acervo, vendo quais estão disponíveis, locados ou em manutenção.",
+       "entityRefs": [
+        "Equipamento"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os equipamentos do acervo da organização."
+       },
+       "disclosure": {
+        "mode": "fullRecord",
+        "description": "O gerente lê o registro completo do equipamento, incluindo código, descrição, valor da diária e situação calculada."
+       }
+      },
+      {
+       "grantId": "gerenteEstatisticaContratoLocacao",
+       "actorRef": "gerente",
+       "title": "Situação dos equipamentos",
+       "description": "Totais e contagens de ContratoLocacao para a situação de cada equipamento (disponível, locado ou em manutenção).",
+       "entityRefs": [
+        "ContratoLocacao"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os equipamentos do acervo da organização."
+       },
+       "disclosure": {
+        "mode": "aggregateOnly",
+        "description": "Totais e contagens de ContratoLocacao para a situação de cada equipamento (disponível, locado ou em manutenção)."
+       }
+      },
+      {
+       "grantId": "gerenteEstatisticaContratoItem",
+       "actorRef": "gerente",
+       "title": "Situação dos equipamentos",
+       "description": "Totais e contagens de ContratoItem para a situação de cada equipamento (disponível, locado ou em manutenção).",
+       "entityRefs": [
+        "ContratoItem"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os equipamentos do acervo da organização."
+       },
+       "disclosure": {
+        "mode": "aggregateOnly",
+        "description": "Totais e contagens de ContratoItem para a situação de cada equipamento (disponível, locado ou em manutenção)."
+       }
+      }
+     ]
+    }
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "journeys/consultarSituacaoEquipamentos.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "e02b3479",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "870a50da50c35e691a59a78e373a50c9d42dcfec",
+  "journeys/index.defs.ts": "70e9a7fd516f29433f9e9b35440d2350e2477976",
+  "ontology/index.defs.ts": "a49d52ddb34d62148540cf06e817ef7ca22392f3",
+  "rules.defs.ts": "2f12dcfbf1b665188562e0826926f74ff2932476",
+  "workflows.defs.ts": "0203684fd7a0701b77844a1245e8b5999cd996f3",
+  "access.defs.ts": "f0525fd79983daad5a5fc289ecf7a946343d37a1",
+  "integration.defs.ts": "33334b7f7adc9566d07156145e85ec18237fb466",
+  "journeys/criarContratoLocacao.defs.ts": "bbf8365a3e7ceca60786a1084a6da1eb994e9109",
+  "journeys/registrarDevolucao.defs.ts": "bc0c2071947f0b5f17978c2681665ca0e054680d",
+  "journeys/consultarSituacaoEquipamentos.defs.ts": "234681a99b736e6b870e2f87de3df1d108a593dc",
+  "ontology/Cliente.defs.ts": "8aa486d5a45c1e55e6f3062c1c23b3e3e30b59dd",
+  "ontology/Equipamento.defs.ts": "62c2cab01da62dcd1b99a7e6eb5cbc66304bd3a7",
+  "ontology/ContratoLocacao.defs.ts": "ae0140e24b2cb65efafa7c22fa84984134777c72",
+  "ontology/ContratoItem.defs.ts": "4ff50d0ec43221d893e8764435d600c177de206b"
+ },
+ "base": "locacaoEquipamentos@026715b7",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

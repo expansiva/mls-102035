@@ -1,0 +1,298 @@
+{
+ "round": 110,
+ "spec": "l4_p4_287",
+ "module": "comandaRestaurante",
+ "taskStart": "20261205125521",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — done; juiz criou gerenteEstatisticaTabItem",
+  "pedido": "locateTable: totais das comandas e itens",
+  "kinds": "journeys,access",
+  "tipo": "alterar,criar",
+  "promoted": [
+   "69db430a"
+  ]
+ },
+ "request": "Na jornada gerenteCadastraEditaMesas, a descrição do passo locateTable passa a dizer: a ocupação de cada mesa vem das comandas abertas da mesa, e o total de cada comanda é calculado dos itens dela; o gerente vê só totais e contagens, sem ver as comandas nem os itens. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "journeys"
+  ],
+  "targets": [
+   "gerenteCadastraEditaMesas",
+   "locateTable"
+  ],
+  "intent": "Alterar a descrição do passo locateTable da jornada gerenteCadastraEditaMesas para dizer que a ocupação de cada mesa vem das comandas abertas da mesa, o total de cada comanda é calculado dos itens dela e o gerente vê apenas totais e contagens, sem ver as comandas nem os itens.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "b1c1e655",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [
+      "gerenteCadastraEditaMesas",
+      "locateTable"
+     ],
+     "intent": "Alterar a descrição do passo locateTable da jornada gerenteCadastraEditaMesas para dizer que a ocupação de cada mesa vem das comandas abertas da mesa, o total de cada comanda é calculado dos itens dela e o gerente vê apenas totais e contagens, sem ver as comandas nem os itens.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Judge statistics"
+  },
+  {
+   "stepId": 12,
+   "title": "Judge statistics",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [
+      "gerenteCadastraEditaMesas",
+      "locateTable"
+     ],
+     "intent": "Alterar a descrição do passo locateTable da jornada gerenteCadastraEditaMesas para dizer que a ocupação de cada mesa vem das comandas abertas da mesa, o total de cada comanda é calculado dos itens dela e o gerente vê apenas totais e contagens, sem ver as comandas nem os itens.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2,
+    "stat": {
+     "phase": "ask",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Verify the edit"
+  },
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [
+      "gerenteCadastraEditaMesas",
+      "locateTable"
+     ],
+     "intent": "Alterar a descrição do passo locateTable da jornada gerenteCadastraEditaMesas para dizer que a ocupação de cada mesa vem das comandas abertas da mesa, o total de cada comanda é calculado dos itens dela e o gerente vê apenas totais e contagens, sem ver as comandas nem os itens.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3,
+    "stat": {
+     "phase": "done",
+     "added": [
+      "gerenteEstatisticaTabItem"
+     ],
+     "discarded": [],
+     "grants": [
+      {
+       "grantId": "garcomOperaComandas",
+       "actorRef": "garcom",
+       "title": "Operação de comandas do garçom",
+       "description": "Permite ao garçom localizar mesas e itens do cardápio, abrir comandas, lançar itens com quantidade e observação e cancelar lançamentos por engano enquanto a comanda está aberta.",
+       "entityRefs": [
+        "Table",
+        "MenuItem",
+        "Tab",
+        "TabItem"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os registros de mesas, cardápio, comandas e itens lançados do restaurante."
+       },
+       "disclosure": {
+        "mode": "fullRecord",
+        "description": "Leitura integral dos registros de mesas, itens do cardápio, comandas e itens lançados."
+       }
+      },
+      {
+       "grantId": "caixaFechaComandas",
+       "actorRef": "caixa",
+       "title": "Fechamento de comandas do caixa",
+       "description": "Permite ao caixa localizar comandas abertas, conferir o total e os itens consumidos, aplicar desconto opcional, registrar a forma de pagamento e encerrar a comanda liberando a mesa.",
+       "entityRefs": [
+        "MenuItem",
+        "Tab",
+        "TabItem",
+        "Payment"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os registros de comandas, itens, pagamentos e cardápio do restaurante."
+       },
+       "disclosure": {
+        "mode": "fullRecord",
+        "description": "Leitura integral das comandas, seus itens, pagamentos e itens do cardápio."
+       }
+      },
+      {
+       "title": "Gestão de mesas e cardápio do gerente",
+       "grantId": "gerenteGerenciaMesasCardapio",
+       "actorRef": "gerente",
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os registros de mesas e itens do cardápio do restaurante."
+       },
+       "disclosure": {
+        "mode": "fullRecord",
+        "description": "Leitura e edição integrais dos registros de mesas e itens do cardápio."
+       },
+       "entityRefs": [
+        "Table",
+        "MenuItem"
+       ],
+       "description": "Permite ao gerente cadastrar e editar as mesas do salão e os itens do cardápio do restaurante."
+      },
+      {
+       "grantId": "gerenteEstatisticaTab",
+       "actorRef": "gerente",
+       "title": "Ocupação das mesas",
+       "description": "Totais e contagens de comandas abertas para exibir a ocupação de cada mesa no salão.",
+       "entityRefs": [
+        "Tab"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os registros de mesas e itens do cardápio do restaurante."
+       },
+       "disclosure": {
+        "mode": "aggregateOnly",
+        "description": "Totais e contagens de comandas abertas para exibir a ocupação de cada mesa no salão."
+       }
+      },
+      {
+       "grantId": "gerenteEstatisticaTabItem",
+       "actorRef": "gerente",
+       "title": "Totais e contagens das comandas por mesa",
+       "description": "Totais e contagens de TabItem para o total de cada comanda exibido na verificação das mesas do salão.",
+       "entityRefs": [
+        "TabItem"
+       ],
+       "dataScope": {
+        "mode": "organization",
+        "description": "Todos os registros de mesas e itens do cardápio do restaurante."
+       },
+       "disclosure": {
+        "mode": "aggregateOnly",
+        "description": "Totais e contagens de TabItem para o total de cada comanda exibido na verificação das mesas do salão."
+       }
+      }
+     ]
+    }
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "journeys/gerenteCadastraEditaMesas.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "69db430a",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "f441401fd3e4a4a82ea7db8fe9824b5dafbd27cb",
+  "journeys/index.defs.ts": "d15a30c719cafbeb67de6e388759d3fc726d737e",
+  "ontology/index.defs.ts": "1bac58095cc54e45d733989c4d497b508d410e35",
+  "rules.defs.ts": "9c31a4fa06355f00e703d22922eeee859f81624f",
+  "workflows.defs.ts": "07a7e0e15cfe381a8775062e7b50d5342d671623",
+  "access.defs.ts": "fec2caf7508dff5fdfae7bea308e99802c8bc3e3",
+  "integration.defs.ts": "2f33c2264fe35705f242a0ff7a4bdbbc57f91d1e",
+  "journeys/openTabAndAddItems.defs.ts": "fd0fc2f0f03e0da5bfed42567bc11e95d91e6f2d",
+  "journeys/cancelTabItem.defs.ts": "116aa8d7aa163b53d0bd64fe381cb72ed2c1ac72",
+  "journeys/closeTab.defs.ts": "0aaf07a031d58daf5c2953c58d433ba8e39235f0",
+  "journeys/gerenteCadastraEditaMesas.defs.ts": "3c0ab3c066deada0b4b0b44ecf50388248944bde",
+  "journeys/gerenteCadastraEditaMenuItems.defs.ts": "48968862549aada6bf7fd2a47440ac418cf7fb57",
+  "journeys/garcomVerMesasEAbrirComanda.defs.ts": "6c1205d50e5d0dd7a268259033fa684014b03114",
+  "ontology/Table.defs.ts": "c66ee4fc00a6ad9e4f31e60749f3dc621a347d28",
+  "ontology/MenuItem.defs.ts": "df54520db8f0384d447d6cecf95948ad41918f86",
+  "ontology/Tab.defs.ts": "8b920fc988171e7cca87108b8d7a870c5e449d94",
+  "ontology/TabItem.defs.ts": "74e20dc3a29d64a9e6f28a957c9313ae9c022dd3",
+  "ontology/Payment.defs.ts": "59f6065fc63001e995e0dbc280988bac6770ef19"
+ },
+ "base": "comandaRestaurante@b1c1e655",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

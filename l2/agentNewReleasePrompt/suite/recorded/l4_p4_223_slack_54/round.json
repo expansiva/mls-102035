@@ -1,0 +1,154 @@
+{
+ "round": 54,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130085511",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "10a: regra onlyCmReportsConversationIdentification",
+  "kinds": "rules,ontology/entidades,workflows",
+  "tipo": "alterar",
+  "promoted": [
+   "948a87b4"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts only, every rule keeps its identifier, and no field, task or process is added or removed. The rule onlyCmReportsConversationIdentification says exactly: \"Only the cm supplies or clears the identification of a conversation; it does so through the conversation update made by the identification process, which sets or clears the reported identification and its date together.\" The capability update of the conversation says that the conversation update writes the last message date, the room of the cm, and, when the identification process calls it, the reported identification with its date identifiedAt, or clears them together. In the process applySlackConversationIdentity, the task storeReportedIdentity sets or clears the reported identification and identifiedAt through the conversation update.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "ontology",
+   "workflows"
+  ],
+  "targets": [
+   "onlyCmReportsConversationIdentification",
+   "SlackConversation",
+   "applySlackConversationIdentity",
+   "storeReportedIdentity"
+  ],
+  "intent": "Replace the description of onlyCmReportsConversationIdentification with the exact supplied sentence, and revise only the SlackConversation update capability and applySlackConversationIdentity.storeReportedIdentity task descriptions to state that the update writes the last message date and the cm room and, when called by the identification process, sets or clears the reported identification and identifiedAt together, without changing identifiers or adding or removing fields, tasks, or processes.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "437b9ff4",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 15,
+   "title": "Verify the edit",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules",
+      "ontology",
+      "workflows"
+     ],
+     "targets": [
+      "onlyCmReportsConversationIdentification",
+      "SlackConversation",
+      "applySlackConversationIdentity",
+      "storeReportedIdentity"
+     ],
+     "intent": "Replace the description of onlyCmReportsConversationIdentification with the exact supplied sentence, and revise only the SlackConversation update capability and applySlackConversationIdentity.storeReportedIdentity task descriptions to state that the update writes the last message date and the cm room and, when called by the identification process, sets or clears the reported identification and identifiedAt together, without changing identifiers or adding or removing fields, tasks, or processes.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 4
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackConversation.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "948a87b4",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "1492437e1805c511cf0cb1fc2881289374aec8a6",
+  "workflows.defs.ts": "2ead8940d2ea62f560cc8905f961638425b0d7f2",
+  "access.defs.ts": "6a1cb17d9adaf8990e0251a7faaa11a47d677e87",
+  "integration.defs.ts": "5b7d4d35fa4626b21ae7c0be260587810fa58233",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "dd0e6c066ac0f6e9d8bf583c63d8c026452eea13",
+  "ontology/SlackBot.defs.ts": "fc32390944092af4e22d7683d8733fc33b3e6492",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "3f2bfc2458dc67804235014d9b636436a168304b",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@437b9ff4",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

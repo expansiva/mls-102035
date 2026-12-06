@@ -1,0 +1,250 @@
+{
+ "round": 35,
+ "spec": "l4_p4_220",
+ "module": "slack",
+ "taskStart": "20261130071151",
+ "extra": false,
+ "levantamento": {
+  "result": "PD",
+  "resultText": "PD — passou incompleto (sobras de texto)",
+  "pedido": "8b: regras na forma do telegram",
+  "kinds": "rules,access,workflows",
+  "tipo": "remover,alterar",
+  "promoted": [
+   "4f2809e9"
+  ]
+ },
+ "request": "Confirmed by the product owner; rules and capability texts only, no field, journey step or process is added or removed. (1) Wherever a rule, a capability or a process says \"authenticated collab-messages\", or an authenticated collab-messages command, report or process, it says only \"the cm\". The cm reaches this module only through the platform's connection, and the platform authenticates it; the module makes no check of its own that the caller is the cm. (2) Remove the rule cmAgentOrganizationScope. Rewrite the rule slackBotAgentBelongsToOrganization to say exactly: \"The agent that answers the bot's conversations must be chosen from the agents of the cm.\" The cm of the app already belongs to the organization, so no text asks for an organization filter. (3) The data of this module already belongs to the company, so no text says \"company-scoped\", \"company scope\", \"the company's organization\" or \"the authenticated company's bots\": where a text says the company's bot that is not deactivated, it says the bot that is not deactivated. (4) Rewrite the rule conversationStartsWithIncomingMessage to say exactly: \"There is exactly one conversation for each pair of bot and Slack conversation, and it is created when that conversation's first message arrives.\" (5) Remove the rules slackBotReviewBeforeChange and conversationReviewBeforeStatusChange: what the screen shows before each action stays in the steps of the journeys and is not a rule.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "access",
+   "workflows"
+  ],
+  "targets": [
+   "slackBotAdminOnly",
+   "oneCurrentSlackBotPerCompany",
+   "slackBotPauseRequiresReason",
+   "slackBotReviewBeforeChange",
+   "onlyAdminResumesSlackBot",
+   "slackBotAgentBelongsToOrganization",
+   "slackBotServesEmployees",
+   "conversationStartsWithIncomingMessage",
+   "conversationBlockRequiresReasonAndAttribution",
+   "conversationReviewBeforeStatusChange",
+   "onlyAdminCanUnblockConversation",
+   "conversationRoutingIsFixed",
+   "conversationReferenceIsOpaque",
+   "conversationOutboundRequiresExistingConversation",
+   "conversationRetainsCmRoom",
+   "onlyCmReportsConversationIdentification",
+   "conversationWithoutIdentificationIsAnonymous",
+   "slackMessagesMustBeText",
+   "messageAuditDeduplicate",
+   "messageAuditPreservesAttemptContext",
+   "cmAgentReadOnly",
+   "cmAgentOrganizationScope",
+   "selectSlackAnsweringAgent",
+   "receiveSlackMessage",
+   "sendSlackMessage",
+   "applySlackConversationIdentity",
+   "disableSlackDelivery"
+  ],
+  "intent": "Update the Slack rule, capability, and existing process text to call the integration partner “the cm,” state that the cm reaches the module only through the platform’s connection and is authenticated by the platform without a separate caller check in the module, drop redundant company-scope and organization-filter wording while retaining company-admin permissions, replace slackBotAgentBelongsToOrganization with exactly “The agent that answers the bot's conversations must be chosen from the agents of the cm.” and conversationStartsWithIncomingMessage with exactly “There is exactly one conversation for each pair of bot and Slack conversation, and it is created when that conversation's first message arrives.”, and remove cmAgentOrganizationScope, slackBotReviewBeforeChange, and conversationReviewBeforeStatusChange without changing fields, access grants, journey steps, or process structure.",
+  "mechanical": [
+   {
+    "op": "remove",
+    "targetId": "cmAgentOrganizationScope",
+    "fieldId": "",
+    "value": ""
+   },
+   {
+    "op": "remove",
+    "targetId": "slackBotReviewBeforeChange",
+    "fieldId": "",
+    "value": ""
+   },
+   {
+    "op": "remove",
+    "targetId": "conversationReviewBeforeStatusChange",
+    "fieldId": "",
+    "value": ""
+   }
+  ],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "64a8b34c",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 17,
+   "title": "Verify the edit",
+   "appliedCount": 4,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules",
+      "access",
+      "workflows"
+     ],
+     "targets": [
+      "slackBotAdminOnly",
+      "oneCurrentSlackBotPerCompany",
+      "slackBotPauseRequiresReason",
+      "slackBotReviewBeforeChange",
+      "onlyAdminResumesSlackBot",
+      "slackBotAgentBelongsToOrganization",
+      "slackBotServesEmployees",
+      "conversationStartsWithIncomingMessage",
+      "conversationBlockRequiresReasonAndAttribution",
+      "conversationReviewBeforeStatusChange",
+      "onlyAdminCanUnblockConversation",
+      "conversationRoutingIsFixed",
+      "conversationReferenceIsOpaque",
+      "conversationOutboundRequiresExistingConversation",
+      "conversationRetainsCmRoom",
+      "onlyCmReportsConversationIdentification",
+      "conversationWithoutIdentificationIsAnonymous",
+      "slackMessagesMustBeText",
+      "messageAuditDeduplicate",
+      "messageAuditPreservesAttemptContext",
+      "cmAgentReadOnly",
+      "cmAgentOrganizationScope",
+      "selectSlackAnsweringAgent",
+      "receiveSlackMessage",
+      "sendSlackMessage",
+      "applySlackConversationIdentity",
+      "disableSlackDelivery"
+     ],
+     "intent": "Update the Slack rule, capability, and existing process text to call the integration partner “the cm,” state that the cm reaches the module only through the platform’s connection and is authenticated by the platform without a separate caller check in the module, drop redundant company-scope and organization-filter wording while retaining company-admin permissions, replace slackBotAgentBelongsToOrganization with exactly “The agent that answers the bot's conversations must be chosen from the agents of the cm.” and conversationStartsWithIncomingMessage with exactly “There is exactly one conversation for each pair of bot and Slack conversation, and it is created when that conversation's first message arrives.”, and remove cmAgentOrganizationScope, slackBotReviewBeforeChange, and conversationReviewBeforeStatusChange without changing fields, access grants, journey steps, or process structure.",
+     "mechanical": [
+      {
+       "op": "remove",
+       "targetId": "cmAgentOrganizationScope",
+       "fieldId": "",
+       "value": ""
+      },
+      {
+       "op": "remove",
+       "targetId": "slackBotReviewBeforeChange",
+       "fieldId": "",
+       "value": ""
+      },
+      {
+       "op": "remove",
+       "targetId": "conversationReviewBeforeStatusChange",
+       "fieldId": "",
+       "value": ""
+      }
+     ],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 4
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/SlackConversation.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/CmAgent.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "4f2809e9",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "3f8bf48deb25592e944bb8eb4937a37ad9d69e0a",
+  "rules.defs.ts": "d2ff22d475cef89bb92501eac3bda400e4adbaba",
+  "workflows.defs.ts": "33aa4a7470d4f301b67755888ea6b2147a57f52d",
+  "access.defs.ts": "a9f01ad7902caaca8efa6c1e0b105a189d0dbe11",
+  "integration.defs.ts": "af9309c9be11429cf3c3c9a3435318630a8898a1",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "74990cf07190013ff81e8353097563d1a1b56844",
+  "ontology/SlackConversation.defs.ts": "f3be6096d55ccedd080f85edb6b2186d8e309d59",
+  "ontology/MessageAudit.defs.ts": "b80f49ac5dbcdbfff5e5d9bc6a2a5cdcea7fca5f",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@64a8b34c",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

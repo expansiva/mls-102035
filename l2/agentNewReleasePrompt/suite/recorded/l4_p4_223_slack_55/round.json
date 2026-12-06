@@ -1,0 +1,144 @@
+{
+ "round": 55,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130085806",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "10b: ts como id; event_id; aviso sem ts",
+  "kinds": "workflows,integration,ontology/entidades",
+  "tipo": "alterar",
+  "promoted": [
+   "c82ce910"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts of the process receiveSlackMessage, of its task and of the arrival in the integration only; no field, rule, task or process is added or removed. In a notice from Slack, the identifier Slack gave to the message is the ts of the message within its conversation; the module keeps it as text, exactly as Slack sends it, in the audit field slackMessageId, and uses it for the lookup of a repeat and as the seed of the occurrence. The written time of an incoming message is that same ts read as seconds since 1970-01-01 UTC: the digits before the dot are the seconds and the digits after it are a fraction of a second. The event identifier of the notice identifies the delivery of the notice, not the message: the platform uses it to recognise a notice delivered again, and the module does not keep it. A notice that looks like a new message but carries no ts is ignored like the other notices that are not a message: it is acknowledged and nothing is recorded.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows",
+   "integration"
+  ],
+  "targets": [
+   "receiveSlackMessage",
+   "deliverToCm"
+  ],
+  "intent": "Update only the text of the receiveSlackMessage process, its deliverToCm task, and the Slack arrival integration to specify that the message’s conversation-scoped ts is stored verbatim as text in MessageAudit.slackMessageId and used for repeat lookup and as the occurrence seed, that incoming writtenAt is derived from that same ts as seconds since 1970-01-01 UTC (digits before the dot are whole seconds and digits after it are fractional seconds), that the platform uses the notice event identifier to recognize repeat deliveries and the module does not store it, and that an apparent new-message notice without ts is acknowledged without forwarding or recording anything.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "948a87b4",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows",
+      "integration"
+     ],
+     "targets": [
+      "receiveSlackMessage",
+      "deliverToCm"
+     ],
+     "intent": "Update only the text of the receiveSlackMessage process, its deliverToCm task, and the Slack arrival integration to specify that the message’s conversation-scoped ts is stored verbatim as text in MessageAudit.slackMessageId and used for repeat lookup and as the occurrence seed, that incoming writtenAt is derived from that same ts as seconds since 1970-01-01 UTC (digits before the dot are whole seconds and digits after it are fractional seconds), that the platform uses the notice event identifier to recognize repeat deliveries and the module does not store it, and that an apparent new-message notice without ts is acknowledged without forwarding or recording anything.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "c82ce910",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "1492437e1805c511cf0cb1fc2881289374aec8a6",
+  "workflows.defs.ts": "5e06a16a2a34463e5bb478f014fd89677a3b8399",
+  "access.defs.ts": "6a1cb17d9adaf8990e0251a7faaa11a47d677e87",
+  "integration.defs.ts": "4a44922ebd223db745ace2685a7c1a2ab4d5df0e",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "dd0e6c066ac0f6e9d8bf583c63d8c026452eea13",
+  "ontology/SlackBot.defs.ts": "fc32390944092af4e22d7683d8733fc33b3e6492",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "3f2bfc2458dc67804235014d9b636436a168304b",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@948a87b4",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

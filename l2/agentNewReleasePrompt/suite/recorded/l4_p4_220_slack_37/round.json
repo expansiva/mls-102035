@@ -1,0 +1,285 @@
+{
+ "round": 37,
+ "spec": "l4_p4_220",
+ "module": "slack",
+ "taskStart": "20261130071637",
+ "extra": false,
+ "levantamento": {
+  "result": "GC",
+  "resultText": "GC — reconcile30: 'Column recordedAt has no index'; uniqueKeys: null",
+  "pedido": "8c com a confirmação",
+  "kinds": "ontology/entidades,rules,journeys,access,workflows,integration",
+  "tipo": "criar,remover,alterar",
+  "promoted": [
+   "7e9243e4"
+  ]
+ },
+ "request": "Confirmed by the product owner. The audit record follows the form of the sibling Telegram module. (1) It has a stored, required and indexed field writtenAt at the top of the record: when the message was written. For an incoming message it is the time Slack gives to the message; for a message that leaves it is the time the cm reports with its request to send; for a refused attempt it is the time of the attempt. The audit is filtered and sorted by this time. It replaces MessageAudit.details.messageWrittenAt, which is removed; there is no consumer of the old path. (2) writtenAt is the time field of the audit time series, and the 90 days of retention count from it. (3) recordedAt stays a derived field that the system fills when it writes the record; it is only shown. (4) The audit has two unique keys: the bot, the direction, the identifier Slack gave to the message and the written time; and the bot, the direction, the cm's reference of the request to send and the written time. A second record with the same unique key is the same message, or the same request, arriving again. (5) On the audit screen the period filter and the order use writtenAt. Nothing is migrated: the module is new and has no stored audit record. Yes: MessageAudit.details.messageWrittenAt is removed entirely, and there is no consumer of the old path. The rule that a message or a request arriving twice is recorded once stays: a message or a request is recognised as the same one by the identifier Slack gave to the message, or by the cm's reference of the request to send, which is looked for in the audit before recording, and the unique keys with the written time are the safeguard when two arrivals meet at the same moment. The written time of the same message is always the same (for an incoming message it is the time Slack gives to the message; for a message that leaves it is the time the cm reports with its request to send), so a repeat is the same record under the unique key. Rewrite the rules and texts that name the old path or the old way of recognising a repeat to say exactly this.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "rules",
+   "journeys",
+   "access",
+   "workflows",
+   "integration"
+  ],
+  "targets": [
+   "MessageAudit",
+   "writtenAt",
+   "details.messageWrittenAt",
+   "recordedAt",
+   "messageAuditRetention",
+   "messageAuditDeduplicate",
+   "messageAuditPreservesAttemptContext",
+   "messageAuditFilterCombinations",
+   "reviewSlackMessageAudit",
+   "filterMessageAudit",
+   "reviewMessageResults",
+   "readSlackMessageAudit",
+   "receiveSlackMessage",
+   "sendSlackMessage"
+  ],
+  "intent": "Replace MessageAudit.details.messageWrittenAt without migration with a stored, required, indexed top-level timestamp writtenAt sourced from Slack for incoming messages, from the cm send request for outgoing messages, and from the attempt time for refusals; use writtenAt as the audit time-series field, the start of the 90-day retention period, and the audit screen’s period-filter and sort field, while keeping recordedAt system-derived at write time and display-only; update the audit grant, workflows, integration mappings, rules, and affected text so repeats are checked before recording by Slack message ID or cm send-request reference, do not trigger another delivery, send, or audit record, and are guarded against concurrent duplicate inserts by the two unique keys (botId, direction, slackMessageId, writtenAt) and (botId, direction, cmSendRequestRef, writtenAt), with retries preserving the original written time.",
+  "mechanical": [
+   {
+    "op": "remove",
+    "targetId": "MessageAudit",
+    "fieldId": "details.messageWrittenAt",
+    "value": ""
+   }
+  ],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "4f2809e9",
+ "refusals": [
+  {
+   "stepId": 21,
+   "title": "Edit integration",
+   "message": "expectedJson does not match the current value at /connections/7/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [
+  {
+   "stepId": 24,
+   "title": "Verify the edit",
+   "appliedCount": 7,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "rules",
+      "journeys",
+      "access",
+      "workflows",
+      "integration"
+     ],
+     "targets": [
+      "MessageAudit",
+      "writtenAt",
+      "details.messageWrittenAt",
+      "recordedAt",
+      "messageAuditRetention",
+      "messageAuditDeduplicate",
+      "messageAuditPreservesAttemptContext",
+      "messageAuditFilterCombinations",
+      "reviewSlackMessageAudit",
+      "filterMessageAudit",
+      "reviewMessageResults",
+      "readSlackMessageAudit",
+      "receiveSlackMessage",
+      "sendSlackMessage"
+     ],
+     "intent": "Replace MessageAudit.details.messageWrittenAt without migration with a stored, required, indexed top-level timestamp writtenAt sourced from Slack for incoming messages, from the cm send request for outgoing messages, and from the attempt time for refusals; use writtenAt as the audit time-series field, the start of the 90-day retention period, and the audit screen’s period-filter and sort field, while keeping recordedAt system-derived at write time and display-only; update the audit grant, workflows, integration mappings, rules, and affected text so repeats are checked before recording by Slack message ID or cm send-request reference, do not trigger another delivery, send, or audit record, and are guarded against concurrent duplicate inserts by the two unique keys (botId, direction, slackMessageId, writtenAt) and (botId, direction, cmSendRequestRef, writtenAt), with retries preserving the original written time.",
+     "mechanical": [
+      {
+       "op": "remove",
+       "targetId": "MessageAudit",
+       "fieldId": "details.messageWrittenAt",
+       "value": ""
+      }
+     ],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 7
+   },
+   "recordedNext": "Repair ontology"
+  },
+  {
+   "stepId": 25,
+   "title": "Repair ontology",
+   "appliedCount": 8,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "rules",
+      "journeys",
+      "access",
+      "workflows",
+      "integration"
+     ],
+     "targets": [
+      "MessageAudit",
+      "writtenAt",
+      "details.messageWrittenAt",
+      "recordedAt",
+      "messageAuditRetention",
+      "messageAuditDeduplicate",
+      "messageAuditPreservesAttemptContext",
+      "messageAuditFilterCombinations",
+      "reviewSlackMessageAudit",
+      "filterMessageAudit",
+      "reviewMessageResults",
+      "readSlackMessageAudit",
+      "receiveSlackMessage",
+      "sendSlackMessage"
+     ],
+     "intent": "Replace MessageAudit.details.messageWrittenAt without migration with a stored, required, indexed top-level timestamp writtenAt sourced from Slack for incoming messages, from the cm send request for outgoing messages, and from the attempt time for refusals; use writtenAt as the audit time-series field, the start of the 90-day retention period, and the audit screen’s period-filter and sort field, while keeping recordedAt system-derived at write time and display-only; update the audit grant, workflows, integration mappings, rules, and affected text so repeats are checked before recording by Slack message ID or cm send-request reference, do not trigger another delivery, send, or audit record, and are guarded against concurrent duplicate inserts by the two unique keys (botId, direction, slackMessageId, writtenAt) and (botId, direction, cmSendRequestRef, writtenAt), with retries preserving the original written time.",
+     "mechanical": [
+      {
+       "op": "remove",
+       "targetId": "MessageAudit",
+       "fieldId": "details.messageWrittenAt",
+       "value": ""
+      }
+     ],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [
+     {
+      "kind": "ontology",
+      "keys": [
+       "ontology\u0000NRP_GATE_FAILED\u0000ontology.MessageAudit.storage.uniqueKeys"
+      ],
+      "lines": [
+       "NRP_GATE_FAILED ontology.MessageAudit.storage.uniqueKeys: uniqueKeys is not a property of storage of the entity MessageAudit; no gate reads it. Allowed: target, table, kind, retentionDays, timeField."
+      ]
+     }
+    ],
+    "modelCalls": 8
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/MessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/index.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/reviewSlackMessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "7e9243e4",
+  "identical": false,
+  "differing": [
+   "ontology/index.defs.ts",
+   "rules.defs.ts",
+   "workflows.defs.ts",
+   "access.defs.ts",
+   "integration.defs.ts",
+   "journeys/reviewSlackMessageAudit.defs.ts",
+   "ontology/MessageAudit.defs.ts"
+  ]
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "87c8266d28762d14fe94417851dc31d234c16e8b",
+  "workflows.defs.ts": "4b05d2d51f8463c91f8fa6ebf375605850fa5f28",
+  "access.defs.ts": "8cfa4b859abf57e8dceffab13a1093c78bc8410b",
+  "integration.defs.ts": "87eb102f7239a5b877dc628a1fb5031e27031ae4",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "8eca2d14502bb459eb8326e62f506b61423415a4",
+  "ontology/SlackBot.defs.ts": "74990cf07190013ff81e8353097563d1a1b56844",
+  "ontology/SlackConversation.defs.ts": "f3be6096d55ccedd080f85edb6b2186d8e309d59",
+  "ontology/MessageAudit.defs.ts": "3a0e0fe9cf14eda9f8302e0145ad6e998c19ce7c",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@4f2809e9",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

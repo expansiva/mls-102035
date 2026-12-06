@@ -1,0 +1,148 @@
+{
+ "round": 22,
+ "spec": "l4_p4_215",
+ "module": "slack",
+ "taskStart": "20261130032517",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "5a: o admin lê answeringAgentId",
+  "kinds": "access,rules",
+  "tipo": "alterar",
+  "promoted": [
+   "2b5ed884"
+  ]
+ },
+ "request": "Text and access only; no field, rule, journey or process is added or removed. The company admin reads the reference of the agent that answers the bot, SlackBot.answeringAgentId, because the bot screen uses it to show the current agent and to choose another one from the agents of the cm. The screen shows the agent by its name, never the reference itself. This field is among the fields the company admin reads on the bot, and it is not a denied field.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "access"
+  ],
+  "targets": [
+   "SlackBot",
+   "answeringAgentId",
+   "slackBotAdminOnly",
+   "manageSlackBot"
+  ],
+  "intent": "Update the existing bot access rule text and manageSlackBot grant to explicitly include SlackBot.answeringAgentId among the company admin’s readable fields and exclude it from denied fields, while keeping the bot screen’s existing behavior of using the reference to identify the current agent and select another agent from the company’s collab-messages agents, displaying names only.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "c36c4f27",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules",
+      "access"
+     ],
+     "targets": [
+      "SlackBot",
+      "answeringAgentId",
+      "slackBotAdminOnly",
+      "manageSlackBot"
+     ],
+     "intent": "Update the existing bot access rule text and manageSlackBot grant to explicitly include SlackBot.answeringAgentId among the company admin’s readable fields and exclude it from denied fields, while keeping the bot screen’s existing behavior of using the reference to identify the current agent and select another agent from the company’s collab-messages agents, displaying names only.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "2b5ed884",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "a9c41146c0cf7829089bab4e8457fa78aab23ac9",
+  "rules.defs.ts": "f0844de7c7036606952c68378431a8a1f128c5cd",
+  "workflows.defs.ts": "2b696532ca03505a73d59f2df3003854f44497c5",
+  "access.defs.ts": "aa330fad88de1d845530bf24c3e70808ebeaf884",
+  "integration.defs.ts": "d0e023935e7bc085395755a632f80b338ba9fce1",
+  "journeys/registerSlackBot.defs.ts": "9965b277326597f4018a7928b65c8552bbd10cba",
+  "journeys/activateSlackBot.defs.ts": "827c03d4eb829c2244b104f0dcfbaf1aceba1e6f",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "e7f27bfae1d9bb28d3b97d39d970ab7f7376fb8b",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "0d2ef4b4d89366ed5879917ec76deb45202b61ca",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@c36c4f27",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

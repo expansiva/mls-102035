@@ -1,0 +1,147 @@
+{
+ "round": 119,
+ "spec": "l4_p4_293",
+ "module": "inscricaoEvento",
+ "taskStart": "20261205201904",
+ "extra": false,
+ "levantamento": {
+  "result": "GC",
+  "resultText": "GC — gate40 caiu; reparo cego; nada gravado",
+  "pedido": "criar processo: no cancelamento, promover o 1º da espera",
+  "kinds": "workflows",
+  "tipo": "criar",
+  "promoted": []
+ },
+ "request": "Quando um inscrito que ocupava vaga (status active) cancela a inscrição, o primeiro da lista de espera do mesmo evento deve ser promovido automaticamente pela transição promote da Registration. Criar o processo que faz isso: ele começa no cancelamento de uma inscrição ativa e tem uma tarefa mecânica que aplica a transição promote (effect transition, transitionRef promote) no primeiro inscrito em espera. Se não houver ninguém em espera, o processo termina sem fazer nada. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows"
+  ],
+  "targets": [
+   "Registration",
+   "cancel",
+   "promote"
+  ],
+  "intent": "Criar processo que inicia no cancelamento (transition cancel) de uma inscrição Registration ativa e, se houver inscritos waitlisted no mesmo evento, aplica a transição promote no primeiro da espera; se não houver ninguém em espera, encerra sem efeito.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "promoteFirstWaitlistedTask",
+    "kind": "task",
+    "owner": "workflows"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "f4ebd199",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows"
+     ],
+     "targets": [
+      "Registration",
+      "cancel",
+      "promote"
+     ],
+     "intent": "Criar processo que inicia no cancelamento (transition cancel) de uma inscrição Registration ativa e, se houver inscritos waitlisted no mesmo evento, aplica a transição promote no primeiro da espera; se não houver ninguém em espera, encerra sem efeito.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "promoteFirstWaitlistedTask",
+       "kind": "task",
+       "owner": "workflows"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Repair workflows"
+  },
+  {
+   "stepId": 12,
+   "title": "Repair workflows",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows"
+     ],
+     "targets": [
+      "Registration",
+      "cancel",
+      "promote"
+     ],
+     "intent": "Criar processo que inicia no cancelamento (transition cancel) de uma inscrição Registration ativa e, se houver inscritos waitlisted no mesmo evento, aplica a transição promote no primeiro da espera; se não houver ninguém em espera, encerra sem efeito.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "promoteFirstWaitlistedTask",
+       "kind": "task",
+       "owner": "workflows"
+      }
+     ]
+    },
+    "repaired": [
+     {
+      "kind": "workflows",
+      "keys": [
+       "workflows\u0000NRP_GATE_FAILED\u0000$"
+      ],
+      "lines": [
+       "NRP_GATE_FAILED $: Cannot read properties of undefined (reading 'trim')"
+      ]
+     }
+    ],
+    "modelCalls": 3
+   },
+   "recordedNext": "Verification failed"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "stop": {
+   "reason": "Repair of workflows left the same errors. Nothing was written.",
+   "issues": [
+    {
+     "kind": "workflows",
+     "code": "NRP_GATE_FAILED",
+     "path": "$",
+     "baseline": null
+    }
+   ],
+   "repairRounds": {
+    "workflows": 1
+   }
+  }
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "inscricaoEvento@f4ebd199",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

@@ -1,0 +1,138 @@
+{
+ "round": 28,
+ "spec": "l4_p4_217",
+ "module": "slack",
+ "taskStart": "20261130042609",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "7a: regras de 'ver antes de agir'",
+  "kinds": "rules",
+  "tipo": "alterar",
+  "promoted": [
+   "c1eb01f8"
+  ]
+ },
+ "request": "Confirmed by the product owner. The rules slackBotReviewBeforeChange and conversationReviewBeforeStatusChange describe only what the screens show to the company admin before those actions: the latest audited messages before pausing a bot or blocking a conversation, who paused and the refused attempts before resuming, the conversations before changing the agent, the conversations and the audit before deactivating, and who blocked, when and why before unblocking. They are not conditions of the actions. The module does not check, record or require that the admin saw them; an action is accepted with no evidence of a previous view, and nothing about what was shown is kept. Rewrite both rules to say exactly this. No rule, field, journey step or process is added or removed.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules"
+  ],
+  "targets": [
+   "slackBotReviewBeforeChange",
+   "conversationReviewBeforeStatusChange"
+  ],
+  "intent": "Rewrite only slackBotReviewBeforeChange and conversationReviewBeforeStatusChange to specify what the screens show the company admin (the latest audited messages before pausing the bot or blocking a conversation; who paused the bot, when and why, and attempts refused during the pause before resuming; the bot’s conversations before changing the answering agent; its conversations and retained audit records before deactivation; and who blocked the conversation, when and why, before unblocking) and to make clear that these displays are informational only, the module neither checks nor requires nor records that the admin viewed them, it accepts otherwise valid actions without evidence of a prior view, and it retains no record of what was shown, with no additions or removals to rules, fields, journey steps, or processes.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "68d1b1d8",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules"
+     ],
+     "targets": [
+      "slackBotReviewBeforeChange",
+      "conversationReviewBeforeStatusChange"
+     ],
+     "intent": "Rewrite only slackBotReviewBeforeChange and conversationReviewBeforeStatusChange to specify what the screens show the company admin (the latest audited messages before pausing the bot or blocking a conversation; who paused the bot, when and why, and attempts refused during the pause before resuming; the bot’s conversations before changing the answering agent; its conversations and retained audit records before deactivation; and who blocked the conversation, when and why, before unblocking) and to make clear that these displays are informational only, the module neither checks nor requires nor records that the admin viewed them, it accepts otherwise valid actions without evidence of a prior view, and it retains no record of what was shown, with no additions or removals to rules, fields, journey steps, or processes.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "c1eb01f8",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "3f8bf48deb25592e944bb8eb4937a37ad9d69e0a",
+  "rules.defs.ts": "df2e37ed15579a728e0c33b0a6f3db6c735b5647",
+  "workflows.defs.ts": "9746c4bc471ece9423e516344cfb1601e04e020a",
+  "access.defs.ts": "5b2abc0927187ec45c6c8f4d87869856bcfe7ed2",
+  "integration.defs.ts": "552450d825b8c0e37af5392a7693e99e4816bd43",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "853f28150c3c2515490a6f3095f2b1428e8d2b8d",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "ef6d4bd31d1127d018fa920bcbdccaeafd89fb32",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@68d1b1d8",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

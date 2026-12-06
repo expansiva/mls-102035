@@ -1,0 +1,178 @@
+{
+ "round": 56,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130090140",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou (cria campos)",
+  "pedido": "10c: reasonCode (enum de 7) e details.reason",
+  "kinds": "ontology/entidades,rules,access,journeys,workflows",
+  "tipo": "criar,alterar",
+  "promoted": [
+   "f0d10791"
+  ]
+ },
+ "request": "Confirmed by the product owner. The audit record keeps, besides the reason in words, a stored reason code, so that a repeated request gets the same answer as the first one. Add the stored field reasonCode to MessageAudit.details, with these values: botNotActive, conversationBlocked, notText, noConversation, noBot, slackError, cmError. It is empty when the result is delivered. For a refused attempt it is the rule that refused it: the bot is not active, the conversation is blocked, the message is not text, there is no conversation for the request, or there is no bot that is not deactivated. For a failed attempt it is slackError when Slack refused the text or could not be reached, and cmError when the cm could not be reached or did not accept the delivery. MessageAudit.details.reason stays as it is, the reason in words. The processes receiveSlackMessage and sendSlackMessage write the code together with the reason, and a repeated request to send returns the same answer by reading the recorded result and reason code. The screens show the reason in words, never the code. Nothing is migrated: the module is new.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "rules",
+   "journeys",
+   "access",
+   "workflows"
+  ],
+  "targets": [
+   "MessageAudit",
+   "details.reasonCode",
+   "messageAuditOutcomeReason",
+   "messageAuditDeduplicate",
+   "messageAuditHideTechnicalIds",
+   "receiveSlackMessage",
+   "sendSlackMessage",
+   "reviewSlackMessageAudit",
+   "readSlackMessageAudit"
+  ],
+  "intent": "Add MessageAudit.details.reasonCode as a stored optional enum with no migration, leave it unset for delivered attempts, have receiveSlackMessage and sendSlackMessage store it alongside the unchanged plain-language reason using botNotActive, conversationBlocked, notText, noConversation or noBot for the corresponding refusal and slackError or cmError when the respective service rejects delivery or cannot be reached, return the original answer for repeated sends from the recorded result and reason code without resending or recording again, and keep the code out of screen-facing access and journeys while continuing to show the reason in words.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "c82ce910",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 19,
+   "title": "Verify the edit",
+   "appliedCount": 5,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "rules",
+      "journeys",
+      "access",
+      "workflows"
+     ],
+     "targets": [
+      "MessageAudit",
+      "details.reasonCode",
+      "messageAuditOutcomeReason",
+      "messageAuditDeduplicate",
+      "messageAuditHideTechnicalIds",
+      "receiveSlackMessage",
+      "sendSlackMessage",
+      "reviewSlackMessageAudit",
+      "readSlackMessageAudit"
+     ],
+     "intent": "Add MessageAudit.details.reasonCode as a stored optional enum with no migration, leave it unset for delivered attempts, have receiveSlackMessage and sendSlackMessage store it alongside the unchanged plain-language reason using botNotActive, conversationBlocked, notText, noConversation or noBot for the corresponding refusal and slackError or cmError when the respective service rejects delivery or cannot be reached, return the original answer for repeated sends from the recorded result and reason code without resending or recording again, and keep the code out of screen-facing access and journeys while continuing to show the reason in words.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 6
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/MessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/reviewSlackMessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "f0d10791",
+  "identical": false,
+  "differing": [
+   "journeys/reviewSlackMessageAudit.defs.ts"
+  ]
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "2e00ba489a7f3c6a3094a38b90c0e5d50788464b",
+  "workflows.defs.ts": "45f450f8edecafc32e611c6b2e2b04c4fd7b6cd6",
+  "access.defs.ts": "51a53427023d3cacef009325882436e35a63e603",
+  "integration.defs.ts": "4a44922ebd223db745ace2685a7c1a2ab4d5df0e",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4d984530bf41a4c29055e905bdccc045c7e1aa57",
+  "ontology/SlackBot.defs.ts": "fc32390944092af4e22d7683d8733fc33b3e6492",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "44a4534050b471ccaa688deb5f36987ec12fee42",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@c82ce910",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

@@ -1,0 +1,236 @@
+{
+ "round": 23,
+ "spec": "l4_p4_215",
+ "module": "slack",
+ "taskStart": "20261130032812",
+ "extra": false,
+ "levantamento": {
+  "result": "PR",
+  "resultText": "PR — passou (1 desembrulho)",
+  "pedido": "5b: tira deliveryAddress, a regra e o passo copyDeliveryAddress",
+  "kinds": "ontology/entidades,rules,journeys,workflows,integration,access",
+  "tipo": "remover,alterar",
+  "promoted": [
+   "c727e767"
+  ]
+ },
+ "request": "Confirmed by the product owner: remove the field deliveryAddress from the bot, the rule slackBotDeliveryAddressIsCredentialFree, and the journey step copyDeliveryAddress. The address where Slack delivers messages is the one the platform shows for the Slack system on its configuration screen of outside systems, the same screen where the company admin informs the signing secret. The module does not build, keep or show this address. The step by step on the bot screen tells the admin to copy the address from that platform screen and paste it in Slack, after informing the signing secret there. Because the company has one bot that is not deactivated, a message that arrives is for that bot: the module finds it as the bot of the company that is not deactivated, and the address carries no reference of the bot. When the company has no bot that is not deactivated, the arriving message is not delivered to the cm and the attempt is recorded in the audit as refused, with no bot. Nothing is migrated: the module is new and has no stored bot.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "rules",
+   "journeys",
+   "workflows",
+   "integration"
+  ],
+  "targets": [
+   "SlackBot",
+   "details.deliveryAddress",
+   "slackBotDeliveryAddressIsCredentialFree",
+   "slackBotDeliveryConfiguredInSlack",
+   "registerSlackBot",
+   "readSetupGuide",
+   "copyDeliveryAddress",
+   "receiveSlackMessage",
+   "prepareIncomingMessage",
+   "deliverIncomingText",
+   "recordIncomingResult",
+   "conversationStartsWithIncomingMessage",
+   "MessageAudit"
+  ],
+  "intent": "Remove the bot’s delivery-address field, credential-free address rule, and copy-address step without migration; update the bot setup guide to tell the company admin to enter the signing secret in the platform’s Slack external-system settings before copying the address shown there and pasting it into Slack, and update the integration and incoming workflow so the module never constructs, stores, or displays that bot-independent address, resolves incoming messages to the company’s non-deactivated bot without bypassing the active-only delivery rule, and, if there is no such bot, skips conversation creation and collab-messages delivery and records the attempt as refused with a reason and no bot ID.",
+  "mechanical": [
+   {
+    "op": "remove",
+    "targetId": "SlackBot",
+    "fieldId": "details.deliveryAddress",
+    "value": ""
+   },
+   {
+    "op": "remove",
+    "targetId": "slackBotDeliveryAddressIsCredentialFree",
+    "fieldId": "",
+    "value": ""
+   },
+   {
+    "op": "remove",
+    "targetId": "copyDeliveryAddress",
+    "fieldId": "",
+    "value": ""
+   }
+  ],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "2b5ed884",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 21,
+   "title": "Verify the edit",
+   "appliedCount": 6,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "rules",
+      "journeys",
+      "workflows",
+      "integration"
+     ],
+     "targets": [
+      "SlackBot",
+      "details.deliveryAddress",
+      "slackBotDeliveryAddressIsCredentialFree",
+      "slackBotDeliveryConfiguredInSlack",
+      "registerSlackBot",
+      "readSetupGuide",
+      "copyDeliveryAddress",
+      "receiveSlackMessage",
+      "prepareIncomingMessage",
+      "deliverIncomingText",
+      "recordIncomingResult",
+      "conversationStartsWithIncomingMessage",
+      "MessageAudit"
+     ],
+     "intent": "Remove the bot’s delivery-address field, credential-free address rule, and copy-address step without migration; update the bot setup guide to tell the company admin to enter the signing secret in the platform’s Slack external-system settings before copying the address shown there and pasting it into Slack, and update the integration and incoming workflow so the module never constructs, stores, or displays that bot-independent address, resolves incoming messages to the company’s non-deactivated bot without bypassing the active-only delivery rule, and, if there is no such bot, skips conversation creation and collab-messages delivery and records the attempt as refused with a reason and no bot ID.",
+     "mechanical": [
+      {
+       "op": "remove",
+       "targetId": "SlackBot",
+       "fieldId": "details.deliveryAddress",
+       "value": ""
+      },
+      {
+       "op": "remove",
+       "targetId": "slackBotDeliveryAddressIsCredentialFree",
+       "fieldId": "",
+       "value": ""
+      },
+      {
+       "op": "remove",
+       "targetId": "copyDeliveryAddress",
+       "fieldId": "",
+       "value": ""
+      }
+     ],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 6
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/MessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/index.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/registerSlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "c727e767",
+  "identical": false,
+  "differing": [
+   "journeys/registerSlackBot.defs.ts"
+  ]
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "3f8bf48deb25592e944bb8eb4937a37ad9d69e0a",
+  "rules.defs.ts": "9febf72e94d3f87e87c6b1ef90aa49ebf6151f54",
+  "workflows.defs.ts": "9746c4bc471ece9423e516344cfb1601e04e020a",
+  "access.defs.ts": "aabe5d2ed2d1c66e7249218e7f63d46c10868352",
+  "integration.defs.ts": "6a6a04eb9ad2c0f87cce99c5a3ae77bf26488533",
+  "journeys/registerSlackBot.defs.ts": "30f3f14f5314f0dbe805e931de1399c39a058083",
+  "journeys/activateSlackBot.defs.ts": "827c03d4eb829c2244b104f0dcfbaf1aceba1e6f",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "853f28150c3c2515490a6f3095f2b1428e8d2b8d",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "ef6d4bd31d1127d018fa920bcbdccaeafd89fb32",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@2b5ed884",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

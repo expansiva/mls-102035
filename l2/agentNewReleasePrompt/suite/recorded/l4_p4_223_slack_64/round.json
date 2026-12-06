@@ -1,0 +1,150 @@
+{
+ "round": 64,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130100406",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou",
+  "pedido": "10i: corrida e chave única",
+  "kinds": "rules,workflows",
+  "tipo": "alterar",
+  "promoted": [
+   "a32579de"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts of the processes receiveSlackMessage and sendSlackMessage, of their tasks and of the rule about repeats; every rule keeps its identifier, and no field, task or process is added or removed. A repeat is recognised by the lookup made before recording: the module looks for an audit record with the same identifier and, when it finds one, returns the recorded answer and does nothing else. When two calls for the same message or the same request run at the very same moment and the store refuses the second record by the unique key, that second call fails with that error: nothing of it is kept, the module does not try to read the winning record inside the same call, and whoever called repeats, Slack for an arrival and the cm for a request to send; the repeat then finds the record in the lookup and gets the recorded answer. Remove the sentences that say that such a call ends as a repeated one, acknowledged, or that it returns the first recorded result after the store refuses the record.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "workflows"
+  ],
+  "targets": [
+   "receiveSlackMessage",
+   "deliverToCm",
+   "sendSlackMessage",
+   "sendTextAndRecordResult",
+   "messageAuditDeduplicate"
+  ],
+  "intent": "Revise the existing receiveSlackMessage and sendSlackMessage process and task text and the messageAuditDeduplicate rule, preserving all identifiers and structure, so that only a pre-write audit lookup hit returns the recorded response without further work, while a concurrent audit insert rejected by the unique key fails with the store error, persists nothing from the losing call, and neither acknowledges nor rereads or returns the winning result in that call; Slack retries arrivals and the cm retries send requests with the same identifier so the next lookup returns the recorded response.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "94a1cf2a",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules",
+      "workflows"
+     ],
+     "targets": [
+      "receiveSlackMessage",
+      "deliverToCm",
+      "sendSlackMessage",
+      "sendTextAndRecordResult",
+      "messageAuditDeduplicate"
+     ],
+     "intent": "Revise the existing receiveSlackMessage and sendSlackMessage process and task text and the messageAuditDeduplicate rule, preserving all identifiers and structure, so that only a pre-write audit lookup hit returns the recorded response without further work, while a concurrent audit insert rejected by the unique key fails with the store error, persists nothing from the losing call, and neither acknowledges nor rereads or returns the winning result in that call; Slack retries arrivals and the cm retries send requests with the same identifier so the next lookup returns the recorded response.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "a32579de",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "8705c1fc4e874a93711233c8b12ba1508a7ae6c8",
+  "workflows.defs.ts": "a0369a12ed945ac6d3017ea6e29b7e1fe3dd70d2",
+  "access.defs.ts": "51a53427023d3cacef009325882436e35a63e603",
+  "integration.defs.ts": "c5ff266dc79c47ad83b8b4a09b1c4b32e4f67fce",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "e69f57295d2d5ecba321b73d26c62c1c93a35be9",
+  "ontology/SlackBot.defs.ts": "0a23eda7fb6963c8b215fed31591217b17149ca1",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "22d3b96f7fc6762bf4934d98661e78e8e61c8696",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@94a1cf2a",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

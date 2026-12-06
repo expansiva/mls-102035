@@ -1,0 +1,246 @@
+{
+ "round": 10,
+ "spec": "l4_p4_211",
+ "module": "slack",
+ "taskStart": "20261130023920",
+ "extra": false,
+ "levantamento": {
+  "result": "PD",
+  "resultText": "PD — passou e aplicado, com 2 incoerências corrigidas no 1c",
+  "pedido": "pedido 1a, reenvio",
+  "kinds": "ontology/entidades,rules,access,workflows,integration",
+  "tipo": "criar,alterar",
+  "promoted": [
+   "992918c7"
+  ]
+ },
+ "request": "Changes to what the Slack module stores; what the company admin does stays the same, and no field is removed. (1) These fields of the bot are written by the module and stored, not calculated: the bot name and the workspace name that Slack reports, the Slack account of the bot and the identifier of the Slack workspace, the activation check with its result, date and failure reason, the access key check with its result, date and failure reason, and the pause record with who paused, the admin who paused when it was the admin, when and why. The last message date of a conversation is also written and stored. None of these is a derived field. (2) The name of the person on Slack is optional in a conversation: when Slack does not tell the name, the conversation is created anyway with the name empty. (3) The agent read from the cm has its identifier in the cm besides its name. (4) The audit keeps, as its own indexed fields, the identifier Slack gave to the message and, for a message that leaves, the reference of the cm's request to send.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "rules",
+   "access",
+   "workflows",
+   "integration"
+  ],
+  "targets": [
+   "SlackBot",
+   "details.slackBotName",
+   "details.slackWorkspaceName",
+   "details.slackBotAccountId",
+   "details.slackWorkspaceId",
+   "details.activationCheck",
+   "details.accessKeyCheck",
+   "details.pause",
+   "SlackConversation",
+   "lastMessageAt",
+   "details.slackDisplayName",
+   "CmAgent",
+   "MessageAudit",
+   "details.slackMessageId",
+   "details.cmMessageRef",
+   "slackBotActivationRequiresVerification",
+   "slackBotKeyReplacementRequiresVerification",
+   "slackBotPauseRequiresReason",
+   "conversationStartsWithIncomingMessage",
+   "conversationLastMessageDateDoesNotRegress",
+   "cmAgentReadOnly",
+   "messageAuditPreservesAttemptContext",
+   "messageAuditHideTechnicalIds",
+   "receiveSlackMessage",
+   "sendSlackMessage",
+   "disableSlackDelivery"
+  ],
+  "intent": "Specify the Slack-reported bot and workspace names and IDs, the activation and access-key checks (result, date, and failure reason), pause attribution (source, pausing admin when applicable, date, and reason), and the conversation’s non-regressing last-message date as module-written stored fields rather than derived values; create conversations even when Slack supplies no display name; include the read-only CM identifier alongside the agent name; and index the existing Slack message ID and a separate outgoing CM send-request reference in the audit without removing fields or changing administrator actions or access.",
+  "mechanical": [
+   {
+    "op": "setOptional",
+    "targetId": "SlackConversation",
+    "fieldId": "details.slackDisplayName",
+    "value": ""
+   }
+  ],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "A missing Slack display name is left unset rather than replaced with a placeholder.",
+   "The CM agent identifier is stored as an opaque string supplied by collab-messages.",
+   "The outgoing CM send-request reference is separate from details.cmMessageRef, which retains its existing meaning.",
+   "New technical identifiers are not shown on admin screens; existing grants and name-based displays stay unchanged."
+  ],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "baf105c0",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 21,
+   "title": "Verify the edit",
+   "appliedCount": 6,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "rules",
+      "access",
+      "workflows",
+      "integration"
+     ],
+     "targets": [
+      "SlackBot",
+      "details.slackBotName",
+      "details.slackWorkspaceName",
+      "details.slackBotAccountId",
+      "details.slackWorkspaceId",
+      "details.activationCheck",
+      "details.accessKeyCheck",
+      "details.pause",
+      "SlackConversation",
+      "lastMessageAt",
+      "details.slackDisplayName",
+      "CmAgent",
+      "MessageAudit",
+      "details.slackMessageId",
+      "details.cmMessageRef",
+      "slackBotActivationRequiresVerification",
+      "slackBotKeyReplacementRequiresVerification",
+      "slackBotPauseRequiresReason",
+      "conversationStartsWithIncomingMessage",
+      "conversationLastMessageDateDoesNotRegress",
+      "cmAgentReadOnly",
+      "messageAuditPreservesAttemptContext",
+      "messageAuditHideTechnicalIds",
+      "receiveSlackMessage",
+      "sendSlackMessage",
+      "disableSlackDelivery"
+     ],
+     "intent": "Specify the Slack-reported bot and workspace names and IDs, the activation and access-key checks (result, date, and failure reason), pause attribution (source, pausing admin when applicable, date, and reason), and the conversation’s non-regressing last-message date as module-written stored fields rather than derived values; create conversations even when Slack supplies no display name; include the read-only CM identifier alongside the agent name; and index the existing Slack message ID and a separate outgoing CM send-request reference in the audit without removing fields or changing administrator actions or access.",
+     "mechanical": [
+      {
+       "op": "setOptional",
+       "targetId": "SlackConversation",
+       "fieldId": "details.slackDisplayName",
+       "value": ""
+      }
+     ],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "A missing Slack display name is left unset rather than replaced with a placeholder.",
+      "The CM agent identifier is stored as an opaque string supplied by collab-messages.",
+      "The outgoing CM send-request reference is separate from details.cmMessageRef, which retains its existing meaning.",
+      "New technical identifiers are not shown on admin screens; existing grants and name-based displays stay unchanged."
+     ],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 6
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/SlackConversation.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/MessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/CmAgent.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "992918c7",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "a9c41146c0cf7829089bab4e8457fa78aab23ac9",
+  "rules.defs.ts": "6f18682946757ae5b6a3ff77dbaa29a82b3d34ea",
+  "workflows.defs.ts": "f73f3d036dd52d8071c8dd6620ce6adde67aa955",
+  "access.defs.ts": "1d934b860b216eb50c501a59e243683098fd0cb5",
+  "integration.defs.ts": "82557084d922c6f86f54a8865e3146916a479d98",
+  "journeys/registerSlackBot.defs.ts": "72c77e86854333e9c61651683b1003a8946f6822",
+  "journeys/activateSlackBot.defs.ts": "9fbbc027fabf7c7ea459f4cf249f20b8b0237b14",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "b055c421a6782a1242dc3cd3297fbc550d94ac7d",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "0d2ef4b4d89366ed5879917ec76deb45202b61ca",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@baf105c0",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

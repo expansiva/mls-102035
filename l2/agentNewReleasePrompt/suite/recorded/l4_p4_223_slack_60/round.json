@@ -1,0 +1,160 @@
+{
+ "round": 60,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130093954",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou",
+  "pedido": "10g: falha gravada só na recusa devolvida",
+  "kinds": "rules,workflows",
+  "tipo": "alterar",
+  "promoted": [
+   "ac58c551"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts of the processes sendSlackMessage and receiveSlackMessage, of their tasks and of the rules that say the same; every rule keeps its identifier, and no field, task or process is added or removed. (1) In sendSlackMessage: the send is recorded as failed, with the reason code slackError and the reason Slack gave, and the cm is answered as refused, only when Slack answers that it refuses the text, which the send operation returns as its result. When Slack cannot be reached, nothing is recorded as failed: the error of the send operation goes up, the request of the cm fails, and the cm repeats it; the repeat is safe because a request is recognised by the cm's reference of the request to send. Remove \"or cannot be reached\" and \"could not be reached\" from the texts about Slack in this process and in the rules. (2) In receiveSlackMessage, the same for the cm: when the cm answers that it does not accept the delivery, the audit record is written with the result failed, the reason code cmError and the reason, and Slack is acknowledged. When the cm cannot be reached, nothing is recorded: the arrival fails, and Slack delivers the notice again; the repeat is safe because a message is recognised by its ts.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows",
+   "rules"
+  ],
+  "targets": [
+   "sendSlackMessage",
+   "sendTextAndRecordResult",
+   "receiveSlackMessage",
+   "deliverToCm",
+   "messageAuditOutcomeReason",
+   "messageAuditAppendOnly",
+   "messageAuditDeduplicate"
+  ],
+  "intent": "Revise sendSlackMessage, sendTextAndRecordResult, receiveSlackMessage, deliverToCm, and the matching audit rules in place: return Slack’s explicit text refusal as the send operation’s result, audit it as failed with slackError and Slack’s reason, and answer the cm as refused; on Slack unreachability, propagate the send error without a failure audit so the cm retries using its send-request reference; on explicit cm refusal, audit failed with cmError and the cm’s reason and acknowledge Slack, but on cm unreachability fail the arrival without auditing or acknowledging so Slack redelivers using the message ts for repeat recognition, preserving all identifiers, fields, tasks, and processes.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "4eb834d9",
+ "refusals": [
+  {
+   "stepId": 9,
+   "title": "Edit workflows",
+   "message": "expectedJson does not match the current value at /processes/1/tasks/0/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [
+  {
+   "stepId": 14,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows",
+      "rules"
+     ],
+     "targets": [
+      "sendSlackMessage",
+      "sendTextAndRecordResult",
+      "receiveSlackMessage",
+      "deliverToCm",
+      "messageAuditOutcomeReason",
+      "messageAuditAppendOnly",
+      "messageAuditDeduplicate"
+     ],
+     "intent": "Revise sendSlackMessage, sendTextAndRecordResult, receiveSlackMessage, deliverToCm, and the matching audit rules in place: return Slack’s explicit text refusal as the send operation’s result, audit it as failed with slackError and Slack’s reason, and answer the cm as refused; on Slack unreachability, propagate the send error without a failure audit so the cm retries using its send-request reference; on explicit cm refusal, audit failed with cmError and the cm’s reason and acknowledge Slack, but on cm unreachability fail the arrival without auditing or acknowledging so Slack redelivers using the message ts for repeat recognition, preserving all identifiers, fields, tasks, and processes.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "ac58c551",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "529e10440dd556f3675c1cd666c1fbefbea0e811",
+  "workflows.defs.ts": "1da749101c03428b001a442538a119fbddbfdd92",
+  "access.defs.ts": "51a53427023d3cacef009325882436e35a63e603",
+  "integration.defs.ts": "8869d70bec494e0f3959cc70e35996188bccfe3e",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "e69f57295d2d5ecba321b73d26c62c1c93a35be9",
+  "ontology/SlackBot.defs.ts": "0a23eda7fb6963c8b215fed31591217b17149ca1",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "edddbd6b719260a9e7bf80bb3c307f12e629ace1",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@4eb834d9",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

@@ -1,0 +1,34 @@
+{
+ "round": 12,
+ "spec": "l4_p4_211",
+ "module": "slack",
+ "taskStart": "20261130024546",
+ "extra": false,
+ "levantamento": {
+  "result": "RE",
+  "resultText": "RE — triagem: 'Triage valid must be a boolean' (triage20.ts:142)",
+  "pedido": "pedido 3 (D9, D10, ordem do segredo)",
+  "kinds": "—",
+  "tipo": "alterar,remover",
+  "promoted": []
+ },
+ "request": "(1) Checking and activating the bot is one journey with two steps in this order: first the check with Slack, whose result is recorded whether it passes or fails; then, only when the check passed, the activation. A failed check leaves the bot in the situation it had. (2) A new access key is checked with Slack before it replaces the current one, and nothing else is required of it: it does not have to belong to the same Slack installation as before. (3) Informing the signing secret in the platform's configuration of outside systems before pasting the delivery address in Slack is an instruction of the step by step shown on the bot screen; the module does not check it and it is not a rule of the module. (4) A conversation is created by the first new direct message that arrives, whatever happens to that message afterwards. (5) An incoming message that was already recorded is recognised by the identifier Slack gave to it, and a send request from the cm that was already handled is recognised by the reference of the cm's request.",
+ "triage": null,
+ "triageOutcome": "failed",
+ "baseCommit": "992918c7",
+ "refusals": [
+  {
+   "stepId": 6,
+   "title": "Triage the request",
+   "message": "Triage valid must be a boolean. See l4/slack/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [],
+ "recorded": {
+  "taskStatus": "failed"
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "slack@992918c7",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

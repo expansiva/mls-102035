@@ -1,0 +1,144 @@
+{
+ "round": 63,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130095941",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou",
+  "pedido": "10h: sai o critério hidden",
+  "kinds": "workflows",
+  "tipo": "alterar,remover",
+  "promoted": [
+   "94a1cf2a"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts of the process receiveSlackMessage, of its task and of the arrival in the integration only; no field, rule, task or process is added or removed. (1) The module does not look for a hidden mark in a notice: remove \"a notice marked as hidden\" from the notices that are ignored. Changes and removals of messages are recognised only by their subtype, message_changed and message_deleted. (2) A notice is from the bot itself when it carries a bot identifier, or when its author account is the Slack account of the bot kept in SlackBot.details.slackBotAccountId. When the bot has no Slack account kept yet, because it never passed a check, only the bot identifier is looked at, and a notice that carries none is treated as written by a person.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows",
+   "integration"
+  ],
+  "targets": [
+   "receiveSlackMessage",
+   "deliverToCm"
+  ],
+  "intent": "Update only the text of receiveSlackMessage, its deliverToCm task, and the Slack message arrival integration to remove hidden-mark filtering, recognize edits and removals solely by the message_changed and message_deleted subtypes, respectively, and classify a notice as the bot’s own when it carries a bot identifier or its author account matches the stored SlackBot.details.slackBotAccountId; if no bot account has been stored, use only the bot identifier and treat a notice without one as person-authored.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "c504dcbf",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows",
+      "integration"
+     ],
+     "targets": [
+      "receiveSlackMessage",
+      "deliverToCm"
+     ],
+     "intent": "Update only the text of receiveSlackMessage, its deliverToCm task, and the Slack message arrival integration to remove hidden-mark filtering, recognize edits and removals solely by the message_changed and message_deleted subtypes, respectively, and classify a notice as the bot’s own when it carries a bot identifier or its author account matches the stored SlackBot.details.slackBotAccountId; if no bot account has been stored, use only the bot identifier and treat a notice without one as person-authored.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "94a1cf2a",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "529e10440dd556f3675c1cd666c1fbefbea0e811",
+  "workflows.defs.ts": "9d12a4437a374be8f5115116f330979c27934972",
+  "access.defs.ts": "51a53427023d3cacef009325882436e35a63e603",
+  "integration.defs.ts": "c5ff266dc79c47ad83b8b4a09b1c4b32e4f67fce",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "e69f57295d2d5ecba321b73d26c62c1c93a35be9",
+  "ontology/SlackBot.defs.ts": "0a23eda7fb6963c8b215fed31591217b17149ca1",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "22d3b96f7fc6762bf4934d98661e78e8e61c8696",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@c504dcbf",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

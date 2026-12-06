@@ -1,0 +1,140 @@
+{
+ "round": 15,
+ "spec": "l4_p4_211",
+ "module": "slack",
+ "taskStart": "20261130025558",
+ "extra": false,
+ "levantamento": {
+  "result": "GC",
+  "resultText": "GC — gate: NS5_INTEGRATION_CONNECTION_USED_BY / I12 'Unknown step activateSlackBot.checkBot'; reparo não resolveu",
+  "pedido": "pedido 3a, 2a execução",
+  "kinds": "journeys,rules",
+  "tipo": "alterar,renomear",
+  "promoted": []
+ },
+ "request": "No rule is removed by this request. (1) Checking and activating the bot is one journey with two steps in this order: first the check with Slack, whose result is recorded whether it passes or fails; then, only when the check passed, the activation. A failed check leaves the bot in the situation it had. Both steps are steps of the company admin's journey, done when the admin asks for them on the bot screen, as the check and the activation already are in the sibling Telegram module; no process is added or changed for this, and nothing here runs by itself on the server. (2) A conversation is created by the first new direct message that arrives, whatever happens to that message afterwards. (3) An incoming message that was already recorded is recognised by the identifier Slack gave to it, and a send request from the cm that was already handled is recognised by the reference of the cm's request to send, the audit field cmSendRequestRef.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "journeys",
+   "rules"
+  ],
+  "targets": [
+   "activateSlackBot",
+   "checkAndActivateBot",
+   "slackBotActivationRequiresVerification",
+   "conversationStartsWithIncomingMessage"
+  ],
+  "intent": "Split the combined action in activateSlackBot into two ordered steps that the company admin explicitly requests from the bot screen—check with Slack and store the result whether it passes or fails, then activate only after a successful check, leaving the bot’s status unchanged on failure and adding no background process—and clarify conversationStartsWithIncomingMessage so the first new direct message creates the conversation regardless of its eventual outcome, while preserving all rules and the existing deduplication keys.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "8c1b8b0e",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys",
+      "rules"
+     ],
+     "targets": [
+      "activateSlackBot",
+      "checkAndActivateBot",
+      "slackBotActivationRequiresVerification",
+      "conversationStartsWithIncomingMessage"
+     ],
+     "intent": "Split the combined action in activateSlackBot into two ordered steps that the company admin explicitly requests from the bot screen—check with Slack and store the result whether it passes or fails, then activate only after a successful check, leaving the bot’s status unchanged on failure and adding no background process—and clarify conversationStartsWithIncomingMessage so the first new direct message creates the conversation regardless of its eventual outcome, while preserving all rules and the existing deduplication keys.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Repair integration"
+  },
+  {
+   "stepId": 14,
+   "title": "Repair integration",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys",
+      "rules"
+     ],
+     "targets": [
+      "activateSlackBot",
+      "checkAndActivateBot",
+      "slackBotActivationRequiresVerification",
+      "conversationStartsWithIncomingMessage"
+     ],
+     "intent": "Split the combined action in activateSlackBot into two ordered steps that the company admin explicitly requests from the bot screen—check with Slack and store the result whether it passes or fails, then activate only after a successful check, leaving the bot’s status unchanged on failure and adding no background process—and clarify conversationStartsWithIncomingMessage so the first new direct message creates the conversation regardless of its eventual outcome, while preserving all rules and the existing deduplication keys.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [
+     {
+      "kind": "integration",
+      "keys": [
+       "integration\u0000NS5_INTEGRATION_CONNECTION_USED_BY\u0000connections[0].usedBy[0]",
+       "coherence\u0000NS5_FINALIZE_I12\u0000integration.connections[0].usedBy[0]"
+      ],
+      "lines": [
+       "NS5_INTEGRATION_CONNECTION_USED_BY connections[0].usedBy[0]: Unknown step activateSlackBot.checkAndActivateBot.",
+       "NS5_FINALIZE_I12 integration.connections[0].usedBy[0]: Unknown step activateSlackBot.checkAndActivateBot."
+      ]
+     }
+    ],
+    "modelCalls": 4
+   },
+   "recordedNext": "Verification failed"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "stop": {
+   "reason": "Repair of integration left the same errors. Nothing was written.",
+   "issues": [
+    {
+     "kind": "integration",
+     "code": "NS5_INTEGRATION_CONNECTION_USED_BY",
+     "path": "connections[0].usedBy[0]",
+     "baseline": null
+    },
+    {
+     "kind": "coherence",
+     "code": "NS5_FINALIZE_I12",
+     "path": "integration.connections[0].usedBy[0]",
+     "baseline": null
+    }
+   ],
+   "repairRounds": {
+    "integration": 1
+   }
+  }
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "slack@8c1b8b0e",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

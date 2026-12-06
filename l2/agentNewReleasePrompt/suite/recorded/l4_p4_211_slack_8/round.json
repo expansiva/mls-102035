@@ -1,0 +1,213 @@
+{
+ "round": 8,
+ "spec": "l4_p4_211",
+ "module": "slack",
+ "taskStart": "20261130023215",
+ "extra": false,
+ "levantamento": {
+  "result": "PD",
+  "resultText": "PD — escreveu além do 'pode mudar'; planner aceitou os extras",
+  "pedido": "pedido 2 corrigido (chave, agente por nome, auditoria por rótulo)",
+  "kinds": "access,rules,journeys",
+  "tipo": "alterar",
+  "promoted": [
+   "baf105c0"
+  ]
+ },
+ "request": "The company admin reads these, which are missing today. On the bot: the access key, which only the company admin reads and the screen shows masked; and the agent that answers, shown by its name. On the audit: which bot, which conversation and which agent each record is about, shown by the name of the bot, by the name or the identification of the conversation, and by the name of the agent; the audit can be filtered by conversation. Technical identifiers and the opaque reference of a conversation stay hidden from the screens, as they are today. Nobody else reads any of this.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "journeys",
+   "rules",
+   "access"
+  ],
+  "targets": [
+   "SlackBot",
+   "details.accessKey",
+   "answeringAgentId",
+   "CmAgent",
+   "SlackConversation",
+   "details.identificationLabel",
+   "details.slackDisplayName",
+   "MessageAudit",
+   "botId",
+   "conversationId",
+   "agentId",
+   "slackBotAccessKeyRestricted",
+   "slackBotAdminOnly",
+   "messageAuditAdminOnly",
+   "messageAuditPreservesAttemptContext",
+   "messageAuditFilterCombinations",
+   "messageAuditHideTechnicalIds",
+   "conversationReferenceIsOpaque",
+   "findRegisteredBot",
+   "reviewSlackMessageAudit",
+   "filterMessageAudit",
+   "reviewMessageResults",
+   "manageSlackBot",
+   "readSlackMessageAudit",
+   "manageSlackConversations",
+   "selectSlackAnsweringAgent"
+  ],
+  "intent": "Specify that only the company admin can inspect the bot’s masked access key and its answering agent by name, read the audit’s bot, conversation, and agent labels, and filter the audit by conversation without exposing technical identifiers or the opaque conversation reference.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "Use the conversation’s reported identification label when available and its Slack display name otherwise.",
+   "If an audit record has no linked bot, conversation, or agent, leave that label blank rather than showing an identifier.",
+   "Reuse the existing organization-scoped company-admin grants; no new grant is needed."
+  ],
+  "l3Notice": "The exact appearance of the access-key mask is not part of the specification; check the point adjustments in L3 for how it is rendered."
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "81ddf49f",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 15,
+   "title": "Verify the edit",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys",
+      "rules",
+      "access"
+     ],
+     "targets": [
+      "SlackBot",
+      "details.accessKey",
+      "answeringAgentId",
+      "CmAgent",
+      "SlackConversation",
+      "details.identificationLabel",
+      "details.slackDisplayName",
+      "MessageAudit",
+      "botId",
+      "conversationId",
+      "agentId",
+      "slackBotAccessKeyRestricted",
+      "slackBotAdminOnly",
+      "messageAuditAdminOnly",
+      "messageAuditPreservesAttemptContext",
+      "messageAuditFilterCombinations",
+      "messageAuditHideTechnicalIds",
+      "conversationReferenceIsOpaque",
+      "findRegisteredBot",
+      "reviewSlackMessageAudit",
+      "filterMessageAudit",
+      "reviewMessageResults",
+      "manageSlackBot",
+      "readSlackMessageAudit",
+      "manageSlackConversations",
+      "selectSlackAnsweringAgent"
+     ],
+     "intent": "Specify that only the company admin can inspect the bot’s masked access key and its answering agent by name, read the audit’s bot, conversation, and agent labels, and filter the audit by conversation without exposing technical identifiers or the opaque conversation reference.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "Use the conversation’s reported identification label when available and its Slack display name otherwise.",
+      "If an audit record has no linked bot, conversation, or agent, leave that label blank rather than showing an identifier.",
+      "Reuse the existing organization-scoped company-admin grants; no new grant is needed."
+     ],
+     "l3Notice": "The exact appearance of the access-key mask is not part of the specification; check the point adjustments in L3 for how it is rendered."
+    },
+    "repaired": [],
+    "modelCalls": 4
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "journeys/activateSlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/reviewSlackMessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "baf105c0",
+  "identical": false,
+  "differing": [
+   "journeys/activateSlackBot.defs.ts",
+   "journeys/reviewSlackMessageAudit.defs.ts"
+  ]
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "a9c41146c0cf7829089bab4e8457fa78aab23ac9",
+  "rules.defs.ts": "d3fb26d5dc94e535b19a652d923a19851b4185a4",
+  "workflows.defs.ts": "066d70cd7a489d17f4788eaa207be0ec850a6b48",
+  "access.defs.ts": "5fb3d61a6d66332e81683b10275309f26e013fe7",
+  "integration.defs.ts": "b947e1e06e041b0b4cf0a3b7873a71ae73e24b59",
+  "journeys/registerSlackBot.defs.ts": "72c77e86854333e9c61651683b1003a8946f6822",
+  "journeys/activateSlackBot.defs.ts": "bda96d3777f085bd50029a54a405b4b9ea4db086",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "a4e2e45f8665e932dca860ab0b812470c7730165",
+  "ontology/SlackBot.defs.ts": "a8a9d6147c64316ea109ab394e4201fa1641be01",
+  "ontology/SlackConversation.defs.ts": "33eb810024faed12611f99d3cc4ba39b4d43ba00",
+  "ontology/MessageAudit.defs.ts": "1b652a4bb3953250256ab5b598ba30d3aa8b9ee9",
+  "ontology/CmAgent.defs.ts": "b97a54eb5367cbd69bf728992efd9fa136863abf"
+ },
+ "base": "slack@81ddf49f",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

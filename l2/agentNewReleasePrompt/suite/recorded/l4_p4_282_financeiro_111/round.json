@@ -1,0 +1,195 @@
+{
+ "round": 111,
+ "spec": "l4_p4_282",
+ "module": "financeiro",
+ "taskStart": "20261205151723",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — done; juiz 0 grant",
+  "pedido": "o mesmo, 2o send (com a 283)",
+  "kinds": "ontology/entidades",
+  "tipo": "remover",
+  "promoted": [
+   "4bd685f6"
+  ]
+ },
+ "request": "No Extrato, tirar a capability read.window: o extrato é o saldo total do pagador, sem período. A entidade, o rebuild, o read.mdmRecord e as medidas ficam como estão. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology"
+  ],
+  "targets": [
+   "Extrato"
+  ],
+  "intent": "Remover a capability read.window da entidade Extrato.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "55ee1204",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "Extrato"
+     ],
+     "intent": "Remover a capability read.window da entidade Extrato.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Judge statistics"
+  },
+  {
+   "stepId": 12,
+   "title": "Judge statistics",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "Extrato"
+     ],
+     "intent": "Remover a capability read.window da entidade Extrato.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2,
+    "stat": {
+     "phase": "ask",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Verify the edit"
+  },
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "Extrato"
+     ],
+     "intent": "Remover a capability read.window da entidade Extrato.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3,
+    "stat": {
+     "phase": "done",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/Extrato.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "4bd685f6",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "f2a320192cc93c9dd73f23b8a9f84291dc0ea02a",
+  "journeys/index.defs.ts": "d8da34a03b8ca8a6518116bbe921041c9933a9db",
+  "ontology/index.defs.ts": "ae8e52dc41c5d00549643525d71ab9f4f199d5c2",
+  "rules.defs.ts": "2f407c0ff9b132a849b415d01caed16b1560416d",
+  "workflows.defs.ts": "458e9438d036d78453a22e185056cd2754421945",
+  "access.defs.ts": "eaae4d9234df970552788016ceb6f5d62c7d695b",
+  "integration.defs.ts": "3cbbc63230acbf225faff27db95b566702ffdbb6",
+  "journeys/receberTitulo.defs.ts": "e80a52c166de34dfcc9df8b7a0a2371ff0507308",
+  "journeys/estornarRecebimento.defs.ts": "44ab2ebd94e6b69ac08abe57b754c1ccfe26922a",
+  "journeys/consultarPainelRecebiveis.defs.ts": "9c2d633c99cdad1e36cc2076921621b4aca43d44",
+  "journeys/consultarTitulosVencidos.defs.ts": "f7372aed37f5f0fd7271fb67737b5ad9cadf24a6",
+  "journeys/emitirExtrato.defs.ts": "d87f7d7838cd109fe736130bb28afca49101d56f",
+  "journeys/consultarMeusTitulos.defs.ts": "8ba9188f4172b50dd69dce9181225347d3bd3fbf",
+  "journeys/pagarTitulo.defs.ts": "4227e1657aac10e4fdcb5efdf37b96b197f00619",
+  "ontology/Pagador.defs.ts": "9a66b21900558f055294970673b61c8239fd32e0",
+  "ontology/Titulo.defs.ts": "4b875badf1ac59b16b61cbf5c30816f72ae2b78c",
+  "ontology/Recebimento.defs.ts": "1603c4bb60c1243724cf5cb72d15ca8e2f944266",
+  "ontology/PainelRecebiveis.defs.ts": "a525dd74badc6197d22773ab665ab809843a8ad7",
+  "ontology/Extrato.defs.ts": "46f8f3f2f7ff9e7b13408f6d0f8a7294722b8982"
+ },
+ "base": "financeiro@55ee1204",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

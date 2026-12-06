@@ -1,0 +1,158 @@
+{
+ "round": 27,
+ "spec": "l4_p4_216",
+ "module": "slack",
+ "taskStart": "20261130041458",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª (remove o passo checkBotWithSlack)",
+  "pedido": "6b corrigido",
+  "kinds": "rules,journeys,integration",
+  "tipo": "alterar,remover",
+  "promoted": [
+   "5bf3ba10"
+  ]
+ },
+ "request": "Confirmed by the product owner. In the journey activateSlackBot, checking and activating are one step again: the step checkAndActivateBot applies the transition activate and is the step that uses the integration operation that checks the bot with Slack (activateSlackBot.checkAndActivateBot); the step checkBotWithSlack is removed. When the check with Slack passes, the bot becomes active, and the result and date of the check and the bot name and workspace name that Slack reports are stored with the activation. When the check fails, the activation is refused, the reason Slack gave is shown to the company admin, the bot stays in the situation it had, and the failed check is not stored. The same integration operation stays used by changeSlackBotAccessKey.confirmAccessKeyChange, with its case of checking a proposed access key unchanged. Yes: change the rule slackBotActivationRequiresVerification so that it says exactly this: the check with Slack is part of the activation; when it passes, the result, the date and the names that Slack reports are stored with the activation; when it fails, the activation is refused, the reason is shown to the company admin and nothing about the failed check is stored. This is confirmed by the product owner. No process is added or changed, and nothing here runs by itself on the server.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "journeys",
+   "integration"
+  ],
+  "targets": [
+   "activateSlackBot",
+   "checkBotWithSlack",
+   "checkAndActivateBot",
+   "activate",
+   "slackBotActivationRequiresVerification"
+  ],
+  "intent": "Remove checkBotWithSlack from activateSlackBot and make checkAndActivateBot call the existing Slack verification operation and apply SlackBot.activate only on success, storing the check result, date, and Slack-reported bot and workspace names with the activation; on failure, refuse activation, show Slack’s reason to the company admin, leave the bot unchanged, and store nothing about the failed check; replace slackBotActivationRequiresVerification with exactly that verification policy, leaving changeSlackBotAccessKey.confirmAccessKeyChange and all processes unchanged and adding no autonomous server execution.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "f9824a5b",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 15,
+   "title": "Verify the edit",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules",
+      "journeys",
+      "integration"
+     ],
+     "targets": [
+      "activateSlackBot",
+      "checkBotWithSlack",
+      "checkAndActivateBot",
+      "activate",
+      "slackBotActivationRequiresVerification"
+     ],
+     "intent": "Remove checkBotWithSlack from activateSlackBot and make checkAndActivateBot call the existing Slack verification operation and apply SlackBot.activate only on success, storing the check result, date, and Slack-reported bot and workspace names with the activation; on failure, refuse activation, show Slack’s reason to the company admin, leave the bot unchanged, and store nothing about the failed check; replace slackBotActivationRequiresVerification with exactly that verification policy, leaving changeSlackBotAccessKey.confirmAccessKeyChange and all processes unchanged and adding no autonomous server execution.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 4
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "journeys/activateSlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "5bf3ba10",
+  "identical": false,
+  "differing": [
+   "journeys/activateSlackBot.defs.ts"
+  ]
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "3f8bf48deb25592e944bb8eb4937a37ad9d69e0a",
+  "rules.defs.ts": "02b879270ae61ab59d364c6abec1107a9b5f288d",
+  "workflows.defs.ts": "9746c4bc471ece9423e516344cfb1601e04e020a",
+  "access.defs.ts": "5b2abc0927187ec45c6c8f4d87869856bcfe7ed2",
+  "integration.defs.ts": "552450d825b8c0e37af5392a7693e99e4816bd43",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "174aad9f92040784ac9ec330c00d5228b2203103",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "853f28150c3c2515490a6f3095f2b1428e8d2b8d",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "ef6d4bd31d1127d018fa920bcbdccaeafd89fb32",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@f9824a5b",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

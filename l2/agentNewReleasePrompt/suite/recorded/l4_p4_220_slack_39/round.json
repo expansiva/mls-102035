@@ -1,0 +1,221 @@
+{
+ "round": 39,
+ "spec": "l4_p4_220",
+ "module": "slack",
+ "taskStart": "20261130072136",
+ "extra": false,
+ "levantamento": {
+  "result": "PD",
+  "resultText": "PD — passou com reparo, sem as chaves únicas",
+  "pedido": "8c, complemento 2",
+  "kinds": "ontology/entidades",
+  "tipo": "alterar",
+  "promoted": [
+   "e11c1d87"
+  ]
+ },
+ "request": "Confirmed by the product owner. Two corrections to the audit record MessageAudit, which has the time field writtenAt. (1) The field recordedAt stays a derived field that the system fills when it writes the record, and it keeps its index, as in the sibling Telegram module: recordedAt is derived and indexed, it is only shown; it is not the time field and the retention does not count from it. (2) The audit record has two unique keys, as in the sibling Telegram module: the first is the bot (botId), the direction, the identifier Slack gave to the message (slackMessageId) and the written time (writtenAt); the second is the bot (botId), the direction, the cm's reference of the request to send (cmSendRequestRef) and the written time (writtenAt). A second record with the same unique key is the same message, or the same request, arriving again. No other field, rule, process or text changes; nothing is migrated: the module is new and has no stored audit record.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology"
+  ],
+  "targets": [
+   "MessageAudit",
+   "recordedAt"
+  ],
+  "intent": "Update only the MessageAudit ontology to preserve recordedAt as a system-derived, indexed, display-only timestamp and declare the composite unique keys (botId, direction, slackMessageId, writtenAt) and (botId, direction, cmSendRequestRef, writtenAt), leaving writtenAt as the time-series and retention field, existing repeat handling unchanged, and requiring no migration.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "7e9243e4",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "MessageAudit",
+      "recordedAt"
+     ],
+     "intent": "Update only the MessageAudit ontology to preserve recordedAt as a system-derived, indexed, display-only timestamp and declare the composite unique keys (botId, direction, slackMessageId, writtenAt) and (botId, direction, cmSendRequestRef, writtenAt), leaving writtenAt as the time-series and retention field, existing repeat handling unchanged, and requiring no migration.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Repair ontology"
+  },
+  {
+   "stepId": 12,
+   "title": "Repair ontology",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "MessageAudit",
+      "recordedAt"
+     ],
+     "intent": "Update only the MessageAudit ontology to preserve recordedAt as a system-derived, indexed, display-only timestamp and declare the composite unique keys (botId, direction, slackMessageId, writtenAt) and (botId, direction, cmSendRequestRef, writtenAt), leaving writtenAt as the time-series and retention field, existing repeat handling unchanged, and requiring no migration.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [
+     {
+      "kind": "ontology",
+      "keys": [
+       "ontology\u0000NRP_GATE_FAILED\u0000ontology.MessageAudit.storage.uniqueKeys"
+      ],
+      "lines": [
+       "NRP_GATE_FAILED ontology.MessageAudit.storage.uniqueKeys: uniqueKeys is not a property of storage of the entity MessageAudit; no gate reads it. Allowed: target, table, kind, retentionDays, timeField."
+      ]
+     }
+    ],
+    "modelCalls": 3
+   },
+   "recordedNext": "Repair ontology"
+  },
+  {
+   "stepId": 13,
+   "title": "Repair ontology",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "MessageAudit",
+      "recordedAt"
+     ],
+     "intent": "Update only the MessageAudit ontology to preserve recordedAt as a system-derived, indexed, display-only timestamp and declare the composite unique keys (botId, direction, slackMessageId, writtenAt) and (botId, direction, cmSendRequestRef, writtenAt), leaving writtenAt as the time-series and retention field, existing repeat handling unchanged, and requiring no migration.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [
+     {
+      "kind": "ontology",
+      "keys": [
+       "ontology\u0000NRP_GATE_FAILED\u0000ontology.MessageAudit.storage.uniqueKeys"
+      ],
+      "lines": [
+       "NRP_GATE_FAILED ontology.MessageAudit.storage.uniqueKeys: uniqueKeys is not a property of storage of the entity MessageAudit; no gate reads it. Allowed: target, table, kind, retentionDays, timeField."
+      ]
+     },
+     {
+      "kind": "ontology",
+      "keys": [
+       "ontology\u0000NRP_GATE_FAILED\u0000ontology.MessageAudit.record.uniqueKeys"
+      ],
+      "lines": [
+       "NRP_GATE_FAILED ontology.MessageAudit.record.uniqueKeys: uniqueKeys is not a property of record of the entity MessageAudit; no gate reads it. Allowed: fields."
+      ]
+     }
+    ],
+    "modelCalls": 4
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/MessageAudit.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "e11c1d87",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "87c8266d28762d14fe94417851dc31d234c16e8b",
+  "workflows.defs.ts": "4b05d2d51f8463c91f8fa6ebf375605850fa5f28",
+  "access.defs.ts": "8cfa4b859abf57e8dceffab13a1093c78bc8410b",
+  "integration.defs.ts": "87eb102f7239a5b877dc628a1fb5031e27031ae4",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "dd0e6c066ac0f6e9d8bf583c63d8c026452eea13",
+  "ontology/SlackBot.defs.ts": "74990cf07190013ff81e8353097563d1a1b56844",
+  "ontology/SlackConversation.defs.ts": "f3be6096d55ccedd080f85edb6b2186d8e309d59",
+  "ontology/MessageAudit.defs.ts": "e026730c7540f4c324301702525247e7052d9431",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@4f2809e9+r37",
+ "baseHow": "chain: the module of the base of round 37 plus the files round 37 wrote"
+}

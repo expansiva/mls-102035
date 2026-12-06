@@ -1,0 +1,82 @@
+{
+ "round": 103,
+ "spec": "l4_p4_276",
+ "module": "comandaRestaurante",
+ "taskStart": "20261204185010",
+ "extra": false,
+ "levantamento": {
+  "result": "RE",
+  "resultText": "RE — retentativa do edit30 recusada: 'valueJson must be JSON text'",
+  "pedido": "ator gerente, 2 jornadas (mesas e cardápio), grant e campos name/price",
+  "kinds": "ontology/entidades,journeys,access",
+  "tipo": "criar,alterar",
+  "promoted": []
+ },
+ "request": "Criar o ator gerente (interno, Gerente do restaurante), que monta o salão e o cardápio: uma jornada para cadastrar e editar as mesas (Table) e outra para cadastrar e editar os itens do cardápio (MenuItem, com nome e preço), com uma grant do gerente sobre Table e MenuItem. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "journeys",
+   "access"
+  ],
+  "targets": [
+   "Table",
+   "MenuItem"
+  ],
+  "intent": "Criar o ator gerente, duas jornadas (cadastrar/editar mesas e cadastrar/editar itens do cardápio), uma grant do gerente sobre Table e MenuItem, e adicionar os campos name e price ao MenuItem.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "Os campos do MenuItem são criados como name (string) e price (money), seguindo o padrão em inglês dos campos existentes.",
+   "A grant do gerente usa o escopo organization, igual às grants existentes."
+  ],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "name",
+    "kind": "field",
+    "owner": "ontology"
+   },
+   {
+    "id": "price",
+    "kind": "field",
+    "owner": "ontology"
+   },
+   {
+    "id": "manageTables",
+    "kind": "journey",
+    "owner": "journeys"
+   },
+   {
+    "id": "manageMenuItems",
+    "kind": "journey",
+    "owner": "journeys"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "8a82eb2f",
+ "refusals": [
+  {
+   "stepId": 11,
+   "title": "Edit journeys",
+   "message": "Index lists manageTables but the file was not created.\nIndex lists manageMenuItems but the file was not created. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  {
+   "stepId": 12,
+   "title": "Edit journeys",
+   "message": "Edit operation valueJson must be JSON text. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [],
+ "recorded": {
+  "taskStatus": "failed"
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "comandaRestaurante@8a82eb2f",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

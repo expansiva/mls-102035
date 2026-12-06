@@ -1,0 +1,198 @@
+{
+ "round": 31,
+ "spec": "l4_p4_219",
+ "module": "slack",
+ "taskStart": "20261130045125",
+ "extra": false,
+ "levantamento": {
+  "result": "PD",
+  "resultText": "PD — passou incompleto: 6 citações antigas em workflows; aplicado",
+  "pedido": "o mesmo, corrigido",
+  "kinds": "ontology/entidades,rules,workflows,integration,access",
+  "tipo": "alterar,renomear",
+  "promoted": [
+   "925da222"
+  ]
+ },
+ "request": "Confirmed by the product owner. In the audit record, the identifier Slack gave to the message and the reference of the cm's request to send are fields of the audit record itself, at the top of the record and not inside its details, each indexed, as in the sibling Telegram module. Move MessageAudit.details.slackMessageId to MessageAudit.slackMessageId and MessageAudit.details.cmSendRequestRef to MessageAudit.cmSendRequestRef, and make every rule, process, integration description and access text that names them use the new paths. Nothing else changes: they stay technical identifiers that the screens never show, kept for the audit and for recognising repeats. Yes: the old paths MessageAudit.details.slackMessageId and MessageAudit.details.cmSendRequestRef are removed and are not kept anywhere. There is no consumer of them to keep working: the module is new, nothing stored uses them, and the L2 screens and contracts do not use them. Every rule, process, integration description and access text that names them is rewritten to the new top-level paths. Nothing is migrated: the module is new and has no stored audit record.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "rules",
+   "workflows",
+   "integration",
+   "access"
+  ],
+  "targets": [
+   "MessageAudit",
+   "messageAuditDeduplicate",
+   "messageAuditPreservesAttemptContext",
+   "messageAuditHideTechnicalIds",
+   "receiveSlackMessage",
+   "sendSlackMessage",
+   "readSlackMessageAudit"
+  ],
+  "intent": "Move MessageAudit.details.slackMessageId and MessageAudit.details.cmSendRequestRef to MessageAudit.slackMessageId and MessageAudit.cmSendRequestRef as separately indexed optional strings, remove the old paths without aliases or migration, and update every rule, workflow, integration description, and access text that references them while preserving their audit and repeat-detection behavior and keeping them off all screens.",
+  "mechanical": [
+   {
+    "op": "remove",
+    "targetId": "MessageAudit",
+    "fieldId": "details.slackMessageId",
+    "value": ""
+   },
+   {
+    "op": "remove",
+    "targetId": "MessageAudit",
+    "fieldId": "details.cmSendRequestRef",
+    "value": ""
+   }
+  ],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "90f14bec",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 21,
+   "title": "Verify the edit",
+   "appliedCount": 6,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology",
+      "rules",
+      "workflows",
+      "integration",
+      "access"
+     ],
+     "targets": [
+      "MessageAudit",
+      "messageAuditDeduplicate",
+      "messageAuditPreservesAttemptContext",
+      "messageAuditHideTechnicalIds",
+      "receiveSlackMessage",
+      "sendSlackMessage",
+      "readSlackMessageAudit"
+     ],
+     "intent": "Move MessageAudit.details.slackMessageId and MessageAudit.details.cmSendRequestRef to MessageAudit.slackMessageId and MessageAudit.cmSendRequestRef as separately indexed optional strings, remove the old paths without aliases or migration, and update every rule, workflow, integration description, and access text that references them while preserving their audit and repeat-detection behavior and keeping them off all screens.",
+     "mechanical": [
+      {
+       "op": "remove",
+       "targetId": "MessageAudit",
+       "fieldId": "details.slackMessageId",
+       "value": ""
+      },
+      {
+       "op": "remove",
+       "targetId": "MessageAudit",
+       "fieldId": "details.cmSendRequestRef",
+       "value": ""
+      }
+     ],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 6
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/MessageAudit.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "integration.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "925da222",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "3f8bf48deb25592e944bb8eb4937a37ad9d69e0a",
+  "rules.defs.ts": "b4739702b34cb3b83770fc1f5c49e1a55f63b66e",
+  "workflows.defs.ts": "897c33f8ed315078c369e30a8a77b015f6533ffb",
+  "access.defs.ts": "50901fdf3ef8282be0d4f35686e39b5824bd5fea",
+  "integration.defs.ts": "af9309c9be11429cf3c3c9a3435318630a8898a1",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "853f28150c3c2515490a6f3095f2b1428e8d2b8d",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "3f7d55a6eb0290851e90d0204cace88b3dc7d84b",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@90f14bec",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

@@ -1,0 +1,168 @@
+{
+ "round": 19,
+ "spec": "l4_p4_211",
+ "module": "slack",
+ "taskStart": "20261130030529",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou",
+  "pedido": "pedido 3b (chave de outra instalação; tira regra do segredo)",
+  "kinds": "rules,ontology/entidades,journeys",
+  "tipo": "alterar,remover",
+  "promoted": [
+   "5e7572ff"
+  ]
+ },
+ "request": "Confirmed by the product owner, both points. (1) Yes: the module accepts a replacement access key that Slack verifies, even when it belongs to a different Slack installation than before. Rewrite the rule slackBotKeyReplacementRequiresVerification so that it requires only the confirmation of the admin and the verification by Slack; a failed verification still leaves the current key in place and shows the reason. (2) Yes: remove the rule slackSigningSecretConfiguredBeforeDeliveryAddress. Informing the signing secret in the platform's configuration of outside systems before pasting the delivery address in Slack remains only as an instruction of the step by step on the bot screen; the module makes no check of it.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "journeys"
+  ],
+  "targets": [
+   "slackBotKeyReplacementRequiresVerification",
+   "slackSigningSecretConfiguredBeforeDeliveryAddress",
+   "registerSlackBot",
+   "readSetupGuide"
+  ],
+  "intent": "Rewrite slackBotKeyReplacementRequiresVerification to require only company-admin confirmation and Slack verification, even for a key from a different Slack installation, while preserving the stored check and keeping the current key and showing the failure reason if verification fails; remove slackSigningSecretConfiguredBeforeDeliveryAddress and retain the setup order only as guidance in the bot-screen setup guide, with no module check of that order.",
+  "mechanical": [
+   {
+    "op": "remove",
+    "targetId": "slackSigningSecretConfiguredBeforeDeliveryAddress",
+    "fieldId": "",
+    "value": ""
+   }
+  ],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "c147704a",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 15,
+   "title": "Verify the edit",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules",
+      "journeys"
+     ],
+     "targets": [
+      "slackBotKeyReplacementRequiresVerification",
+      "slackSigningSecretConfiguredBeforeDeliveryAddress",
+      "registerSlackBot",
+      "readSetupGuide"
+     ],
+     "intent": "Rewrite slackBotKeyReplacementRequiresVerification to require only company-admin confirmation and Slack verification, even for a key from a different Slack installation, while preserving the stored check and keeping the current key and showing the failure reason if verification fails; remove slackSigningSecretConfiguredBeforeDeliveryAddress and retain the setup order only as guidance in the bot-screen setup guide, with no module check of that order.",
+     "mechanical": [
+      {
+       "op": "remove",
+       "targetId": "slackSigningSecretConfiguredBeforeDeliveryAddress",
+       "fieldId": "",
+       "value": ""
+      }
+     ],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/registerSlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "5e7572ff",
+  "identical": false,
+  "differing": [
+   "journeys/registerSlackBot.defs.ts"
+  ]
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "a9c41146c0cf7829089bab4e8457fa78aab23ac9",
+  "rules.defs.ts": "9e9a31c492ba6833da3b1829983e622bdf5c205e",
+  "workflows.defs.ts": "2b696532ca03505a73d59f2df3003854f44497c5",
+  "access.defs.ts": "a715fab15a58350af02b9893c198688012601e69",
+  "integration.defs.ts": "d0e023935e7bc085395755a632f80b338ba9fce1",
+  "journeys/registerSlackBot.defs.ts": "859015424d757c943c27f5057fb26d3f3d1d4fa5",
+  "journeys/activateSlackBot.defs.ts": "827c03d4eb829c2244b104f0dcfbaf1aceba1e6f",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "5cdf6ab9d648987ac68e86b3e8ed33f6ce254088",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "0d2ef4b4d89366ed5879917ec76deb45202b61ca",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@c147704a",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

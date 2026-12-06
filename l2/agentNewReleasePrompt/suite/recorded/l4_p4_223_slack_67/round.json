@@ -1,0 +1,59 @@
+{
+ "round": 67,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130103754",
+ "extra": false,
+ "levantamento": {
+  "result": "RE",
+  "resultText": "RE — 2º Edit workflows: 'expectedJson does not match the current value'",
+  "pedido": "10k: messageAuditOutcomeReason e sendSlackMessage",
+  "kinds": "rules,workflows",
+  "tipo": "alterar",
+  "promoted": []
+ },
+ "request": "Confirmed by the product owner; text of the rule messageAuditOutcomeReason only, plus the texts of the processes receiveSlackMessage and sendSlackMessage where a sentence has to move; every rule keeps its identifier, and no field, enum value, task, function or process is added or removed. The rule messageAuditOutcomeReason says only what an audit record holds, and becomes exactly this text: \"Each audit record states whether the attempt was delivered, refused, or failed, with a plain-language reason for every refusal or failure, including partial delivery when Slack explicitly refuses an outgoing part after earlier parts were sent. MessageAudit.details.reason is the plain-language reason. MessageAudit.details.reasonCode is the stored, optional code of that reason and is unset for a delivered attempt. The process that makes the attempt chooses the result, the reason code and the reason, and passes them ready; recording an audit entry stores them exactly as received. Which code applies to which refusal or failure is said in the processes receiveSlackMessage and sendSlackMessage.\" Everything else the rule says today is about how the two processes decide, and belongs to them: which code is chosen for which refusal, what happens when Slack or the cm explicitly refuses, and what happens when Slack or the cm cannot be reached. Before removing a sentence from the rule, make sure the description of the process it is about (and of its task and its function) already says the same; when it does not, move the sentence there. No behaviour changes.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "workflows"
+  ],
+  "targets": [
+   "messageAuditOutcomeReason",
+   "receiveSlackMessage",
+   "deliverToCm",
+   "sendSlackMessage",
+   "sendTextAndRecordResult"
+  ],
+  "intent": "Replace only the description of messageAuditOutcomeReason with the exact supplied text, and before removing decision details verify that receiveSlackMessage and sendSlackMessage and their existing tasks and functions already document the applicable refusal-code mappings, explicit cm or Slack refusals, and unreachability handling, moving any missing wording into the relevant existing descriptions without changing behavior, identifiers, or structure.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "e88a46f5",
+ "refusals": [
+  {
+   "stepId": 11,
+   "title": "Edit workflows",
+   "message": "expectedJson does not match the current value at /processes/1/tasks/0/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  {
+   "stepId": 12,
+   "title": "Edit workflows",
+   "message": "expectedJson does not match the current value at /processes/1/tasks/0/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [],
+ "recorded": {
+  "taskStatus": "failed"
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "slack@e88a46f5",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

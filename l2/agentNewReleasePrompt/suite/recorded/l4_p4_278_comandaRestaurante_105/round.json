@@ -1,0 +1,97 @@
+{
+ "round": 105,
+ "spec": "l4_p4_278",
+ "module": "comandaRestaurante",
+ "taskStart": "20261204203516",
+ "extra": false,
+ "levantamento": {
+  "result": "RE",
+  "resultText": "RE — reparo recusado: 'Edit file verMesasEAbrirComanda is not a target. Allowed: index'",
+  "pedido": "jornada do garçom: ver mesas e abrir/continuar comanda",
+  "kinds": "journeys",
+  "tipo": "criar",
+  "promoted": []
+ },
+ "request": "Criar para o garçom uma jornada para ver as mesas do salão, com a situação de cada uma (livre ou ocupada), e, numa mesa, abrir a comanda ou continuar a comanda aberta dela. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "journeys"
+  ],
+  "targets": [],
+  "intent": "Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, em uma mesa, abrir uma comanda nova ou continuar a comanda aberta dela.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "A situação livre/ocupada é derivada do campo Table.details.occupied, em linha com a regra umaComandaAbertaPorMesa.",
+   "Abrir comanda reutiliza o comportamento do passo openTab já existente; continuar a comanda aberta localiza a comanda aberta da mesa."
+  ],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "verMesasEAbrirComanda",
+    "kind": "journey",
+    "owner": "journeys"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "020a72de",
+ "refusals": [
+  {
+   "stepId": 9,
+   "title": "Edit journeys",
+   "message": "Index lists verMesasEAbrirComanda but the file was not created. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  {
+   "stepId": 12,
+   "title": "Verify the edit",
+   "message": "Edit file verMesasEAbrirComanda is not a target. Allowed: index. Expected file: verMesasEAbrirComanda pointer: /business/steps/1/entity. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [
+  {
+   "stepId": 12,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [],
+     "intent": "Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, em uma mesa, abrir uma comanda nova ou continuar a comanda aberta dela.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "A situação livre/ocupada é derivada do campo Table.details.occupied, em linha com a regra umaComandaAbertaPorMesa.",
+      "Abrir comanda reutiliza o comportamento do passo openTab já existente; continuar a comanda aberta localiza a comanda aberta da mesa."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "verMesasEAbrirComanda",
+       "kind": "journey",
+       "owner": "journeys"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": ""
+  }
+ ],
+ "recorded": {
+  "taskStatus": "failed"
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "comandaRestaurante@020a72de",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

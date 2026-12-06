@@ -1,0 +1,58 @@
+{
+ "round": 3,
+ "spec": "l4_p4_206",
+ "module": "telegram",
+ "taskStart": "20261130021750",
+ "extra": false,
+ "levantamento": {
+  "result": "RE",
+  "resultText": "RE — edit30: 'Edit payload must list operations'; nada escrito",
+  "pedido": "3o pedido: os 3 lugares, só texto",
+  "kinds": "ontology/entidades,integration,rules",
+  "tipo": "alterar",
+  "promoted": []
+ },
+ "request": "In the bot delivery status, the last delivery error shown to the company admin is Telegram's error text with the opened bot's access key removed from it; nothing else is removed. Three places must say exactly this and no more: the description of the field lastDeliveryError of TelegramDeliveryStatus, the description of the Telegram delivery-status operation in the integration, and the rule deliveryStatusAdminOnly. None of them asks to remove the secret for incoming messages: that secret is kept by the platform, the module never reads it, Telegram's error text does not carry it, and there is no check for it. The sentence that the delivery status never exposes the access key or the secret stays true as written. Nothing structural changes: no field, entity, rule, journey or operation is added, removed or renamed, and the delivery-status operation keeps its name, direction, input and output.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology",
+   "integration",
+   "rules"
+  ],
+  "targets": [
+   "TelegramDeliveryStatus",
+   "lastDeliveryError",
+   "deliveryStatusAdminOnly"
+  ],
+  "intent": "Update only the TelegramDeliveryStatus.lastDeliveryError field description, the Telegram delivery-status operation description, and the deliveryStatusAdminOnly rule to state that the last delivery error shown to the company admin is Telegram's error text with only the opened bot's access key removed, leaving the existing non-exposure sentence, all structure, and the operation's name, direction, input, and output unchanged.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "a86a8943",
+ "refusals": [
+  {
+   "stepId": 9,
+   "title": "Edit ontology",
+   "message": "Edit payload must list operations. See l4/telegram/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  {
+   "stepId": 10,
+   "title": "Edit ontology",
+   "message": "Edit payload must list operations. See l4/telegram/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  }
+ ],
+ "gates": [],
+ "recorded": {
+  "taskStatus": "failed"
+ },
+ "promoted": null,
+ "mergedHash": null,
+ "base": "telegram@a86a8943",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

@@ -1,0 +1,129 @@
+{
+ "round": 125,
+ "spec": "l4_p4_288",
+ "module": "conteudo",
+ "taskStart": "20261206072920",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — candidato ok (1 chamada de edição); typecheck 0",
+  "pedido": "ajuste: gatilho só repoHost.repositoryChanged, descrições sem GitHub",
+  "kinds": "workflows",
+  "tipo": "alterar,integrar",
+  "promoted": [
+   "8ea6617f"
+  ]
+ },
+ "request": "Ajuste no processo sincronizarRepositorio: o gatilho é só o evento repositoryChanged do módulo repoHost, escrito repoHost.repositoryChanged, sem nenhum outro campo além do tipo e do evento. As descrições do processo e da função abrirSincronizacao deixam de citar o GitHub e passam a dizer que o aviso vem do repoHost quando o repositório muda. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "workflows"
+  ],
+  "targets": [
+   "sincronizarRepositorio"
+  ],
+  "intent": "Ajustar o processo sincronizarRepositorio: manter o gatilho apenas no evento repoHost.repositoryChanged (sem nenhum outro campo além do tipo e do evento) e alterar as descrições do processo e da função abrirSincronizacao para deixar de citar o GitHub e dizer que o aviso vem do repoHost quando o repositório muda.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": null,
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "workflows"
+     ],
+     "targets": [
+      "sincronizarRepositorio"
+     ],
+     "intent": "Ajustar o processo sincronizarRepositorio: manter o gatilho apenas no evento repoHost.repositoryChanged (sem nenhum outro campo além do tipo e do evento) e alterar as descrições do processo e da função abrirSincronizacao para deixar de citar o GitHub e dizer que o aviso vem do repoHost quando o repositório muda.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "workflows.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "8ea6617f",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "d41f8b6d769fa7a2925883803b3a6a400a9718c9",
+  "journeys/index.defs.ts": "5872d2bbb59f1b050cd78d08760c1dc80f1c1019",
+  "ontology/index.defs.ts": "e80693fd49138b47197930c5def7287ecff2ce36",
+  "rules.defs.ts": "7f19878b7b595fe6ab734a9b3b5f5ddfd1005eb9",
+  "workflows.defs.ts": "ad6b312fc4aa812d034bdb614d45b8a0ae507ea0",
+  "access.defs.ts": "bf6c2ae1b707d05ba8625cee7334788d0479de19",
+  "integration.defs.ts": "450b97a3114f5b8db692639a8ace21f7f0bbee06",
+  "journeys/explorarConteudo.defs.ts": "d8d90b51199a201b0634eaa21e284af1b2a6a0c3",
+  "journeys/editarSalvarArquivo.defs.ts": "ee068802569425776c66c5cc8baffb1e33d72412",
+  "journeys/criarConteudo.defs.ts": "f56480dae1ea021811f778f73df2913aa0643cdc",
+  "journeys/consultarHistorico.defs.ts": "b396850561b73451b8625a56d6e311185a6176c4",
+  "ontology/ContentFolder.defs.ts": "f5b113bc5f2ec24a9e2daae48642ba37965fa6aa",
+  "ontology/ContentFile.defs.ts": "de82d680dd5ee133ffba17d8682ee948e33cb314",
+  "ontology/PublicationHistory.defs.ts": "2a7e02c70aaace148e5d374ddb1c4bdf456d7e75",
+  "ontology/Editor.defs.ts": "185c6b744f8efef2260e4bf7129b0d6863d9d1e0"
+ },
+ "base": "conteudo@6847549b+r123",
+ "baseHow": "chain: the module of the base of round 123 plus the files round 123 wrote"
+}

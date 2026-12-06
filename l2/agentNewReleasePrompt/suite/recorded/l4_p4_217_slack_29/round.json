@@ -1,0 +1,152 @@
+{
+ "round": 29,
+ "spec": "l4_p4_217",
+ "module": "slack",
+ "taskStart": "20261130042830",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "7b: selectSlackAnsweringAgent lê o registro inteiro",
+  "kinds": "access,rules",
+  "tipo": "alterar",
+  "promoted": [
+   "a2808b8e"
+  ]
+ },
+ "request": "Access and text only; no field, rule, journey or process is added or removed. The company admin's access reads the full record of the agents of the cm, that is, the identifier of the agent in the cm and its name, as in the sibling Telegram module: the grant selectSlackAnsweringAgent discloses the full record. When the admin chooses the agent that answers, the screen shows the names and sends the identifier of the chosen agent in the cm, which is the value kept in SlackBot.answeringAgentId. No opaque selection reference is created or resolved. The screens still never show that identifier.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "access",
+   "rules"
+  ],
+  "targets": [
+   "selectSlackAnsweringAgent",
+   "CmAgent",
+   "SlackBot",
+   "answeringAgentId",
+   "slackBotAdminOnly",
+   "cmAgentReadOnly"
+  ],
+  "intent": "Make the organization-scoped selectSlackAnsweringAgent grant explicitly disclose the full read-only CmAgent record (id and name) to the company admin, and update the existing rule text to state that the picker displays only names and submits the selected CmAgent.id as the value stored in SlackBot.answeringAgentId, without creating or resolving an opaque selection reference.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "c1eb01f8",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 2,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "access",
+      "rules"
+     ],
+     "targets": [
+      "selectSlackAnsweringAgent",
+      "CmAgent",
+      "SlackBot",
+      "answeringAgentId",
+      "slackBotAdminOnly",
+      "cmAgentReadOnly"
+     ],
+     "intent": "Make the organization-scoped selectSlackAnsweringAgent grant explicitly disclose the full read-only CmAgent record (id and name) to the company admin, and update the existing rule text to state that the picker displays only names and submits the selected CmAgent.id as the value stored in SlackBot.answeringAgentId, without creating or resolving an opaque selection reference.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 3
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "access.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "a2808b8e",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "3f8bf48deb25592e944bb8eb4937a37ad9d69e0a",
+  "rules.defs.ts": "85a31a5374d56725cd1229b1fb3699d0e0fae653",
+  "workflows.defs.ts": "9746c4bc471ece9423e516344cfb1601e04e020a",
+  "access.defs.ts": "ffa8b0188b08b2dce3d4bed8f984b265af402155",
+  "integration.defs.ts": "552450d825b8c0e37af5392a7693e99e4816bd43",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "853f28150c3c2515490a6f3095f2b1428e8d2b8d",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "ef6d4bd31d1127d018fa920bcbdccaeafd89fb32",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@c1eb01f8",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

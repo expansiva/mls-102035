@@ -1,0 +1,160 @@
+{
+ "round": 47,
+ "spec": "l4_p4_222",
+ "module": "slack",
+ "taskStart": "20261130082059",
+ "extra": false,
+ "levantamento": {
+  "result": "PD",
+  "resultText": "PD — passou, com sobra de 'índice'",
+  "pedido": "9b: 5 regras e a capacidade update",
+  "kinds": "rules,ontology/entidades,journeys",
+  "tipo": "alterar",
+  "promoted": [
+   "89f06bbc"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts of rules and of one capability only, and every rule keeps its identifier; no field, journey step or process is added or removed. (1) The rule oneCurrentSlackBotPerCompany says exactly: \"Registration is refused while the module has a bot that is not deactivated.\" (2) The rule slackBotAgentBelongsToOrganization says exactly: \"The company admin picks the answering agent from the cm agents the screen lists; the module stores the chosen agent id.\" (3) The rule slackBotKeyReplacementRequiresVerification says exactly: \"When the company admin confirms an access key change, the new key is checked with Slack first; when the check fails, the key is not changed and the reason is shown.\" (4) The rule messageAuditAdminOnly says exactly: \"Only the company admin of this module can read the audit.\" (5) The rule messageAuditFilterCombinations says exactly: \"The audit screen filters the audit by period, conversation, direction and result; the filters belong to the screen.\" Which names the audit screen shows, how it filters and how it orders stay in the steps of the journey that reviews the audit, not in rules. (6) The capability update of the bot says: the plain update changes only the answering agent; the name of the bot does not change after registration; the access key changes only through the confirmed access key change, which checks the new key with Slack first. (7) No text of the ontology says that a list uses an index.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules",
+   "ontology",
+   "journeys"
+  ],
+  "targets": [
+   "oneCurrentSlackBotPerCompany",
+   "slackBotAgentBelongsToOrganization",
+   "slackBotKeyReplacementRequiresVerification",
+   "messageAuditAdminOnly",
+   "messageAuditFilterCombinations",
+   "SlackBot",
+   "reviewSlackMessageAudit",
+   "filterMessageAudit",
+   "reviewMessageResults"
+  ],
+  "intent": "Replace the five named rule descriptions verbatim without changing their IDs, keep the existing audit display names, filter behavior, and sort order in the existing reviewSlackMessageAudit steps rather than in rules beyond the requested filter summary, and revise only the SlackBot update capability text so plain update changes only the answering agent, the bot name stays fixed after registration, and the access key changes only through the confirmed change that verifies the new key with Slack first, ensuring no ontology text says a list uses an index and adding or removing no fields, journey steps, or processes.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "dd32685f",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 15,
+   "title": "Verify the edit",
+   "appliedCount": 3,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules",
+      "ontology",
+      "journeys"
+     ],
+     "targets": [
+      "oneCurrentSlackBotPerCompany",
+      "slackBotAgentBelongsToOrganization",
+      "slackBotKeyReplacementRequiresVerification",
+      "messageAuditAdminOnly",
+      "messageAuditFilterCombinations",
+      "SlackBot",
+      "reviewSlackMessageAudit",
+      "filterMessageAudit",
+      "reviewMessageResults"
+     ],
+     "intent": "Replace the five named rule descriptions verbatim without changing their IDs, keep the existing audit display names, filter behavior, and sort order in the existing reviewSlackMessageAudit steps rather than in rules beyond the requested filter summary, and revise only the SlackBot update capability text so plain update changes only the answering agent, the bot name stays fixed after registration, and the access key changes only through the confirmed change that verifies the new key with Slack first, ensuring no ontology text says a list uses an index and adding or removing no fields, journey steps, or processes.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 4
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "89f06bbc",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "945f86edcb6ef2e3b728cf11a1454e9039f90113",
+  "workflows.defs.ts": "572dbd25e9a3f147fc06d878db572535c93eff13",
+  "access.defs.ts": "8cfa4b859abf57e8dceffab13a1093c78bc8410b",
+  "integration.defs.ts": "18f04f025e9df71469afb2817b3844b8a523b56d",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "dd0e6c066ac0f6e9d8bf583c63d8c026452eea13",
+  "ontology/SlackBot.defs.ts": "fc32390944092af4e22d7683d8733fc33b3e6492",
+  "ontology/SlackConversation.defs.ts": "dc7e0c810ae1aa51bff57a1b1c72227be3719efc",
+  "ontology/MessageAudit.defs.ts": "205908db39fdced0b4fc410701fb91d212302ddd",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@dd32685f",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

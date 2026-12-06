@@ -1,0 +1,146 @@
+{
+ "round": 45,
+ "spec": "l4_p4_220",
+ "module": "slack",
+ "taskStart": "20261130074738",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "complemento de texto (sobras do 8b)",
+  "kinds": "ontology/entidades",
+  "tipo": "alterar",
+  "promoted": [
+   "2bcb3459"
+  ]
+ },
+ "request": "Confirmed by the product owner; texts only, no field, rule, step, process or capability is added or removed. (1) Wherever a text of the Slack module still says authenticated collab-messages, it says only the cm: the SlackBot capability transition, the description of the SlackBot transition that lets the cm pause the bot, and the description of the SlackConversation transition that lets the cm block a conversation. The cm reaches this module only through the platform's connection, and the platform authenticates it. (2) Wherever a text of the SlackBot capabilities locate.byColumn and create says the company's bots or the authenticated company's bots, it says the bots; the data of this module already belongs to the company.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology"
+  ],
+  "targets": [
+   "SlackBot",
+   "pauseByCm",
+   "SlackConversation",
+   "blockByCm"
+  ],
+  "intent": "Update only the Slack ontology wording: replace “authenticated collab-messages” with “the cm” in the SlackBot transition capability text and in the descriptions of SlackBot.pauseByCm and SlackConversation.blockByCm, and replace “the company's bots” or “the authenticated company's bots” with “the bots” in the SlackBot locate.byColumn and create capability texts, without changing authentication, company scoping, or behavior.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "663457bb",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "SlackBot",
+      "pauseByCm",
+      "SlackConversation",
+      "blockByCm"
+     ],
+     "intent": "Update only the Slack ontology wording: replace “authenticated collab-messages” with “the cm” in the SlackBot transition capability text and in the descriptions of SlackBot.pauseByCm and SlackConversation.blockByCm, and replace “the company's bots” or “the authenticated company's bots” with “the bots” in the SlackBot locate.byColumn and create capability texts, without changing authentication, company scoping, or behavior.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "ontology/SlackConversation.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "2bcb3459",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "1f513cb3d3fcffbded9dd961aa4764532abb31bc",
+  "workflows.defs.ts": "90e36f6b1deb09f2bc5997bda79d1feb28becc95",
+  "access.defs.ts": "8cfa4b859abf57e8dceffab13a1093c78bc8410b",
+  "integration.defs.ts": "e2d5225720289d0608b7dbf693b1c95bb426afbc",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "dd0e6c066ac0f6e9d8bf583c63d8c026452eea13",
+  "ontology/SlackBot.defs.ts": "3888c6fb08074f0e66dff5254e1bd538ff4dd502",
+  "ontology/SlackConversation.defs.ts": "dc7e0c810ae1aa51bff57a1b1c72227be3719efc",
+  "ontology/MessageAudit.defs.ts": "205908db39fdced0b4fc410701fb91d212302ddd",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@663457bb",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

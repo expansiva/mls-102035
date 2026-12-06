@@ -1,0 +1,230 @@
+{
+ "round": 106,
+ "spec": "l4_p4_278",
+ "module": "comandaRestaurante",
+ "taskStart": "20261204210351",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — done, 1 chamada de edição, sem reparo; juiz 0 grant",
+  "pedido": "o mesmo, 2o send (com 279 e 280)",
+  "kinds": "journeys",
+  "tipo": "criar",
+  "promoted": [
+   "3f87d202"
+  ]
+ },
+ "request": "Criar para o garçom uma jornada para ver as mesas do salão, com a situação de cada uma (livre ou ocupada), e, numa mesa, abrir a comanda ou continuar a comanda aberta dela. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "journeys"
+  ],
+  "targets": [],
+  "intent": "Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, numa mesa, abrir a comanda ou continuar a comanda aberta dela.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "A situação livre/ocupada de cada mesa é lida do campo Table.details.occupied.",
+   "Continuar a comanda aberta significa localizar a comanda (Tab) com status open vinculada à mesa e abrir seus itens."
+  ],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "garcomVerMesasEAbrirComanda",
+    "kind": "journey",
+    "owner": "journeys"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "020a72de",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [],
+     "intent": "Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, numa mesa, abrir a comanda ou continuar a comanda aberta dela.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "A situação livre/ocupada de cada mesa é lida do campo Table.details.occupied.",
+      "Continuar a comanda aberta significa localizar a comanda (Tab) com status open vinculada à mesa e abrir seus itens."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "garcomVerMesasEAbrirComanda",
+       "kind": "journey",
+       "owner": "journeys"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Judge statistics"
+  },
+  {
+   "stepId": 12,
+   "title": "Judge statistics",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [],
+     "intent": "Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, numa mesa, abrir a comanda ou continuar a comanda aberta dela.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "A situação livre/ocupada de cada mesa é lida do campo Table.details.occupied.",
+      "Continuar a comanda aberta significa localizar a comanda (Tab) com status open vinculada à mesa e abrir seus itens."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "garcomVerMesasEAbrirComanda",
+       "kind": "journey",
+       "owner": "journeys"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 2,
+    "stat": {
+     "phase": "ask",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Verify the edit"
+  },
+  {
+   "stepId": 13,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "journeys"
+     ],
+     "targets": [],
+     "intent": "Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, numa mesa, abrir a comanda ou continuar a comanda aberta dela.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [
+      "A situação livre/ocupada de cada mesa é lida do campo Table.details.occupied.",
+      "Continuar a comanda aberta significa localizar a comanda (Tab) com status open vinculada à mesa e abrir seus itens."
+     ],
+     "l3Notice": null,
+     "newIds": [
+      {
+       "id": "garcomVerMesasEAbrirComanda",
+       "kind": "journey",
+       "owner": "journeys"
+      }
+     ]
+    },
+    "repaired": [],
+    "modelCalls": 3,
+    "stat": {
+     "phase": "done",
+     "added": [],
+     "discarded": []
+    }
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "journeys/index.defs.ts",
+     "state": "changed"
+    },
+    {
+     "path": "journeys/garcomVerMesasEAbrirComanda.defs.ts",
+     "state": "added"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "3f87d202",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "f441401fd3e4a4a82ea7db8fe9824b5dafbd27cb",
+  "journeys/index.defs.ts": "d15a30c719cafbeb67de6e388759d3fc726d737e",
+  "ontology/index.defs.ts": "1bac58095cc54e45d733989c4d497b508d410e35",
+  "rules.defs.ts": "9c31a4fa06355f00e703d22922eeee859f81624f",
+  "workflows.defs.ts": "07a7e0e15cfe381a8775062e7b50d5342d671623",
+  "access.defs.ts": "514d3deae581fab7534a9074a8378b3763e80bba",
+  "integration.defs.ts": "2f33c2264fe35705f242a0ff7a4bdbbc57f91d1e",
+  "journeys/openTabAndAddItems.defs.ts": "fd0fc2f0f03e0da5bfed42567bc11e95d91e6f2d",
+  "journeys/cancelTabItem.defs.ts": "116aa8d7aa163b53d0bd64fe381cb72ed2c1ac72",
+  "journeys/closeTab.defs.ts": "0aaf07a031d58daf5c2953c58d433ba8e39235f0",
+  "journeys/gerenteCadastraEditaMesas.defs.ts": "230ba5b1de6078e87ffd37208fafae8a39d9ffc0",
+  "journeys/gerenteCadastraEditaMenuItems.defs.ts": "48968862549aada6bf7fd2a47440ac418cf7fb57",
+  "journeys/garcomVerMesasEAbrirComanda.defs.ts": "6c1205d50e5d0dd7a268259033fa684014b03114",
+  "ontology/Table.defs.ts": "c66ee4fc00a6ad9e4f31e60749f3dc621a347d28",
+  "ontology/MenuItem.defs.ts": "df54520db8f0384d447d6cecf95948ad41918f86",
+  "ontology/Tab.defs.ts": "8b920fc988171e7cca87108b8d7a870c5e449d94",
+  "ontology/TabItem.defs.ts": "74e20dc3a29d64a9e6f28a957c9313ae9c022dd3",
+  "ontology/Payment.defs.ts": "59f6065fc63001e995e0dbc280988bac6770ef19"
+ },
+ "base": "comandaRestaurante@020a72de",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

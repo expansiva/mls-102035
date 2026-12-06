@@ -1,0 +1,138 @@
+{
+ "round": 16,
+ "spec": "l4_p4_211",
+ "module": "slack",
+ "taskStart": "20261130025826",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "pedido 3a1 (2 regras, só texto)",
+  "kinds": "rules",
+  "tipo": "alterar",
+  "promoted": [
+   "30fa5ce8"
+  ]
+ },
+ "request": "Text only; no rule, field, journey step or process is added or removed. (1) A conversation is created by the first new direct message that arrives, whatever happens to that message afterwards. (2) An incoming message that was already recorded is recognised by the identifier Slack gave to it, and a send request from the cm that was already handled is recognised by the reference of the cm's request to send, the audit field cmSendRequestRef.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "rules"
+  ],
+  "targets": [
+   "conversationStartsWithIncomingMessage",
+   "messageAuditDeduplicate"
+  ],
+  "intent": "Revise only the two existing rule descriptions to state that the first new incoming direct message creates the conversation regardless of its delivery outcome, and that previously recorded incoming messages are recognized by the Slack-assigned ID in MessageAudit.details.slackMessageId while previously handled collab-messages send requests are recognized by MessageAudit.details.cmSendRequestRef.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "8c1b8b0e",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "rules"
+     ],
+     "targets": [
+      "conversationStartsWithIncomingMessage",
+      "messageAuditDeduplicate"
+     ],
+     "intent": "Revise only the two existing rule descriptions to state that the first new incoming direct message creates the conversation regardless of its delivery outcome, and that previously recorded incoming messages are recognized by the Slack-assigned ID in MessageAudit.details.slackMessageId while previously handled collab-messages send requests are recognized by MessageAudit.details.cmSendRequestRef.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "rules.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "30fa5ce8",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "a9c41146c0cf7829089bab4e8457fa78aab23ac9",
+  "rules.defs.ts": "2d288e87280684f49e5773fc70057276b9b42797",
+  "workflows.defs.ts": "2b696532ca03505a73d59f2df3003854f44497c5",
+  "access.defs.ts": "a715fab15a58350af02b9893c198688012601e69",
+  "integration.defs.ts": "fa775f8f196ef581ce3e91e1d73e957c0de4dde9",
+  "journeys/registerSlackBot.defs.ts": "72c77e86854333e9c61651683b1003a8946f6822",
+  "journeys/activateSlackBot.defs.ts": "9fbbc027fabf7c7ea459f4cf249f20b8b0237b14",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "4b6913685247c4a7cf0b52c227627a03036a95f4",
+  "ontology/SlackBot.defs.ts": "b055c421a6782a1242dc3cd3297fbc550d94ac7d",
+  "ontology/SlackConversation.defs.ts": "ff04b8244c42474f07da9a76d3b9fec2aee49d0a",
+  "ontology/MessageAudit.defs.ts": "0d2ef4b4d89366ed5879917ec76deb45202b61ca",
+  "ontology/CmAgent.defs.ts": "1ea123b0e7bf609e29287ed3c8575972dbef522a"
+ },
+ "base": "slack@8c1b8b0e",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}

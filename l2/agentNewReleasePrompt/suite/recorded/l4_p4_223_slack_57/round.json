@@ -1,0 +1,140 @@
+{
+ "round": 57,
+ "spec": "l4_p4_223",
+ "module": "slack",
+ "taskStart": "20261130090725",
+ "extra": false,
+ "levantamento": {
+  "result": "P1",
+  "resultText": "P1 — passou de 1ª",
+  "pedido": "10d: descrições de SlackBot",
+  "kinds": "ontology/entidades",
+  "tipo": "alterar",
+  "promoted": [
+   "3b8db3ca"
+  ]
+ },
+ "request": "Confirmed by the product owner; descriptions of two fields of the bot only. SlackBot.details.slackBotAccountId is Slack's reference of the bot's own account, kept from the last check that passed and used only to recognise the bot's own messages among the notices Slack delivers. SlackBot.details.slackWorkspaceId is Slack's reference of the workspace, kept from the last check that passed, only as a record. Neither is used to accept or refuse an access key: a replacement key that Slack verifies is accepted even when it belongs to another installation, and then both are updated with what Slack reports.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "ontology"
+  ],
+  "targets": [
+   "SlackBot",
+   "details.slackBotAccountId",
+   "details.slackWorkspaceId"
+  ],
+  "intent": "Update only the two SlackBot field descriptions: details.slackBotAccountId stores Slack’s reference for the bot’s own account from the last successful check and is used only to recognize its own messages in Slack notices, while details.slackWorkspaceId stores Slack’s workspace reference from that check for recordkeeping only; neither ID determines whether an access key is accepted, and a Slack-verified replacement key is accepted even for another installation, with both IDs refreshed from Slack’s response.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [],
+  "l3Notice": null
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "f0d10791",
+ "refusals": [],
+ "gates": [
+  {
+   "stepId": 11,
+   "title": "Verify the edit",
+   "appliedCount": 1,
+   "cursor": {
+    "triage": {
+     "valid": true,
+     "reason": null,
+     "clarification": null,
+     "artifacts": [
+      "ontology"
+     ],
+     "targets": [
+      "SlackBot",
+      "details.slackBotAccountId",
+      "details.slackWorkspaceId"
+     ],
+     "intent": "Update only the two SlackBot field descriptions: details.slackBotAccountId stores Slack’s reference for the bot’s own account from the last successful check and is used only to recognize its own messages in Slack notices, while details.slackWorkspaceId stores Slack’s workspace reference from that check for recordkeeping only; neither ID determines whether an access key is accepted, and a Slack-verified replacement key is accepted even for another installation, with both IDs refreshed from Slack’s response.",
+     "mechanical": [],
+     "mechanicalOnly": false,
+     "assumptions": [],
+     "l3Notice": null
+    },
+    "repaired": [],
+    "modelCalls": 2
+   },
+   "recordedNext": "Write the edited version"
+  }
+ ],
+ "recorded": {
+  "taskStatus": "done",
+  "write": {
+   "written": true,
+   "reason": null,
+   "fileStates": [
+    {
+     "path": "ontology/SlackBot.defs.ts",
+     "state": "changed"
+    }
+   ],
+   "checks": [
+    [
+     "rules",
+     "passed"
+    ],
+    [
+     "journeys",
+     "passed"
+    ],
+    [
+     "access",
+     "passed"
+    ],
+    [
+     "workflows",
+     "passed"
+    ],
+    [
+     "integration",
+     "passed"
+    ],
+    [
+     "coherence",
+     "passed"
+    ]
+   ],
+   "freshIssues": []
+  }
+ },
+ "promoted": {
+  "hash": "3b8db3ca",
+  "identical": true,
+  "differing": []
+ },
+ "mergedHash": {
+  "module.defs.ts": "fb2570628a9980ea8b560d31b2ac86fa72a82ca4",
+  "journeys/index.defs.ts": "b195a04ccd9c7abbbf3eee218f412f8187d767aa",
+  "ontology/index.defs.ts": "2517701d7e6e7fcd6b50dda51440a4d25766ca58",
+  "rules.defs.ts": "2e00ba489a7f3c6a3094a38b90c0e5d50788464b",
+  "workflows.defs.ts": "45f450f8edecafc32e611c6b2e2b04c4fd7b6cd6",
+  "access.defs.ts": "51a53427023d3cacef009325882436e35a63e603",
+  "integration.defs.ts": "4a44922ebd223db745ace2685a7c1a2ab4d5df0e",
+  "journeys/registerSlackBot.defs.ts": "137eb03dc2d76b0c1a3f01234208ab01d6120e55",
+  "journeys/activateSlackBot.defs.ts": "6137b90ea5a43d47852e11d1012fe49438ccccf4",
+  "journeys/pauseSlackBot.defs.ts": "6c8602d399015610b8f0e35aff5a5642398807bd",
+  "journeys/resumeSlackBot.defs.ts": "34599af95b5533984a220660877594396fe538b7",
+  "journeys/changeSlackBotAgent.defs.ts": "445607ed95d784292f1d8e15e521b13e1b86ce0e",
+  "journeys/changeSlackBotAccessKey.defs.ts": "c5d58a3f9461edae766b23fa64f025144a6b2542",
+  "journeys/deactivateSlackBot.defs.ts": "d1ec94a5156690522fa8840f1710c774a6b53806",
+  "journeys/viewSlackConversations.defs.ts": "9829d8bdcf0d3a4c159cc9322a235ca72f258c5a",
+  "journeys/blockSlackConversation.defs.ts": "e370790a3d281d2f1f113b7977e4c428534bacb0",
+  "journeys/unblockSlackConversation.defs.ts": "b8f50287bc7734d51966a6ede45545169da15101",
+  "journeys/reviewSlackMessageAudit.defs.ts": "e69f57295d2d5ecba321b73d26c62c1c93a35be9",
+  "ontology/SlackBot.defs.ts": "0a23eda7fb6963c8b215fed31591217b17149ca1",
+  "ontology/SlackConversation.defs.ts": "470b4e8645e791ab90891a10e7b204c9392d966b",
+  "ontology/MessageAudit.defs.ts": "44a4534050b471ccaa688deb5f36987ec12fee42",
+  "ontology/CmAgent.defs.ts": "088f94851c3f17999d2cb0799322c366ffe9b6aa"
+ },
+ "base": "slack@f0d10791",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready"
+}
