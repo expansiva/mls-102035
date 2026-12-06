@@ -1,0 +1,252 @@
+[
+ {
+  "module": "controleEstoque",
+  "inbound": "entradaEstoqueRegistrada",
+  "from": "compras",
+  "event": "entradaEstoqueRegistrada",
+  "field": "StockMovement.productId",
+  "type": "record",
+  "to": [
+   "Product"
+  ],
+  "description": "Produto que recebe a entrada ou a saída de itens.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "controleEstoque",
+  "inbound": "entradaEstoqueRegistrada",
+  "from": "compras",
+  "event": "entradaEstoqueRegistrada",
+  "field": "StockMovement.movementType",
+  "type": "enum",
+  "to": null,
+  "description": "Entrada (itens entram no estoque) ou saída (itens saem do estoque).",
+  "entityKind": "entity"
+ },
+ {
+  "module": "controleEstoque",
+  "inbound": "entradaEstoqueRegistrada",
+  "from": "compras",
+  "event": "entradaEstoqueRegistrada",
+  "field": "StockMovement.occurredAt",
+  "type": "timestamp",
+  "to": null,
+  "description": "Data e hora em que a movimentação foi registrada.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "controleEstoque",
+  "inbound": "entradaEstoqueRegistrada",
+  "from": "compras",
+  "event": "entradaEstoqueRegistrada",
+  "field": "StockMovement.details.quantity",
+  "type": "number",
+  "to": null,
+  "description": "Quantidade de itens movimentados, sempre positiva; o sinal no saldo é dado pelo tipo de movimentação.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "comandaFechada",
+  "from": "comandaRestaurante",
+  "event": "comandaFechada",
+  "field": "Titulo.pagadorId",
+  "type": "record",
+  "to": [
+   "Pagador"
+  ],
+  "description": "Pagador do título: quem deve pagar. Guarda o id do registro no MDM; nome e documento são lidos do registro e nunca copiados para cá.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "comandaFechada",
+  "from": "comandaRestaurante",
+  "event": "comandaFechada",
+  "field": "Titulo.vencimento",
+  "type": "date",
+  "to": null,
+  "description": "Data de vencimento do título; é por ela que se listam os vencidos e se agrupa o painel por período.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "comandaFechada",
+  "from": "comandaRestaurante",
+  "event": "comandaFechada",
+  "field": "Titulo.origem",
+  "type": "string",
+  "to": null,
+  "description": "Origem da cobrança: o módulo que gerou o título (restaurante, academia, assistência técnica); agrupa o painel de recebíveis por origem.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "comandaFechada",
+  "from": "comandaRestaurante",
+  "event": "comandaFechada",
+  "field": "Titulo.details.valor",
+  "type": "money",
+  "to": null,
+  "description": "Valor nominal do título a receber.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "comandaFechada",
+  "from": "comandaRestaurante",
+  "event": "comandaFechada",
+  "field": "Pagador.details.identification.name",
+  "type": "string",
+  "to": null,
+  "description": "Como o pagador é reconhecido; é o texto usado para encontrá-lo.",
+  "entityKind": "role"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "comandaFechada",
+  "from": "comandaRestaurante",
+  "event": "comandaFechada",
+  "field": "Pagador.details.identification.countryCode",
+  "type": "string",
+  "to": null,
+  "description": "País do documento e das regras legais do pagador (ISO 3166-1 alpha-2).",
+  "entityKind": "role"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "mensalidadeGerada",
+  "from": "mensalidadesAcademia",
+  "event": "mensalidadeGerada",
+  "field": "Titulo.pagadorId",
+  "type": "record",
+  "to": [
+   "Pagador"
+  ],
+  "description": "Pagador do título: quem deve pagar. Guarda o id do registro no MDM; nome e documento são lidos do registro e nunca copiados para cá.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "mensalidadeGerada",
+  "from": "mensalidadesAcademia",
+  "event": "mensalidadeGerada",
+  "field": "Titulo.vencimento",
+  "type": "date",
+  "to": null,
+  "description": "Data de vencimento do título; é por ela que se listam os vencidos e se agrupa o painel por período.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "mensalidadeGerada",
+  "from": "mensalidadesAcademia",
+  "event": "mensalidadeGerada",
+  "field": "Titulo.origem",
+  "type": "string",
+  "to": null,
+  "description": "Origem da cobrança: o módulo que gerou o título (restaurante, academia, assistência técnica); agrupa o painel de recebíveis por origem.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "mensalidadeGerada",
+  "from": "mensalidadesAcademia",
+  "event": "mensalidadeGerada",
+  "field": "Titulo.details.valor",
+  "type": "money",
+  "to": null,
+  "description": "Valor nominal do título a receber.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "mensalidadeGerada",
+  "from": "mensalidadesAcademia",
+  "event": "mensalidadeGerada",
+  "field": "Pagador.details.identification.name",
+  "type": "string",
+  "to": null,
+  "description": "Como o pagador é reconhecido; é o texto usado para encontrá-lo.",
+  "entityKind": "role"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "mensalidadeGerada",
+  "from": "mensalidadesAcademia",
+  "event": "mensalidadeGerada",
+  "field": "Pagador.details.identification.countryCode",
+  "type": "string",
+  "to": null,
+  "description": "País do documento e das regras legais do pagador (ISO 3166-1 alpha-2).",
+  "entityKind": "role"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "ordenEntregada",
+  "from": "ordenServicio",
+  "event": "ordenEntregada",
+  "field": "Titulo.pagadorId",
+  "type": "record",
+  "to": [
+   "Pagador"
+  ],
+  "description": "Pagador do título: quem deve pagar. Guarda o id do registro no MDM; nome e documento são lidos do registro e nunca copiados para cá.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "ordenEntregada",
+  "from": "ordenServicio",
+  "event": "ordenEntregada",
+  "field": "Titulo.vencimento",
+  "type": "date",
+  "to": null,
+  "description": "Data de vencimento do título; é por ela que se listam os vencidos e se agrupa o painel por período.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "ordenEntregada",
+  "from": "ordenServicio",
+  "event": "ordenEntregada",
+  "field": "Titulo.origem",
+  "type": "string",
+  "to": null,
+  "description": "Origem da cobrança: o módulo que gerou o título (restaurante, academia, assistência técnica); agrupa o painel de recebíveis por origem.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "ordenEntregada",
+  "from": "ordenServicio",
+  "event": "ordenEntregada",
+  "field": "Titulo.details.valor",
+  "type": "money",
+  "to": null,
+  "description": "Valor nominal do título a receber.",
+  "entityKind": "entity"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "ordenEntregada",
+  "from": "ordenServicio",
+  "event": "ordenEntregada",
+  "field": "Pagador.details.identification.name",
+  "type": "string",
+  "to": null,
+  "description": "Como o pagador é reconhecido; é o texto usado para encontrá-lo.",
+  "entityKind": "role"
+ },
+ {
+  "module": "financeiro",
+  "inbound": "ordenEntregada",
+  "from": "ordenServicio",
+  "event": "ordenEntregada",
+  "field": "Pagador.details.identification.countryCode",
+  "type": "string",
+  "to": null,
+  "description": "País do documento e das regras legais do pagador (ISO 3166-1 alpha-2).",
+  "entityKind": "role"
+ }
+]
