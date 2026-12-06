@@ -45,6 +45,7 @@ try {
       return { listReleaseChoices: async () => [], revisionsForKnob: () => ['asis'], selectedRevisionIndex: () => 1 };
     }
     if (request === '/_102035_/l2/newRelease/helpers/context.js') return { announceNewReleaseContext() {} };
+    if (request === '/_102035_/l2/solution/candidate/moduleRevision.js') return { readActiveL4Change: async () => null };
     if (/^\/_\d+_\//.test(request)) return {};
     return previousLoad.call(this, request, ...args);
   };
@@ -267,6 +268,84 @@ test('suggests the catalog slug, downloads once, and selects the new module only
   assert.equal(missing.values[0], 'Missing dependencies');
   assert.equal(missing.values[1][0].values[0], 'mail');
   assert.equal(service['_copying'], false);
+});
+
+test('adjustment opens the target context and waits for its request field, preserving existing text', async t => {
+  const modules = ['consumer', 'producer'].map(name => ({ name, title: name, status: 'unknown', module: {} }));
+  t.mock.method(listModules, 'current', async () => modules);
+  let onMutation: () => void;
+  const previousObserver = Object.getOwnPropertyDescriptor(globalThis, 'MutationObserver');
+  Object.defineProperty(globalThis, 'MutationObserver', {
+    configurable: true,
+    value: class {
+      constructor(callback: () => void) { onMutation = callback; }
+      observe() {}
+      disconnect() {}
+    },
+  });
+  t.after(() => {
+    if (previousObserver) Object.defineProperty(globalThis, 'MutationObserver', previousObserver);
+    else Reflect.deleteProperty(globalThis, 'MutationObserver');
+  });
+  const field = { value: '', disabled: false, closest: () => null };
+  let ready = false;
+  let destinationTab = '';
+  const requests: string[] = [];
+  const root = {
+    isConnected: true,
+    project: 102047,
+    moduleName: 'consumer',
+    version: 'asis',
+    data: { module: {} } as { module: object } | null,
+    updateComplete: Promise.resolve(true),
+    querySelector: (selector: string) => ready ? selector === '#nr-change-request' ? field : {} : null,
+    dispatchEvent(event: CustomEvent) {
+      if (event.type === 'nr-navigate') destinationTab = event.detail.tab;
+      if (event.type === 'nr-request-change') requests.push(event.detail.text);
+    },
+  };
+  Object.defineProperty(document, 'querySelector', { configurable: true, value: () => root });
+  t.after(() => Reflect.deleteProperty(document, 'querySelector'));
+
+  for (const [existingText, initiallyReady, oldDomReady] of [
+    ['', false, false],
+    ['My unsaved request', false, false],
+    ['  ', false, false],
+    ['', true, false],
+    ['', false, true],
+  ] as const) {
+    root.moduleName = 'consumer';
+    field.value = existingText;
+    ready = initiallyReady || oldDomReady;
+    destinationTab = '';
+    requests.length = 0;
+    const service = new serviceModule.ServiceBehavior102020();
+    service['_projects'] = [root.project];
+    service['_eligibleProjects'] = [root.project];
+    service['_modules'] = modules as unknown as typeof service['_modules'];
+    service['_loading'] = false;
+    service['_announceContext'] = () => {
+      root.moduleName = service['_module']!.name;
+      root.data = initiallyReady ? { module: {} } : null;
+    };
+    service['_openModuleBlueprint'] = async () => assert.fail('Remounting would discard request drafts');
+
+    await service['_onOpenModuleRequest'](new CustomEvent('nr-open-module-request', {
+      detail: { moduleName: 'producer', text: 'Suggested adjustment' },
+    }));
+    assert.equal(root.moduleName, 'producer');
+    assert.equal(destinationTab, 'general');
+    if (!initiallyReady) {
+      assert.deepEqual(requests, []);
+      root.data = { module: {} };
+      ready = true;
+      onMutation!();
+    }
+
+    assert.deepEqual(requests, existingText ? [] : ['Suggested adjustment']);
+    assert.equal(field.value, existingText);
+    assert.equal(service['_unsavedModuleRequest'], existingText ? 'producer' : null);
+  }
 });
 
 test('rejects a name that cannot be imported and an existing local L4 folder before /exec', async t => {
