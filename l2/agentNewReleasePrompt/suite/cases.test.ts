@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentNewReleasePrompt/suite/cases.test.ts" enhancement="_blank" />
 
 /**
- * l4_p4_298 s2: the 18 cases of the New Release test suite and the composite, written without a model and without the network.
+ * l4_p4_298 s2: the 18 cases of the New Release test suite, the composite and case 20 (the split of a step cited by the integration), written without a model and without the network.
  * What is checked here:
  * - the frozen base modules in `fixtures/` are the ones of `fixtures/manifest.json` (md5 of every file, no extra and no missing file);
  * - every case has its fields, its base module and its siblings exist, and its digest is the one of the manifest;
@@ -38,7 +38,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, 'fixtures');
 const CASES_DIR = join(HERE, 'cases');
 const SUFFIX = '.txt';
-const CASE_COUNT = 19;
+const CASE_COUNT = 20;
+const COMPOSITE_NUMBER = 19;
 
 interface Manifest { modules: Record<string, Record<string, string>> }
 
@@ -99,15 +100,15 @@ void test('the frozen fixtures are the ones of the manifest: every file md5, no 
   }
 });
 
-void test('the suite has the 18 cases and the composite, numbered one to nineteen, each in a file named <nn>_<type>.json', () => {
+void test('the suite has the 18 cases, the composite and case 20, numbered one to twenty, each in a file named <nn>_<type>.json', () => {
   assert.equal(CASES.length, CASE_COUNT);
   assert.deepEqual(CASES.map(({ value }) => value.number), Array.from({ length: CASE_COUNT }, (_, index) => index + 1));
   for (const { file, value } of CASES) {
     assert.equal(file, `${String(value.number).padStart(2, '0')}_${value.type}.json`);
     assert.equal(value.id, file.replace(/\.json$/u, ''));
   }
-  assert.deepEqual(CASES.filter(({ value }) => value.composite).map(({ value }) => value.number), [CASE_COUNT]);
-  assert.ok(CASES[CASE_COUNT - 1].value.kinds.length >= 2, 'the composite has two kinds or more');
+  assert.deepEqual(CASES.filter(({ value }) => value.composite).map(({ value }) => value.number), [COMPOSITE_NUMBER]);
+  assert.ok(CASES[COMPOSITE_NUMBER - 1].value.kinds.length >= 2, 'the composite has two kinds or more');
 });
 
 for (const { value } of CASES) {
@@ -239,6 +240,14 @@ const GOOD: Record<number, (files: Files) => void> = {
     files['integration.defs.ts'].inbound[0].description = 'When purchasing registers a receipt, stock registers the entry movement.';
     files['ontology/StockMovement.defs.ts'].record.fields.movementType.filledBy = 'system';
   },
+  20: files => {
+    const steps = files['journeys/activateSlackBot.defs.ts'].business.steps;
+    steps.splice(1, 1,
+      { stepId: 'checkBotWithSlack', kind: 'act', entity: 'SlackBot', effect: 'update', title: 'Check Bot with Slack', description: 'Check the bot with Slack and record the result whether it passes or fails.', icon: 'circle-check' },
+      { stepId: 'activateVerifiedBot', kind: 'act', entity: 'SlackBot', effect: 'transition', transitionRef: 'activate', title: 'Activate Bot', description: 'Only after the check passed.', icon: 'circle-check' });
+    files['integration.defs.ts'].connections[0].usedBy[0] = 'activateSlackBot.checkBotWithSlack';
+    files['rules.defs.ts'].rules.conversationStartsWithIncomingMessage += ' The conversation is created whatever happens to that message afterwards.';
+  },
 };
 
 /** The alternative answers that the matcher also accepts (a group of paths or files). */
@@ -337,6 +346,25 @@ void test('case 16: the new id without the citation in the transition is refused
   const result = matchDiff(value.matcher, diffModules(before, after));
   assert.equal(result.ok, false);
   assert.ok(result.violations.some(line => line.includes('/transitions/0/payload/0 is required')), result.violations.join('\n'));
+});
+
+void test('case 20: the split of the step without the usedBy of the connection (what round 15 left) is refused, and a usedBy that follows is accepted', () => {
+  const value = CASES.find(item => item.value.number === 20)!.value;
+  const before = readFixture(value.fixture);
+  assert.deepEqual(before['journeys/activateSlackBot.defs.ts'].business.steps.map((step: { stepId: string }) => step.stepId), ['findRegisteredBot', 'checkAndActivateBot', 'reviewCheckResult']);
+  assert.equal(before['integration.defs.ts'].connections[0].usedBy[0], 'activateSlackBot.checkAndActivateBot', 'the usedBy that cites the step to be split');
+  const withoutUsedBy = clone(before);
+  GOOD[20](withoutUsedBy);
+  withoutUsedBy['integration.defs.ts'].connections[0].usedBy[0] = before['integration.defs.ts'].connections[0].usedBy[0];
+  const refused = matchDiff(value.matcher, diffModules(before, withoutUsedBy));
+  assert.equal(refused.ok, false);
+  assert.ok(refused.violations.some(line => line.includes('integration.defs.ts')), refused.violations.join('\n'));
+  const withProcess = clone(before);
+  GOOD[20](withProcess);
+  withProcess['workflows.defs.ts'].processes.push({ processId: 'activateSlackBot', trigger: { kind: 'event', event: 'SlackBot.activate' }, tasks: [] });
+  const process = matchDiff(value.matcher, diffModules(before, withProcess));
+  assert.equal(process.ok, false, 'a process is not part of the request (the first execution of order 3a created one)');
+  assert.ok(process.violations.some(line => line.startsWith('workflows.defs.ts:')), process.violations.join('\n'));
 });
 
 void test('case 11 against the real diff of l4_p4_293: the state before it and the promoted state differ by one process', () => {
