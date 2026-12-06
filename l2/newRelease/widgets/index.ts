@@ -89,6 +89,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private requestTimeoutTimer?: number;
   private requestStartedAt = 0;
   @state() private requestError = '';
+  @state() private requestHandoffNotice: 'request.suggestedImplementationActive' | 'request.suggestedHistorical' | null = null;
   @state() private identityError = 'pending';
   private identityFlight?: Promise<void>;
   @state() private requestResult = '';
@@ -269,6 +270,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.requestText = '';
     this.savedRequest = '';
     this.requestError = '';
+    this.requestHandoffNotice = null;
     this.expectedChangeId = null;
     this.expectedRevisionId = null;
     if (!this.project || !this.moduleName) {
@@ -368,6 +370,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     if (tab !== this.activeTab) await this.refreshImplementationLock();
     if (tab !== this.activeTab && !this.canLeaveTab()) return;
     if (tab !== this.activeTab) {
+      this.requestHandoffNotice = null;
       this.pendingEdit = undefined;
       if (!this.requestBusy) {
         this.requestResult = '';
@@ -447,8 +450,13 @@ export class NewReleaseIndex102035 extends StateLitElement {
   }
 
   private openChangeRequest = async (event?: Event) => {
-    if (this.implementationActive || historicalReleaseId(this.version)) return;
     const text = (event as CustomEvent<{ text?: string }> | undefined)?.detail?.text;
+    if (this.implementationActive || historicalReleaseId(this.version)) {
+      if (text?.trim()) this.requestHandoffNotice = this.implementationActive
+        ? 'request.suggestedImplementationActive' : 'request.suggestedHistorical';
+      return;
+    }
+    this.requestHandoffNotice = null;
     if (!this.requestText.trim()) this.requestText = text || this.t('common.requestTemplate', { tab: this.t(`tab.${this.activeTab}`) });
     this.presentation = 'prompt';
     await this.updateComplete;
@@ -1323,6 +1331,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       <main class="nr-index" ?inert=${this.requestBusy && !this.requestTimedOut} aria-busy=${this.loading || (this.requestBusy && !this.requestTimedOut) ? 'true' : 'false'}>
         ${this.renderTabs()}
         ${this.implementationActive ? html`<p class="nr-index__implementation-lock" role="status">${this.t('request.applicationActive')}</p>` : nothing}
+        ${this.requestHandoffNotice ? html`<p class="nr-index__implementation-lock" role="status">${this.t(this.requestHandoffNotice)}</p>` : nothing}
         ${pendingChanges !== null && this.activeTab !== 'review' ? html`<p class="nr-index__changes-summary" role="status">${this.t(
           pendingChanges === 0 ? 'tobe.noChanges' : pendingChanges === 1 ? 'tobe.onePendingChange' : 'tobe.pendingChanges',
           { count: pendingChanges },

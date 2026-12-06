@@ -102,12 +102,12 @@ test('special i18n block contains parseable conventional catalogs and lowercase 
   const ast = ts.createSourceFile('i18n.ts', block, ts.ScriptTarget.Latest, true);
   const declarations = ast.statements.flatMap(statement => ts.isVariableStatement(statement)
     ? [...statement.declarationList.declarations] : []);
-  for (const name of ['message_en', 'message_pt', 'messages']) {
+  for (const name of ['message_en', 'message_pt', 'message_es', 'messages']) {
     assert.ok(declarations.some(declaration => declaration.name.getText(ast) === name));
   }
   const locales = declarations.find(declaration => declaration.name.getText(ast) === 'messages')!;
   assert.ok(locales.initializer && ts.isObjectLiteralExpression(locales.initializer));
-  assert.deepEqual(locales.initializer.properties.map(property => property.name?.getText(ast)), ['en', 'pt']);
+  assert.deepEqual(locales.initializer.properties.map(property => property.name?.getText(ast)), ['en', 'pt', 'es']);
   assert.ok(ast.statements.some(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === 'MessageType'));
 });
 
@@ -124,10 +124,17 @@ test('loading compiled messages selects locale without fetching or accessing MLS
   try {
     const [en] = await loadNewReleaseMessages(102035, 'en');
     const [pt] = await loadNewReleaseMessages(102035, 'pt');
+    const [es] = await loadNewReleaseMessages(102035, 'es');
     assert.notEqual(en['tab.general'], pt['tab.general']);
+    const spanish = createNewReleaseTranslator([es, en]);
+    assert.match(spanish('request.suggestedHistorical'), /versión histórica/);
+    assert.equal(spanish('tab.general'), en['tab.general']);
     for (const project of [102035, 102047, 102056]) {
       for (const language of ['pt-BR', 'pt', ' PT-br ', 'pt-PT']) {
         assert.deepEqual(await loadNewReleaseMessages(project, language), [pt, en]);
+      }
+      for (const language of ['es-MX', 'es', ' ES-es ']) {
+        assert.deepEqual(await loadNewReleaseMessages(project, language), [es, en]);
       }
       for (const language of ['en-US', 'en', 'EN-us', 'de-DE', '', 'unknown', 'constructor', '__proto__']) {
         assert.deepEqual(await loadNewReleaseMessages(project, language), [en]);

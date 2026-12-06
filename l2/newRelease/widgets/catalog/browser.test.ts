@@ -296,6 +296,7 @@ test('adjustment opens the target context and waits for its request field, prese
     project: 102047,
     moduleName: 'consumer',
     version: 'asis',
+    requestBusy: false,
     data: { module: {} } as { module: object } | null,
     updateComplete: Promise.resolve(true),
     querySelector: (selector: string) => ready ? selector === '#nr-change-request' ? field : {} : null,
@@ -307,16 +308,20 @@ test('adjustment opens the target context and waits for its request field, prese
   Object.defineProperty(document, 'querySelector', { configurable: true, value: () => root });
   t.after(() => Reflect.deleteProperty(document, 'querySelector'));
 
-  for (const [existingText, initiallyReady, oldDomReady] of [
-    ['', false, false],
-    ['My unsaved request', false, false],
-    ['  ', false, false],
-    ['', true, false],
-    ['', false, true],
+  for (const [existingText, initiallyReady, oldDomReady, disabled, busy] of [
+    ['', false, false, false, false],
+    ['My unsaved request', false, false, false, false],
+    ['  ', false, false, false, false],
+    ['', true, false, false, false],
+    ['', false, true, false, false],
+    ['', true, false, true, false],
+    ['', true, false, false, true],
   ] as const) {
     root.moduleName = 'consumer';
     field.value = existingText;
-    ready = initiallyReady || oldDomReady;
+    field.disabled = disabled;
+    root.requestBusy = busy;
+    ready = (initiallyReady || oldDomReady) && !busy;
     destinationTab = '';
     requests.length = 0;
     const service = new serviceModule.ServiceBehavior102020();
@@ -342,9 +347,14 @@ test('adjustment opens the target context and waits for its request field, prese
       onMutation!();
     }
 
-    assert.deepEqual(requests, existingText ? [] : ['Suggested adjustment']);
+    assert.deepEqual(requests, existingText || disabled || busy ? [] : ['Suggested adjustment']);
     assert.equal(field.value, existingText);
-    assert.equal(service['_unsavedModuleRequest'], existingText ? 'producer' : null);
+    assert.equal(service['_unsavedModuleRequest'], existingText && !disabled && !busy ? 'producer' : null);
+    assert.equal(service['_busyModuleRequest'], disabled || busy ? 'producer' : null);
+    if (disabled || busy) {
+      service['getMessageKey'] = () => 'en';
+      assert.match(JSON.stringify(service.render()), /New Release is busy in this module/);
+    }
   }
 });
 

@@ -79,6 +79,49 @@ test('active implementation keeps content readable and blocks editing until the 
   assert.equal(index.mutationError, 'read failed');
 });
 
+test('suggested request shows a localized notice without replacing text when implementation or history blocks it', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  for (const [language, expected] of [
+    ['en', 'This module is applying a change'],
+    ['pt', 'Este módulo está aplicando uma mudança'],
+    ['es', 'Este módulo está aplicando un cambio'],
+  ] as const) {
+    const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+    index.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
+    index.requestText = 'Keep this draft';
+    index.implementationActive = true;
+    index.version = 'tobe';
+    await index.openChangeRequest(new CustomEvent('nr-request-change', { detail: { text: 'Suggested adjustment' } }));
+    assert.equal(index.requestText, 'Keep this draft');
+    assert.match(templateText(index.render()), new RegExp(expected));
+  }
+
+  const historical = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  historical.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'pt'));
+  historical.requestText = 'Keep this draft';
+  historical.version = 'release:snapshot';
+  await historical.openChangeRequest(new CustomEvent('nr-request-change', { detail: { text: 'Suggested adjustment' } }));
+  assert.equal(historical.requestText, 'Keep this draft');
+  assert.match(templateText(historical.render()), /Esta é uma versão histórica; abra a versão atual/);
+});
+
+test('Integration shows the localized I11 deferred note only for its coverage reason', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const { NewReleaseIntegration102035 } = await import('./integration/integration.ts');
+  const integration = new NewReleaseIntegration102035() as unknown as Record<string, any>;
+  integration.data = { validation: { coverage: { oracle: { status: 'checked', reason: 'I11 not checked here: the sibling modules were not read' } } } };
+  for (const [language, expected] of [
+    ['en', 'unpublished event is checked at publication'],
+    ['pt', 'evento não publicado por um módulo irmão é conferido na publicação'],
+    ['es', 'evento no publicado por otro módulo se comprueba al publicar'],
+  ] as const) {
+    integration.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
+    assert.match(templateText(integration.renderFitAdjustments()), new RegExp(expected));
+  }
+  integration.data.validation.coverage.oracle.reason = 'Another oracle status';
+  assert.equal(templateText(integration.renderFitAdjustments()), '');
+});
+
 test('confirmed snapshot keeps graph and text navigation but hides prompt and discard', () => {
   const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
   index.project = 102047;

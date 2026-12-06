@@ -58,6 +58,8 @@ const message_en = {
   "request.unsaved": "Not saved",
   "request.calculate": "Calculate changes",
   "request.historyTitle": "Historical snapshot · read only",
+  "request.suggestedImplementationActive": "This module is applying a change. The suggested adjustment can be used afterward.",
+  "request.suggestedHistorical": "This is a historical version. Open the current version to make the adjustment.",
   "request.historyBody": "This local base may not be a verified publication. Reusing it creates a new candidate; it does not publish or roll back the current module.",
   "request.reuseHistory": "Reuse as candidate",
   "request.replaceCandidateConfirm": "Discard the active candidate and start a new one from this snapshot? Previous snapshots remain in history.",
@@ -697,6 +699,7 @@ const message_en = {
   "integration.newPluginDescription": "Describe where the plugin participates in the operation.",
   "integration.requests": "Cross-module requests",
   "integration.fit.title": "Integration adjustments",
+  "integration.fit.i11Deferred": "A sibling module's unpublished event is checked at publication; the adjustments above already read sibling modules.",
   "integration.fit.event": "{{event}} from {{producer}}",
   "integration.fit.field": "Field",
   "integration.fit.emptyFrom": "(empty)",
@@ -1345,6 +1348,8 @@ const message_pt: MessageType = {
   "request.unsaved": "Não salvo",
   "request.calculate": "Calcular alterações",
   "request.historyTitle": "Snapshot histórico · somente leitura",
+  "request.suggestedImplementationActive": "Este módulo está aplicando uma mudança; o ajuste sugerido fica para depois.",
+  "request.suggestedHistorical": "Esta é uma versão histórica; abra a versão atual para fazer o ajuste.",
   "request.historyBody": "Esta base local pode não ser uma publicação verificada. Reutilizá-la cria outro candidato; não publica nem reverte o módulo atual.",
   "request.reuseHistory": "Reutilizar como candidato",
   "request.replaceCandidateConfirm": "Descartar o candidato ativo e criar outro a partir deste snapshot? Os snapshots anteriores continuam no histórico.",
@@ -1984,6 +1989,7 @@ const message_pt: MessageType = {
   "integration.newPluginDescription": "Descreva onde o plugin participa da operação.",
   "integration.requests": "Solicitações entre módulos",
   "integration.fit.title": "Ajustes de integração",
+  "integration.fit.i11Deferred": "O aviso de evento não publicado por um módulo irmão é conferido na publicação; a lista de ajustes acima já lê os irmãos.",
   "integration.fit.event": "{{event}} de {{producer}}",
   "integration.fit.field": "Campo",
   "integration.fit.emptyFrom": "(vazio)",
@@ -2578,7 +2584,12 @@ const message_pt: MessageType = {
   "icons.unknown": "Ícone desconhecido. O padrão do tipo está sendo exibido; o salvamento continua disponível.",
   "icons.fallbackNotice": "Itens sem um ícone Lucide conhecido usam o padrão do tipo. Você pode escolher um ícone ao editar."
 };
-const messages: Record<string, MessageType> = { en: message_en, pt: message_pt };
+const message_es: NewReleaseMessages = {
+  "request.suggestedImplementationActive": "Este módulo está aplicando un cambio; el ajuste sugerido queda para después.",
+  "request.suggestedHistorical": "Esta es una versión histórica; abra la versión actual para hacer el ajuste.",
+  "integration.fit.i11Deferred": "El aviso de un evento no publicado por otro módulo se comprueba al publicar; la lista de ajustes anterior ya lee los otros módulos.",
+};
+const messages: Record<string, NewReleaseMessages> = { en: message_en, pt: message_pt, es: message_es };
 /// **collab_i18n_end**
 
 export function currentNewReleaseLanguage(): string {

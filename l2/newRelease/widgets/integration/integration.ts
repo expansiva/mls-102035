@@ -457,11 +457,13 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
 
   private renderFitAdjustments() {
     const groups = groupIntegrationAdjustments(this.fit?.rows ?? []);
-    if (!groups.length && !this.fitLoading && !this.fitReadError && !this.fitWriteError) return nothing;
+    const i11Deferred = this.data?.validation.coverage.oracle.reason?.startsWith('I11 not checked here:') ?? false;
+    if (!groups.length && !i11Deferred && !this.fitLoading && !this.fitReadError && !this.fitWriteError) return nothing;
     const t = this.t;
     return html`
       <section class="nr-integration__fit" aria-labelledby="nr-integration-fit-title" aria-busy=${this.fitLoading ? 'true' : 'false'}>
         <h2 id="nr-integration-fit-title">${t('integration.fit.title')}</h2>
+        ${i11Deferred ? html`<p class="nr-integration__i11-note" role="status">${t('integration.fit.i11Deferred')}</p>` : nothing}
         ${this.fitReadError ? html`<p role="alert">${t('integration.fit.readError')}</p>` : nothing}
         ${this.fitWriteError ? html`<p role="alert">${t('integration.fit.writeError')}</p>` : nothing}
         ${groups.map(group => {
