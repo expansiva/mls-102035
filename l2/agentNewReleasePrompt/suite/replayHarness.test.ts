@@ -453,7 +453,7 @@ async function replayRawWith(meta: RoundMeta, calls: readonly RecordedCall[], ra
     const { value } = await quietly(() => afterNrpGateStep(CONTEXT, PARENT, stepOf(prompt, payload), 1));
     const failed = value.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status' && intent.status === 'failed');
     if (failed) return { phase: 'repair', verdict: 'refused', message: String(failed.traceMsg), recordedMessage: raw.recordedMessage };
-    if (!value.length) return { phase: 'repair', verdict: 'failed', message: 'the hook returned no intent', recordedMessage: raw.recordedMessage };
+    if (!value.length) return { phase: 'repair', verdict: 'failed', message: 'the hook returned no intent: the gate no longer asks for a repair of this module (l4_p4_305)', recordedMessage: raw.recordedMessage };
     return { phase: 'repair', verdict: 'accepted', recordedMessage: raw.recordedMessage };
   }
   const order = { ...cursor, applied: appliedOf(calls, cursor.appliedCount, mechanical).map(entry => ({ ...entry, artifact: null })) };

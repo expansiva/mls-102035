@@ -58,31 +58,41 @@
     {
       "title": "Verify the edit",
       "recordedNext": "",
-      "action": "repair",
-      "kind": "integration",
-      "same": true,
-      "fresh": [
-        {
-          "kind": "coherence",
-          "code": "NS5_FINALIZE_I14",
-          "path": "ontology.Agent"
-        }
-      ]
+      "action": "stat-judge",
+      "same": false,
+      "fresh": []
     }
   ],
   "raw": {
     "phase": "repair",
-    "verdict": "refused",
-    "message": "Edit operation expected is required (null when it does not apply). See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "verdict": "failed",
+    "message": "the hook returned no intent: the gate no longer asks for a repair of this module (l4_p4_305)",
     "recordedMessage": "Edit operation expectedJson must be JSON text. See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json.",
     "converted": {
       "phase": "repair",
-      "verdict": "refused",
-      "message": "Pointer /ontology does not exist. Expected file: integration pointer: /ontology/Agent. See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+      "verdict": "failed",
+      "message": "the hook returned no intent: the gate no longer asks for a repair of this module (l4_p4_305)",
       "recordedMessage": "Edit operation expectedJson must be JSON text. See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json."
     }
   },
-  "flow": "needs a repair of integration",
+  "flow": "accepted",
   "mergedVsRecorded": "no recorded write",
-  "persist": null
+  "persist": {
+    "changed": [
+      "ontology/Tarefa.defs.ts",
+      "ontology/index.defs.ts",
+      "journeys/createTask.defs.ts",
+      "journeys/reviewTask.defs.ts",
+      "journeys/index.defs.ts",
+      "rules.defs.ts",
+      "access.defs.ts",
+      "workflows.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": null,
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
 }
