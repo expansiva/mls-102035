@@ -826,6 +826,113 @@ void test('journey schema accepts an explain step and keeps the journey version'
   assert.equal(artifact.business.steps[0]?.kind, 'explain');
 });
 
+function explainJourney(journeyId: string, steps: Record<string, unknown>[], actorRef = 'caixa'): Record<string, unknown> {
+  return {
+    journeyId,
+    business: {
+      actorRef,
+      title: journeyId,
+      goal: 'The person understands this point.',
+      entry: { mode: 'coldStart' },
+      steps,
+      outcome: { statement: 'Understood.', evidence: ['The point is stated.'] },
+    },
+  };
+}
+
+function explainStep(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    stepId: 'explainAccessKey',
+    kind: 'explain',
+    entity: 'Registration',
+    title: 'Where the key comes from',
+    description: 'The person needs to understand that the key is created outside this app.',
+    ...overrides,
+  };
+}
+
+void test('gate accepts an explain step with stepId, entity, title and description', () => {
+  const journeys = drafts({ journeys: [explainJourney('explainAccess', [explainStep()])] });
+  const gate = validateNs5Journeys(journeys, { actors: ACTORS });
+  assert.equal(gate.ok, true, gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
+  assert.equal(ns5JourneyOperationKey(journeys[0]), '');
+});
+
+for (const field of ['effect', 'transitionRef', 'affects', 'handoffTo'] as const) {
+  void test(`gate refuses ${field} on an explain step and says to remove it`, () => {
+    const extra: Record<string, unknown> = {
+      effect: { effect: 'update' },
+      transitionRef: { transitionRef: 'activate' },
+      affects: { affects: ['Mesa'] },
+      handoffTo: { handoffTo: 'garcom' },
+    }[field];
+    const journeys = drafts({ journeys: [explainJourney('explainAccess', [explainStep(extra)])] });
+    const step = journeys[0].business.steps[0];
+    assert.ok(field === 'affects' ? step.affects?.length : step[field], `${field} was dropped before the gate`);
+    const gate = validateNs5Journeys(journeys, { actors: ACTORS });
+    assert.equal(gate.ok, false);
+    const issue = gate.issues.find(item => item.message.includes(`remove the field ${field}`));
+    assert.ok(issue, gate.issues.map(item => item.message).join('\n'));
+  });
+}
+
+void test('two explain-only journeys of one actor are not twins', () => {
+  const journeys = drafts({
+    journeys: [
+      explainJourney('explainAccess', [explainStep()]),
+      explainJourney('explainAgain', [explainStep({ stepId: 'explainPaste', title: 'Where to paste the key' })]),
+    ],
+  });
+  assert.equal(validateNs5Journeys(journeys, { actors: ACTORS }).issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN'), false);
+});
+
+void test('a journey with explain and operation steps is compared only by the operations', () => {
+  const operation = actStep();
+  const journeys = drafts({
+    journeys: [
+      explainJourney('closeWithNote', [explainStep(), operation]),
+      explainJourney('closeAgain', [explainStep({ stepId: 'explainOther', entity: 'Mesa' }), operation]),
+    ],
+  });
+  assert.equal(ns5JourneyOperationKey(journeys[0]), ns5JourneyOperationKey(journeys[1]));
+  assert.equal(ns5JourneyOperationKey(journeys[0]).includes('explain'), false);
+  assert.ok(validateNs5Journeys(journeys, { actors: ACTORS }).issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN'));
+});
+
+void test('an actor whose only own step is explain has no exclusive step', () => {
+  const inferred: Ns5ModuleActor = {
+    actorId: 'cliente',
+    kind: 'external',
+    origin: 'inferred',
+    title: 'Customer',
+    description: 'Reads the explanation.',
+  };
+  const journeys = drafts({
+    journeys: [
+      explainJourney('cashierExplains', [explainStep()]),
+      explainJourney('customerReads', [explainStep({ stepId: 'explainOwn', entity: 'Registration' })], 'cliente'),
+    ],
+  });
+  const dropped = applyNs5InferredActorDrop(journeys, [...ACTORS, inferred]);
+  assert.equal(dropped.droppedActorIds.includes('cliente'), true);
+});
+
+void test('unknown step kind lists the six kinds', () => {
+  const journeys = drafts({ journeys: [explainJourney('explainAccess', [explainStep()])] });
+  journeys[0].business.steps[0].kind = 'view' as Ns5JourneyDraft['business']['steps'][number]['kind'];
+  const issue = validateNs5Journeys(journeys, { actors: ACTORS }).issues.find(item => item.code === 'NS5_JOURNEY_STEP_KIND');
+  assert.ok(issue);
+  assert.match(issue.message, /locate, inspect, act, decide, handoff or explain/);
+});
+
+void test('empty explain description does not ask for an observable result', () => {
+  const journeys = drafts({ journeys: [explainJourney('explainAccess', [explainStep({ description: '  ' })])] });
+  const issue = validateNs5Journeys(journeys, { actors: ACTORS }).issues.find(item => item.code === 'NS5_JOURNEY_STEP_DESCRIPTION');
+  assert.ok(issue);
+  assert.equal(issue.message.includes('observable result'), false);
+  assert.match(issue.message, /what the person needs to understand/);
+});
+
 void test('human prompt carries the source request and module actors', () => {
   const human = buildNs5JourneysHumanPrompt({
     sourcePrompt: 'modulo comandaRestaurante, portugues. perfis: garcom e caixa.',

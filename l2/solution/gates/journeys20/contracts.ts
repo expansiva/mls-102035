@@ -81,13 +81,14 @@ export function countNs5DecideSteps(journeys: Array<{ business: { steps: Array<{
 /**
  * One step as the twin check counts it: `kind:entity`; an `act` that applies a transition is
  * `act:Entity#transitionRef`, so two actions on the same entity are different operations.
- * `create` and `update` stay `act:Entity`. Empty when the step has no kind or entity.
+ * `create` and `update` stay `act:Entity`. An `explain` step is not an operation.
+ * Empty when the step has no kind or entity, or when the step only explains.
  * Single source for the journeys20 gate and for the New Release signature (edit30).
  */
 export function ns5JourneyStepOperation(step: { kind?: unknown; entity?: unknown; effect?: unknown; transitionRef?: unknown }): string {
   const kind = typeof step.kind === 'string' ? step.kind : '';
   const entity = typeof step.entity === 'string' ? step.entity : '';
-  if (!kind || !entity) return '';
+  if (!kind || !entity || kind === 'explain') return '';
   const transition = kind === 'act' && step.effect === 'transition' && typeof step.transitionRef === 'string' ? step.transitionRef : '';
   return transition ? `${kind}:${entity}#${transition}` : `${kind}:${entity}`;
 }
@@ -135,10 +136,20 @@ function normalizeStep(
   const affects = uniquePascalIds(step.affects);
   const stepId = memberId(text(step.stepId) || text(step.title), '');
   // The model fills handoffTo on every step as "who does this". Only a handoff names a receiver.
-  const handoffTo = kind === 'handoff' ? memberId(text(step.handoffTo), '') : '';
-  // effect / transitionRef are act intent. Other kinds drop them (same class as handoffTo).
-  const effect = kind === 'act' ? actEffect(step.effect) : undefined;
-  const rawTransitionRef = kind === 'act' ? memberId(text(step.transitionRef), '') : '';
+  // An explain step keeps action fields so the gate can refuse them. Dropping them would let the step through.
+  const explain = kind === 'explain';
+  const handoffText = text(step.handoffTo);
+  const handoffTo = kind === 'handoff'
+    ? memberId(handoffText, '')
+    : explain && handoffText ? memberId(handoffText, '') || handoffText : '';
+  const effectText = text(step.effect);
+  const effect = kind === 'act'
+    ? actEffect(step.effect)
+    : explain && effectText ? actEffect(step.effect) ?? (effectText as Ns5JourneyStep['effect']) : undefined;
+  const transitionText = text(step.transitionRef);
+  const rawTransitionRef = kind === 'act'
+    ? memberId(transitionText, '')
+    : explain && transitionText ? memberId(transitionText, '') || transitionText : '';
   if (kind === 'act' && rawTransitionRef && effect !== 'transition') {
     normalizations.push({
       kind: NS5_JOURNEY_DROP_TRANSITION_REF,
@@ -147,7 +158,7 @@ function normalizeStep(
       detail: `transitionRef ${rawTransitionRef} dropped; effect is ${effect || '(missing)'}.`,
     });
   }
-  const transitionRef = effect === 'transition' ? rawTransitionRef : '';
+  const transitionRef = explain ? rawTransitionRef : effect === 'transition' ? rawTransitionRef : '';
   const icon = optionalIcon(step.icon, journeyId, stepId, normalizations);
   const decisionRaw = text(step.decisionRef);
   const decisionRef = decisionRaw ? memberId(decisionRaw, decisionRaw) : '';

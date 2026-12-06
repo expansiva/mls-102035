@@ -8,7 +8,7 @@ const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
 const ENTITY_ID = /^[A-Z][A-Za-z0-9]*$/;
 /** ns5_43 T1: an entity, or a path into an embedded child of it (`Entity.details.items`). */
 const ENTITY_REF = /^[A-Z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/;
-const STEP_KINDS = new Set(['locate', 'inspect', 'act', 'decide', 'handoff']);
+const STEP_KINDS = new Set(['locate', 'inspect', 'act', 'decide', 'handoff', 'explain']);
 const ENTRY_MODES = new Set(['coldStart', 'contextOrLookup', 'fromNotification']);
 
 export const NS5_JOURNEY_DROP_CHOICE = 'drop' as const;
@@ -100,7 +100,7 @@ export function validateNs5Journeys(
       if (step.stepId) stepIds.add(step.stepId);
       if (step.kind === 'decide' && step.stepId) decideIds.add(step.stepId);
       if (!STEP_KINDS.has(step.kind)) {
-        error(issues, 'NS5_JOURNEY_STEP_KIND', `Unknown step kind ${step.kind || '(empty)'}. Use locate, inspect, act, decide or handoff.`, `${path}.kind`);
+        error(issues, 'NS5_JOURNEY_STEP_KIND', `Unknown step kind ${step.kind || '(empty)'}. Use locate, inspect, act, decide, handoff or explain.`, `${path}.kind`);
       }
       if (!step.entity) {
         error(issues, 'NS5_JOURNEY_STEP_ENTITY', 'Every step names the business record it operates on.', `${path}.entity`);
@@ -109,9 +109,29 @@ export function validateNs5Journeys(
       }
       if (!step.title.trim()) error(issues, 'NS5_JOURNEY_STEP_TITLE', 'Step title is required.', `${path}.title`);
       if (!step.description.trim()) {
-        error(issues, 'NS5_JOURNEY_STEP_DESCRIPTION', 'Step description must state an observable result.', `${path}.description`);
+        const descriptionMessage = step.kind === 'explain'
+          ? 'The description of an explain step is what the person needs to understand.'
+          : 'Step description must state an observable result.';
+        error(issues, 'NS5_JOURNEY_STEP_DESCRIPTION', descriptionMessage, `${path}.description`);
       }
-      if (step.kind === 'handoff') {
+      if (step.kind === 'explain') {
+        const stepName = step.stepId || `index ${stepPosition}`;
+        const forbidden: Array<[boolean, string]> = [
+          [Boolean(step.effect), 'effect'],
+          [Boolean(step.transitionRef), 'transitionRef'],
+          [Boolean(step.affects?.length), 'affects'],
+          [Boolean(step.handoffTo), 'handoffTo'],
+        ];
+        forbidden.forEach(([present, field]) => {
+          if (!present) return;
+          error(
+            issues,
+            'NS5_JOURNEY_EXPLAIN_FIELD',
+            `Step ${stepName}: remove the field ${field}. An explain step only explains; it reads and writes nothing.`,
+            `${path}.${field}`,
+          );
+        });
+      } else if (step.kind === 'handoff') {
         if (!step.handoffTo) {
           error(issues, 'NS5_JOURNEY_HANDOFF_TO', 'A handoff step names handoffTo.', `${path}.handoffTo`);
         } else if (!actorIds.has(step.handoffTo)) {
@@ -126,17 +146,16 @@ export function validateNs5Journeys(
           `${path}.handoffTo`,
         );
       }
-      if (step.kind !== 'act') {
-        if (step.effect || step.transitionRef) {
-          const stepName = step.stepId || `index ${stepPosition}`;
-          error(
-            issues,
-            'NS5_JOURNEY_ACT_EFFECT_KIND',
-            `Step ${stepName}: effect and transitionRef belong only on an act step.`,
-            path,
-          );
-        }
-      } else if (!step.effect) {
+      if (step.kind !== 'act' && step.kind !== 'explain' && (step.effect || step.transitionRef)) {
+        const stepName = step.stepId || `index ${stepPosition}`;
+        error(
+          issues,
+          'NS5_JOURNEY_ACT_EFFECT_KIND',
+          `Step ${stepName}: effect and transitionRef belong only on an act step.`,
+          path,
+        );
+      }
+      if (step.kind === 'act' && !step.effect) {
         const stepName = step.stepId || `index ${stepPosition}`;
         error(
           issues,
@@ -144,7 +163,7 @@ export function validateNs5Journeys(
           `Step ${stepName}: an act must declare effect create, update or transition. Do not derive it.`,
           `${path}.effect`,
         );
-      } else if (step.effect === 'transition') {
+      } else if (step.kind === 'act' && step.effect === 'transition') {
         if (!step.transitionRef) {
           const stepName = step.stepId || `index ${stepPosition}`;
           error(
@@ -157,7 +176,7 @@ export function validateNs5Journeys(
           error(issues, 'NS5_JOURNEY_TRANSITION_REF', 'transitionRef must be lowerCamel.', `${path}.transitionRef`);
         }
       }
-      if (step.affects?.length) {
+      if (step.affects?.length && step.kind !== 'explain') {
         if (step.kind !== 'act') {
           error(issues, 'NS5_JOURNEY_STEP_AFFECTS_KIND', 'Only an act step lists other business objects in affects.', `${path}.affects`);
         }
@@ -272,6 +291,7 @@ function actorHasExclusiveSteps(journeys: Ns5JourneyDraft[], actorId: string): b
   journeys.forEach(journey => {
     const target = journey.business.actorRef === actorId ? own : others;
     journey.business.steps.forEach(step => {
+      if (step.kind === 'explain') return;
       const fingerprint = step.kind && step.entity ? `${step.kind}:${step.entity}` : '';
       if (fingerprint) target.add(fingerprint);
     });
