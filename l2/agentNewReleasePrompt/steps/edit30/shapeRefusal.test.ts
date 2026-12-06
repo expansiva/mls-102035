@@ -101,6 +101,11 @@ function scopeOf(item: Case): NrpFileScope {
   return { present: [item.kind], creates: [], files: [{ id: item.kind, artifact: item.base }] };
 }
 
+/** l4_p4_301: the keys the invented objects carry are refused too; these tests are about the fields that are missing, so the key lines are read apart. */
+const KEY_LINE = ' is not a field of ';
+const missingLines = (message: string): string[] => message.split('\n').filter(line => !line.includes(KEY_LINE));
+const keyLines = (message: string): string[] => message.split('\n').filter(line => line.includes(KEY_LINE)).map(line => line.split(' is not a field of ')[0]);
+
 function refusalOf(run: () => unknown): NrpEditRefusal {
   try { run(); } catch (error) {
     assert.ok(error instanceof NrpEditRefusal, String(error));
@@ -136,21 +141,26 @@ async function retryPromptOf(item: Case): Promise<{ intents: mls.msg.AgentIntent
 void test('the outbound row the model invented in the repository run is refused with the path of the missing field', () => {
   const { outbound } = CASES;
   const refusal = refusalOf(() => normalizeNrpEdit(outbound.kind, { operations: [outbound.operation] }, scopeOf(outbound)));
-  assert.deepEqual(refusal.message.split('\n'), outbound.expected);
+  assert.deepEqual(missingLines(refusal.message), outbound.expected);
+  assert.deepEqual(keyLines(refusal.message), ['integration.outbound[0].eventId', 'integration.outbound[0].entityId']);
 });
 
 void test('the process the model invented in the registration run is refused with one line for each missing field', () => {
   const { process } = CASES;
   const refusal = refusalOf(() => normalizeNrpEdit(process.kind, { operations: [process.operation] }, scopeOf(process)));
-  assert.deepEqual(refusal.message.split('\n'), process.expected);
+  assert.deepEqual(missingLines(refusal.message), process.expected);
+  assert.deepEqual(keyLines(refusal.message), [
+    'workflows.processes[0].id', 'workflows.processes[0].name', 'workflows.processes[0].trigger.effect', 'workflows.processes[0].trigger.entityRef',
+    'workflows.processes[0].trigger.fromStatus', 'workflows.processes[0].trigger.transitionRef', 'workflows.processes[0].tasks[0].id', 'workflows.processes[0].tasks[0].type',
+  ]);
 });
 
-void test('the same objects with the fields the gates read are accepted', () => {
+void test('the same objects with the fields the gates read and the keys the types declare are accepted', () => {
   const { outbound, process } = CASES;
-  const row = { ...(outbound.operation.value as object), entityRefs: ['RepositoryChange'] };
+  const row = { id: 'repositoryChangeCreated', kind: 'event', description: (outbound.operation.value as { description: string }).description, entityRefs: ['RepositoryChange'] };
   assert.equal(normalizeNrpEdit('integration', { operations: [{ ...outbound.operation, value: row }] }, scopeOf(outbound)).files.length, 1);
-  const task = { ...((process.operation.value as { tasks: object[] }).tasks[0]), description: 'Promote.', next: [] };
-  const fixed = { ...(process.operation.value as object), title: 'T', description: 'D', tasks: [task] };
+  const task = { taskId: 'promoteFirstWaitlistedTask', kind: 'mechanical', effect: 'transition', entityRef: 'Registration', transitionRef: 'promote', description: 'Promote.', next: [] };
+  const fixed = { processId: 'promoteFirstWaitlisted', title: 'T', description: 'D', trigger: { kind: 'event', event: 'Registration.cancel' }, tasks: [task] };
   assert.equal(normalizeNrpEdit('workflows', { operations: [{ ...process.operation, value: fixed }] }, scopeOf(process)).files.length, 1);
 });
 
@@ -161,12 +171,14 @@ void test('a defect the file already had is not the answer\'s; the repair of the
   const scope: NrpFileScope = { present: ['integration'], creates: [], files: [{ id: 'integration', artifact: broken }] };
   assert.equal(normalizeNrpEdit('integration', { operations: [operation] }, scope).files.length, 1, 'the edit step takes the file as it is on disk');
   const whole = refusalOf(() => normalizeNrpEdit('integration', { operations: [operation] }, scope, { wholeFile: true }));
-  assert.deepEqual(whole.message.split('\n'), ['integration.outbound[0].entityRefs is required (list of entity ids)']);
+  assert.deepEqual(missingLines(whole.message), ['integration.outbound[0].entityRefs is required (list of entity ids)']);
+  assert.deepEqual(keyLines(whole.message), ['integration.outbound[0].eventId']);
 });
 
 void test('the retry of the edit step receives the path in Previous operations were refused (outbound of the repository run)', async () => {
   const { human, intents } = await retryPromptOf(CASES.outbound);
-  assert.match(human, /Previous operations were refused:\nintegration\.outbound\[0\]\.entityRefs is required \(list of entity ids\)/);
+  assert.match(human, /Previous operations were refused:\nintegration\.outbound\[0\]\.eventId is not a field of Ns5IntegrationItem\./);
+  assert.match(human, /\nintegration\.outbound\[0\]\.entityRefs is required \(list of entity ids\)/);
   assert.ok(human.includes('Submit a corrected list.'));
   assert.equal(intents.some(intent => intent.type === 'update-status' && intent.status === 'completed'), true);
 });
@@ -215,7 +227,11 @@ void test('the repair of gate40 that leaves the row without entityRefs is refuse
   assert.equal(status?.status, 'failed');
   assert.match(String(status?.traceMsg), /integration\.outbound\[0\]\.entityRefs is required \(list of entity ids\)/);
   const adds = await repairWith(item, invented, {
-    operations: [{ file: 'integration', op: 'add', pointer: '/outbound/0/entityRefs', expected: null, value: ['RepositoryChange'], reason: 'entities' }],
+    operations: [
+      { file: 'integration', op: 'add', pointer: '/outbound/0/entityRefs', expected: null, value: ['RepositoryChange'], reason: 'entities' },
+      { file: 'integration', op: 'remove', pointer: '/outbound/0/eventId', expected: 'repositoryChangeCreated', value: null, reason: 'not a field' },
+      { file: 'integration', op: 'remove', pointer: '/outbound/0/entityId', expected: 'RepositoryChange', value: null, reason: 'not a field' },
+    ],
   });
   assert.equal(addedStep(adds).planning?.planId, 'gate40', 'the repair is applied and the gate runs again');
 });

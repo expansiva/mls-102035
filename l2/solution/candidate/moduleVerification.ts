@@ -106,12 +106,12 @@ export function verifyCandidateModule(
 }
 
 /** Every property a journey step can carry. A key outside this list is read by no gate and no generator. */
-const JOURNEY_STEP_KEYS = [
+export const JOURNEY_STEP_KEYS = [
   'stepId', 'kind', 'entity', 'affects', 'effect', 'transitionRef', 'title', 'description', 'handoffTo', 'icon', 'decisionRef',
 ] as const satisfies readonly (keyof Ns5JourneyStep)[];
 
 /** A key old model answers carry on a step and the journeys normalizer already drops; refusing it would only add friction. */
-const JOURNEY_STEP_TOLERATED_KEYS = ['actorRef'] as const;
+export const JOURNEY_STEP_TOLERATED_KEYS = ['actorRef'] as const;
 
 /** A step property no gate reads (a second write written under an invented name, for one) is refused with the right form. */
 export function unknownJourneyStepKeyIssues(journeys: readonly Ns5JourneyArtifact[]): CandidateGateIssue[] {

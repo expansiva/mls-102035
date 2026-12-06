@@ -202,3 +202,86 @@ void test('the walk of the fields names a field that is null, at any depth', () 
   entity.record.fields.details.fields.note = null;
   assert.deepEqual(nrpShapeIssues('ontology', 'Item', entity), ['ontology.Item.record.fields.details.fields.note must be an object']);
 });
+
+/**
+ * l4_p4_301: the second half of the form check, a key no type declares. One row for each type the check walks: the path of the object, the
+ * interface, and the check that an invented key is refused and every key the type declares is not.
+ */
+interface KeyRow {
+  kind: NrpArtifactKind;
+  id: string;
+  file: Json;
+  /** Dotted path of the object; a number is a list position. */
+  at: string;
+  /** The line prefix: the path of the object as the check writes it. */
+  path: string;
+  type: string;
+}
+
+const KEY_ROWS: KeyRow[] = [
+  { kind: 'workflows', id: 'workflows', file: WORKFLOWS, at: 'processes.0', path: 'workflows.processes[0]', type: 'Ns5WorkflowProcess' },
+  { kind: 'workflows', id: 'workflows', file: WORKFLOWS, at: 'processes.0.trigger', path: 'workflows.processes[0].trigger', type: 'Ns5WorkflowTrigger' },
+  { kind: 'workflows', id: 'workflows', file: WORKFLOWS, at: 'processes.0.tasks.0', path: 'workflows.processes[0].tasks[0]', type: 'Ns5WorkflowTask' },
+  { kind: 'workflows', id: 'workflows', file: WORKFLOWS, at: 'processes.0.functions.0', path: 'workflows.processes[0].functions[0]', type: 'Ns5WorkflowFunction' },
+  { kind: 'integration', id: 'integration', file: INTEGRATION, at: 'inbound.0', path: 'integration.inbound[0]', type: 'Ns5IntegrationItem' },
+  { kind: 'integration', id: 'integration', file: INTEGRATION, at: 'outbound.0', path: 'integration.outbound[0]', type: 'Ns5IntegrationItem' },
+  { kind: 'integration', id: 'integration', file: INTEGRATION, at: 'connections.0', path: 'integration.connections[0]', type: 'Ns5IntegrationConnection' },
+  { kind: 'access', id: 'access', file: ACCESS, at: 'grants.0', path: 'access.grants[0]', type: 'Ns5AccessGrant' },
+  { kind: 'journeys', id: 'j', file: JOURNEY, at: 'business.steps.0', path: 'journeys.j.business.steps[0]', type: 'Ns5JourneyStep' },
+  { kind: 'ontology', id: 'Item', file: ENTITY, at: 'record.fields.name', path: 'ontology.Item.record.fields.name', type: 'Ns5OntologyFieldV3' },
+  { kind: 'ontology', id: 'Item', file: ENTITY, at: 'record.fields.details.fields.note', path: 'ontology.Item.record.fields.details.fields.note', type: 'Ns5OntologyFieldV3' },
+];
+
+function objectAt(file: Json, at: string): Json {
+  let node: any = file;
+  for (const token of at.split('.')) node = node[token];
+  return node as Json;
+}
+
+const keyLines = (lines: string[]) => lines.filter(line => line.includes(' is not a field of '));
+
+void test('a key that the type of the object does not declare is refused with the path and the type', () => {
+  for (const row of KEY_ROWS) {
+    const file = clone(row.file);
+    objectAt(file, row.at).inventedKey = 'x';
+    const lines = nrpShapeIssues(row.kind, row.id, file);
+    assert.equal(lines.length, 1, `${row.path}: ${lines.join(' | ')}`);
+    assert.ok(lines[0].startsWith(`${row.path}.inventedKey is not a field of ${row.type}. Allowed: `), lines[0]);
+  }
+});
+
+void test('every key the type declares is accepted (the list comes from the line of the refusal)', () => {
+  for (const row of KEY_ROWS) {
+    const probe = clone(row.file);
+    objectAt(probe, row.at).inventedKey = 'x';
+    const allowed = nrpShapeIssues(row.kind, row.id, probe)[0].split(' Allowed: ')[1].replace(/\.$/, '').split(', ');
+    assert.ok(allowed.length >= 3, row.type);
+    const file = clone(row.file);
+    const object = objectAt(file, row.at);
+    for (const key of allowed) if (!(key in object)) object[key] = null;
+    assert.deepEqual(keyLines(nrpShapeIssues(row.kind, row.id, file)), [], row.path);
+  }
+  assert.deepEqual(keyLines(nrpShapeIssues('workflows', 'workflows', clone(WORKFLOWS))), [], 'the trigger of a process has no `from`, it names the event only');
+});
+
+void test('the trigger `from` of the repository run is refused, and a step of a journey keeps the tolerated `actorRef`', () => {
+  const workflows = clone(WORKFLOWS) as { processes: Array<{ trigger: Json }> };
+  workflows.processes[0].trigger = { kind: 'event', event: 'repoHost.repositoryChanged', from: 'repoHost' };
+  assert.ok(nrpShapeIssues('workflows', 'workflows', workflows)[0].startsWith('workflows.processes[0].trigger.from is not a field of Ns5WorkflowTrigger'));
+  const journey = clone(JOURNEY) as { business: { steps: Json[] } };
+  journey.business.steps[0].actorRef = 'member';
+  assert.deepEqual(nrpShapeIssues('journeys', 'j', journey), []);
+});
+
+void test('a field `type` outside the union is refused with the path, at any depth; every type of the union is accepted', () => {
+  const entity = clone(ENTITY) as { record: { fields: Record<string, any> } };
+  entity.record.fields.details.fields.note.type = 'json';
+  assert.deepEqual(nrpShapeIssues('ontology', 'Item', entity), [
+    'ontology.Item.record.fields.details.fields.note.type "json" is not a field type. Allowed: string, text, integer, number, money, boolean, date, timestamp, uuid, enum, object, record.',
+  ]);
+  for (const type of ['string', 'text', 'integer', 'number', 'money', 'boolean', 'date', 'timestamp', 'uuid', 'enum', 'object', 'record']) {
+    const file = clone(ENTITY) as { record: { fields: Record<string, any> } };
+    file.record.fields.name.type = type;
+    assert.deepEqual(nrpShapeIssues('ontology', 'Item', file), [], type);
+  }
+});
