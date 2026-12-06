@@ -28,6 +28,7 @@ import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_1
 import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
 import { nrpNewObjectBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/newObjectShapes.js';
+import { nrpShapeIssues } from '/_102035_/l2/agentNewReleasePrompt/helpers/shapeCheck.js';
 import { nrpIntegrationMapsSection, readNrpIntegrationMaps } from '/_102035_/l2/agentNewReleasePrompt/helpers/integrationMaps.js';
 import {
   NRP_ARTIFACT_KINDS,
@@ -411,7 +412,18 @@ export function nrpCreatedTwinMessage(scope: NrpFileScope, edited: readonly NrpE
   return `${why}\n${extend}\n${nrpOccupiedSignatureBlock(occupied, actors)}`;
 }
 
-export function normalizeNrpEdit(kind: NrpArtifactKind, value: unknown, scope: NrpFileScope): { files: NrpEditFile[]; reasons: string[] } {
+/**
+ * l4_p4_296: the form check of the edited files (`nrpShapeIssues`) refuses the answer with the path of each field a gate would throw on.
+ * By default it drops the lines the file already had before the edit: the files of the edit step are the module as it is on disk, and a
+ * defect that was already there is not the answer's (the gate comparison with the base lets such an edit pass today). `wholeFile` keeps
+ * every line; the gate repair sets it, because its files already carry the defect the repair has to remove.
+ */
+export function normalizeNrpEdit(
+  kind: NrpArtifactKind,
+  value: unknown,
+  scope: NrpFileScope,
+  options: { wholeFile?: boolean } = {},
+): { files: NrpEditFile[]; reasons: string[] } {
   try {
     const operations = readOperations(value);
     const working = new Map<string, { artifact: unknown; created: boolean }>();
@@ -422,6 +434,7 @@ export function normalizeNrpEdit(kind: NrpArtifactKind, value: unknown, scope: N
     }
     for (const operation of creates) applyOperation(kind, scope, working, operation);
     const files: NrpEditFile[] = [];
+    const shape: string[] = [];
     for (const [id, item] of working) {
       if (kind === 'integration' && isRecord(item.artifact)) upgradeIntegrationArrivals(item.artifact);
       const before = scope.files.find(file => file.id === id);
@@ -431,8 +444,11 @@ export function normalizeNrpEdit(kind: NrpArtifactKind, value: unknown, scope: N
         refreshIntegrationSchemaVersion(item.artifact);
       }
       assertFile(kind, id, item.artifact);
+      const known = !options.wholeFile && before && !item.created ? new Set(nrpShapeIssues(kind, id, before.artifact)) : null;
+      shape.push(...nrpShapeIssues(kind, id, item.artifact).filter(line => !known?.has(line)));
       files.push({ id, artifact: item.artifact });
     }
+    if (shape.length) throw new NrpEditRefusal(shape.join('\n'), value);
     const reasons = [...new Set(operations.map(operation => operation.reason.trim()).filter(Boolean))];
     return { files, reasons };
   } catch (error) {

@@ -370,7 +370,7 @@ void test('create adds a journey only when triage asked for it', () => {
       op: 'create',
       pointer: '',
       expected: null,
-      value: {"schemaVersion":"2026-09-10-ns5-journey-v1","journeyId":"gestorCopia","business":{"actorRef":"gestor","title":"Copy","goal":"Copy","entry":{"mode":"coldStart"},"steps":[],"outcome":{"statement":"Copied"}}},
+      value: {"schemaVersion":"2026-09-10-ns5-journey-v1","journeyId":"gestorCopia","business":{"actorRef":"gestor","title":"Copy","goal":"Copy","entry":{"mode":"coldStart"},"steps":[],"outcome":{"statement":"Copied","evidence":["The copy exists."]}}},
       reason: 'new journey',
     }],
   }, { present: [], creates: ['gestorCopia'], files: [] });

@@ -1,0 +1,88 @@
+{
+ "note": "Two answers of the real model, recorded in the runs l4_p4_288 (outbound of a repository module) and l4_p4_293 (process of an event module), step 'Edited ...'. Each is the minimal operation that adds the object the model invented (the value is the recorded one; the reason text is shortened); the base files hold empty lists, as in those runs.",
+ "outbound": {
+  "kind": "integration",
+  "base": {
+   "schemaVersion": "2026-11-20-ns5-integration-v5",
+   "moduleName": "inscricaoEvento",
+   "inbound": [],
+   "outbound": [],
+   "plugins": [],
+   "connections": [],
+   "externalSystems": []
+  },
+  "operation": {
+   "file": "integration",
+   "op": "add",
+   "pointer": "/outbound/-",
+   "expected": null,
+   "value": {
+    "eventId": "repositoryChangeCreated",
+    "entityId": "RepositoryChange",
+    "description": "Publicado quando uma RepositoryChange é criada, para que outros módulos do projeto saibam que o repositório mudou."
+   },
+   "reason": "Declare the integration event repositoryChangeCreated in outbound."
+  },
+  "expected": [
+   "integration.outbound[0].entityRefs is required (list of entity ids)"
+  ]
+ },
+ "process": {
+  "kind": "workflows",
+  "base": {
+   "schemaVersion": "2026-09-17-ns5-workflows-v3",
+   "moduleName": "inscricaoEvento",
+   "processes": [],
+   "journeyDecisions": [
+    {
+     "journeyId": "publishEvent",
+     "inProcess": false
+    },
+    {
+     "journeyId": "monitorRegistrations",
+     "inProcess": false
+    },
+    {
+     "journeyId": "registerForEvent",
+     "inProcess": false
+    },
+    {
+     "journeyId": "cancelRegistration",
+     "inProcess": false
+    }
+   ]
+  },
+  "operation": {
+   "file": "workflows",
+   "op": "add",
+   "pointer": "/processes/-",
+   "expected": null,
+   "value": {
+    "id": "promoteFirstWaitlisted",
+    "name": "Promote first waitlisted on active registration cancel",
+    "tasks": [
+     {
+      "id": "promoteFirstWaitlistedTask",
+      "type": "mechanical",
+      "effect": "transition",
+      "entityRef": "Registration",
+      "transitionRef": "promote"
+     }
+    ],
+    "trigger": {
+     "effect": "transition",
+     "entityRef": "Registration",
+     "fromStatus": "active",
+     "transitionRef": "cancel"
+    }
+   },
+   "reason": "Create process that promotes the first waitlisted registration when an active registration cancels"
+  },
+  "expected": [
+   "workflows.processes[0].title is required (text)",
+   "workflows.processes[0].description is required (text)",
+   "workflows.processes[0].tasks[0].description is required (text)",
+   "workflows.processes[0].tasks[0].next is required (list)"
+  ]
+ }
+}

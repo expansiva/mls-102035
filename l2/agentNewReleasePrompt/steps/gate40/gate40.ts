@@ -456,7 +456,7 @@ function acceptNrpRepair(
   catalog: readonly NrpRepairFile[],
 ): { files: NrpRepairFile[] } {
   try {
-    const artifact = normalizeNrpEdit(kind, payload, scope);
+    const artifact = normalizeNrpEdit(kind, payload, scope, { wholeFile: true });
     const indexOnly = nrpIndexOnlyRepairMessage(kind, issues, artifact.files);
     if (indexOnly) throw new NrpEditRefusal(indexOnly, payload);
     const gaps = nrpIndexFileGaps(kind, scope, artifact.files);
