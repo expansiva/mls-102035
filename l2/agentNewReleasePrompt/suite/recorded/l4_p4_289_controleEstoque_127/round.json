@@ -26,7 +26,7 @@
   "l3Notice": null
  },
  "triageOutcome": "accepted",
- "baseCommit": null,
+ "baseCommit": "be0a9c0a",
  "refusals": [],
  "gates": [
   {
@@ -251,6 +251,6 @@
   "ontology/Product.defs.ts": "336fb10ee25f90b574d7ab54d4253c44443ddc5b",
   "ontology/StockMovement.defs.ts": "3c44ec18720db2cc426f00cee0d0c7a1a696fab4"
  },
- "base": "controleEstoque@8ea6617f",
- "baseHow": "parent of the promoted commit"
+ "base": "controleEstoque@be0a9c0a",
+ "baseHow": "l4/controleEstoque of the 102047 repository at commit be0a9c0a (tree 0b832c1e, the same tree at 8ea6617f and at 8521732c~1): the last commit that touched the module before the send (task start 05:00 local; 8521732c, the promotion of this round, is 05:09:58; 31ed0a1f, the promotion of 289b, is 05:44:21 and is after the round). Files checked blob by blob with git show and git hash-object."
 }
