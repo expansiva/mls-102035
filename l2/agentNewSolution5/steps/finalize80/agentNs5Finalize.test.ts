@@ -1283,6 +1283,40 @@ void test('l4_p4_110: every act and inspect on an external entity names a call r
   assert.match(act[0], /^journeys\.changeMyConduct\.steps\[\d+\]\.entity$/);
 });
 
+void test('l4_p4_309: an explain step on an external entity asks for no call; act and inspect still do', () => {
+  const sources = agentsSources('fixtures/finalize80/agents3');
+  const i1 = (candidate: Ns5OracleSources) => runNs5Oracle(candidate).errors
+    .filter(issue => issue.checkId === 'I1').map(issue => `${issue.path}: ${issue.message}`);
+  const withExplain = clone(sources);
+  const journey = withExplain.journeys.find(item => item.journeyId === 'reviewAndActivateDraft');
+  assert.ok(journey);
+  journey.business.steps.push({
+    stepId: 'whyTheRecord',
+    kind: 'explain',
+    entity: 'AgentSimulation',
+    title: 'Where the record comes from',
+    description: 'The person needs to understand that this record lives outside the app.',
+  });
+  assert.equal(i1(withExplain).some(line => /whyTheRecord/.test(line)), false);
+  assert.equal(
+    runNs5Oracle(withExplain).errors.some(issue => issue.code === 'ENTITY_WITHOUT_GRANT' && /whyTheRecord/.test(issue.message)),
+    false,
+  );
+  const without = (use: string): Ns5OracleSources => {
+    const copy = clone(sources);
+    for (const row of (copy.integration.connections || []) as Array<{ usedBy: string[] }>) {
+      row.usedBy = row.usedBy.filter(item => item !== use);
+    }
+    return copy;
+  };
+  const inspect = i1(without('reviewAndActivateDraft.simulateDraft'));
+  assert.equal(inspect.length, 1);
+  assert.match(inspect[0], /needs a `call` row/);
+  const act = i1(without('changeMyConduct.changeConduct'));
+  assert.equal(act.length, 1);
+  assert.match(act[0], /needs a `call` row/);
+});
+
 void test('l4_p4_140: I14 charges an external catalog entity with no call, and skips a connection the module declares', () => {
   const sources = agentsSources('fixtures/finalize80/agents3');
   const i14 = (candidate: Ns5OracleSources) => runNs5Oracle(candidate).errors.filter(issue => issue.checkId === 'I14');

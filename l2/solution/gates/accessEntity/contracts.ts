@@ -4,7 +4,7 @@
 export interface EntityGrantStepRow {
   journeyId: string;
   stepId: string;
-  /** `decide` only chooses a branch: the access happens in the step that follows it. */
+  /** `decide` only chooses a branch; `explain` only explains. Neither reads nor acts. */
   kind: string;
   actorId: string;
   entityId: string;
@@ -30,6 +30,7 @@ export const ENTITY_WITHOUT_GRANT = 'ENTITY_WITHOUT_GRANT';
 /**
  * Every actor that reads or acts on an entity in a journey needs a grant of that actor whose `entityRefs` has it.
  * One issue per actor and entity, naming the first step that needs it.
+ * `decide` and `explain` do not read or act, so they need no grant.
  */
 export function checkEntityGrants(steps: readonly EntityGrantStepRow[], grants: readonly EntityGrantRow[]): EntityGrantIssue[] {
   const covered = new Set<string>();
@@ -39,7 +40,7 @@ export function checkEntityGrants(steps: readonly EntityGrantStepRow[], grants: 
   const issues: EntityGrantIssue[] = [];
   const seen = new Set<string>();
   for (const step of steps) {
-    if (!step.actorId || !step.entityId || step.kind === 'decide') continue;
+    if (!step.actorId || !step.entityId || step.kind === 'decide' || step.kind === 'explain') continue;
     const key = `${step.actorId}\u0000${step.entityId}`;
     if (covered.has(key) || seen.has(key)) continue;
     seen.add(key);

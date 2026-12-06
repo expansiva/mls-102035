@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/gates/accessEntity/contracts.test.ts" enhancement="_blank"/>
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkEntityGrants, type EntityGrantRow, type EntityGrantStepRow } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
+import { checkEntityGrants, checkJourneyEntityGrants, type EntityGrantRow, type EntityGrantStepRow } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
 
 const grants: EntityGrantRow[] = [
   { grantId: 'memberOwnConduct', actorId: 'member', entityRefs: ['PersonalConduct'] },
@@ -32,6 +32,28 @@ test('a grant of another actor does not cover the entity', () => {
 
 test('a decide step only chooses a branch and needs no grant of its own', () => {
   assert.deepEqual(checkEntityGrants([step({ kind: 'decide', entityId: 'Presupuesto' })], grants), []);
+});
+
+test('an explain step needs no grant; inspect and act on the same entity still do', () => {
+  const journey = {
+    journeyId: 'explainAccess',
+    business: {
+      actorRef: 'member',
+      steps: [
+        { stepId: 'why', kind: 'explain', entity: 'Outside' },
+        { stepId: 'look', kind: 'inspect', entity: 'Outside' },
+        { stepId: 'do', kind: 'act', entity: 'Outside' },
+      ],
+    },
+  };
+  assert.deepEqual(checkJourneyEntityGrants([{
+    journeyId: 'onlyExplain',
+    business: { actorRef: 'member', steps: [{ stepId: 'why', kind: 'explain', entity: 'Outside' }] },
+  }], []), []);
+  const issues = checkJourneyEntityGrants([journey], []);
+  assert.equal(issues.length, 1);
+  assert.match(issues[0].message, /explainAccess\.look/);
+  assert.equal(issues[0].message.includes('why'), false);
 });
 
 test('a step without actor or entity is not charged', () => {
