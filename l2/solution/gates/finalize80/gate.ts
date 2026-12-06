@@ -52,6 +52,8 @@ import {
   type Ns5OntologyEntityViewItem,
 } from '/_102035_/l2/solution/ontologyView.js';
 import { ns5ConnectionCatalogs } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
+import { integrationEventOf, type IntegrationFitModule } from '/_102035_/l2/solution/integrationFit.js';
+import type { Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5InitialState, ns5InitialStateIssues } from '/_102035_/l2/solution/lifecycleInitial.js';
 import { checkWorkflowReceives, WORKFLOW_RECEIVES } from '/_102035_/l2/solution/gates/workflowReceives/contracts.js';
 import { checkJourneyEntityGrants, ENTITY_WITHOUT_GRANT } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
@@ -616,11 +618,31 @@ function checkI10(sources: Ns5OracleSources, error: IssueFn): void {
   }
 }
 
+/**
+ * l4_p4_300: the siblings with `events` taken from what each one publishes in its own L4 (`outbound`, kind event with an `on`,
+ * the rows `persistRegistry` writes to the registry), because only the NS5 writes the registry and a New Release never does.
+ * A sibling with no readable L4 (`null` or absent) keeps its registry events.
+ */
+export function ns5SiblingsWithPublishedEvents(
+  siblings: readonly Ns5SiblingModule[],
+  published: Readonly<Record<string, IntegrationFitModule | null>> | undefined,
+): Ns5SiblingModule[] {
+  return siblings.map(sibling => {
+    const module = published?.[sibling.moduleName];
+    if (!module) return sibling;
+    const events = (module.integration.outbound || [])
+      .filter(item => item.kind === 'event')
+      .map(item => ({ eventId: integrationEventOf(item), on: item.on || '' }))
+      .filter(item => item.eventId && item.on);
+    return { ...sibling, events };
+  });
+}
+
 function checkI11(sources: Ns5OracleSources, warning: IssueFn): void {
   const pending = collectNs5InboundPending(
     sources.integration.inbound,
     sources.module.moduleName,
-    sources.siblings || [],
+    ns5SiblingsWithPublishedEvents(sources.siblings || [], sources.siblingOutbound),
   );
   pending.forEach((request, index) => {
     warning(

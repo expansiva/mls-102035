@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/solution/gates/finalize80/contracts.ts" enhancement="_blank"/>
 
+import type { IntegrationFitModule } from '/_102035_/l2/solution/integrationFit.js';
 import type { Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import type {
   Ns5AccessArtifact,
@@ -65,6 +66,12 @@ export interface Ns5OracleSources {
   liftedAggregateEntities?: string[];
   /** Sibling modules from the organization registry. I11/I12. */
   siblings?: Ns5SiblingModule[];
+  /**
+   * l4_p4_300: the L4 each sibling wrote (`l4/<sibling>/integration.defs.ts`), by moduleName; `null` when it has none or could
+   * not be read. I11 reads what a sibling publishes from its `outbound`, not from the registry `events`, which only the NS5 writes.
+   * Omit it to keep the registry `events` (candidate checks that read no sibling).
+   */
+  siblingOutbound?: Record<string, IntegrationFitModule | null>;
   /** Platform catalog event ids. `inbound.from: organization`. */
   platformEventIds?: string[];
 }

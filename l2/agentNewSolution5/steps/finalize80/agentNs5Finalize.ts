@@ -92,12 +92,12 @@ import {
   type Ns5FinalizeReport,
   type Ns5OracleSources,
 } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
-import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import { ns5SiblingsWithPublishedEvents, runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import {
   shouldWriteIntegrationFit,
   withIntegrationFitWarnings,
 } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
-import { runIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
+import { readIntegrationFitSiblings, runIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
 
 const REQUIRED_STEP = 'integration70' as const;
 
@@ -257,6 +257,7 @@ async function loadSources(moduleName: string): Promise<Ns5OracleSources> {
     readRequired<Ns5AccessArtifact>(accessFile(moduleName), 'access'),
     readRequired<Ns5IntegrationArtifact>(integrationFile(moduleName), 'integration'),
   ]);
+  const siblings = await readNs5Siblings(moduleName);
   return {
     module: moduleArtifact,
     journeys,
@@ -270,7 +271,9 @@ async function loadSources(moduleName: string): Promise<Ns5OracleSources> {
     journeyDiskFiles: listModuleDefsShortNames(moduleName, 'journeys'),
     ontologyDiskFiles: listModuleDefsShortNames(moduleName, 'ontology'),
     liftedAggregateEntities: pipeline?.steps.ontology30?.liftedAggregateEntities || [],
-    siblings: await readNs5Siblings(moduleName),
+    siblings,
+    // l4_p4_300: what each sibling publishes is read from its own L4, as the integration fit does.
+    siblingOutbound: await readIntegrationFitSiblings(siblings),
     platformEventIds: ns5PlatformEventIds(),
   };
 }
@@ -328,7 +331,7 @@ async function persistInboundRequests(moduleName: string, sources: Ns5OracleSour
   const pending = collectNs5InboundPending(
     sources.integration.inbound,
     moduleName,
-    sources.siblings || [],
+    ns5SiblingsWithPublishedEvents(sources.siblings || [], sources.siblingOutbound),
   );
   const paths: string[] = [];
   for (const request of pending) {
