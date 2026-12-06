@@ -26,10 +26,14 @@ import {
 } from '/_102035_/l2/newRelease/helpers/l4Reader.js';
 import {
   createNewReleaseTranslator,
+  currentNewReleaseLanguage,
   loadNewReleaseMessages,
   observeNewReleaseLanguage,
   type NewReleaseTranslate,
 } from '/_102035_/l2/newRelease/helpers/i18n.js';
+import { changedDot } from '/_102035_/l2/newRelease/helpers/changedDot.js';
+import { readIntegrationFitView } from '/_102035_/l2/newRelease/integrationFitView.js';
+import { integrationFitNeedsAttention } from '/_102035_/l2/newRelease/widgets/integration/integrationModel.js';
 import { sealL4Revision, readChangeRequest, readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readL4Implementation } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { bindStructuredEditsRequest, ChangeRequestDrafts, contextStillCurrent, reuseHistoricalRelease, saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
@@ -71,6 +75,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
   @state() private loading = true;
   @state() private changing = false;
   @state() private implementationActive = false;
+  @state() private integrationFit: Awaited<ReturnType<typeof readIntegrationFitView>> = null;
+  @state() private integrationFitReadError = false;
+  @state() private integrationFitLoading = false;
   @state() private mutationError = '';
   @state() private languagePending = false;
   @state() private requestText = '';
@@ -105,6 +112,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private t: NewReleaseTranslate = key => key;
   private languageObserver?: MutationObserver;
   private loadToken = 0;
+  private integrationFitToken = 0;
   private implementationLockToken = 0;
   private languageToken = 0;
   private validationTimer?: number;
@@ -204,7 +212,34 @@ export class NewReleaseIndex102035 extends StateLitElement {
     if (token !== this.languageToken) return;
     this.t = createNewReleaseTranslator(bundles);
     this.requestUpdate();
+    if (this.data) void this.refreshIntegrationFit();
   }
+
+  private refreshIntegrationFit = async (): Promise<void> => {
+    const token = ++this.integrationFitToken;
+    const { data, project, moduleName, version } = this;
+    this.integrationFitReadError = false;
+    if (!data?.artifacts.integration.value || historicalReleaseId(version)) {
+      this.integrationFit = null;
+      this.integrationFitLoading = false;
+      return;
+    }
+    this.integrationFitLoading = true;
+    const current = () => token === this.integrationFitToken && this.isConnected
+      && this.data === data && contextStillCurrent({ project, moduleName, version }, this);
+    try {
+      const fit = await readIntegrationFitView({ project, moduleName, sources: data.artifacts, language: currentNewReleaseLanguage() });
+      if (current()) this.integrationFit = fit;
+    } catch (error) {
+      console.error('[newRelease] Integration adjustments could not be read', error);
+      if (current()) {
+        this.integrationFit = null;
+        this.integrationFitReadError = true;
+      }
+    } finally {
+      if (current()) this.integrationFitLoading = false;
+    }
+  };
 
   private async loadModule() {
     const resultModule = `${this.project}/${this.moduleName}`;
@@ -228,6 +263,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
     const token = ++this.loadToken;
     const lockToken = ++this.implementationLockToken;
     this.data = null;
+    this.integrationFit = null;
+    this.integrationFitReadError = false;
+    this.integrationFitLoading = false;
     this.requestText = '';
     this.savedRequest = '';
     this.requestError = '';
@@ -280,6 +318,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       : null;
     this.requestText = this.requestKey ? this.requestDrafts.restore(this.requestKey, this.savedRequest) ?? retryText : '';
     this.loading = false;
+    void this.refreshIntegrationFit();
     if (this.pendingEdit && context.version === 'tobe') void this.resumePendingEdit(context, token);
   }
 
@@ -341,6 +380,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     const previous = this.activeEditor();
     if (previous && tab !== this.activeTab) { previous.mode = 'view'; previous.dirty = false; }
     this.activeTab = tab;
+    if (tab === 'integration') void this.refreshIntegrationFit();
     this.tabDetail = false;
     this.tabPresentation = undefined;
     this.textSearch = '';
@@ -487,7 +527,11 @@ export class NewReleaseIndex102035 extends StateLitElement {
 
   private onTobeUpdated = (event: Event) => {
     const detail = (event as CustomEvent<{ project?: number; moduleName?: string; version?: NewReleaseVersion }>).detail;
-    if (detail?.project !== this.project || detail?.moduleName !== this.moduleName) return;
+    if (detail?.project !== this.project) return;
+    if (detail.moduleName !== this.moduleName) {
+      if (this.integrationFit) void this.refreshIntegrationFit();
+      return;
+    }
     // The context owner will announce the selected version after refreshing its choices.
     if (detail.version === 'tobe' && this.version === 'asis') return;
     if (this.pendingEdit && this.version === 'asis') return;
@@ -821,19 +865,20 @@ export class NewReleaseIndex102035 extends StateLitElement {
       <nav class="nr-index__tabs" role="tablist" aria-label=${this.t('a11y.tabs')} @keydown=${this.onTabKeydown}>
         ${TABS.map(tab => {
           const label = this.t(`tab.${tab}`);
+          const needsAttention = tab === 'integration' && integrationFitNeedsAttention(this.integrationFit?.rows ?? []);
           return html`
             <button
               id=${`nr-tab-${tab}`}
               type="button"
               role="tab"
               class=${this.activeTab === tab ? 'is-active' : ''}
-              aria-label=${label}
+              aria-label=${needsAttention ? `${label}, ${this.t('integration.fit.needsAdjust')}` : label}
               title=${label}
               aria-selected=${this.activeTab === tab ? 'true' : 'false'}
               aria-controls=${`nr-panel-${tab}`}
               tabindex=${this.activeTab === tab ? '0' : '-1'}
               @click=${() => void this.activateTab(tab)}
-            ><span class="nr-tab__icon">${this.tabIcon(tab)}${this.tabHasTobe(tab) ? html`<i class="nr-tab__source" title=${this.t('tobe.tabSource')}></i>` : nothing}</span><span class="nr-tab__label">${label}</span></button>
+            ><span class="nr-tab__icon">${this.tabIcon(tab)}${this.tabHasTobe(tab) ? html`<i class="nr-tab__source" title=${this.t('tobe.tabSource')}></i>` : nothing}${changedDot(needsAttention, () => this.t('integration.fit.needsAdjust'))}</span><span class="nr-tab__label">${label}</span></button>
           `;
         })}
       </nav>
@@ -1142,6 +1187,11 @@ export class NewReleaseIndex102035 extends StateLitElement {
           .version=${contentVersion}
           .data=${this.data}
           .t=${this.t}
+          .implementationActive=${this.implementationActive}
+          .fit=${this.integrationFit}
+          .fitReadError=${this.integrationFitReadError}
+          .fitLoading=${this.integrationFitLoading}
+          .refreshFit=${this.refreshIntegrationFit}
         ></new-release--widgets--integration-102035>
       `;
     }

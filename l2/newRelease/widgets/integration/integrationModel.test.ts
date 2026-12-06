@@ -1,13 +1,17 @@
 /// <mls fileReference="_102035_/l2/newRelease/widgets/integration/integrationModel.test.ts" enhancement="_blank" />
 
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import type { Ns5IntegrationArtifact, Ns5IntegrationConnection } from '../../../solution/types.js';
-import { loadNewReleaseMessages } from '../../helpers/i18n.js';
+import { INTEGRATION_FIT_SCHEMA_VERSION, type IntegrationFitReport } from '../../../solution/integrationFit.js';
+import { INTEGRATION_FIT_UI_SCHEMA_VERSION, type IntegrationFitRowView, type IntegrationFitUiRecord } from '../../integrationFitView.js';
+import { createNewReleaseTranslator, loadNewReleaseMessages } from '../../helpers/i18n.js';
 import { comprasIntegration } from '../fixtures/compras-integration.defs.js';
 import {
   INTEGRATION_ITEM_LABELS,
+  groupIntegrationAdjustments,
   integrationArtifactFromView,
+  integrationFitNeedsAttention,
   integrationOracleIssues,
   normalizeIntegration,
   patchIntegrationItem,
@@ -17,7 +21,105 @@ import {
   patchExternalOperation,
   requestDirection,
   requestExportName,
+  recordIntegrationFitClick,
+  saveIntegrationFitDecision,
 } from './integrationModel.js';
+
+const pendingField = {
+  id: 'orders.paid|Invoice.payer', key: 'orders.paid', inboundId: 'paymentReceived', producer: 'orders',
+  event: 'paid', field: 'Invoice.payer', from: '', offerHash: 'a'.repeat(64), state: 'needsAdjust',
+  action: { kind: 'adjust', moduleName: 'orders', request: 'Publish the payer.' },
+} satisfies IntegrationFitRowView;
+
+test('shows unresolved fields grouped by event and flags needsAdjust and remap', () => {
+  const resolved = { ...pendingField, state: 'ok' } as const;
+  const busy = { ...pendingField, id: 'orders.paid|Invoice.due', field: 'Invoice.due', state: 'targetBusy', target: 'orders' } as const;
+  const declined = { ...pendingField, state: 'declined', action: { kind: 'undo' } } as const;
+  const remap = { ...pendingField, key: 'orders.sent', state: 'remap', action: { kind: 'remap', request: 'Remap.' } } as const;
+  assert.deepEqual(groupIntegrationAdjustments([resolved, pendingField, busy, remap]), [[pendingField, busy], [remap]]);
+  assert.equal(integrationFitNeedsAttention([resolved, busy, declined]), false);
+  assert.equal(integrationFitNeedsAttention([pendingField]), true);
+  assert.equal(integrationFitNeedsAttention([remap]), true);
+});
+
+type FitFile = { project: number; level: number; folder: string; shortName: string; extension: string };
+
+function mockFitStorage(t: TestContext) {
+  const contents = new Map<string, string>();
+  const key = (file: FitFile) => `${file.project}:l${file.level}/${file.folder}/${file.shortName}${file.extension}`;
+  const files: Record<string, FitFile & {
+    status: string;
+    getValueInfo: () => Promise<{ content: string | undefined }>;
+  }> = {};
+  const globals = globalThis as { mls?: unknown };
+  const original = globals.mls;
+  globals.mls = { actualProject: 102047, stor: {
+    files, getKeyToFile: key,
+    addOrUpdateFile: async (file: FitFile) => files[key(file)] = {
+      ...file, status: 'new', getValueInfo: async () => ({ content: contents.get(key(file)) }),
+    },
+    localStor: {
+      setContent: async (file: FitFile, value: { content: string }) => contents.set(key(file), value.content),
+    },
+  } };
+  t.after(() => { globals.mls = original; });
+  return contents;
+}
+
+test('records the click before any producer adjustment and keeps other fields in the selected project', async t => {
+  const contents = mockFitStorage(t);
+  await recordIntegrationFitClick(102048, 'billing', pendingField);
+  const anotherField = { ...pendingField, id: 'orders.paid|Invoice.due', field: 'Invoice.due', offerHash: 'none' };
+  await recordIntegrationFitClick(102048, 'billing', anotherField);
+  const path = '102048:l4/billing/pipeline/integrationFitUi.json';
+  assert.deepEqual([...contents.keys()], [path]);
+  const record: IntegrationFitUiRecord = JSON.parse(contents.get(path)!);
+  assert.equal(record.schemaVersion, INTEGRATION_FIT_UI_SCHEMA_VERSION);
+  assert.deepEqual(Object.keys(record.rows), [pendingField.id, anotherField.id]);
+  const click = record.rows[pendingField.id];
+  assert.deepEqual(click, { producer: 'orders', event: 'paid', offerHash: pendingField.offerHash, at: new Date(click.at).toISOString() });
+  assert.equal(record.rows[anotherField.id].offerHash, 'none');
+});
+
+test('continues without adjustment and undoes it for every field of the event in the full canonical report', async t => {
+  const contents = mockFitStorage(t);
+  const event = {
+    key: pendingField.key, inboundId: pendingField.inboundId, from: 'orders', event: 'paid',
+    producer: 'present', state: 'open', needs: [
+      { field: 'Invoice.payer', from: '', status: 'noSource' },
+      { field: 'Invoice.due', from: '', status: 'noSource' },
+    ],
+  } as const;
+  const report: IntegrationFitReport = {
+    schemaVersion: INTEGRATION_FIT_SCHEMA_VERSION, moduleName: 'billing',
+    asConsumer: [
+      { ...event, needs: [...event.needs] },
+      { ...event, key: 'orders.other', state: 'confirmed', needs: [...event.needs] },
+    ],
+    asProducer: [{ outboundId: 'settled', consumers: [] }],
+  };
+  const path = '102048:l4/billing/pipeline/integrationFit.json';
+  await saveIntegrationFitDecision(102048, report, event.key, 'declined');
+  assert.deepEqual([...contents.keys()], [path]);
+  const declined: IntegrationFitReport = JSON.parse(contents.get(path)!);
+  assert.deepEqual(declined, {
+    ...report, asConsumer: [{ ...report.asConsumer[0], state: 'declined' }, report.asConsumer[1]],
+  });
+  await saveIntegrationFitDecision(102048, declined, event.key, 'open');
+  assert.deepEqual(JSON.parse(contents.get(path)!), report);
+});
+
+test('translates the adjustment actions and states in both supported languages', async () => {
+  for (const [locale, actions] of [
+    ['en', ['Make adjustment', 'Update the mapping here', 'Continue without adjustment', 'Undo']],
+    ['pt-BR', ['Fazer ajuste', 'Atualizar o mapeamento aqui', 'Seguir sem ajuste', 'Desfazer']],
+  ] as const) {
+    const t = createNewReleaseTranslator(await loadNewReleaseMessages(102048, locale));
+    assert.deepEqual(['adjust', 'remap', 'declined', 'open'].map(action => t(`integration.fit.action.${action}`)), actions);
+    assert.match(t('integration.fit.targetBusy', { target: 'orders' }), /orders/);
+    assert.match(t('integration.fit.remap', { target: 'orders' }), /orders/);
+  }
+});
 
 test('keeps entityEffects when normalizing an arrival', () => {
   const view = normalizeIntegration({

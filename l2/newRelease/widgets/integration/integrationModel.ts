@@ -10,6 +10,51 @@ import type {
   Ns5IntegrationRequestArtifact,
 } from '../../../solution/types.js';
 import type { NewReleaseValidationIssue } from '/_102035_/l2/solution/candidate/tobePaths.js';
+import { canonicalIntegrationFitFileForProject, readJson, writeJson } from '/_102035_/l2/solution/fs.js';
+import type { IntegrationFitReport } from '/_102035_/l2/solution/integrationFit.js';
+import {
+  INTEGRATION_FIT_UI_SCHEMA_VERSION,
+  integrationFitUiFileForProject,
+  type IntegrationFitRowView,
+  type IntegrationFitUiRecord,
+} from '/_102035_/l2/newRelease/integrationFitView.js';
+
+export function integrationFitNeedsAttention(rows: readonly IntegrationFitRowView[]): boolean {
+  return rows.some(row => row.state === 'needsAdjust' || row.state === 'remap');
+}
+
+export function groupIntegrationAdjustments(rows: readonly IntegrationFitRowView[]): IntegrationFitRowView[][] {
+  const groups = new Map<string, IntegrationFitRowView[]>();
+  for (const row of rows) {
+    if (row.state === 'ok') continue;
+    const group = groups.get(row.key);
+    if (group) group.push(row);
+    else groups.set(row.key, [row]);
+  }
+  return [...groups.values()];
+}
+
+export async function recordIntegrationFitClick(project: number, moduleName: string, row: IntegrationFitRowView): Promise<void> {
+  const file = integrationFitUiFileForProject(project, moduleName);
+  const stored = await readJson<IntegrationFitUiRecord>(file);
+  const rows = stored?.schemaVersion === INTEGRATION_FIT_UI_SCHEMA_VERSION ? stored.rows : {};
+  const value: IntegrationFitUiRecord = {
+    schemaVersion: INTEGRATION_FIT_UI_SCHEMA_VERSION,
+    rows: {
+      ...rows,
+      [row.id]: { producer: row.producer, event: row.event, offerHash: row.offerHash, at: new Date().toISOString() },
+    },
+  };
+  await writeJson(file, value);
+}
+
+export async function saveIntegrationFitDecision(
+  project: number, report: IntegrationFitReport, key: string, state: 'declined' | 'open',
+): Promise<void> {
+  const file = canonicalIntegrationFitFileForProject(project, report.moduleName);
+  const asConsumer = report.asConsumer.map(row => row.key === key ? { ...row, state } : row);
+  await writeJson(file, { ...report, asConsumer } satisfies IntegrationFitReport);
+}
 
 export type IntegrationSchemaKind = 'v1' | 'v2' | 'unknown';
 

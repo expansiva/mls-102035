@@ -18,6 +18,7 @@ import type { NewReleaseModuleData } from '/_102035_/l2/newRelease/helpers/l4Rea
 import type { NewReleaseTranslate } from '/_102035_/l2/newRelease/helpers/i18n.js';
 import { hasItemDiff, hasPluginDiff, hasConnectionDiff, hasExternalSystemDiff, idScope } from '/_102035_/l2/newRelease/helpers/itemDiffs.js';
 import { changedDot } from '/_102035_/l2/newRelease/helpers/changedDot.js';
+import type { IntegrationFitRowView, readIntegrationFitView } from '/_102035_/l2/newRelease/integrationFitView.js';
 import {
   readIntegrationWorkspace,
   type IntegrationWorkspace,
@@ -36,6 +37,7 @@ import { ns5OntologyEntityView } from '/_102035_/l2/solution/ontologyView.js';
 import { ns5ArrivalEffects, ns5ArrivalEntityIds, type Ns5ArrivalEffect, type Ns5ArrivalEntityEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import {
   INTEGRATION_ITEM_LABELS,
+  groupIntegrationAdjustments,
   integrationOracleIssues,
   normalizeIntegration,
   patchIntegrationItem,
@@ -43,6 +45,8 @@ import {
   patchExternalSetting,
   patchExternalOperation,
   patchServeConnectionEntityEffects,
+  recordIntegrationFitClick,
+  saveIntegrationFitDecision,
   type IntegrationPluginView,
 } from '/_102035_/l2/newRelease/widgets/integration/integrationModel.js';
 
@@ -64,6 +68,11 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
   @property({ attribute: false }) t: NewReleaseTranslate = key => key;
   @property({ type: String }) mode: NewReleaseEditMode = 'view';
   @property({ type: Boolean }) dirty = false;
+  @property({ type: Boolean }) implementationActive = false;
+  @property({ attribute: false }) fit: Awaited<ReturnType<typeof readIntegrationFitView>> = null;
+  @property({ type: Boolean }) fitReadError = false;
+  @property({ type: Boolean }) fitLoading = false;
+  @property({ attribute: false }) refreshFit?: () => Promise<void>;
 
   @state() private selected = '';
   @state() private saving = false;
@@ -74,11 +83,14 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
   @state() private gateIssues: IntegrationIssueView[] = [];
   @state() private suppliedIssues: NewReleaseValidationIssue[] = [];
   @state() private editMessage = '';
+  @state() private savingFit = false;
+  @state() private fitWriteError = false;
 
   createRenderRoot() { return this; }
 
   updated(changed: PropertyValues) {
     if (changed.has('project') || changed.has('moduleName')) void this.loadWorkspace();
+    if (changed.has('project') || changed.has('moduleName') || changed.has('version')) this.fitWriteError = false;
     if (changed.has('data') || changed.has('version') || changed.has('moduleName') || changed.has('project')) { this.cancelEdit(); this.selected = ''; }
     if (changed.has('data') || changed.has('selected') || changed.has('mode') || changed.has('t')) this.present();
   }
@@ -394,6 +406,82 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
     return html`<section class="nr-integration__requests"><header><div><span>${this.t('integration.requests')}</span><p>${this.t('integration.requestsDescription')}</p></div><strong>${requests.length}</strong></header><div class="nr-integration__request-list">${this.loadingWorkspace ? html`<p>${this.t('integration.requestsLoading')}</p>` : requests.map(request => html`<article class=${`is-${request.direction}`}><i></i><div><span>${request.direction === 'sent' ? this.t('integration.requestSent') : this.t('integration.requestReceived')}</span><strong>${request.value.eventId}</strong><p>${request.value.description}</p><code>${request.value.requestedBy} → ${request.targetModule === 'organization' ? request.value.to : request.targetModule}</code></div><b>${this.t('integration.requested')}</b></article>`)}${!this.loadingWorkspace && !requests.length ? html`<p>${this.t('integration.requestsEmpty')}</p>` : nothing}</div></section>`;
   }
 
+  private get fitActionsDisabled() {
+    return this.implementationActive || this.fitLoading || this.savingFit || this.version.startsWith('release:');
+  }
+
+  private async runFitAction(row: IntegrationFitRowView, decision?: 'declined' | 'open') {
+    if (this.fitActionsDisabled || !this.fit?.rows.includes(row)) return;
+    const { project, moduleName, version, fit } = this;
+    const sameContext = () => this.isConnected && this.project === project && this.moduleName === moduleName && this.version === version;
+    this.fitWriteError = false;
+    if (!decision && row.state === 'remap') {
+      this.dispatchEvent(new CustomEvent('nr-request-change', { bubbles: true, composed: true, detail: { text: row.action.request } }));
+      return;
+    }
+    this.savingFit = true;
+    try {
+      if (decision) {
+        await saveIntegrationFitDecision(project, fit.report, row.key, decision);
+        if (sameContext()) await this.refreshFit?.();
+      } else if (row.state === 'needsAdjust' && 'action' in row) {
+        const { moduleName: target, request: text } = row.action;
+        await recordIntegrationFitClick(project, moduleName, row);
+        if (sameContext() && !this.implementationActive) {
+          window.dispatchEvent(new CustomEvent('nr-open-module-request', { detail: { moduleName: target, text } }));
+        }
+      }
+    } catch (error) {
+      console.error('[newRelease] Integration adjustment could not be saved', error);
+      if (sameContext()) this.fitWriteError = true;
+    } finally {
+      this.savingFit = false;
+    }
+  }
+
+  private renderFitRow(row: IntegrationFitRowView) {
+    const primary = row.state === 'remap' ? 'remap' : row.state === 'needsAdjust' && 'action' in row ? 'adjust' : '';
+    const t = this.t;
+    return html`
+      <li>
+        <div><strong>${t('integration.fit.field')}</strong> <code>${row.field}</code></div>
+        <div><strong>${t('integration.from')}</strong> <code>${row.from || t('integration.fit.emptyFrom')}</code></div>
+        <div>
+          ${t(`integration.fit.${row.state}`, { target: row.state === 'targetBusy' ? row.target : row.producer })}
+          ${'reason' in row ? html`<small>${t(`integration.fit.reason.${row.reason}`)}</small>` : nothing}
+        </div>
+        ${primary ? html`<button type="button" ?disabled=${this.fitActionsDisabled} @click=${() => void this.runFitAction(row)}>${t(`integration.fit.action.${primary}`)}</button>` : nothing}
+      </li>
+    `;
+  }
+
+  private renderFitAdjustments() {
+    const groups = groupIntegrationAdjustments(this.fit?.rows ?? []);
+    if (!groups.length && !this.fitLoading && !this.fitReadError && !this.fitWriteError) return nothing;
+    const t = this.t;
+    return html`
+      <section class="nr-integration__fit" aria-labelledby="nr-integration-fit-title" aria-busy=${this.fitLoading ? 'true' : 'false'}>
+        <h2 id="nr-integration-fit-title">${t('integration.fit.title')}</h2>
+        ${this.fitReadError ? html`<p role="alert">${t('integration.fit.readError')}</p>` : nothing}
+        ${this.fitWriteError ? html`<p role="alert">${t('integration.fit.writeError')}</p>` : nothing}
+        ${groups.map(group => {
+          const [row] = group;
+          const decision = row.state === 'declined' ? 'open'
+            : group.some(item => item.state === 'remap' || (item.state === 'needsAdjust' && 'action' in item)) ? 'declined' : null;
+          return html`
+            <article>
+              <header>
+                <h3>${t('integration.fit.event', { event: row.event, producer: row.producer })}</h3>
+                ${decision ? html`<button type="button" ?disabled=${this.fitActionsDisabled} @click=${() => void this.runFitAction(row, decision)}>${t(`integration.fit.action.${decision}`)}</button>` : nothing}
+              </header>
+              <ul>${group.map(item => this.renderFitRow(item))}</ul>
+            </article>
+          `;
+        })}
+      </section>
+    `;
+  }
+
   render() {
     const view = this.view();
     if (!this.sourceValue()) return html`<section class="nr-integration__empty"><h2>${this.t('integration.emptyTitle')}</h2><p>${this.t('integration.emptyBody')}</p>${this.renderIssues()}${this.renderRequests()}</section>`;
@@ -406,6 +494,7 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
     const connection = lane === 'connection' ? view.connections.find(value => value.connectionId === position && value.operationId === this.selected.split(':')[2]) : null;
     const detailSystem = system || (lane === 'setting' || lane === 'operation' ? view.externalSystems.find(value => value.id === position) : null);
     return html`<section class="nr-integration">
+      ${this.selected ? nothing : this.renderFitAdjustments()}
       ${this.selected ? html`<section class="nr-integration__detail"><header><h2>${detailSystem?.title || connection?.connectionId || plugin?.pluginId || item?.event || item?.id}</h2>${view.schema === 'v2' && this.mode === 'view' && !this.version.startsWith('release:') && (!connection || (connection.direction === 'serve' && Array.isArray(connection.entityEffects))) ? html`<button type="button" @click=${this.beginEdit}>${this.t('integration.edit')}</button>` : nothing}</header>
         <fieldset ?disabled=${this.saving}>${item && (lane === 'inbound' || lane === 'outbound') ? (this.mode === 'edit' ? this.renderItem(item, lane, index) : this.renderItemDetail(item, lane)) : plugin ? this.renderPlugin(plugin, index) : detailSystem ? this.renderSystemDetail(detailSystem) : connection ? this.renderConnectionDetail(connection) : nothing}</fieldset>
         ${this.mode === 'edit' ? html`<footer class="nr-integration__edit-footer"><span>${this.t(this.dirty ? 'integration.unsaved' : 'integration.noChanges')}</span><div><button type="button" ?disabled=${this.saving} @click=${() => {if (canDiscardNewReleaseDraft(this)) this.cancelEdit();}}>${this.t('integration.cancel')}</button><button class="is-primary" type="button" ?disabled=${!this.dirty || this.saving} @click=${this.saveEdit}>${this.t('integration.save')}</button></div></footer>` : nothing}

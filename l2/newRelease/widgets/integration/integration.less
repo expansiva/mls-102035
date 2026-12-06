@@ -37,6 +37,42 @@ new-release--widgets--integration-102035 {
   input:focus, select:focus, textarea:focus, button:focus-visible, summary:focus-visible { border-color: var(--focus-border, #1273d4); outline: 2px solid color-mix(in srgb, var(--focus-border, #1273d4) 22%, transparent); outline-offset: 1px; }
 
   .nr-integration { display: grid; min-width: 0; color: var(--text-default, #2f3a48); }
+  .nr-integration__fit {
+    display: grid;
+    gap: .65rem;
+    margin: .7rem 1.25rem;
+    min-width: 0;
+    h2 { font-size: 1rem; color: var(--text-strong); }
+    article {
+      border: 1px solid var(--border-subtle);
+      border-radius: .65rem;
+      background: var(--surface-bg);
+    }
+    header, li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .45rem .85rem;
+      padding: .6rem .75rem;
+    }
+    header { justify-content: space-between; background: var(--surface-alt-bg); border-radius: .65rem .65rem 0 0; }
+    h3 { margin: 0; font-size: .85rem; color: var(--text-strong); }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li { border-top: 1px solid var(--border-subtle); font-size: .8rem; }
+    li div:nth-child(3) { flex: 1 1 14rem; }
+    small { display: block; color: var(--text-muted); }
+    button {
+      min-height: 2rem;
+      padding: .3rem .65rem;
+      border: 1px solid var(--border-default);
+      border-radius: .45rem;
+      background: var(--surface-bg);
+      color: var(--text-default);
+      font-size: .8rem;
+    }
+    li button { color: var(--selected-text); background: var(--selected-bg); border-color: var(--selected-border); }
+    button:disabled { opacity: .55; cursor: default; }
+  }
   .nr-integration__hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1.5rem; padding: 1.2rem 1.25rem 1rem; border-bottom: 1px solid var(--border-subtle, #e4e9f0); background: radial-gradient(circle at 82% -45%, color-mix(in srgb, var(--chart-series-5, #168aad) 22%, transparent), transparent 42%), linear-gradient(135deg, var(--surface-bg, #fff), color-mix(in srgb, var(--selected-bg, #e3f1ff) 40%, var(--surface-bg, #fff))); }
   .nr-integration__hero > div { min-width: 16rem; flex: 1 1 22rem; }
   .nr-integration__hero > div > span, .nr-integration__lane > header span, .nr-integration__plugins > header span, .nr-integration__requests > header span, .nr-integration__item > header span, .nr-integration__plugin > header span { color: var(--link-text, #0f62b8); font-size: .62rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
