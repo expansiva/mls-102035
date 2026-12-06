@@ -19,6 +19,8 @@ Fixtures never carry identity or secrets: the `trace` of each step (which holds 
 
 ## 2. Coverage: 78 of 126 rounds replayed
 
+Read the number with the split in mind: only 11 of the 78 have the answer of the model as it wrote it (and one of those, round 12, is a triage answer, not an edit or a repair); the other 67 replay the normalized output the run recorded, with `normalizeNrpEdit` not run. No task file holds a raw payload: `cleaner: input_output` emptied every one.
+
 | | rounds |
 |---|---|
 | replayed, OUTPUT tier only | 67 |
@@ -94,11 +96,13 @@ The check that the base is right is the write step: the module that the replay h
 
 ### 4.1 What was accepted and is accepted now, with the same diff
 
-66 replayed rounds wrote a version then. 58 are accepted again, the module the replay produces is identical to the one the run wrote, every gate step takes the decision the run recorded, the files write50 rewrites are the ones the run listed, and the candidate typechecks with no new error: 2, 4, 8, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 25, 27, 28, 29, 31, 32, 33, 34, 35, 37, 40, 43, 44, 45, 46, 47, 48, 49, 50, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 68, 69, 104, 106, 107, 109, 110, 111, 115, 116, 118, 122, 125.
+66 replayed rounds wrote a version then. 55 are accepted again with the module the replay produces identical to the one the run wrote, every gate step taking the decision the run recorded, the files write50 rewrites being the ones the run listed, and the candidate typechecking with no new error: 8, 13, 14, 16, 17, 18, 19, 20, 22, 23, 25, 27, 28, 29, 31, 32, 33, 34, 35, 37, 40, 43, 44, 45, 46, 47, 48, 49, 50, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 68, 69, 104, 106, 107, 109, 110, 111, 115, 116, 118, 122, 125.
+
+3 more (2, 4, 21) are accepted again with the identical module, the same gate decisions and no new type error, but the write step of that day listed journey files whose JSON value the replay finds unchanged (the cause was not measured; the write step of 29/11 to 30/11 is not the one of today), so the list of files the replay hands over to write50 is shorter than the one the run recorded.
 
 Against the promoted commit (`promoted` in each `round.json`): 57 rounds have one; for 48 the module the run wrote is identical to the commit. The others were edited by hand after the run (the PD of the levantamento): 8 (activateSlackBot, reviewSlackMessageAudit), 18 (activateSlackBot), 19 (registerSlackBot), 20 (registerSlackBot), 21 (registerBot, checkAndActivateBot, reviewAudit), 23 (registerSlackBot), 27 (activateSlackBot), 37 (index, rules, workflows, access, integration, reviewSlackMessageAudit, MessageAudit), 56 (reviewSlackMessageAudit). That is a record of the hand edits, not a failure.
 
-The 8 that differ from "accepted again, identical":
+The 8 that differ:
 
 - round 10 (slack, PD): The module differs from the recorded write only in access.defs.ts (the write step ran `fieldsOnlyFix`, which the statistics-judge hand-over of the replay does not). One `required: false` type error (normalized by l4_p4_301 in normalizeNrpEdit, not run in the OUTPUT tier).
 - round 39 (slack, PD): Base is the chain of round 37 (see Bases); one journey differs from the recorded write only by `businessHash`.
@@ -144,6 +148,8 @@ The replay found no new defect. It reproduces two that the levantamento lists (c
 2. **Removing an external entity has no path to converge (round 88, 252 run 1).** After the six accepted edits the gate asks for `NS5_FINALIZE_I14` at `ontology.Agent` (an external entity with no call operation), and `nrpIssueOwner` gives that code to the integration file, so the repair is allowed to edit only `integration` (the hint of the code is to cite the entity in an `entityRefs`). Deleting the entity needs an ontology edit, which no repair of this code can make. The recorded repair tried to remove `/ontology/Agent` from the integration file, which does not exist; replayed today it is refused with `Pointer /ontology does not exist. Expected file: integration pointer: /ontology/Agent`. Evidence: `recorded/l4_p4_252_tarefas_88/expected.json` (`gates[0]`, `raw.converted`).
 
 Observations that are not defects: the gates still throw `TypeError` on the shapes of 117 and 119 (kept from the gates by the edit check of l4_p4_296); the gate of today refuses the invented `maps` of 112, 113 and 114 that it let through then (with no sibling loaded, so the list can be longer or shorter with the producers in place); the replay of the pre-271 rounds ends at the hand-over to the statistics judge, whose answer is not recorded, so the candidate there is the overlay of the edits.
+
+A note on `expected.json`: it freezes the text of the TypeScript diagnostics (cut at 200 characters) of the four rounds that have a new type error, so a TypeScript upgrade can change it with no change in the agent.
 
 ## 6. Per-round table
 
@@ -232,7 +238,11 @@ Tier: O = OUTPUT, R = RAW. Edits: the model edit outputs (and repair outputs) wi
 | 127 | l4_p4_289 | controleEstoque | - | O | ontology, integration, integration(repair) | repair/integration > stat-judge > judge-prompt > write | accepted | 0 |  |  |
 | 128 | l4_p4_293 | inscricaoEvento | - | O | workflows | write | accepted | 0 |  |  |
 
-## 7. Files
+## 7. How the fixtures were made
+
+The extraction is a one-off script chain that reads the archive of the supervisor and the 102047 repository, so it is not part of this folder. The steps, in order: (1) match each row of the levantamento to its task file by module and start minute (`mapround.py`); (2) find the base of each task by comparing the `Index ready` result with the history of the module (`extract1.py`); (3) cut each task into `round.json`, `calls.json` and, for the eleven refused answers, `raw.json` (`extract2.py`), checking that the recorded outputs equal the `Edited <kind>` results and that each gate cursor is a prefix of the next; (4) write the bases and the chain bases (`extract3.py`); (5) keep the rounds that have an edit, a repair or a refused answer (`install_stage.py`); (6) this report (`mkreport.py`). The scripts are in `todo/gerarApp/what/agents/l4Supervisor/arquivo/l4_p4_298/s1_extractor/`. The next phase (answers recorded by the 18 cases) needs the same `round.json` / `calls.json` / `raw.json` format, now with the raw answer of every call, which a run can keep only if its steps are not closed with `cleaner: input_output`.
+
+## 8. Files
 
 - `replay.test.ts`: the runner (replay, one typecheck pass, comparison with `expected.json`, time limit).
 - `replayHarness.test.ts`: the replay of one round (store stub, tiers, gates, write50 rewrite). `replayTypecheck.test.ts`: the typecheck pass. Both are support files with no test in them (the convention of `repairCases.test.ts`); they are named `*.test.ts` so that `tsconfig.frontend.json` excludes them.
