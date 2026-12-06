@@ -202,6 +202,11 @@ export const NRP_NEW_ID_OBJECT_TYPES: Readonly<Partial<Record<NrpNewIdKind, read
   journey: ['step', 'indexRow'],
 };
 
+/** The step and the index row, the same text a new journey id already shows. */
+export function nrpJourneyFileShapes(): string {
+  return (['step', 'indexRow'] as const).map(type => renderType(type, true)).join('\n\n');
+}
+
 function renderType(type: NrpNewObjectType, withExamples: boolean): string {
   const shape = NRP_NEW_OBJECT_SHAPES[type];
   const lines = [shape.sentence];

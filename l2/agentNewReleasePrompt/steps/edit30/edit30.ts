@@ -28,7 +28,7 @@ import {
 import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
-import { nrpNewObjectBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/newObjectShapes.js';
+import { nrpJourneyFileShapes, nrpNewObjectBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/newObjectShapes.js';
 import { nrpShapeIssues } from '/_102035_/l2/agentNewReleasePrompt/helpers/shapeCheck.js';
 import { nrpIntegrationMapsSection, readNrpIntegrationMaps } from '/_102035_/l2/agentNewReleasePrompt/helpers/integrationMaps.js';
 import {
@@ -173,11 +173,20 @@ export function buildNrpEditHumanPrompt(
   if (kind === 'journeys') lines.push(NS5_STEP_WRITES_FORM);
   if (kind === 'workflows') lines.push(NS5_WORKFLOW_RECEIVES_FORM, NRP_WORKFLOW_EFFECTS_SHAPE);
   // The form of the objects this change creates (l4_p4_295): only when the triage listed a new id of this kind.
-  const newObjects = nrpNewObjectBlock(kind, triage.newIds, kind === 'journeys' ? (occupied ?? files).map(file => file.id) : []);
+  const existingJourneyIds = kind === 'journeys' ? (occupied ?? files).map(file => file.id) : [];
+  const newObjects = nrpNewObjectBlock(kind, triage.newIds, existingJourneyIds);
+  // l4_p4_309: the same journey shape, when the triage did not announce a new journey.
+  const journeyForm = nrpJourneyFormUnannounced(kind, files, creates, editErrors, triage.newIds, existingJourneyIds);
   if (newObjects) lines.push(newObjects);
+  else if (journeyForm) lines.push(nrpJourneyFileShapes());
   if (creates.length && reference) {
     const rule = kind === 'journeys' ? NRP_JOURNEY_SHAPE : NRP_ONTOLOGY_SHAPE;
     lines.push(`${rule}\nSibling ${reference.id} (reference only; do not edit it unless it is an allowed file):\n${nrpJsonValueBlock(reference.artifact)}`);
+  } else if (journeyForm) {
+    const sibling = reference
+      ? `\nSibling ${reference.id} (reference only; do not edit it unless it is an allowed file):\n${nrpJsonValueBlock(reference.artifact)}`
+      : '';
+    lines.push(`${NRP_JOURNEY_SHAPE}${sibling}`);
   }
   if (editErrors.length) {
     lines.push(`Previous operations were refused:\n${editErrors.join('\n')}\nSubmit a corrected list. The request is unchanged.`);
@@ -224,6 +233,39 @@ export function nrpFileScope(
   }
   if (kind === 'ontology') return ontologyScope(artifacts, triage, textMarks, pendingCreates);
   return journeyScope(artifacts, triage, textMarks, pendingCreates);
+}
+
+/**
+ * l4_p4_309: a journeys edit that did not get the announced shape. True when this call creates nothing and the
+ * triage named no new journey, and either no journey file is in scope or the previous try was refused for the shape of a new file.
+ */
+export function nrpJourneyFormUnannounced(
+  kind: NrpArtifactKind,
+  files: readonly { id: string }[],
+  creates: readonly string[],
+  editErrors: readonly string[],
+  newIds: readonly { id: string; kind: string; owner: string }[] | undefined,
+  existingJourneyIds: readonly string[],
+): boolean {
+  if (kind !== 'journeys' || creates.length) return false;
+  if (nrpNewObjectBlock(kind, newIds as NrpTriage['newIds'], existingJourneyIds)) return false;
+  const noTarget = files.every(file => file.id === 'index');
+  const shapeRefusal = editErrors.some(line => line.includes('A new journey file needs '));
+  return noTarget || shapeRefusal;
+}
+
+/** Sibling shown with a file this edit creates, and with a journeys edit that did not get the announced shape. */
+export function nrpEditShapeReference(
+  artifacts: NrpModuleArtifacts,
+  kind: NrpArtifactKind,
+  scope: NrpFileScope,
+  editErrors: readonly string[],
+  newIds: NrpTriage['newIds'],
+): NrpEditFile | null {
+  const existing = kind === 'journeys' ? artifacts.journeys.map(journey => journey.journeyId) : [];
+  const unannounced = nrpJourneyFormUnannounced(kind, scope.files, scope.creates, editErrors, newIds, existing);
+  if (!scope.creates.length && !unannounced) return null;
+  return nrpShapeReference(artifacts, kind);
 }
 
 /** One existing file of this kind, used as the shape of a file the edit creates. */
@@ -1120,7 +1162,7 @@ export async function beforeNrpEditStep(
     if (!kind) throw new Error('A model edit needs an artifact kind.');
     const scope = nrpFileScope(edited.artifacts, kind, parsed.order.triage, edited.textMarks, parsed.order.pendingCreates || []);
     const tool = buildNrpEditTool();
-    const reference = scope.creates.length ? nrpShapeReference(edited.artifacts, kind) : null;
+    const reference = nrpEditShapeReference(edited.artifacts, kind, scope, parsed.order.editErrors || [], parsed.order.triage.newIds);
     const occupied = kind === 'journeys'
       ? edited.artifacts.journeys.map(journey => ({ id: journey.journeyId, artifact: journey }))
       : null;

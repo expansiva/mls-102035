@@ -145,14 +145,17 @@ for (const [label, kind, ids, types] of SHOWN) {
       for (const example of NRP_NEW_OBJECT_SHAPES[type].examples) assert.ok(human.includes(nrpJsonValueBlock(example.value)), `${type} example`);
     }
     const without = editPrompt(kind);
-    assert.equal(human.replace(`${block}\n\n`, '').replace(/New ids \(use exactly these ids[^\n]*\n(?:[^\n]+\n)+\n/u, ''), without, 'the rest is the prompt without ids');
+    if (kind === 'journeys') return;
+    const rest = human.replace(`${block}\n\n`, '').replace(/New ids \(use exactly these ids[^\n]*\n(?:[^\n]+\n)+\n/u, '');
+    assert.equal(rest, without, 'the rest is the prompt without ids');
   });
 }
 
 void test('edit30: no block without a new id, with an empty list, or with an id of another owner', () => {
   for (const [, kind] of SHOWN) {
     const plain = editPrompt(kind);
-    assert.deepEqual(typesIn(plain), []);
+    // l4_p4_309: journeys with no target file show the step and the index row even when the triage lists no new id.
+    assert.deepEqual(typesIn(plain), kind === 'journeys' ? ['step', 'indexRow'] : []);
     assert.equal(editPrompt(kind, []), plain, 'an empty list changes nothing');
   }
   for (const [, kind, ids] of SHOWN) {

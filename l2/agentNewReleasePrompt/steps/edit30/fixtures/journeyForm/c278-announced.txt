@@ -1,0 +1,58 @@
+Kind: journeys
+
+Intent: Criar a jornada do garçom para ver as mesas do salão com a situação de cada uma (livre ou ocupada) e, em uma mesa, abrir uma comanda nova ou continuar a comanda aberta dela.
+
+Targets:
+```json
+[]
+```
+
+Creates:
+```json
+["verMesasEAbrirComanda"]
+```
+
+Request:
+Criar para o garçom uma jornada para ver as mesas do salão, com a situação de cada uma (livre ou ocupada), e, numa mesa, abrir a comanda ou continuar a comanda aberta dela. Nada mais muda.
+
+New ids (use exactly these ids; do not invent another for the same thing):
+verMesasEAbrirComanda — journey, declared in journeys
+
+Allowed files:
+index — named by triage
+
+A journey step kind is locate, inspect, act, decide, handoff, or explain. explain: the step only explains something to the person; it reads and writes nothing. Its entity is what the explanation is about, and its description is the intention (what the person needs to understand at that point), not the final text. Use it only when the request asks for an explanation or a guidance step. A new journey cannot share the same actor and the same set of operations (kind plus entity) as another journey; an act step that applies a transition counts with that transition (act:Entity#transition), so two journeys that apply different transitions of one entity are not the same. When a journey of that actor already does what the request asks for, extend that journey with what the request adds (a filter, a column, an action) and do not create another one. Make a separate journey only when the request is about a different actor, entity, or operations. Do not invent a step kind. If the request does not say who acts, ask; do not pick an actor.
+
+Occupied signatures:
+caixa: act:Payment+act:Tab+act:Tab#closeTab+inspect:Tab+locate:Tab em closeTab
+garcom: act:Tab+act:TabItem+locate:MenuItem+locate:Table em openTabAndAddItems
+garcom: act:TabItem#cancelItem+inspect:Tab+locate:Tab em cancelTabItem
+gerente: act:MenuItem+locate:MenuItem em gerenteCadastraEditaMenuItems
+gerente: act:Table+locate:Table em gerenteCadastraEditaMesas
+a jornada nova precisa de uma assinatura que não esteja na lista
+
+An act step names the entity it writes in `entity` and every extra entity it also writes in `affects`, a list of entity ids (for example `"affects": ["ConductChange"]`). There is no other field for it.
+
+A new step of a journey is an object with stepId, kind (locate, inspect, act, decide, handoff or explain), entity (an entity of the module), title and description. explain: the step only explains something to the person; it reads and writes nothing. Its entity is what the explanation is about, and its description is the intention (what the person needs to understand at that point), not the final text. Use it only when the request asks for an explanation or a guidance step. An act step also has effect (create, update or transition) and, for transition, transitionRef.
+Example from the journey file of another module (replace its ids and texts):
+```json
+{"stepId":"rejectWithReason","kind":"act","entity":"Application","effect":"transition","transitionRef":"reject","title":"Reject with reason","description":"Reject the application and record the reason."}
+```
+
+A new journey is also listed in the journeys of the index, with a row of journeyId, actorRef and title.
+Example from the journey index of another module (replace its ids and texts):
+```json
+{"journeyId":"createVirtualEmployee","actorRef":"companyAdmin","title":"Create a virtual employee"}
+```
+
+The new file has the same shape as the sibling (schemaVersion, journeyId, business with actorRef, title, goal, entry, steps and outcome).
+Sibling openTabAndAddItems (reference only; do not edit it unless it is an allowed file):
+```json
+{"schemaVersion":"2026-09-10-ns5-journey-v1","journeyId":"openTabAndAddItems","business":{"actorRef":"garcom","title":"Abrir comanda e lançar itens","goal":"Abrir uma comanda para uma mesa e registrar os itens consumidos.","entry":{"mode":"coldStart"},"steps":[{"stepId":"locateTable","kind":"locate","entity":"Table","title":"Localizar mesa","description":"Encontrar a mesa do cliente para abrir a comanda."},{"stepId":"openTab","kind":"act","entity":"Tab","effect":"create","title":"Abrir comanda","description":"Criar a comanda vinculada à mesa para registrar o consumo."},{"stepId":"locateMenuItem","kind":"locate","entity":"MenuItem","title":"Localizar item do cardápio","description":"Encontrar no cardápio o item consumido, com seu preço."},{"stepId":"addTabItem","kind":"act","entity":"TabItem","effect":"create","title":"Lançar item","description":"Adicionar o item à comanda com quantidade e observação."}],"outcome":{"statement":"A comanda está aberta na mesa e os itens consumidos foram registrados.","evidence":["Comanda aberta para a mesa","Itens lançados com quantidade e observação"]}}}
+```
+
+Files:
+index
+```json
+{"schemaVersion":"2026-09-10-ns5-journey-v1","moduleName":"comandaRestaurante","journeys":[{"journeyId":"openTabAndAddItems","actorRef":"garcom","title":"Abrir comanda e lançar itens"},{"journeyId":"cancelTabItem","actorRef":"garcom","title":"Cancelar item da comanda"},{"journeyId":"closeTab","actorRef":"caixa","title":"Fechar comanda"},{"title":"Cadastrar e editar mesas","actorRef":"gerente","journeyId":"gerenteCadastraEditaMesas"},{"title":"Cadastrar e editar itens do cardápio","actorRef":"gerente","journeyId":"gerenteCadastraEditaMenuItems"}],"systemDecisions":[]}
+```

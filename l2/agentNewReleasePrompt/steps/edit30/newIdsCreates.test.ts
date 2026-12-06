@@ -17,6 +17,7 @@ import {
   buildNrpEditHumanPrompt,
   nextNrpEditAfterRefusal,
   normalizeNrpEdit,
+  nrpEditShapeReference,
   nrpFileScope,
   nrpIndexFileGaps,
   nrpShapeReference,
@@ -53,7 +54,7 @@ function callOf(name: string, newIds?: NrpNewId[]): { human: string; creates: st
   }
   const edited = applyNrpMechanical(moduleOf(recorded.base), triage.mechanical);
   const scope = nrpFileScope(edited.artifacts, 'journeys', triage, edited.textMarks, []);
-  const reference = scope.creates.length ? nrpShapeReference(edited.artifacts, 'journeys') : null;
+  const reference = nrpEditShapeReference(edited.artifacts, 'journeys', scope, [], triage.newIds);
   const occupied = edited.artifacts.journeys.map(journey => ({ id: journey.journeyId, artifact: journey }));
   const human = buildNrpEditHumanPrompt(recorded.request, triage, 'journeys', scope.files, edited.textMarks, scope.creates, [], reference, occupied);
   return { human, creates: scope.creates, present: scope.present };
@@ -101,7 +102,12 @@ function withoutNewIds(): Record<string, string> {
   return out;
 }
 
-// l4_p4_280 s2: the prompts the code built before the change, when the triage lists no new id of a journey. Recorded once from the code before it (fixtures/newIdsCreates/withoutNewIds.json).
+// l4_p4_280 s2, re-recorded in l4_p4_309 s5: with no new journey id and no target file, the prompt now carries the shape rule, the sibling and the step and index-row forms. The file locks that text.
+
+void test('l4_p4_309: the announced journey (newIds, the path of caso 04 of 298) keeps the prompt byte for byte', () => {
+  const golden = readFileSync(path.join(HERE, 'fixtures/journeyForm/c278-announced.txt'), 'utf8');
+  assert.equal(callOf('c278').human, golden);
+});
 
 void test('without a new id of a journey the first journeys prompts are byte for byte what they were', () => {
   const golden = JSON.parse(readFileSync(GOLDEN, 'utf8')) as Record<string, string>;
