@@ -899,6 +899,16 @@ function existsOutside(artifacts: NrpModuleArtifacts, kind: NrpArtifactKind, id:
       if ((process.tasks || []).some(task => task.taskId === id)) return true;
     }
   }
+  if (kind !== 'integration') {
+    // An arrival, an event, a connection, a plugin or an external system the triage cites is already declared in integration.
+    const integration = artifacts.integration;
+    for (const item of [...(integration.inbound || []), ...(integration.outbound || [])]) {
+      if (item.id === id || item.event === id) return true;
+    }
+    if ((integration.connections || []).some(connection => connection.connectionId === id)) return true;
+    if ((integration.plugins || []).some(plugin => plugin.pluginId === id)) return true;
+    if ((integration.externalSystems || []).some(system => system.id === id)) return true;
+  }
   return false;
 }
 

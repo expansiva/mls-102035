@@ -1,0 +1,433 @@
+{
+  "integration": {
+    "schemaVersion": "2026-11-20-ns5-integration-v5",
+    "moduleName": "controleEstoque",
+    "inbound": [
+      {
+        "id": "entradaEstoqueRegistrada",
+        "kind": "event",
+        "from": "compras",
+        "event": "entradaEstoqueRegistrada",
+        "description": "Quando o módulo de compras registra o recebimento de mercadorias, o controle de estoque registra a movimentação de entrada correspondente e atualiza o saldo atual do produto.",
+        "entityRefs": [],
+        "entityEffects": [
+          {
+            "entityId": "StockMovement",
+            "effects": [
+              "create"
+            ]
+          },
+          {
+            "entityId": "Product",
+            "effects": [
+              "update"
+            ]
+          }
+        ],
+        "maps": [
+          {
+            "from": "Recebimento.details.quantidadeRecebida",
+            "field": "StockMovement.details.quantity"
+          },
+          {
+            "from": "",
+            "field": "StockMovement.movementType"
+          },
+          {
+            "from": "Recebimento.dataRecebimento",
+            "field": "StockMovement.occurredAt"
+          },
+          {
+            "from": "",
+            "field": "StockMovement.productId"
+          }
+        ]
+      }
+    ],
+    "outbound": [],
+    "plugins": [],
+    "connections": []
+  },
+  "ontologyIndex": {
+    "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+    "moduleName": "controleEstoque",
+    "businessDomain": "Controle de estoque: produtos, entradas e saídas, saldo atual por produto e aviso quando o saldo fica abaixo do mínimo.",
+    "platformOntology": "/_102034_/l4/ontology/mdm.defs.ts",
+    "moduleNamespace": {
+      "key": "controleEstoque",
+      "description": "Branch details.controleEstoque of the master records this module has a role on; only this module writes it."
+    },
+    "entities": [
+      {
+        "entityId": "Product",
+        "kind": "role",
+        "subtype": "Product"
+      },
+      {
+        "entityId": "StockMovement",
+        "kind": "entity",
+        "class": "event"
+      }
+    ],
+    "relationships": [
+      {
+        "relationshipId": "stockMovementProduct",
+        "from": "StockMovement",
+        "to": "Product",
+        "type": "manyToOne",
+        "required": true,
+        "mode": "fk",
+        "description": "Cada movimentação de estoque refere-se a um produto.",
+        "field": "StockMovement.productId"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "controleEstoque",
+      "entityId": "Product",
+      "title": "Produto",
+      "description": "Produto do estoque: identificação, SKU e saldo mínimo. O saldo atual é derivado das movimentações de entrada e saída registradas para o produto.",
+      "displayField": "details.identification.name",
+      "relationships": {
+        "stockMovements": {
+          "relationshipId": "stockMovementProduct",
+          "to": "StockMovement",
+          "via": "StockMovement.productId",
+          "cardinality": "1:N",
+          "title": "Movimentações de estoque",
+          "description": "As entradas e saídas registradas para este produto.",
+          "mode": "fk",
+          "direction": "to",
+          "required": true
+        }
+      },
+      "capabilities": {
+        "locate.byName": "Encontra produtos pelo nome; o estoquista usa para localizar o produto antes de registrar entrada, saída ou reposição e para conferir duplicidade antes de cadastrar.",
+        "read.byId": "Lê o produto pelo identificador para mostrar nome, SKU, saldo mínimo, saldo atual e a situação abaixo do mínimo na consulta de saldo e na conferência antes de uma saída.",
+        "register.createOrAttach": "Cadastra o produto, criando o registro quando não existe e anexando o papel controleEstoque.Product, com nome, SKU e saldo mínimo.",
+        "edit.platformFields": "Altera nome e SKU do produto quando a identificação ou o código mudam.",
+        "edit.moduleNamespace": "Altera o saldo mínimo do produto, gravado no namespace controleEstoque do registro.",
+        "inactivate": "Inativa o produto que saiu de linha, sem apagar o histórico das movimentações já registradas.",
+        "statusHistory.read": "Mostra quando e por quem o produto mudou de situação, na tela do produto.",
+        "comment": "Deixa uma observação no registro do produto, como instrução de armazenamento ou alerta de validade."
+      },
+      "rules": [
+        "rule-foreign-namespace-refused",
+        "rule-delete-blocked-by-relationships",
+        "stockBelowMinimum",
+        "currentStockIsNetMovement"
+      ],
+      "kind": "role",
+      "subtype": "Product",
+      "roleTag": "controleEstoque.Product",
+      "source": "/_102034_/l4/ontology/mdm.defs.ts",
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "indexed": true,
+            "derived": true,
+            "description": "mdmId; stable through promotion and merge."
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true,
+            "writePrecondition": true,
+            "description": "Bumped by the engine on every write; optimistic concurrency."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "description": "The JSONB document, as a map of groups (see groups).",
+            "fields": {
+              "identification": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "name": {
+                    "type": "string",
+                    "required": true,
+                    "indexed": true,
+                    "maxLength": 200,
+                    "description": "Nome do produto, como o estoquista o reconhece no estoque.",
+                    "title": "Nome"
+                  },
+                  "status": {
+                    "type": "enum",
+                    "required": true,
+                    "indexed": true,
+                    "derived": true,
+                    "values": [
+                      {
+                        "value": "Active",
+                        "title": "Ativo"
+                      },
+                      {
+                        "value": "Inactive",
+                        "title": "Inativo"
+                      },
+                      {
+                        "value": "Merged",
+                        "title": "Mesclado"
+                      },
+                      {
+                        "value": "Blocked",
+                        "title": "Bloqueado"
+                      }
+                    ],
+                    "title": "Situação",
+                    "description": "Situação do registro do produto: ativo, inativo, mesclado ou bloqueado."
+                  }
+                },
+                "description": "Also columns of the index table; that is what makes them filterable and sortable. A field earns a column only when something has to filter or sort by it."
+              },
+              "base": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {},
+                "description": "What every record has, whatever its subtype, and which nothing filters by."
+              },
+              "product": {
+                "type": "object",
+                "owner": "platform",
+                "fields": {
+                  "sku": {
+                    "type": "string",
+                    "description": "Código interno do produto (unidade de manutenção de estoque).",
+                    "title": "SKU",
+                    "required": true
+                  }
+                },
+                "description": "An inventory or catalog item that can be bought, stocked, sold or offered by suppliers."
+              },
+              "general": {
+                "type": "object",
+                "owner": "organization",
+                "open": true,
+                "description": "Fields promoted by the organization when more than one module needed them; the schema lives in the project registry, so a module reads this branch and does not declare it."
+              },
+              "controleEstoque": {
+                "type": "object",
+                "owner": "module",
+                "fields": {
+                  "minimumStock": {
+                    "type": "integer",
+                    "required": true,
+                    "title": "Saldo mínimo",
+                    "description": "Quantidade mínima do produto que deve permanecer em estoque. Quando o saldo atual fica abaixo deste valor, o estoquista recebe o aviso de reposição.",
+                    "min": 0
+                  },
+                  "currentStock": {
+                    "type": "integer",
+                    "derived": true,
+                    "title": "Saldo atual",
+                    "description": "Quantidade atual do produto em estoque: a soma das quantidades das entradas menos a soma das quantidades das saídas registradas nas movimentações de estoque do produto."
+                  },
+                  "belowMinimum": {
+                    "type": "boolean",
+                    "derived": true,
+                    "title": "Abaixo do mínimo",
+                    "description": "Verdadeiro quando o saldo atual do produto é menor que o saldo mínimo definido para ele; nessa situação o produto está em reposição e o estoquista recebe o aviso de estoque mínimo."
+                  }
+                },
+                "description": "One key per module id — Record<moduleId, object>. Only that module writes it (MDM_FOREIGN_NAMESPACE otherwise); other modules see the key by name. Never identity, document, contact or login. Example: \"agendaClinica\": { \"prontuario\": \"PR-000123\" } — its schema is the module's own ontology (Paciente.defs.ts)."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+      "moduleName": "controleEstoque",
+      "entityId": "StockMovement",
+      "title": "Movimentação de estoque",
+      "description": "Movimentação de estoque — entrada ou saída de itens de um produto, com quantidade e data. Depois de registrada, não pode ser alterada.",
+      "displayField": "id",
+      "relationships": {
+        "product": {
+          "relationshipId": "stockMovementProduct",
+          "to": "Product",
+          "via": "StockMovement.productId",
+          "cardinality": "N:1",
+          "title": "Produto",
+          "description": "Cada movimentação de estoque refere-se a um produto.",
+          "mode": "fk",
+          "required": true
+        }
+      },
+      "capabilities": {
+        "read.byId": "Lê uma movimentação quando o id já é conhecido, para a tela de detalhe da movimentação.",
+        "locate.byColumn": "Lista movimentações filtradas por produto, tipo e data, ordenadas e paginadas, para a listagem de movimentações.",
+        "locate.byText": "Encontra movimentações pelo texto digitado na caixa de busca da listagem.",
+        "count": "Conta as movimentações que um filtro casa, para o total exibido na listagem.",
+        "listByForeignKey": "Lista as movimentações que apontam para um produto, para a tela do produto mostrar suas entradas e saídas.",
+        "create": "Registra uma movimentação de entrada ou saída com produto, quantidade e data; o estoquista usa para registrar entradas, saídas e reposições. Depois de registrada, não pode ser alterada.",
+        "read.mdmRecord": "Lê o registro do produto apontado pela movimentação, para mostrar o nome do produto em cada linha."
+      },
+      "rules": [
+        "stockMovementImmutable",
+        "positiveQuantity",
+        "sufficientStock"
+      ],
+      "kind": "entity",
+      "class": "event",
+      "storage": {
+        "target": "moduleDatabase",
+        "table": "controleestoque_stockmovement",
+        "kind": "relational"
+      },
+      "record": {
+        "fields": {
+          "id": {
+            "type": "uuid",
+            "required": true,
+            "derived": true,
+            "indexed": true,
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "required": true,
+            "derived": true
+          },
+          "productId": {
+            "type": "record",
+            "required": true,
+            "indexed": true,
+            "to": [
+              "Product"
+            ],
+            "title": "Produto",
+            "description": "Produto que recebe a entrada ou a saída de itens."
+          },
+          "movementType": {
+            "type": "enum",
+            "required": true,
+            "indexed": true,
+            "values": [
+              {
+                "value": "entry",
+                "title": "Entrada"
+              },
+              {
+                "value": "exit",
+                "title": "Saída"
+              }
+            ],
+            "title": "Tipo de movimentação",
+            "description": "Entrada (itens entram no estoque) ou saída (itens saem do estoque)."
+          },
+          "occurredAt": {
+            "type": "timestamp",
+            "required": true,
+            "indexed": true,
+            "title": "Data da movimentação",
+            "description": "Data e hora em que a movimentação foi registrada."
+          },
+          "details": {
+            "type": "object",
+            "required": true,
+            "title": "Detalhes",
+            "fields": {
+              "quantity": {
+                "type": "number",
+                "required": true,
+                "title": "Quantidade",
+                "description": "Quantidade de itens movimentados, sempre positiva; o sinal no saldo é dado pelo tipo de movimentação.",
+                "min": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "rules": {
+    "schemaVersion": "2026-09-16-ns5-rules-v2",
+    "moduleName": "controleEstoque",
+    "rules": {
+      "stockBelowMinimum": "O saldo atual de um produto é considerado abaixo do mínimo quando é menor que o saldo mínimo definido para ele, gerando o aviso de reposição ao estoquista.",
+      "stockMovementImmutable": "Uma movimentação de estoque registrada não pode ser alterada.",
+      "positiveQuantity": "A quantidade de uma movimentação de estoque é sempre positiva; o sentido de entrada ou saída é dado pelo tipo da movimentação.",
+      "sufficientStock": "Uma saída só pode ser registrada quando o saldo atual do produto é suficiente para cobrir a quantidade de saída.",
+      "currentStockIsNetMovement": "O saldo atual de um produto é a soma das quantidades das movimentações de entrada menos a soma das quantidades das movimentações de saída registradas para ele."
+    }
+  },
+  "workflows": {
+    "schemaVersion": "2026-09-17-ns5-workflows-v3",
+    "moduleName": "controleEstoque",
+    "processes": [],
+    "journeyDecisions": [
+      {
+        "journeyId": "cadastrarProduto",
+        "inProcess": false
+      },
+      {
+        "journeyId": "registrarEntrada",
+        "inProcess": false
+      },
+      {
+        "journeyId": "registrarSaida",
+        "inProcess": false
+      },
+      {
+        "journeyId": "consultarSaldoProduto",
+        "inProcess": false
+      },
+      {
+        "journeyId": "atenderAvisoEstoqueMinimo",
+        "inProcess": false
+      }
+    ]
+  },
+  "access": {
+    "schemaVersion": "2026-09-12-ns5-access-v3",
+    "moduleName": "controleEstoque",
+    "actors": [
+      {
+        "actorId": "estoquista",
+        "kind": "internal",
+        "origin": "named",
+        "title": "Estoquista",
+        "description": "Opera o controle de estoque: registra produtos, entradas e saídas, acompanha o saldo atual por produto e responde ao aviso quando o saldo fica abaixo do mínimo.",
+        "personEntity": ""
+      }
+    ],
+    "grants": [
+      {
+        "grantId": "operarEstoque",
+        "actorRef": "estoquista",
+        "title": "Operação do estoque",
+        "description": "Registra produtos e movimentações de entrada e saída, e consulta o saldo atual, o mínimo e o aviso de estoque mínimo.",
+        "entityRefs": [
+          "Product",
+          "StockMovement"
+        ],
+        "dataScope": {
+          "mode": "organization",
+          "description": "Todos os produtos e movimentações de estoque da organização."
+        },
+        "disclosure": {
+          "mode": "fullRecord",
+          "description": "Leitura completa dos produtos e das movimentações de estoque."
+        }
+      }
+    ]
+  },
+  "module": {
+    "schemaVersion": "2026-09-10-ns5-module-v2",
+    "moduleName": "controleEstoque",
+    "title": "Controle de Estoque",
+    "userLanguage": "pt-BR",
+    "productLanguages": [
+      "pt-BR"
+    ],
+    "defaultLanguage": "pt-BR",
+    "sourcePrompt": "controle de estoque: produtos, entradas e saídas, saldo atual por produto e aviso quando o saldo ficar abaixo do mínimo. movimentação não pode ser alterada depois de registrada. um perfil: estoquista."
+  }
+}
