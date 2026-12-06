@@ -37,6 +37,9 @@ import { nrpShapeIssues } from '/_102035_/l2/agentNewReleasePrompt/helpers/shape
 import {
   afterNrpEditStep,
   assertFile,
+  beforeNrpEditStep,
+  planNrpEditOrders,
+  createEdit30Step,
   nrpCreatedTwinMessage,
   nrpFileScope,
   nrpIndexFileGaps,
@@ -90,6 +93,17 @@ export interface RawCase {
   recordedMessage: string | null;
 }
 
+/** One line of `answers.jsonl` (`helpers/answerLog.ts`): the fields are fixed and in this order. `answer` is `interaction.payload[0]` as it reached the hook. */
+export interface AnswerLine {
+  round: string | null;
+  step: number | null;
+  attempt: number;
+  model: string | null;
+  costUsd: number | null;
+  kind: 'edit' | 'repair';
+  answer: unknown;
+}
+
 interface BaseManifest {
   module: string;
   commit: string;
@@ -100,7 +114,7 @@ export function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T;
 }
 
-export function loadRound(dir: string): { meta: RoundMeta; calls: RecordedCall[]; raw: RawCase | null; files: Record<string, string> | null } {
+export function loadRound(dir: string): { meta: RoundMeta; calls: RecordedCall[]; raw: RawCase | null; answers: AnswerLine[] | null; files: Record<string, string> | null } {
   const folder = join(RECORDED_DIR, dir);
   const meta = readJson<RoundMeta>(join(folder, 'round.json'));
   const calls = readJson<RecordedCall[]>(join(folder, 'calls.json'));
@@ -108,12 +122,19 @@ export function loadRound(dir: string): { meta: RoundMeta; calls: RecordedCall[]
   try { raw = readJson<RawCase>(join(folder, 'raw.json')); } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  // l4_p4_303: the accepted answers of a real send, as the agent wrote them (`pipeline/newReleasePrompt-answers.jsonl`), one JSON line each.
+  let answers: AnswerLine[] | null = null;
+  try {
+    answers = readFileSync(join(folder, 'answers.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as AnswerLine);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
   let files: Record<string, string> | null = null;
   if (meta.base) {
     const manifest = readJson<BaseManifest>(join(RECORDED_DIR, '_bases', `${meta.base}.json`));
     files = Object.fromEntries(Object.entries(manifest.files).map(([path, blob]) => [path, readFileSync(join(RECORDED_DIR, '_blobs', `${blob}.defs.ts.txt`), 'utf8')]));
   }
-  return { meta, calls, raw, files };
+  return { meta, calls, raw, answers, files };
 }
 
 const PARENT = { type: 'agent', stepId: 1, status: 'running', nextSteps: [] } as unknown as mls.msg.AIAgentStep;
@@ -129,15 +150,20 @@ export function installStore(moduleName: string, files: Record<string, string>):
   const keyOf = (info: Info) => [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
   mls.actualProject = PROJECT;
   // The stub of `test/mlsStub.ts` has no store: these members are the ones `solution/fs.ts` reads and writes.
+  // A writable store, in memory (the same two members as `installStor` of steps/edit30/acceptedAnswer.test.ts): `createStorFile` of
+  // `solution/fs.ts` calls `addOrUpdateFile`, then `localStor.setContent`. Without them the hook that keeps an accepted answer
+  // (l4_p4_303) cannot write its file and logs an error for every accepted answer.
+  const put = (info: Info, content: string): Stored => {
+    const file: Stored = { content, status: 'changed', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
+    store[keyOf(info)] = file;
+    return file;
+  };
   Object.assign(mls.stor as unknown as Record<string, unknown>, {
     getKeyToFile: keyOf,
     files: store,
+    addOrUpdateFile: async (info: Info) => Object.assign(put(info, ''), info),
     localStor: { setContent: async (file: Stored, change: { content: string }) => { file.content = change.content; } },
   });
-  const put = (info: Info, content: string) => {
-    const file: Stored = { content, status: 'changed', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
-    store[keyOf(info)] = file;
-  };
   const root = `${moduleName}/${NRP_CANDIDATE_REL}`;
   for (const [path, text] of Object.entries(files)) {
     const slash = path.lastIndexOf('/');
@@ -154,13 +180,20 @@ export function releaseStore(moduleName: string): void {
   setModuleRoot(moduleName, null);
 }
 
+/** The errors the agent logs when it cannot write the file of the accepted answers (l4_p4_303). The replay store can be written, so none is expected. */
+export const ANSWER_RECORD_FAILURES: string[] = [];
+
 /** `console.error` of the code under test is expected (a gate that throws, a refusal); it is read, not printed. */
 async function quietly<T>(run: () => Promise<T>): Promise<{ value: T; logs: string[] }> {
   const logs: string[] = [];
   const error = console.error;
   const warn = console.warn;
   const info = console.log;
-  console.error = (...args: unknown[]) => { logs.push(args.map(String).join(' ')); };
+  console.error = (...args: unknown[]) => {
+    const line = args.map(String).join(' ');
+    logs.push(line);
+    if (line.includes('could not record the accepted')) ANSWER_RECORD_FAILURES.push(line);
+  };
   console.warn = () => undefined;
   console.log = () => undefined;
   try { return { value: await run(), logs }; } finally {
@@ -202,12 +235,30 @@ export interface RawVerdict {
   converted?: RawVerdict;
 }
 
+export interface AnswerVerdict {
+  line: number;
+  kind: 'edit' | 'repair';
+  /** The artifact kind of the step the answer was given to (not in the line: from the cursor of the edit step, from the decision of the gate for a repair). */
+  artifactKind: string | null;
+  verdict: 'accepted' | 'retry' | 'refused' | 'unexpected';
+  message?: string;
+  files?: string[];
+}
+
+export interface AnswersVerdict {
+  lines: AnswerVerdict[];
+  /** What the gate says of the module after the last accepted answer (null when no gate step follows). */
+  final: { action: string; kind?: string; fresh: IssueRow[] } | null;
+}
+
 export interface RoundResult {
   round: number;
   module: string;
   edits: EditVerdict[];
   gates: GateVerdict[];
   raw: RawVerdict | null;
+  /** Only for a round that has an `answers.jsonl`; absent (not null) for the others. */
+  answers?: AnswersVerdict;
   flow: string;
   /** The module the replay hands to write50 against the artifacts the run recorded in its write step (the base of the round is checked by this). */
   mergedVsRecorded: 'identical' | string[] | 'no recorded write';
@@ -428,6 +479,98 @@ async function replayRawWith(meta: RoundMeta, calls: readonly RecordedCall[], ra
   return verdict;
 }
 
+
+type AgentStep = mls.msg.AIAgentStep;
+
+function agentStepOf(intents: mls.msg.AgentIntent[]): AgentStep | null {
+  for (const intent of intents) {
+    if (intent.type === 'add-step' && (intent.step as AgentStep).type === 'agent') return intent.step as AgentStep;
+  }
+  return null;
+}
+
+/**
+ * l4_p4_303: the accepted answers a real send kept (`answers.jsonl`), repeated in the order of the file through the real hooks. The cursor
+ * of each step is not in the file: the first edit order is the one the triage plans from the recorded triage, and every next step is the
+ * one the hook before it hands over (the next kind, the retry, the gate, the next gate step), exactly as in the run. An `edit` line goes to
+ * `afterNrpEditStep`; a `repair` line goes to `afterNrpGateStep` after `beforeNrpGateStep` has asked for the repair (if the gate says
+ * anything else the line is `unexpected` and the replay of the file stops).
+ */
+async function replayAnswers(meta: RoundMeta, lines: readonly AnswerLine[], base: NrpModuleArtifacts): Promise<AnswersVerdict> {
+  const triage = meta.triage as NrpTriage;
+  const [first, ...rest] = planNrpEditOrders(base, triage);
+  let current: AgentStep | null = first
+    ? createEdit30Step(meta.module, meta.request, { ...first, rest: rest.map(order => ({ mode: order.mode, kind: order.kind })), applied: [] })
+    : null;
+  const verdicts: AnswerVerdict[] = [];
+  const hookOf = (line: AnswerLine | null) => ({ message: { orderAt: '1', threadId: 'suite' }, task: { PK: line?.round ?? 'suite' } }) as unknown as mls.msg.ExecutionContext;
+  const planOf = (step: AgentStep | null): string => String(step?.planning?.planId ?? '');
+  // The edit steps that need no model (the mechanical marks) are run by their own hook, as in the run.
+  const advance = async (): Promise<void> => {
+    while (current && planOf(current) === 'edit30' && (JSON.parse(String(current.prompt)) as { nrpEdit: { mode: string } }).nrpEdit.mode === 'apply') {
+      const { value } = await quietly(() => beforeNrpEditStep(hookOf(null), PARENT, { ...current as AgentStep, stepId: 3 }, 1));
+      current = agentStepOf(value);
+    }
+  };
+  let stopped = false;
+  for (const [index, line] of lines.entries()) {
+    const at = index + 1;
+    if (stopped) { verdicts.push({ line: at, kind: line.kind, artifactKind: null, verdict: 'unexpected', message: 'not replayed: an earlier line did not continue the order' }); continue; }
+    await advance();
+    const wanted = line.kind === 'edit' ? 'edit30' : 'gate40';
+    if (!current || planOf(current) !== wanted) {
+      verdicts.push({ line: at, kind: line.kind, artifactKind: null, verdict: 'unexpected', message: `the ${line.kind} answer has no ${wanted} step to go to (the order is at ${planOf(current) || 'its end'})` });
+      stopped = true;
+      continue;
+    }
+    const given = { ...current, stepId: line.step ?? 7, interaction: { input: [], cost: line.costUsd ?? 0, trace: [], payload: [line.answer] } } as unknown as AgentStep;
+    let artifactKind: string | null;
+    let intents: mls.msg.AgentIntent[];
+    if (line.kind === 'edit') {
+      artifactKind = (JSON.parse(String(current.prompt)) as { nrpEdit: { kind: string | null } }).nrpEdit.kind;
+      intents = (await quietly(() => afterNrpEditStep(hookOf(line), PARENT, given, 1))).value;
+    } else {
+      const asked = classifyGate((await quietly(() => beforeNrpGateStep(hookOf(line), PARENT, { ...current as AgentStep, stepId: line.step ?? 7 }, 1))).value);
+      const cursor = (JSON.parse(String(current.prompt)) as { nrpGate: { applied: NrpAppliedEdit[]; repaired: NrpRepairRound[] } }).nrpGate;
+      const decision = await freshIssues(meta, base, cursor.applied, cursor.repaired, triage);
+      artifactKind = decision.decision.kind;
+      if (asked.action !== 'repair') {
+        verdicts.push({ line: at, kind: 'repair', artifactKind, verdict: 'unexpected', message: `the gate does not ask for a repair here: ${asked.action}` });
+        stopped = true;
+        continue;
+      }
+      intents = (await quietly(() => afterNrpGateStep(hookOf(line), PARENT, given, 1))).value;
+    }
+    const failed = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status' && intent.status === 'failed');
+    if (failed) {
+      verdicts.push({ line: at, kind: line.kind, artifactKind, verdict: 'refused', message: String(failed.traceMsg) });
+      stopped = true;
+      continue;
+    }
+    const next = agentStepOf(intents);
+    const edited = intents.map(intent => (intent.type === 'add-step' ? (intent.step as unknown as { type: string; stepTitle?: string; result?: string }) : null))
+      .find(step => step?.type === 'result' && String(step.stepTitle).startsWith('Edited '));
+    if (line.kind === 'edit' && !edited) {
+      const note = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
+      verdicts.push({ line: at, kind: 'edit', artifactKind, verdict: 'retry', message: String(note?.traceMsg || '') });
+    } else {
+      const files = edited?.result ? (JSON.parse(edited.result) as { artifact: { files: NrpEditFile[] } }).artifact.files.map(file => file.id) : undefined;
+      verdicts.push({ line: at, kind: line.kind, artifactKind, verdict: 'accepted', ...(files ? { files } : {}) });
+    }
+    current = next;
+    if (!current) stopped = true;
+  }
+  await advance();
+  let final: AnswersVerdict['final'] = null;
+  if (current && planOf(current) === 'gate40' && !stopped) {
+    const classified = classifyGate((await quietly(() => beforeNrpGateStep(hookOf(null), PARENT, { ...current as AgentStep, stepId: 9 }, 1))).value);
+    const cursor = (JSON.parse(String(current.prompt)) as { nrpGate: { applied: NrpAppliedEdit[]; repaired: NrpRepairRound[] } }).nrpGate;
+    const direct = await freshIssues(meta, base, cursor.applied, cursor.repaired, triage);
+    final = { action: classified.action, ...(classified.action === 'repair' && direct.decision.kind ? { kind: direct.decision.kind } : {}), fresh: direct.fresh };
+  }
+  return { lines: verdicts, final };
+}
+
 function sourceOf(path: string, baseFiles: Record<string, string>, merged: Record<string, unknown>): { text: string; baseText: string | null; error?: string } {
   const baseText = baseFiles[path] ?? null;
   const value = merged[path];
@@ -455,7 +598,7 @@ export async function replayRound(dir: string): Promise<RoundResult> {
 }
 
 async function replayLoud(dir: string): Promise<RoundResult> {
-  const { meta, calls, raw, files } = loadRound(dir);
+  const { meta, calls, raw, answers, files } = loadRound(dir);
   if (!files) throw new Error(`${dir}: the base of the module is not recorded.`);
   installStore(meta.module, files);
   try {
@@ -464,6 +607,7 @@ async function replayLoud(dir: string): Promise<RoundResult> {
     const loaded = applyNrpMechanical(base, triage?.mechanical || []);
     const result: RoundResult = { round: meta.round, module: meta.module, edits: [], gates: [], raw: null, flow: '', mergedVsRecorded: 'no recorded write', persist: null };
     if (raw) result.raw = await replayRaw(meta, calls, raw, loaded.artifacts, base);
+    if (answers) result.answers = await replayAnswers(meta, answers, base);
     for (const call of calls) {
       if (call.phase !== 'apply') result.edits.push(checkEdit(call, meta, loaded, call.phase === 'repair'));
     }
@@ -510,7 +654,8 @@ async function replayLoud(dir: string): Promise<RoundResult> {
       }
     }
     const last = result.gates[result.gates.length - 1];
-    if (raw && (!calls.some(call => call.phase !== 'apply') || !last)) result.flow = `raw ${raw.phase}: ${result.raw?.verdict}`;
+    if (result.answers && !calls.some(call => call.phase !== 'apply')) result.flow = `raw answers: ${result.answers.lines.map(item => `${item.kind} ${item.verdict}`).join(', ')}`;
+    else if (raw && (!calls.some(call => call.phase !== 'apply') || !last)) result.flow = `raw ${raw.phase}: ${result.raw?.verdict}`;
     else if (refusedAtEdit) result.flow = 'refused at edit30 (form check)';
     else if (refusedAtRepair) result.flow = 'refused at the gate40 repair (form check)';
     else if (!last) result.flow = 'no gate step recorded';

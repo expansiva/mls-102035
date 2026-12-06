@@ -1,0 +1,44 @@
+{
+ "round": 9001,
+ "spec": "synthetic",
+ "module": "repoHost",
+ "taskStart": null,
+ "extra": true,
+ "synthetic": "A minimal made-up round: the base is the repoHost module of round 122; the two answers in answers.jsonl are written by hand in the format of l4_p4_303 (they are not a model output). It exists to exercise the answers.jsonl path of the replay.",
+ "levantamento": null,
+ "request": "Publicar um evento quando uma mudança do repositório é registrada (RepositoryChange criado), para que outros módulos do projeto saibam que o repositório mudou. Nada mais muda.",
+ "triage": {
+  "valid": true,
+  "reason": null,
+  "clarification": null,
+  "artifacts": [
+   "integration"
+  ],
+  "targets": [
+   "RepositoryChange"
+  ],
+  "intent": "Publicar o evento repositoryChanged quando um RepositoryChange for criado, para que outros módulos saibam que o repositório mudou.",
+  "mechanical": [],
+  "mechanicalOnly": false,
+  "assumptions": [
+   "O evento se chama repositoryChanged."
+  ],
+  "l3Notice": null,
+  "newIds": [
+   {
+    "id": "repositoryChanged",
+    "kind": "event",
+    "owner": "integration"
+   }
+  ]
+ },
+ "triageOutcome": "accepted",
+ "baseCommit": "b46c9814",
+ "base": "repoHost@b46c9814",
+ "baseHow": "latest commit of the module before the task start whose index matches the recorded Index ready",
+ "refusals": [],
+ "gates": [],
+ "recorded": {},
+ "promoted": null,
+ "mergedHash": null
+}

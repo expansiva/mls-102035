@@ -1,0 +1,33 @@
+{
+  "round": 9001,
+  "module": "repoHost",
+  "edits": [],
+  "gates": [],
+  "raw": null,
+  "flow": "raw answers: edit accepted, repair accepted",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null,
+  "answers": {
+    "lines": [
+      {
+        "line": 1,
+        "kind": "edit",
+        "artifactKind": "integration",
+        "verdict": "accepted",
+        "files": [
+          "integration"
+        ]
+      },
+      {
+        "line": 2,
+        "kind": "repair",
+        "artifactKind": "integration",
+        "verdict": "accepted"
+      }
+    ],
+    "final": {
+      "action": "write",
+      "fresh": []
+    }
+  }
+}

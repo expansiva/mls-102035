@@ -17,6 +17,21 @@ Not replayed, whatever the tier: the triage call (its output is recorded as the 
 
 Fixtures never carry identity or secrets: the `trace` of each step (which holds the account of the run), the task owner and the cost lines were not copied; only the request, the triage cursor, the file artifacts and the step titles were. A scan of `recorded/` for e-mail addresses, tokens and key-like values found none.
 
+
+### The RAW tier from an `answers.jsonl` (l4_p4_303)
+
+Since l4_p4_303 the agent keeps every answer it ACCEPTS, in `<module>/tobe/plan/pipeline/newReleasePrompt-answers.jsonl`: one JSON line per accepted edit or repair answer, with the fields `{round, step, attempt, model, costUsd, kind, answer}` in that order (`answer` is `interaction.payload[0]` as it reached the hook). The replay takes that file as a source of the RAW tier, next to the refused answers of `raw.json`: if the folder of a round has an `answers.jsonl`, each line is put back as `interaction.payload[0]` and given to the real hook (`afterNrpEditStep` for `edit`, `afterNrpGateStep` for `repair`), in the order of the file.
+
+- The artifact kind is not in the line. For an edit it is the kind of the edit step (`nrpEdit.kind`); for a repair it is the kind the gate decides to repair.
+- The cursor of each step is not in the line either, and is not stored: the first edit order is the one the triage plans from the recorded triage (`round.json`), and each next step is the one the hook before it hands over (the next kind, the retry, the gate step), as in the run. A mechanical step is run by its own hook first. A `repair` line is only replayed after `beforeNrpGateStep` has asked for a repair at that point; if the gate says anything else the line is `unexpected` and the rest of the file is not replayed.
+- The result is `answers` in `expected.json` (absent from a round with no file): per line, the artifact kind and `accepted` / `retry` / `refused` / `unexpected` with the message, and `final`, the action of the gate on the module after the last accepted answer.
+- `round.json` still has to hold the request, the triage and the base of the round, as for any round.
+- The first round of this kind is `synthetic_repoHost_9001`, a made-up one (1 edit and 1 repair written by hand in the format of the file, on the repoHost base of round 122) that exercises the path; it is not a model output.
+
+To collect the file of a real send: copy `<module>/tobe/plan/pipeline/newReleasePrompt-answers.jsonl` to `suite/recorded/<spec>_<module>_<n>/answers.jsonl` BEFORE the `tobe` of that module is removed, together with the `round.json` (request, triage cursor, base) that the extractor builds from the task; then run `NRP_SUITE_UPDATE=1 NRP_SUITE_ROUNDS=<n>`, read the result, and freeze it.
+
+The replay store can be written in memory (the same `addOrUpdateFile` and `localStor.setContent` as `steps/edit30/acceptedAnswer.test.ts`), so the hook that keeps an accepted answer does not log an error for each one; a test of the runner fails if any such error is logged.
+
 ## 2. Coverage: 78 of 126 rounds replayed
 
 Read the number with the split in mind: only 11 of the 78 have the answer of the model as it wrote it (and one of those, round 12, is a triage answer, not an edit or a repair); the other 67 replay the normalized output the run recorded, with `normalizeNrpEdit` not run. No task file holds a raw payload: `cleaner: input_output` emptied every one.
@@ -31,7 +46,7 @@ Read the number with the split in mind: only 11 of the 78 have the answer of the
 | not replayed: no task file in the archive | 34 |
 | bonus (not among the 126): the two rounds that ran after the levantamento and passed (289 third send, 293 adjustment) | 2 (rounds 127 and 128) |
 
-Replay time: about 0.8 s for the 80 rounds plus about 0.5 s for the one typecheck pass over about 300 candidate and base files (the whole test file, 82 tests, runs in about 2 s). The limit of the spec is 2 minutes.
+Replay time: about 0.8 s for the 81 rounds (80 recorded and the synthetic one) plus about 0.5 s for the one typecheck pass over about 300 candidate and base files (the whole test file, 85 tests, runs in about 2 s). The limit of the spec is 2 minutes.
 
 ### Rounds not replayed
 

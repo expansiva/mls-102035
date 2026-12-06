@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { RECORDED_DIR, replayRound, type RoundResult } from '/_102035_/l2/agentNewReleasePrompt/suite/replayHarness.test.js';
+import { ANSWER_RECORD_FAILURES, RECORDED_DIR, replayRound, type RoundResult } from '/_102035_/l2/agentNewReleasePrompt/suite/replayHarness.test.js';
 import { typecheckDefs, type TypecheckFile } from '/_102035_/l2/agentNewReleasePrompt/suite/replayTypecheck.test.js';
 
 const UPDATE = process.env.NRP_SUITE_UPDATE === '1';
@@ -86,6 +86,24 @@ for (const dir of DIRS) {
     assert.deepEqual(result, JSON.parse(readFileSync(path, 'utf8')));
   });
 }
+
+void test('a round with an answers.jsonl is replayed from that file, in the RAW tier, through the real hooks (l4_p4_303)', () => {
+  const item = replayed.get('synthetic_repoHost_9001');
+  if (ONLY.size && !ONLY.has('9001')) return;
+  assert.ok(item, 'the synthetic round is missing');
+  assert.equal(item.error, undefined, item.error);
+  const { answers, raw, calls: _calls } = item.result as RoundResult & { calls?: unknown };
+  assert.equal(raw, null, 'no refused answer: the RAW answers come from the file');
+  assert.ok(answers);
+  assert.deepEqual(answers.lines.map(line => [line.kind, line.artifactKind, line.verdict]), [['edit', 'integration', 'accepted'], ['repair', 'integration', 'accepted']]);
+  assert.deepEqual(answers.final, { action: 'write', fresh: [] });
+  // Only a round with the file has the field: the frozen results of the other rounds are the ones they had before the file existed.
+  for (const [dir, other] of replayed) if (dir !== 'synthetic_repoHost_9001') assert.equal('answers' in other.result, false, dir);
+});
+
+void test('the hook that keeps an accepted answer can write in the replay store: no "could not record" error in the whole replay', () => {
+  assert.deepEqual(ANSWER_RECORD_FAILURES, []);
+});
 
 void test('the whole replay takes less than two minutes', () => {
   assert.ok(timing.replayMs + timing.typecheckMs < 120_000, `${timing.replayMs + timing.typecheckMs} ms`);
