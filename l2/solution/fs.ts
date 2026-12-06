@@ -406,6 +406,14 @@ export async function writeJson(fileInfo: Ns5FileInfo, value: unknown): Promise<
   return displayPath(fileInfo);
 }
 
+/** l4_p4_303: adds one JSON value as a new last line of a `.jsonl` file, created on first use. One read and one write: the hooks of a task run in sequence. */
+export async function appendJsonLine(fileInfo: Ns5FileInfo, value: unknown): Promise<string> {
+  const prior = await readText(fileInfo, false);
+  const head = prior && !prior.endsWith('\n') ? `${prior}\n` : prior;
+  await writeText(fileInfo, `${head}${JSON.stringify(value)}\n`);
+  return displayPath(fileInfo);
+}
+
 export async function writeDefs(
   fileInfo: Ns5FileInfo,
   exportName: string,

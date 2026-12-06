@@ -15,6 +15,7 @@ import { applyNrpMechanical, nrpFreeTextHits, nrpModelKinds, type NrpTextMark } 
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import type { NrpAppliedEdit } from '/_102035_/l2/agentNewReleasePrompt/helpers/releaseGate.js';
 import { pipelineJsonFileForProject, setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { recordNrpAnswer } from '/_102035_/l2/agentNewReleasePrompt/helpers/answerLog.js';
 import { ns5IntegrationSchemaVersion, ns5UpgradeArrivalForm } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import {
   NS5_INTEGRATION_SCHEMA_VERSION,
@@ -1191,6 +1192,7 @@ export async function afterNrpEditStep(
       ...parsed.order.applied,
       { mode: 'model', kind: parsed.order.kind, artifact: { files: artifact.files }, reasons: artifact.reasons },
     ];
+    await recordNrpAnswer({ project, moduleName: parsed.moduleName, context, step, kind: 'edit', attempt: (parsed.order.attempts || 0) + 1 });
     return [
       {
         type: 'add-step', ...base, step: {

@@ -73,6 +73,7 @@ import {
 } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
 import { fieldsOnlyFix } from '/_102035_/l2/agentNewReleasePrompt/helpers/accessCoherence.js';
 import { createWrite50Step } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
+import { recordNrpAnswer } from '/_102035_/l2/agentNewReleasePrompt/helpers/answerLog.js';
 
 /** One statistic item the judge proposed and the code refused, with the reason. */
 export interface NrpStatDiscard {
@@ -284,6 +285,8 @@ export async function afterNrpGateStep(
     const scope = repairScope(merged, decision.kind, cursor.triage, marks, issues);
     const payload = unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(step.interaction.payload[0]), 'repair');
     const artifact = acceptNrpRepair(decision.kind, issues, scope, payload, nrpKindCatalog(merged, decision.kind));
+    const spentBefore = cursor.repaired.filter(round => round.kind === decision.kind).length;
+    await recordNrpAnswer({ project, moduleName: cursor.moduleName, context, step, kind: 'repair', attempt: spentBefore + 1 });
     const next: NrpGateCursor = {
       ...cursor,
       applied: [...cursor.applied, { mode: 'model', kind: decision.kind, artifact }],
