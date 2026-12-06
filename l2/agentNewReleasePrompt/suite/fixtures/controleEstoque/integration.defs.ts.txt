@@ -33,6 +33,10 @@ export const controleEstoqueIntegration = {
         {
           "from": "",
           "field": "StockMovement.productId"
+        },
+        {
+          "from": "",
+          "field": "StockMovement.movementType"
         }
       ]
     }

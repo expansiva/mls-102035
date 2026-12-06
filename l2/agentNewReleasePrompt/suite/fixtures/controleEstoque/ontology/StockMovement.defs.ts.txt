@@ -81,8 +81,7 @@ export const controleEstoqueEntityStockMovement = {
           }
         ],
         "title": "Tipo de movimentação",
-        "description": "Entrada (itens entram no estoque) ou saída (itens saem do estoque).",
-        "filledBy": "system"
+        "description": "Entrada (itens entram no estoque) ou saída (itens saem do estoque)."
       },
       "occurredAt": {
         "type": "timestamp",

@@ -7,7 +7,7 @@
   "locacaoEquipamentos": "HEAD of mls-102047 (2193dbf1); last commit of the module ab6958f0; working tree clean",
   "tarefas": "HEAD of mls-102047 (2193dbf1); last commit of the module 64b03cc2; working tree clean",
   "compras": "HEAD of mls-102047 (2193dbf1); last commit of the module 8e512f8d; working tree clean",
-  "controleEstoque": "HEAD of mls-102047 (2193dbf1); last commit of the module 8521732c; working tree clean",
+  "controleEstoque": "HEAD of mls-102047 = 31ed0a1f (l4_p4_289b: movementType is filled by the person again); last commit of the module 31ed0a1f; extracted with git show and checked blob by blob with git hash-object. NOT the state of 8521732c (which had filledBy system and no maps row for movementType)",
   "inscricaoEvento_pre293": "mls-102047 at 2193dbf1^ (8521732c, the state l4_p4_293 ran against: processes is []), extracted with git show and checked blob by blob with git hash-object; it differs from inscricaoEvento only in workflows.defs.ts",
   "controleEstoque_pre289": "mls-102047 at 8521732c^ (the parent of the l4_p4_289 promotion, the state the 289 request ran against), extracted with git show and checked blob by blob with git hash-object; it differs from controleEstoque only in integration.defs.ts and ontology/StockMovement.defs.ts"
  },
@@ -39,7 +39,7 @@
   },
   "controleEstoque": {
    "access.defs.ts": "ecb5137f31b972877c7518355b7d03a0",
-   "integration.defs.ts": "a1bac1a1ca91754d0a4a3847331a643a",
+   "integration.defs.ts": "f2ea363f3b0b0d379d7b94d72d47dd36",
    "journeys/atenderAvisoEstoqueMinimo.defs.ts": "f5be37aacd3ca4360991edd35b97c572",
    "journeys/cadastrarProduto.defs.ts": "20483278250e10648e85370823041b76",
    "journeys/consultarSaldoProduto.defs.ts": "b62c00adeb3a0d4af21fdfa5ee6947a6",
@@ -48,7 +48,7 @@
    "journeys/registrarSaida.defs.ts": "c91cac6bc8b15f912d13c1b2ba5db296",
    "module.defs.ts": "adb6a2ee2a6ad76405e034b13302770f",
    "ontology/Product.defs.ts": "b39af61693c41917997944bde329afd7",
-   "ontology/StockMovement.defs.ts": "4c0e6c6179e69d3d616b9d31cff4d7ac",
+   "ontology/StockMovement.defs.ts": "cf81b0f1c551f16f5cc37b63ac667e25",
    "ontology/index.defs.ts": "b718096efd540c655b0ebc6cedf0e2cd",
    "rules.defs.ts": "667e82b8baf7ff8ee5c38aa5a31c3955",
    "workflows.defs.ts": "fe8bca97837ff1fc1baf75a8f6443da3"

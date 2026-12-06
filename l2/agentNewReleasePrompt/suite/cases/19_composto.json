@@ -21,7 +21,7 @@
   "clarificationAnswer": null
  },
  "knownGap": null,
- "notes": "The revised request of l4_p4_289 verbatim, against the state before its promotion (8521732c^). The real promoted diff is in the fixture controleEstoque (HEAD), and the test checks the matcher against it. The only change allowed in the maps of the arrival is the removal of the row of movementType (/inbound/0/maps/1): the promoted diff of the 289 removed it, because a field the system fills needs no map row; the 289 spec said the maps stay as they are, and the real result differs.",
+ "notes": "The revised request of l4_p4_289 verbatim, against the state before its promotion (8521732c^). The request asks for two changes, so a faithful answer touches integration (the Product effect and the sentence of the balance) and StockMovement (filledBy system on movementType). History: the promotion 8521732c did exactly that and also dropped the movementType row of the maps; l4_p4_289b (31ed0a1f) then reverted the filledBy by decision (the person informs movementType) and put the maps row back at the END of the list, so the final real diff pre289 to 31ed0a1f is integration only (description, Product effect, maps rows reordered) and StockMovement is unchanged. The matcher is the one of the request: both files, and the maps of the arrival may change (a row going away, coming back or moving) because the real runs did; the test checks the real integration part against it and checks that the real final state lacks the ontology part.",
  "matcher": {
   "files": [
    {
@@ -43,11 +43,7 @@
       "exact": true
      },
      {
-      "path": "/inbound/0/maps/1",
-      "ops": [
-       "remove"
-      ],
-      "exact": true,
+      "path": "/inbound/0/maps",
       "optional": true
      }
     ]

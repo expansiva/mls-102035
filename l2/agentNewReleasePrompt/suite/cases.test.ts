@@ -346,9 +346,20 @@ void test('case 11 against the real diff of l4_p4_293: the state before it and t
   assert.deepEqual(matchDiff(value.matcher, diff).violations, []);
 });
 
-void test('case 19 against the real diff of l4_p4_289: the state before it and the promoted state differ by the two corrections', () => {
+void test('case 19 against the real history of l4_p4_289: the final state (l4_p4_289b, 31ed0a1f) has the integration part and not the ontology part', () => {
   const value = CASES.find(item => item.value.number === 19)!.value;
   const diff = diffModules(readFixture('controleEstoque_pre289'), readFixture('controleEstoque'));
-  assert.deepEqual(diff.map(file => file.file), ['integration.defs.ts', 'ontology/StockMovement.defs.ts']);
-  assert.deepEqual(matchDiff(value.matcher, diff).violations, []);
+  // The promotion 289 also set filledBy on movementType; 289b reverted it, so StockMovement is the same as before and the maps rows moved.
+  assert.deepEqual(diff.map(file => file.file), ['integration.defs.ts']);
+  const integrationRule = { files: value.matcher.files.filter(rule => rule.file === 'integration.defs.ts') };
+  assert.deepEqual(matchDiff(integrationRule, diff).violations, [], 'the real integration part');
+  assert.deepEqual(matchDiff(value.matcher, diff).violations, ['modified ontology/StockMovement.defs.ts: required and missing']);
+});
+
+void test('the fixture controleEstoque is the state of l4_p4_289b, not the one of the promotion 289: movementType is informed by the person', () => {
+  const stock = readFixture('controleEstoque')['ontology/StockMovement.defs.ts'];
+  assert.equal('filledBy' in stock.record.fields.movementType, false);
+  const maps = readFixture('controleEstoque')['integration.defs.ts'].inbound[0].maps as Array<{ field: string }>;
+  assert.ok(maps.some(row => row.field === 'StockMovement.movementType'), 'the maps row of movementType is back');
+  assert.ok(!readFixture('controleEstoque')['integration.defs.ts'].inbound[0].entityEffects.some((item: { entityId: string }) => item.entityId === 'Product'));
 });
