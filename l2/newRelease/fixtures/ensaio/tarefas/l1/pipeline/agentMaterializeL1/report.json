@@ -4,36 +4,32 @@
   "moduleName": "tarefas",
   "status": "partial",
   "counts": {
-    "done": 1,
+    "done": 2,
     "reused": 0,
     "blocked": 0,
     "gap": 0,
-    "failed": 1,
+    "failed": 0,
     "skipped": 0
   },
   "byLayer": {
-    "controllers": {
-      "done": 1
-    },
-    "tests": {
-      "failed": 1
+    "workflows": {
+      "done": 2
     }
   },
-  "open": [
-    {
-      "layer": "tests",
-      "unitId": "minhas_tarefas",
-      "status": "failed",
-      "code": "PROMPT_FAILED",
-      "diagnostic": "M12_PROMPT_LIMIT: 168187"
-    }
-  ],
+  "open": [],
   "notCompiled": [],
+  "serveNotTested": [],
   "missing": [],
   "defProblems": [],
   "registration": null,
-  "createdAt": "2026-10-23T02:51:15.130Z",
+  "smoke": {
+    "ok": false,
+    "code": "SMOKE_PENDING",
+    "detail": "There is no smoke result for this module: run `smokeCli <module> <repository> --write`.",
+    "blocks": []
+  },
+  "createdAt": "2026-12-06T05:14:58.776Z",
   "scope": "",
-  "target": "_102047_/l1/tarefas/layer_1_external/adapters/http/controllers/minhas_tarefas.defs.ts",
+  "target": "_102047_/l1/tarefas/layer_2_application/workflows/processoTarefa.defs.ts",
   "force": true
 }

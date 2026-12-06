@@ -3,13 +3,18 @@
   "layer": "workflows",
   "unitId": "processoTarefa",
   "defRef": "_102047_/l1/tarefas/layer_2_application/workflows/processoTarefa.defs.ts",
-  "attempt": 2,
+  "attempt": 1,
   "status": "done",
   "code": "",
   "diagnostic": "",
-  "inputHash": "sha256:e9d04e57a96566f41eb5e57713d79744c3ebfd61110c848c52bc2dd8404480ab",
+  "inputHash": "sha256:61297e4256a3eba1b0ecb6f079594562eba07009069c27e72ebf52642c039e0e",
   "outputs": {
-    "_102047_/l1/tarefas/layer_2_application/workflows/processoTarefa.ts": "sha256:c06d882e79aa11ce3995bbfbcfdbedb46215351995325cf9660e158eefe596fd"
+    "_102047_/l1/tarefas/layer_2_application/workflows/processoTarefa.ts": "sha256:a30cde6e91c5a656b3ea1dd7604fba69d1d6880b0e14289b403c9ca526abfe9c"
   },
-  "updatedAt": "2026-10-23T02:40:03.356Z"
+  "inputParts": {
+    "own": "sha256:cbf8e11aa115317050887070b320e77b369eb1d4111dd46ac0746d5f65459d38",
+    "deps": "sha256:68aca55e35a26dbda034620098111c027ea34ae0ede097011cd4cacf0d46c694",
+    "imports": "sha256:79fda44e414adf3ae6077fd13ea50b0a71bb5a1b1a2b87b7185abaf77cb46602"
+  },
+  "updatedAt": "2026-12-06T05:14:58.434Z"
 }

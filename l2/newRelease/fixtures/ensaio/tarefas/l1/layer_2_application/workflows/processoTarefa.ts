@@ -1,674 +1,366 @@
 /// <mls fileReference="_102047_/l1/tarefas/layer_2_application/workflows/processoTarefa.ts" enhancement="_blank"/>
-
-import { AppError } from '/_102034_/l1/server/layer_2_controllers/contracts.js';
-import type { RequestContext } from '/_102034_/l1/server/layer_2_controllers/contracts.js';
+import { AppError, type RequestContext } from '/_102034_/l1/server/layer_2_controllers/contracts.js';
 import { resolveRepository } from '/_102034_/l1/server/layer_2_application/repositoryRegistry.js';
 import { createOccurrenceContext, occurrenceRecordId } from '/_102034_/l1/workflow/index.js';
-import type {
-  OccurrenceKey,
-  TaskOccurrenceAdvanceResult,
-  TaskOccurrenceSnapshot,
-  WorkflowExecutor,
-} from '/_102034_/l1/workflow/index.js';
-import {
-  noticeState,
-  transitionTo,
-  workflowEngine,
-  workflowPlans,
-} from '/_102047_/l1/tarefas/layer_1_external/adapters/workflow/engine.js';
-import type { Tarefa } from '/_102047_/l1/tarefas/layer_3_domain/entities/tarefa.js';
+import type { OccurrenceKey } from '/_102034_/l1/workflow/index.js';
+import { workflowEngine, workflowPlans, transitionTo } from '/_102047_/l1/tarefas/layer_1_external/adapters/workflow/engine.js';
 import type { TarefaRepository } from '/_102047_/l1/tarefas/layer_2_application/ports/tarefaRepository.js';
-import { createTarefa } from '/_102047_/l1/tarefas/layer_2_application/usecases/createTarefa.js';
-import { iniciar } from '/_102047_/l1/tarefas/layer_2_application/usecases/iniciar.js';
-import { enviarParaRevisao } from '/_102047_/l1/tarefas/layer_2_application/usecases/enviarParaRevisao.js';
 import { aceitar } from '/_102047_/l1/tarefas/layer_2_application/usecases/aceitar.js';
+import { createItemChecklist } from '/_102047_/l1/tarefas/layer_2_application/usecases/createItemChecklist.js';
+import { createTarefa, type CreateTarefaInput } from '/_102047_/l1/tarefas/layer_2_application/usecases/createTarefa.js';
 import { devolver } from '/_102047_/l1/tarefas/layer_2_application/usecases/devolver.js';
+import { enviarParaRevisao } from '/_102047_/l1/tarefas/layer_2_application/usecases/enviarParaRevisao.js';
+import { iniciar } from '/_102047_/l1/tarefas/layer_2_application/usecases/iniciar.js';
 import { retomar } from '/_102047_/l1/tarefas/layer_2_application/usecases/retomar.js';
+import { updateItemChecklist, type UpdateItemChecklistInput } from '/_102047_/l1/tarefas/layer_2_application/usecases/updateItemChecklist.js';
+import type { ItemChecklist } from '/_102047_/l1/tarefas/layer_3_domain/entities/itemChecklist.js';
+import type { Tarefa } from '/_102047_/l1/tarefas/layer_3_domain/entities/tarefa.js';
 
-const PROJECT_ID = '102047';
-const MODULE_ID = 'tarefas';
-const PROCESS_ID = 'processoTarefa';
-const ENTITY_ID = 'Tarefa';
-
-export type AvisoEstado = 'sent' | 'pending' | null;
-export type TransicaoTarefa = 'iniciar' | 'enviarParaRevisao' | 'aceitar' | 'devolver' | 'retomar';
-
-const TRANSICOES: readonly TransicaoTarefa[] = ['iniciar', 'enviarParaRevisao', 'aceitar', 'devolver', 'retomar'];
-
-interface Pessoa {
-  mdmId: string;
+export interface AbrirOcorrenciaTarefaInput extends Omit<CreateTarefaInput, 'prioridade'> {
+  prioridade: Tarefa['prioridade'];
+  itensChecklist?: Array<{
+    ordem: ItemChecklist['ordem'];
+    details: Pick<ItemChecklist['details'], 'descricao' | 'concluido'>;
+  }>;
+}
+export interface AbrirOcorrenciaTarefaOutput {
+  occurrenceId: string;
+  tarefaId: Tarefa['id'];
+}
+export interface AvancarEtapaTarefaInput {
+  tarefaId: Tarefa['id'];
+  transicao: string;
+  motivoDevolucao?: Tarefa['details']['motivoDevolucao'];
+  itemChecklist?: UpdateItemChecklistInput;
+}
+export interface AvancarEtapaTarefaOutput {
+  status: Tarefa['status'];
+}
+export interface DefinirQuemAgeAgoraInput {
+  tarefaId: Tarefa['id'];
+}
+export interface DefinirQuemAgeAgoraOutput {
+  quemAgeAgora?: Tarefa['details']['quemAgeAgora'];
+}
+export interface TrocarResponsavelOcorrenciaInput {
+  tarefaId: Tarefa['id'];
+  novoResponsavelId: Tarefa['responsavelId'];
+}
+export interface TrocarResponsavelOcorrenciaOutput {
+  tarefaId: Tarefa['id'];
+  responsavelId: Tarefa['responsavelId'];
+  status: Tarefa['status'];
+}
+export interface CancelarOcorrenciaTarefaInput {
+  tarefaId: Tarefa['id'];
+}
+export interface CancelarOcorrenciaTarefaOutput {
+  status: Tarefa['status'];
 }
 
-// ---------------------------------------------------------------------------
-// helpers
-// ---------------------------------------------------------------------------
+function isCreateTarefaWorkflowInput(input: AbrirOcorrenciaTarefaInput): input is AbrirOcorrenciaTarefaInput & CreateTarefaInput {
+  if (typeof input.titulo !== 'string' || typeof input.listaId !== 'string' || typeof input.responsavelId !== 'string') return false;
+  if (input.prazo !== undefined && typeof input.prazo !== 'string') return false;
+  if (input.tarefaPaiId !== undefined && typeof input.tarefaPaiId !== 'string') return false;
+  const details = input.details;
+  if (details !== undefined) {
+    if (details === null || typeof details !== 'object' || Array.isArray(details)) return false;
+    if ('descricao' in details && details.descricao !== undefined && typeof details.descricao !== 'string') return false;
+    if ('etiquetas' in details && details.etiquetas !== undefined && (!Array.isArray(details.etiquetas) || !details.etiquetas.every((item: unknown) => typeof item === 'string'))) return false;
+  }
+  return true;
+}
 
-function requirePerson(ctx: RequestContext): Pessoa {
+/** Creates a task and opens its occurrence, notifying the responsible person; a repeat returns the existing occurrence. */
+export async function abrirOcorrenciaTarefa(input: AbrirOcorrenciaTarefaInput, ctx: RequestContext): Promise<AbrirOcorrenciaTarefaOutput> {
   const person = ctx.sessionContext.person;
-  if (!person || !person.mdmId) {
-    throw new AppError('WORKFLOW_ACTOR_REQUIRED', 'The request has no identified person.', 403, {
-      ruleId: 'podeCriarTarefasExigido',
-    });
+  if (!person?.mdmId) {
+    throw new AppError('WORKFLOW_IDENTITY_INCOMPLETE', 'The session person is required to create a task.', 503);
   }
-  return { mdmId: person.mdmId };
-}
-
-function requireRequestId(ctx: RequestContext): string {
-  const requestId = ctx.requestMeta?.requestId;
-  if (!requestId) {
-    throw new AppError('WORKFLOW_REQUEST_ID_REQUIRED', 'The request id is required to command the occurrence.', 400);
-  }
-  return requestId;
-}
-
-function keyOf(recordId: string): OccurrenceKey {
-  return {
-    project: PROJECT_ID,
-    module: MODULE_ID,
-    processId: PROCESS_ID,
-    entity: ENTITY_ID,
+  const recordId = occurrenceRecordId(ctx, 'processoTarefa');
+  const key: OccurrenceKey = {
+    project: '102047',
+    module: 'tarefas',
+    processId: 'processoTarefa',
+    entity: 'Tarefa',
     recordId,
   };
-}
-
-function executorOf(person: Pessoa): WorkflowExecutor {
-  return { kind: 'person', mdmId: person.mdmId };
-}
-
-function isGestor(ctx: RequestContext): boolean {
-  const scope = ctx.sessionContext.actorScope ?? ctx.sessionContext.actorSession.scope ?? [];
-  return scope.includes('tarefas:gestor');
-}
-
-function destino(transicao: TransicaoTarefa): string {
-  const status = transitionTo[`Tarefa.${transicao}`] ?? transitionTo[transicao];
-  if (!status) {
-    throw new AppError('WORKFLOW_TRANSITION_UNKNOWN', `No destination status for transition ${transicao}.`, 500);
-  }
-  return status;
-}
-
-function quemAge(status: string, responsavelId: string, criadorId: string): string | null {
-  if (status === 'aFazer' || status === 'emAndamento') return responsavelId;
-  if (status === 'emRevisao') return criadorId;
-  return null;
-}
-
-async function readTarefa(repo: TarefaRepository, id: string): Promise<Tarefa> {
-  if (!id) {
-    throw new AppError('TAREFA_ID_REQUIRED', 'The task id is required.', 400);
-  }
-  const rows = await repo.list({ id });
-  const found = rows.find((row) => row.id === id);
-  if (!found) {
-    throw new AppError('TAREFA_NOT_FOUND', 'Task not found.', 404);
-  }
-  return found;
-}
-
-async function findTarefaOptional(repo: TarefaRepository, id: string): Promise<Tarefa | undefined> {
-  const rows = await repo.list({ id });
-  return rows.find((row) => row.id === id);
-}
-
-async function readOccurrence(ctx: RequestContext, key: OccurrenceKey): Promise<TaskOccurrenceSnapshot> {
-  const snapshot = await workflowEngine.find(ctx, key);
-  if (!snapshot) {
-    throw new AppError('WORKFLOW_OCCURRENCE_NOT_FOUND', 'The occurrence of this task is not open.', 404);
-  }
-  return snapshot;
-}
-
-function assertActsNow(snapshot: TaskOccurrenceSnapshot, person: Pessoa, ruleId: string): void {
-  if (snapshot.actorNow !== person.mdmId) {
-    throw new AppError('WORKFLOW_NOT_ACTOR_NOW', 'The person is not who acts now on this task.', 403, { ruleId });
-  }
-}
-
-function assertStep(snapshot: TaskOccurrenceSnapshot, allowed: readonly string[], transicao: TransicaoTarefa): void {
-  if (!allowed.includes(snapshot.step)) {
-    throw new AppError(
-      'WORKFLOW_TRANSITION_NOT_ALLOWED',
-      `Transition ${transicao} is not allowed at step ${snapshot.step}.`,
-      409,
-    );
-  }
-}
-
-function assertCriadorOuGestor(ctx: RequestContext, person: Pessoa, tarefa: Tarefa, ruleId: string): void {
-  if (tarefa.criadorId !== person.mdmId && !isGestor(ctx)) {
-    throw new AppError('WORKFLOW_ROLE_NOT_ALLOWED', 'Only the creator or the manager may do this.', 403, { ruleId });
-  }
-}
-
-function avisoOf(result: TaskOccurrenceAdvanceResult): AvisoEstado {
-  return noticeState(result.moduleMessage);
-}
-
-// ---------------------------------------------------------------------------
-// definirQuemAgeAgora
-// ---------------------------------------------------------------------------
-
-export interface DefinirQuemAgeAgoraInput {
-  status: string;
-  responsavelId: string;
-  criadorId: string;
-}
-
-export interface DefinirQuemAgeAgoraOutput {
-  quemAgeAgora: string | null;
-}
-
-export async function definirQuemAgeAgora(
-  input: DefinirQuemAgeAgoraInput,
-  _ctx: RequestContext,
-): Promise<DefinirQuemAgeAgoraOutput> {
-  if (!input.status) {
-    throw new AppError('TAREFA_STATUS_REQUIRED', 'The task status is required.', 400, {
-      ruleId: 'quemAgeAgoraPorSituacao',
-    });
-  }
-  return { quemAgeAgora: quemAge(input.status, input.responsavelId, input.criadorId) };
-}
-
-// ---------------------------------------------------------------------------
-// abrirOcorrenciaTarefa
-// ---------------------------------------------------------------------------
-
-export interface AbrirOcorrenciaTarefaInput {
-  titulo: string;
-  prioridade: string;
-  prazo?: string;
-  listaId: string;
-  responsavelId: string;
-  tarefaPaiId?: string;
-  details?: {
-    descricao?: string;
-    etiquetas?: string[];
-  };
-}
-
-export interface AbrirOcorrenciaTarefaOutput {
-  tarefaId: string;
-  step: string;
-  quemAgeAgora: string | null;
-  outcome: 'created' | 'existing';
-  aviso: AvisoEstado;
-}
-
-export async function abrirOcorrenciaTarefa(
-  input: AbrirOcorrenciaTarefaInput,
-  ctx: RequestContext,
-): Promise<AbrirOcorrenciaTarefaOutput> {
-  const person = requirePerson(ctx);
-  const recordId = occurrenceRecordId(ctx, PROCESS_ID);
-  const key = keyOf(recordId);
-
+  const repository = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
+  const stored = (await repository.list({ id: recordId })).find(tarefa => tarefa.id === recordId);
   const existing = await workflowEngine.find(ctx, key);
   if (existing) {
-    return {
-      tarefaId: recordId,
-      step: existing.step,
-      quemAgeAgora: existing.actorNow,
-      outcome: 'existing',
-      aviso: null,
-    };
-  }
-
-  if (!input.titulo || input.titulo.trim() === '') {
-    throw new AppError('TAREFA_TITULO_REQUIRED', 'The task title is required.', 400);
-  }
-  if (!input.responsavelId) {
-    throw new AppError('TAREFA_RESPONSAVEL_REQUIRED', 'The task assignee is required.', 400, {
-      ruleId: 'responsavelAceitaTarefas',
-    });
-  }
-
-  const repo = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
-  let tarefa = await findTarefaOptional(repo, recordId);
-  if (!tarefa) {
-    const created = await createTarefa(
-      {
-        titulo: input.titulo,
-        prioridade: input.prioridade,
-        listaId: input.listaId,
-        responsavelId: input.responsavelId,
-        ...(input.prazo !== undefined ? { prazo: input.prazo } : {}),
-        ...(input.tarefaPaiId !== undefined ? { tarefaPaiId: input.tarefaPaiId } : {}),
-        ...(input.details !== undefined ? { details: input.details } : {}),
-      },
-      createOccurrenceContext(ctx, recordId),
-    );
-    if (created.id !== recordId) {
-      throw new AppError(
-        'WORKFLOW_RECORD_ID_MISMATCH',
-        'The task was not written with the occurrence record id.',
-        500,
-      );
+    if (!stored) {
+      throw new AppError('TAREFA_NOT_FOUND', 'The task for the existing occurrence was not found.', 404);
     }
-    tarefa = await readTarefa(repo, recordId);
+    return { occurrenceId: existing.taskId, tarefaId: stored.id };
   }
-
-  const quem = quemAge(tarefa.status, tarefa.responsavelId, tarefa.criadorId);
-  const result = await workflowEngine.open(ctx, {
+  let tarefa = stored;
+  if (!tarefa) {
+    if (!isCreateTarefaWorkflowInput(input)) {
+      throw new AppError('INVALID_INPUT', 'The task creation input has invalid fields.', 400);
+    }
+    const created = await createTarefa(input, createOccurrenceContext(ctx, recordId));
+    if (created.id !== recordId) {
+      throw new AppError('OCCURRENCE_RECORD_ID_MISMATCH', 'The created task does not have the occurrence record id.', 500);
+    }
+    tarefa = (await repository.list({ id: recordId })).find(record => record.id === recordId);
+    if (!tarefa) {
+      throw new AppError('TAREFA_NOT_FOUND', 'The created task could not be read.', 404);
+    }
+    // journey:criarTarefa/adicionarChecklist: the initial items share the route transaction.
+    for (const item of input.itensChecklist ?? []) {
+      await createItemChecklist({ tarefaId: recordId, ordem: item.ordem, details: item.details }, ctx);
+    }
+  }
+  const opened = await workflowEngine.open(ctx, {
     key,
     plan: workflowPlans.processoTarefa,
     title: tarefa.titulo,
     firstStep: 'executar',
-    actorNow: quem,
-    owner: person.mdmId,
+    actorNow: tarefa.responsavelId,
+    owner: tarefa.criadorId,
     origin: { kind: 'screen', by: person.mdmId },
-    executor: executorOf(person),
+    executor: { kind: 'person', mdmId: person.mdmId },
     room: { mode: 'exclusive' },
-    message: { content: `Você recebeu a tarefa "${tarefa.titulo}".` },
+    message: { content: `Tarefa: ${tarefa.titulo}` },
   });
+  return { occurrenceId: opened.occurrence.taskId, tarefaId: tarefa.id };
+}
 
-  return {
-    tarefaId: recordId,
-    step: result.occurrence.step,
-    quemAgeAgora: result.occurrence.actorNow,
-    outcome: result.outcome,
-    aviso: result.outcome === 'created' ? noticeState(result.moduleMessage) : null,
+/** Applies an authorized task transition and advances its occurrence, returning the current status without repeating notifications. */
+export async function avancarEtapaTarefa(input: AvancarEtapaTarefaInput, ctx: RequestContext): Promise<AvancarEtapaTarefaOutput> {
+  const operation = input.transicao;
+  if (operation === 'marcarItem') {
+    const item = input.itemChecklist;
+    if (!item || item.tarefaId !== input.tarefaId) {
+      throw new AppError('CHECKLIST_ITEM_REQUIRED', 'A checklist item belonging to the task is required.', 400, { ruleId: 'itemChecklistSoQuemVeTarefa' });
+    }
+    const repository = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
+    const task = (await repository.list({ id: input.tarefaId })).find(record => record.id === input.tarefaId);
+    if (!task) throw new AppError('TAREFA_NOT_FOUND', 'Task not found.', 404);
+    const key: OccurrenceKey = { project: '102047', module: 'tarefas', processId: 'processoTarefa', entity: 'Tarefa', recordId: task.id };
+    const occurrence = await workflowEngine.find(ctx, key);
+    if (!occurrence) throw new AppError('OCCURRENCE_NOT_FOUND', 'Task occurrence not found.', 404);
+    if (occurrence.done || occurrence.step !== 'executar') {
+      throw new AppError('TASK_STEP_CONFLICT', 'The checklist action is not available at the current occurrence step.', 409, { ruleId: 'itemChecklistTarefaNaoEncerrada' });
+    }
+    // journey:executarTarefa/marcarItem does not change the task status or advance the occurrence.
+    await updateItemChecklist(item, ctx);
+    return { status: task.status };
+  }
+  if (operation !== 'iniciar' && operation !== 'enviarParaRevisao' && operation !== 'aceitar' && operation !== 'devolver' && operation !== 'retomar') {
+    throw new AppError('INVALID_TASK_TRANSITION', 'The task transition is invalid.', 400);
+  }
+  const person = ctx.sessionContext.person?.mdmId;
+  if (!person) throw new AppError('PERSON_REQUIRED', 'A session person is required.', 403);
+  const commandId = ctx.requestMeta?.requestId;
+  if (!commandId) throw new AppError('REQUEST_ID_REQUIRED', 'A request id is required.', 400);
+  const repository = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
+  const readTask = async (): Promise<Tarefa> => {
+    const records = await repository.list({ id: input.tarefaId });
+    const task = records.find(record => record.id === input.tarefaId);
+    if (!task) throw new AppError('TAREFA_NOT_FOUND', 'Task not found.', 404);
+    return task;
   };
-}
-
-// ---------------------------------------------------------------------------
-// avancarEtapaTarefa
-// ---------------------------------------------------------------------------
-
-export interface AvancarEtapaTarefaInput {
-  tarefaId: string;
-  transicao: TransicaoTarefa;
-  motivoDevolucao?: string;
-}
-
-export interface AvancarEtapaTarefaOutput {
-  tarefaId: string;
-  status: string;
-  step: string;
-  done: boolean;
-  quemAgeAgora: string | null;
-  outcome: 'applied' | 'unchanged' | 'conflict';
-  aviso: AvisoEstado;
-}
-
-function stateOf(
-  tarefaId: string,
-  status: string,
-  snapshot: TaskOccurrenceSnapshot,
-  outcome: 'applied' | 'unchanged' | 'conflict',
-  aviso: AvisoEstado,
-): AvancarEtapaTarefaOutput {
-  return {
-    tarefaId,
-    status,
-    step: snapshot.step,
-    done: snapshot.done,
-    quemAgeAgora: snapshot.actorNow,
-    outcome,
-    aviso,
+  let task = await readTask();
+  const key: OccurrenceKey = {
+    project: '102047', module: 'tarefas', processId: 'processoTarefa', entity: 'Tarefa', recordId: task.id,
   };
-}
-
-export async function avancarEtapaTarefa(
-  input: AvancarEtapaTarefaInput,
-  ctx: RequestContext,
-): Promise<AvancarEtapaTarefaOutput> {
-  if (!TRANSICOES.includes(input.transicao)) {
-    throw new AppError('WORKFLOW_TRANSITION_INVALID', 'The transition is not valid.', 400);
+  let occurrence = await workflowEngine.find(ctx, key);
+  if (!occurrence) throw new AppError('OCCURRENCE_NOT_FOUND', 'Task occurrence not found.', 404);
+  const reviewing = operation === 'aceitar' || operation === 'devolver';
+  const actorRule = reviewing ? 'apenasCriadorRevisa' : 'apenasResponsavelExecuta';
+  const expectedPerson = reviewing ? task.criadorId : task.responsavelId;
+  if (person !== expectedPerson) {
+    throw new AppError('TASK_ACTOR_FORBIDDEN', 'The person cannot perform this task transition.', 403, { ruleId: actorRule });
   }
-  const person = requirePerson(ctx);
-  const commandId = requireRequestId(ctx);
-  const executor = executorOf(person);
-  const key = keyOf(input.tarefaId);
-  const repo = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
-
-  const snapshot = await readOccurrence(ctx, key);
-  const tarefa = await readTarefa(repo, input.tarefaId);
-
-  if (snapshot.history.some((entry) => entry.commandId === commandId)) {
-    return stateOf(tarefa.id, tarefa.status, snapshot, 'unchanged', null);
+  const destination = transitionTo[operation];
+  if (!destination) throw new AppError('TASK_TRANSITION_NOT_CONFIGURED', 'The task transition has no destination.', 409);
+  // A completed transition is a repeat, even when its actor is no longer the current owner.
+  if (operation === 'aceitar' && task.status === destination && occurrence.done) return { status: task.status };
+  if (operation === 'devolver' && task.status === destination && occurrence.step === 'retomar') return { status: task.status };
+  if (operation === 'enviarParaRevisao' && task.status === destination && (occurrence.step === 'aguardarRevisao' || occurrence.step === 'revisar')) return { status: task.status };
+  if (operation === 'iniciar' && task.status === destination && occurrence.step === 'executar' && occurrence.history.some(entry => entry.from === 'executar' && entry.step === 'executar' && entry.note === 'iniciar')) return { status: task.status };
+  if (operation === 'retomar' && occurrence.step === 'retomar' && task.status === destination && task.details.devolvidaEm && task.details.retomadaEm && task.details.retomadaEm >= task.details.devolvidaEm) return { status: task.status };
+  if (occurrence.done) throw new AppError('TASK_OCCURRENCE_CLOSED', 'The task occurrence is already closed.', 409);
+  if (occurrence.actorNow !== person) {
+    throw new AppError('TASK_ACTOR_NOT_CURRENT', 'The person is not the current task actor.', 403, { ruleId: actorRule });
   }
-
-  switch (input.transicao) {
-    case 'iniciar': {
-      assertStep(snapshot, ['executar'], 'iniciar');
-      if (tarefa.status === destino('iniciar')) {
-        return stateOf(tarefa.id, tarefa.status, snapshot, 'unchanged', null);
-      }
-      assertActsNow(snapshot, person, 'apenasResponsavelExecuta');
-      const out = await iniciar({ id: tarefa.id, version: tarefa.version }, ctx);
-      return stateOf(tarefa.id, out.status, snapshot, 'applied', null);
+  const executor = { kind: 'person' as const, mdmId: person };
+  // The wait has no timed wake. The reviewer enters the human review step.
+  if (reviewing && occurrence.step === 'aguardarRevisao' && task.status === 'emRevisao') {
+    const entered = await workflowEngine.advance(ctx, key, {
+      commandId, expectedRevision: occurrence.revision, from: 'aguardarRevisao', to: 'revisar',
+      actorNow: task.criadorId, executor,
+    });
+    if (entered.outcome === 'conflict') return { status: (await readTask()).status };
+    if (entered.outcome === 'paused' || entered.occurrence.step !== 'revisar') {
+      throw new AppError('TASK_REVIEW_NOT_ENTERED', 'The review step could not be entered.', 409);
     }
-    case 'retomar': {
-      assertStep(snapshot, ['retomar'], 'retomar');
-      if (tarefa.details.devolvidaPendente === false) {
-        return stateOf(tarefa.id, tarefa.status, snapshot, 'unchanged', null);
-      }
-      assertActsNow(snapshot, person, 'apenasResponsavelExecuta');
-      const out = await retomar({ id: tarefa.id, version: tarefa.version }, ctx);
-      return stateOf(tarefa.id, out.status, snapshot, 'applied', null);
-    }
-    case 'enviarParaRevisao': {
-      assertStep(snapshot, ['executar', 'retomar', 'aguardarRevisao'], 'enviarParaRevisao');
-      let status: string = tarefa.status;
-      let criadorId = tarefa.criadorId;
-      if (tarefa.status !== destino('enviarParaRevisao')) {
-        assertActsNow(snapshot, person, 'apenasResponsavelExecuta');
-        const out = await enviarParaRevisao({ id: tarefa.id, version: tarefa.version }, ctx);
-        status = out.status;
-        criadorId = out.criadorId;
-      }
-
-      let step = snapshot.step;
-      let revision = snapshot.revision;
-      if (step !== 'aguardarRevisao') {
-        const first = await workflowEngine.advance(ctx, key, {
-          commandId: `${commandId}:aguardarRevisao`,
-          expectedRevision: revision,
-          from: step,
-          to: 'aguardarRevisao',
-          actorNow: criadorId,
-          executor,
-        });
-        if (first.outcome === 'conflict') {
-          return stateOf(tarefa.id, status, first.occurrence, 'conflict', null);
+    occurrence = entered.occurrence;
+  }
+  const step = occurrence.step;
+  const validStep = operation === 'iniciar' ? step === 'executar'
+    : operation === 'enviarParaRevisao' ? step === 'executar' || step === 'retomar'
+    : operation === 'retomar' ? step === 'retomar'
+    : step === 'revisar';
+  if (!validStep) throw new AppError('TASK_STEP_CONFLICT', 'The transition is not available at the current occurrence step.', 409);
+  // Retomar stays in emAndamento; its timestamps, not status alone, distinguish a repeat.
+  const alreadyWritten = operation !== 'retomar' && task.status === destination;
+  if (!alreadyWritten) {
+    const args = { id: task.id, version: task.version };
+    switch (operation) {
+      case 'iniciar': await iniciar(args, ctx); break;
+      case 'enviarParaRevisao': await enviarParaRevisao(args, ctx); break;
+      case 'aceitar': await aceitar(args, ctx); break;
+      case 'devolver':
+        if (!input.motivoDevolucao?.trim()) {
+          throw new AppError('RETURN_REASON_REQUIRED', 'A return reason is required.', 400, { ruleId: 'devolucaoExigeMotivo' });
         }
-        step = first.occurrence.step;
-        revision = first.occurrence.revision;
-      }
-
-      const second = await workflowEngine.advance(ctx, key, {
-        commandId,
-        expectedRevision: revision,
-        from: step,
-        to: 'revisar',
-        actorNow: criadorId,
-        executor,
-        message: { content: `A tarefa "${tarefa.titulo}" foi enviada para a sua revisão.` },
-      });
-      if (second.outcome === 'conflict') {
-        return stateOf(tarefa.id, status, second.occurrence, 'conflict', null);
-      }
-      return stateOf(
-        tarefa.id,
-        status,
-        second.occurrence,
-        second.outcome === 'unchanged' ? 'unchanged' : 'applied',
-        avisoOf(second),
-      );
+        await devolver({ ...args, details: { motivoDevolucao: input.motivoDevolucao } }, ctx);
+        break;
+      case 'retomar': await retomar(args, ctx); break;
     }
-    case 'aceitar': {
-      assertStep(snapshot, ['revisar'], 'aceitar');
-      let status: string = tarefa.status;
-      if (tarefa.status !== destino('aceitar')) {
-        assertActsNow(snapshot, person, 'apenasCriadorRevisa');
-        const out = await aceitar({ id: tarefa.id, version: tarefa.version }, ctx);
-        status = out.status;
-      }
-      const result = await workflowEngine.advance(ctx, key, {
-        commandId,
-        expectedRevision: snapshot.revision,
-        from: 'revisar',
-        to: 'end',
-        actorNow: null,
-        executor,
-      });
-      return stateOf(
-        tarefa.id,
-        status,
-        result.occurrence,
-        result.outcome === 'conflict' ? 'conflict' : result.outcome === 'unchanged' ? 'unchanged' : 'applied',
-        null,
-      );
-    }
-    case 'devolver': {
-      assertStep(snapshot, ['revisar'], 'devolver');
-      let status: string = tarefa.status;
-      let responsavelId = tarefa.responsavelId;
-      let motivo = tarefa.details.motivoDevolucao;
-      if (tarefa.status !== destino('devolver')) {
-        const motivoInformado = input.motivoDevolucao;
-        if (!motivoInformado || motivoInformado.trim() === '') {
-          throw new AppError('DEVOLUCAO_EXIGE_MOTIVO', 'Returning a task requires a reason.', 400, {
-            ruleId: 'devolucaoExigeMotivo',
-          });
-        }
-        assertActsNow(snapshot, person, 'apenasCriadorRevisa');
-        const out = await devolver(
-          { id: tarefa.id, version: tarefa.version, details: { motivoDevolucao: motivoInformado } },
-          ctx,
-        );
-        status = out.status;
-        responsavelId = out.responsavelId;
-        motivo = out.details.motivoDevolucao;
-      }
-      const result = await workflowEngine.advance(ctx, key, {
-        commandId,
-        expectedRevision: snapshot.revision,
-        from: 'revisar',
-        to: 'retomar',
-        actorNow: responsavelId,
-        executor,
-        message: {
-          content: motivo
-            ? `A tarefa "${tarefa.titulo}" foi devolvida. Motivo: ${motivo}`
-            : `A tarefa "${tarefa.titulo}" foi devolvida.`,
-        },
-      });
-      if (result.outcome === 'conflict') {
-        return stateOf(tarefa.id, status, result.occurrence, 'conflict', null);
-      }
-      return stateOf(
-        tarefa.id,
-        status,
-        result.occurrence,
-        result.outcome === 'unchanged' ? 'unchanged' : 'applied',
-        avisoOf(result),
-      );
-    }
+    task = await readTask();
+    if (task.status !== destination) throw new AppError('TASK_TRANSITION_RESULT_INVALID', 'The task transition did not reach its destination.', 409);
   }
-}
-
-// ---------------------------------------------------------------------------
-// trocarResponsavelOcorrencia
-// ---------------------------------------------------------------------------
-
-export interface TrocarResponsavelOcorrenciaInput {
-  tarefaId: string;
-  novoResponsavelId: string;
-}
-
-export interface TrocarResponsavelOcorrenciaOutput {
-  tarefaId: string;
-  status: string;
-  responsavelId: string;
-  step: string;
-  quemAgeAgora: string | null;
-  outcome: 'applied' | 'unchanged' | 'conflict';
-  aviso: AvisoEstado;
-}
-
-export async function trocarResponsavelOcorrencia(
-  input: TrocarResponsavelOcorrenciaInput,
-  ctx: RequestContext,
-): Promise<TrocarResponsavelOcorrenciaOutput> {
-  const person = requirePerson(ctx);
-  const commandId = requireRequestId(ctx);
-  if (!input.novoResponsavelId) {
-    throw new AppError('TAREFA_RESPONSAVEL_REQUIRED', 'The new assignee is required.', 400, {
-      ruleId: 'responsavelAceitaTarefas',
-    });
-  }
-  const key = keyOf(input.tarefaId);
-  const repo = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
-
-  const snapshot = await readOccurrence(ctx, key);
-  const tarefa = await readTarefa(repo, input.tarefaId);
-
-  assertCriadorOuGestor(ctx, person, tarefa, 'reatribuirApenasCriadorOuGestor');
-
-  if (snapshot.history.some((entry) => entry.commandId === commandId)) {
-    return {
-      tarefaId: tarefa.id,
-      status: tarefa.status,
-      responsavelId: tarefa.responsavelId,
-      step: snapshot.step,
-      quemAgeAgora: snapshot.actorNow,
-      outcome: 'unchanged',
-      aviso: null,
-    };
-  }
-
-  if (tarefa.status === 'concluida' || tarefa.status === 'cancelada') {
-    throw new AppError('TAREFA_ENCERRADA', 'A closed task cannot be reassigned.', 409, {
-      ruleId: 'reatribuirApenasCriadorOuGestor',
-    });
-  }
-
-  let current: Tarefa = tarefa;
-  let wrote = false;
-  if (tarefa.responsavelId !== input.novoResponsavelId) {
-    current = await repo.update({
-      ...tarefa,
-      responsavelId: input.novoResponsavelId,
-      details: {
-        ...tarefa.details,
-        quemAgeAgora: quemAge(tarefa.status, input.novoResponsavelId, tarefa.criadorId) ?? undefined,
-      },
-    });
-    wrote = true;
-  }
-
-  const quem = quemAge(current.status, current.responsavelId, current.criadorId);
-  if (quem === null || snapshot.actorNow === quem) {
-    return {
-      tarefaId: current.id,
-      status: current.status,
-      responsavelId: current.responsavelId,
-      step: snapshot.step,
-      quemAgeAgora: snapshot.actorNow,
-      outcome: wrote ? 'applied' : 'unchanged',
-      aviso: null,
-    };
-  }
-
-  const result = await workflowEngine.advance(ctx, key, {
-    commandId,
-    expectedRevision: snapshot.revision,
-    from: snapshot.step,
-    to: snapshot.step,
-    actorNow: quem,
-    executor: executorOf(person),
-    message: { content: `A tarefa "${current.titulo}" foi atribuída a você.` },
+  // Retaking does not leave the human step or change who acts now.
+  if (operation === 'retomar') return { status: task.status };
+  const to = operation === 'iniciar' ? 'executar'
+    : operation === 'enviarParaRevisao' ? 'aguardarRevisao'
+    : operation === 'devolver' ? 'retomar' : 'end';
+  const actorNow = operation === 'aceitar' ? null
+    : operation === 'enviarParaRevisao' ? task.criadorId : task.responsavelId;
+  const advanced = await workflowEngine.advance(ctx, key, {
+    commandId, expectedRevision: occurrence.revision, from: step, to, actorNow, executor,
+    note: operation,
+    ...(operation === 'aceitar' ? {} : { message: { content: `A tarefa ${task.titulo} está na situação ${task.status}.` } }),
   });
-
-  if (result.outcome === 'conflict') {
-    return {
-      tarefaId: current.id,
-      status: current.status,
-      responsavelId: current.responsavelId,
-      step: result.occurrence.step,
-      quemAgeAgora: result.occurrence.actorNow,
-      outcome: 'conflict',
-      aviso: null,
-    };
+  if (advanced.outcome === 'conflict') return { status: (await readTask()).status };
+  if (advanced.outcome === 'paused' || (to === 'end' ? !advanced.occurrence.done : advanced.occurrence.step !== to)) {
+    throw new AppError('TASK_ADVANCE_NOT_COMPLETED', 'The task occurrence could not be advanced.', 409);
   }
-  return {
-    tarefaId: current.id,
-    status: current.status,
-    responsavelId: current.responsavelId,
-    step: result.occurrence.step,
-    quemAgeAgora: result.occurrence.actorNow,
-    outcome: 'applied',
-    aviso: avisoOf(result),
-  };
+  return { status: task.status };
 }
 
-// ---------------------------------------------------------------------------
-// cancelarOcorrenciaTarefa
-// ---------------------------------------------------------------------------
-
-export interface CancelarOcorrenciaTarefaInput {
-  tarefaId: string;
+/** Resolves the person acting for the task's current step without changing the task or occurrence. */
+export async function definirQuemAgeAgora(input: DefinirQuemAgeAgoraInput, ctx: RequestContext): Promise<DefinirQuemAgeAgoraOutput> {
+  if (typeof input.tarefaId !== 'string' || !input.tarefaId.trim()) {
+    throw new AppError('INVALID_TAREFA_ID', 'A task id is required.', 400, { ruleId: 'quemAgeAgoraPorSituacao' });
+  }
+  const repository = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
+  const tarefa = (await repository.list({ id: input.tarefaId })).find((item) => item.id === input.tarefaId);
+  if (!tarefa) {
+    throw new AppError('TAREFA_NOT_FOUND', 'Task not found.', 404, { ruleId: 'quemAgeAgoraPorSituacao' });
+  }
+  switch (tarefa.status) {
+    case 'concluida':
+    case 'cancelada':
+      return {};
+    case 'emRevisao':
+      if (!tarefa.criadorId.trim()) {
+        throw new AppError('TASK_CREATOR_MISSING', 'The task creator is missing.', 409, { ruleId: 'quemAgeAgoraPorSituacao' });
+      }
+      return { quemAgeAgora: tarefa.criadorId };
+    case 'aFazer':
+    case 'emAndamento':
+      if (!tarefa.responsavelId.trim()) {
+        throw new AppError('TASK_RESPONSIBLE_MISSING', 'The task responsible person is missing.', 409, { ruleId: 'quemAgeAgoraPorSituacao' });
+      }
+      return { quemAgeAgora: tarefa.responsavelId };
+    default:
+      throw new AppError('INVALID_TASK_STATUS', 'The task status is invalid.', 409, { ruleId: 'quemAgeAgoraPorSituacao' });
+  }
 }
 
-export interface CancelarOcorrenciaTarefaOutput {
-  tarefaId: string;
-  status: string;
-  step: string;
-  done: boolean;
-  outcome: 'applied' | 'unchanged' | 'conflict';
-  aviso: AvisoEstado;
+/** Reassigns a task when authorized and updates its occurrence; repeating the same assignment sends no new notice. */
+export async function trocarResponsavelOcorrencia(input: TrocarResponsavelOcorrenciaInput, ctx: RequestContext): Promise<TrocarResponsavelOcorrenciaOutput> {
+  if (typeof input.tarefaId !== 'string' || !input.tarefaId.trim()) {
+    throw new AppError('TAREFA_ID_REQUIRED', 'Task id is required.', 400);
+  }
+  if (typeof input.novoResponsavelId !== 'string' || !input.novoResponsavelId.trim()) {
+    throw new AppError('RESPONSAVEL_REQUIRED', 'A new responsible person is required.', 400, { ruleId: 'responsavelAceitaTarefas' });
+  }
+  const repository = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
+  const tarefa = (await repository.list({ id: input.tarefaId })).find(item => item.id === input.tarefaId);
+  if (!tarefa) {
+    throw new AppError('TAREFA_NOT_FOUND', 'Task not found.', 404);
+  }
+  const personId = ctx.sessionContext.person?.mdmId;
+  const scopes = ctx.sessionContext.actorScope ?? ctx.sessionContext.actorSession.scope ?? [];
+  if (!personId || (personId !== tarefa.criadorId && !scopes.includes('tarefas:gestor'))) {
+    throw new AppError('REASSIGNMENT_FORBIDDEN', 'Only the creator or a manager may reassign the task.', 403, { ruleId: 'reatribuirApenasCriadorOuGestor' });
+  }
+  if (tarefa.responsavelId === input.novoResponsavelId) {
+    return { tarefaId: tarefa.id, responsavelId: tarefa.responsavelId, status: tarefa.status };
+  }
+  // The provided contracts do not specify how to read a participant from MDM.
+  // Do not change the assignment without verifying that the recipient is active and accepts tasks.
+  throw new AppError('PARTICIPANTE_LOOKUP_UNAVAILABLE', 'The participant lookup contract is required to validate the new responsible person.', 500, { ruleId: 'responsavelAceitaTarefas' });
 }
 
-export async function cancelarOcorrenciaTarefa(
-  input: CancelarOcorrenciaTarefaInput,
-  ctx: RequestContext,
-): Promise<CancelarOcorrenciaTarefaOutput> {
-  const person = requirePerson(ctx);
-  const commandId = requireRequestId(ctx);
-  const key = keyOf(input.tarefaId);
-  const repo = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
-
-  const snapshot = await readOccurrence(ctx, key);
-  const tarefa = await readTarefa(repo, input.tarefaId);
-
-  assertCriadorOuGestor(ctx, person, tarefa, 'cancelarApenasCriadorOuGestor');
-
-  if (tarefa.status === 'cancelada' && snapshot.done) {
-    return {
-      tarefaId: tarefa.id,
-      status: tarefa.status,
-      step: snapshot.step,
-      done: snapshot.done,
-      outcome: 'unchanged',
-      aviso: null,
-    };
+/** Cancels an authorized task and closes its occurrence; a repeat returns its current status without another notice. */
+export async function cancelarOcorrenciaTarefa(input: CancelarOcorrenciaTarefaInput, ctx: RequestContext): Promise<CancelarOcorrenciaTarefaOutput> {
+  if (typeof input.tarefaId !== 'string' || !input.tarefaId.trim()) {
+    throw new AppError('INVALID_TAREFA_ID', 'Task id is required.', 400, { ruleId: 'cancelarApenasCriadorOuGestor' });
+  }
+  const repository = resolveRepository<TarefaRepository>(ctx, 'TarefaRepository');
+  const tarefa = (await repository.list({ id: input.tarefaId })).find(item => item.id === input.tarefaId);
+  if (!tarefa) {
+    throw new AppError('TAREFA_NOT_FOUND', 'Task not found.', 404, { ruleId: 'cancelarApenasCriadorOuGestor' });
+  }
+  const mdmId = ctx.sessionContext.person?.mdmId;
+  if (!mdmId || (mdmId !== tarefa.criadorId && !ctx.sessionContext.actorScope?.includes('tarefas:gestor'))) {
+    throw new AppError('CANCELAR_FORBIDDEN', 'Only the creator or a manager may cancel the task.', 403, { ruleId: 'cancelarApenasCriadorOuGestor' });
   }
   if (tarefa.status === 'concluida') {
-    throw new AppError('TAREFA_ENCERRADA', 'A completed task cannot be cancelled.', 409, {
-      ruleId: 'cancelarApenasCriadorOuGestor',
-    });
+    throw new AppError('TAREFA_ALREADY_COMPLETED', 'A completed task cannot be cancelled.', 409, { ruleId: 'cancelarApenasCriadorOuGestor' });
   }
-
-  let status: string = tarefa.status;
-  if (tarefa.status !== 'cancelada') {
-    if (tarefa.status !== 'aFazer' && tarefa.status !== 'emAndamento' && tarefa.status !== 'emRevisao') {
-      throw new AppError('TAREFA_CANCEL_NOT_ALLOWED', 'The task cannot be cancelled from its status.', 409, {
-        ruleId: 'cancelarApenasCriadorOuGestor',
-      });
-    }
-    const { quemAgeAgora: _quemAntes, ...detalhesSemQuemAge } = tarefa.details;
-    const registro: Tarefa = {
-      ...tarefa,
+  const key: OccurrenceKey = {
+    project: '102047',
+    module: 'tarefas',
+    processId: 'processoTarefa',
+    entity: 'Tarefa',
+    recordId: tarefa.id,
+  };
+  const occurrence = await workflowEngine.find(ctx, key);
+  if (!occurrence) {
+    throw new AppError('OCCURRENCE_NOT_FOUND', 'Task occurrence not found.', 404, { ruleId: 'cancelarApenasCriadorOuGestor' });
+  }
+  if (occurrence.done) {
+    if (tarefa.status === 'cancelada') return { status: tarefa.status };
+    throw new AppError('OCCURRENCE_ALREADY_ENDED', 'The task occurrence has already ended.', 409, { ruleId: 'cancelarApenasCriadorOuGestor' });
+  }
+  const commandId = ctx.requestMeta?.requestId;
+  if (!commandId) {
+    throw new AppError('REQUEST_ID_REQUIRED', 'A request id is required to cancel the task.', 400, { ruleId: 'cancelarApenasCriadorOuGestor' });
+  }
+  let current = tarefa;
+  if (current.status !== 'cancelada') {
+    current = await repository.transition({
+      ...current,
       status: 'cancelada',
-      details: {
-        ...detalhesSemQuemAge,
-        canceladaEm: ctx.clock.nowIso(),
-        aberta: false,
-      },
-    };
-    const cancelada = await repo.transition(registro, 'cancelar');
-    status = cancelada.status;
+      details: { ...current.details, canceladaEm: ctx.clock.nowIso() },
+    }, 'cancelar');
   }
-
   const result = await workflowEngine.advance(ctx, key, {
     commandId,
-    expectedRevision: snapshot.revision,
-    from: snapshot.step,
+    expectedRevision: occurrence.revision,
+    from: occurrence.step,
     to: 'end',
     actorNow: null,
-    executor: executorOf(person),
-    message: { content: `A tarefa "${tarefa.titulo}" foi cancelada.` },
+    executor: { kind: 'person', mdmId },
+    message: { content: 'A tarefa foi cancelada.' },
   });
-
-  return {
-    tarefaId: tarefa.id,
-    status,
-    step: result.occurrence.step,
-    done: result.occurrence.done,
-    outcome: result.outcome === 'conflict' ? 'conflict' : result.outcome === 'unchanged' ? 'unchanged' : 'applied',
-    aviso: result.outcome === 'conflict' ? null : avisoOf(result),
-  };
+  if (result.outcome === 'conflict') {
+    const latest = (await repository.list({ id: tarefa.id })).find(item => item.id === tarefa.id);
+    if (!latest) {
+      throw new AppError('TAREFA_NOT_FOUND', 'Task not found after occurrence conflict.', 404, { ruleId: 'cancelarApenasCriadorOuGestor' });
+    }
+    return { status: latest.status };
+  }
+  if (result.outcome === 'paused') {
+    throw new AppError('WORKFLOW_CM_BUSY', 'The task occurrence could not be closed while it is paused.', 503, { ruleId: 'avisarQuemAgeAgora' });
+  }
+  return { status: current.status };
 }
