@@ -1,0 +1,64 @@
+/// <mls fileReference="_102047_/l4/slack/ontology/CmAgent.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackEntityCmAgent = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "slack",
+  "entityId": "CmAgent",
+  "title": "Collab-Messages Agent",
+  "description": "An organization agent read through collab-messages and selectable as the bot’s answering agent; the Slack module neither owns the agent nor configures what it can do.",
+  "displayField": "name",
+  "relationships": {
+    "botsUsingAgent": {
+      "relationshipId": "botAnsweringAgent",
+      "to": "SlackBot",
+      "via": "SlackBot.answeringAgentId",
+      "cardinality": "1:N",
+      "title": "Bots using this agent",
+      "description": "Each registered bot references its selected answering agent in Collab-Messages.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    },
+    "auditRecordsForAgent": {
+      "relationshipId": "auditAgent",
+      "to": "MessageAudit",
+      "via": "MessageAudit.agentId",
+      "cardinality": "1:N",
+      "title": "Message audit records for this agent",
+      "description": "When the agent is known, the audit references the agent associated with the message, even if the bot later switches agents.",
+      "mode": "fk",
+      "direction": "to"
+    }
+  },
+  "capabilities": {},
+  "rules": [
+    "cmAgentReadOnly",
+    "cmAgentOrganizationScope"
+  ],
+  "kind": "external",
+  "connectionId": "cm",
+  "record": {
+    "fields": {
+      "name": {
+        "type": "string",
+        "required": true,
+        "of": "Address",
+        "title": "Agent name",
+        "description": "The display name supplied by Collab-Messages, shown when the company admin selects or views the bot’s answering agent."
+      },
+      "id": {
+        "type": "string",
+        "required": true,
+        "of": "Address",
+        "title": "Collab-messages agent identifier",
+        "description": "The agent's identifier supplied by collab-messages alongside its name. The Slack module reads this identifier and does not assign or change it."
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type SlackEntityCmAgentType = typeof slackEntityCmAgent;
+
+export default slackEntityCmAgent;

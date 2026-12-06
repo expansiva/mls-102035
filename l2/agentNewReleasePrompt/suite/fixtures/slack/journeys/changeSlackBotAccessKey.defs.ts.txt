@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/changeSlackBotAccessKey.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const changeSlackBotAccessKeyJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "changeSlackBotAccessKey",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Change the Slack Access Key",
+    "goal": "Replace the Slack access key without displacing the current key if the replacement fails verification.",
+    "icon": "key-round",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBotForKeyChange",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Registered Bot",
+        "description": "Use the bot already in view or open the registered bot whose access key will change.",
+        "icon": "search"
+      },
+      {
+        "stepId": "confirmAccessKeyChange",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "update",
+        "title": "Confirm Access Key Change",
+        "description": "Enter the new Slack access key and confirm after the warning that an incorrect key can stop the bot, with replacement occurring only after Slack verifies the new key.",
+        "icon": "key-round"
+      },
+      {
+        "stepId": "reviewKeyCheckResult",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Review Key Check Result",
+        "description": "Review the result and, if the check failed, the reason the current key was retained.",
+        "icon": "clipboard-check"
+      }
+    ],
+    "outcome": {
+      "statement": "The replacement key is saved only if Slack verifies it; otherwise the current key is kept.",
+      "evidence": [
+        "A successful result confirms the key was replaced, and the saved key is shown only in masked form.",
+        "A failed result shows the reason and confirms that the key was not changed."
+      ]
+    }
+  },
+  "businessHash": "sha256:6a91d7702112a6c8b096ca0f6653ad6c758e172d6d6c8e5da871451618f27b16"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ChangeSlackBotAccessKeyJourneyType = typeof changeSlackBotAccessKeyJourney;
+
+export default changeSlackBotAccessKeyJourney;

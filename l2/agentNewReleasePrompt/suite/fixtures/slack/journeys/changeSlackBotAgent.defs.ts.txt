@@ -1,0 +1,55 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/changeSlackBotAgent.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const changeSlackBotAgentJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "changeSlackBotAgent",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Change the Answering Agent",
+    "goal": "Change which collab-messages agent answers the bot’s conversations.",
+    "icon": "bot",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBotForAgentChange",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Registered Bot",
+        "description": "Use the bot already in view or open the registered bot whose answering agent will change.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewBotConversations",
+        "kind": "inspect",
+        "entity": "SlackConversation",
+        "title": "Review Bot Conversations",
+        "description": "Review the conversations associated with the bot before changing its answering agent.",
+        "icon": "messages-square"
+      },
+      {
+        "stepId": "changeAnsweringAgent",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "update",
+        "title": "Change Answering Agent",
+        "description": "Select the replacement agent from the organization’s collab-messages agents and save it on the bot.",
+        "icon": "bot"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot uses the newly selected agent when delivering messages to collab-messages.",
+      "evidence": [
+        "The bot shows the selected agent as its answering agent."
+      ]
+    }
+  },
+  "businessHash": "sha256:88e1607913f390aca0bda51f60fa5c9a8b27b3ce9a0cff3c391f60b9be50e441"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ChangeSlackBotAgentJourneyType = typeof changeSlackBotAgentJourney;
+
+export default changeSlackBotAgentJourney;

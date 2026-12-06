@@ -1,0 +1,47 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/reviewSlackMessageAudit.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reviewSlackMessageAuditJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reviewSlackMessageAudit",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Review the Message Audit",
+    "goal": "Find and review what happened to Slack messages and refused attempts within the audit retention period.",
+    "icon": "history",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "filterMessageAudit",
+        "kind": "locate",
+        "entity": "MessageAudit",
+        "title": "Filter Message Audit",
+        "description": "Only the company admin can filter the audit using any combination of period, conversation, direction, and result. Select a conversation by its Slack display name or identification label, without showing technical identifiers or the opaque conversation reference.",
+        "icon": "list-filter"
+      },
+      {
+        "stepId": "reviewMessageResults",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Review Message Results",
+        "description": "Only the company admin can review matching records. Show the bot and answering agent by name and the conversation by its Slack display name or identification label, where available for the recorded attempt. Keep message context, available text, and delivery results visible, including reasons for refusals or failures. Do not display technical identifiers or the opaque conversation reference.",
+        "icon": "file-text"
+      }
+    ],
+    "outcome": {
+      "statement": "The admin can trace incoming and outgoing messages and refused attempts retained for 90 days.",
+      "evidence": [
+        "The audit lists retained records matching the selected filters.",
+        "A matching record shows whether the message was delivered, refused, or failed, with the reason for a refusal or failure."
+      ]
+    }
+  },
+  "businessHash": "sha256:902902da6f93f8030fd69cbfabdc2cfc61e23f6ec28853a6ec6bc26d5b28e402"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReviewSlackMessageAuditJourneyType = typeof reviewSlackMessageAuditJourney;
+
+export default reviewSlackMessageAuditJourney;

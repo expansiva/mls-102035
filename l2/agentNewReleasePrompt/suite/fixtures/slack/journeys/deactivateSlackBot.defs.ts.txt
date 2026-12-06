@@ -1,0 +1,65 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/deactivateSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const deactivateSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "deactivateSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Deactivate the Bot",
+    "goal": "Retire the bot without deleting it or losing access to its conversations and retained audit records.",
+    "icon": "archive",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBotToDeactivate",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Bot to Retire",
+        "description": "Use the bot already in view or open the company’s bot to be retired.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewConversationsBeforeDeactivation",
+        "kind": "inspect",
+        "entity": "SlackConversation",
+        "title": "Review Bot Conversations",
+        "description": "Review the conversations associated with the bot before deactivating it.",
+        "icon": "messages-square"
+      },
+      {
+        "stepId": "reviewAuditBeforeDeactivation",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Review Bot Audit",
+        "description": "Review the bot’s retained audit records before deactivating it.",
+        "icon": "history"
+      },
+      {
+        "stepId": "deactivateBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "transition",
+        "transitionRef": "deactivate",
+        "title": "Deactivate the Bot",
+        "description": "Deactivate the bot so it stops carrying messages without deleting the bot or its conversations.",
+        "icon": "archive"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot is retired from message delivery, and its conversations and retained audit remain available.",
+      "evidence": [
+        "The bot shows Deactivated.",
+        "Its conversations and audit records within the 90-day retention period can still be read."
+      ]
+    }
+  },
+  "businessHash": "sha256:0b4e8eccbe3a7496a19544e029409ff644dcd9b126c98ad590ee0ebdebe7e69d"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type DeactivateSlackBotJourneyType = typeof deactivateSlackBotJourney;
+
+export default deactivateSlackBotJourney;

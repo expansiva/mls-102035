@@ -9,7 +9,8 @@
   "compras": "HEAD of mls-102047 (2193dbf1); last commit of the module 8e512f8d; working tree clean",
   "controleEstoque": "HEAD of mls-102047 = 31ed0a1f (l4_p4_289b: movementType is filled by the person again); last commit of the module 31ed0a1f; extracted with git show and checked blob by blob with git hash-object. NOT the state of 8521732c (which had filledBy system and no maps row for movementType)",
   "inscricaoEvento_pre293": "mls-102047 at 2193dbf1^ (8521732c, the state l4_p4_293 ran against: processes is []), extracted with git show and checked blob by blob with git hash-object; it differs from inscricaoEvento only in workflows.defs.ts",
-  "controleEstoque_pre289": "mls-102047 at 8521732c^ (the parent of the l4_p4_289 promotion, the state the 289 request ran against), extracted with git show and checked blob by blob with git hash-object; it differs from controleEstoque only in integration.defs.ts and ontology/StockMovement.defs.ts"
+  "controleEstoque_pre289": "mls-102047 at 8521732c^ (the parent of the l4_p4_289 promotion, the state the 289 request ran against), extracted with git show and checked blob by blob with git hash-object; it differs from controleEstoque only in integration.defs.ts and ontology/StockMovement.defs.ts",
+  "slack": "sourceCommit 8c1b8b0e: mls-102047 at 8c1b8b0e (the base of round 15 of l4_p4_211, order 3a, which the replay recorded; not HEAD), extracted with git show and checked blob by blob with git hash-object; pipeline/, pool/ and tobe/ not copied. Case 20 of the suite (l4_p4_304)"
  },
  "modules": {
   "compras": {
@@ -116,6 +117,30 @@
    "ontology/index.defs.ts": "1be810dbc244edadb44e7c5bc009c9c4",
    "rules.defs.ts": "7fbdc003f0885e3c15cb7ffebcbf4344",
    "workflows.defs.ts": "b5621633ebf99479fb1c5ce0bd81db34"
+  },
+  "slack": {
+   "access.defs.ts": "7970029326446bccdbfd2cb3f1695e72",
+   "integration.defs.ts": "6727de491b6a2ec8c603dc1e49783301",
+   "journeys/activateSlackBot.defs.ts": "5fec7da03d2ef34358e0a9ad548d8644",
+   "journeys/blockSlackConversation.defs.ts": "2097dfd3495d07520e849e4944853b34",
+   "journeys/changeSlackBotAccessKey.defs.ts": "e219eeb7017d3a250f6238c5cf0cc451",
+   "journeys/changeSlackBotAgent.defs.ts": "b6b2b1b9ae53de6218a36d10c4722741",
+   "journeys/deactivateSlackBot.defs.ts": "ec5807dcfc9a4c18cce2771e7007ac34",
+   "journeys/index.defs.ts": "495a545fcf2d2158c20752632228083b",
+   "journeys/pauseSlackBot.defs.ts": "8cbdb1f462ae6900f9780100e4cf721b",
+   "journeys/registerSlackBot.defs.ts": "1eec5403bcdc334d03cdd1cdf3a942e0",
+   "journeys/resumeSlackBot.defs.ts": "b5f58b337f3bf8c0522b34ea87c91aca",
+   "journeys/reviewSlackMessageAudit.defs.ts": "1711767e7df7fd4eef4de649acf0777f",
+   "journeys/unblockSlackConversation.defs.ts": "373ffe3c85704f4b39058bb551a8f32d",
+   "journeys/viewSlackConversations.defs.ts": "357e6d0b88b8e2cfbe92e0dd14520b2e",
+   "module.defs.ts": "037f1b93864ef2b9bce0073786aeafa9",
+   "ontology/CmAgent.defs.ts": "0a68e848f985286f27171cb0f1f1e377",
+   "ontology/MessageAudit.defs.ts": "ba2c209c26ca824d7ae518af5554dab0",
+   "ontology/SlackBot.defs.ts": "4f66103f0b7c79104ead1c730439d811",
+   "ontology/SlackConversation.defs.ts": "c3b3b8e6e34cb08e7696b0d8ec6e7f7e",
+   "ontology/index.defs.ts": "d5a95b91b06cdbe7b4f363afb5d651a1",
+   "rules.defs.ts": "ca3c81501db4a3ab5d0298263676c111",
+   "workflows.defs.ts": "cc7d9d3c02db5e44cfb24c7ba89c0a08"
   },
   "tarefas": {
    "access.defs.ts": "197f478df1a20eb7141484d1a803bf56",

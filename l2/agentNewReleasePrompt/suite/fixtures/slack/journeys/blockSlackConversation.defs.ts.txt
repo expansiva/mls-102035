@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/blockSlackConversation.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const blockSlackConversationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "blockSlackConversation",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Block a Conversation",
+    "goal": "Stop message delivery in a single conversation and record why.",
+    "icon": "ban",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findConversationToBlock",
+        "kind": "locate",
+        "entity": "SlackConversation",
+        "title": "Find Open Conversation",
+        "description": "Use the open conversation already in view or find it in the conversation list.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewConversationMessages",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Review Recent Conversation Messages",
+        "description": "Review the conversation’s latest messages in the audit before blocking it.",
+        "icon": "history"
+      },
+      {
+        "stepId": "blockConversation",
+        "kind": "act",
+        "entity": "SlackConversation",
+        "effect": "transition",
+        "transitionRef": "block",
+        "title": "Block the Conversation",
+        "description": "Enter the reason and block the conversation, recording who blocked it and when.",
+        "icon": "ban"
+      }
+    ],
+    "outcome": {
+      "statement": "The conversation no longer carries incoming or outgoing messages while it is blocked.",
+      "evidence": [
+        "The conversation shows Blocked.",
+        "The block details show who blocked it, when, and why."
+      ]
+    }
+  },
+  "businessHash": "sha256:b2a26670f8a1201b85dd3209eded4b0e63d1185dcf083e5667fe2aa6559dc128"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type BlockSlackConversationJourneyType = typeof blockSlackConversationJourney;
+
+export default blockSlackConversationJourney;
