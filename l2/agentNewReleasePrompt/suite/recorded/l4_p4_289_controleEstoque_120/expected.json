@@ -1,0 +1,21 @@
+{
+  "round": 120,
+  "module": "controleEstoque",
+  "edits": [],
+  "gates": [],
+  "raw": {
+    "phase": "edit",
+    "verdict": "accepted",
+    "producedFiles": [
+      "integration"
+    ],
+    "recordedMessage": "expected does not match the current value at /inbound/0/entityEffects. See l4/controleEstoque/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "gate": {
+      "action": "write",
+      "fresh": []
+    }
+  },
+  "flow": "raw edit: accepted",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

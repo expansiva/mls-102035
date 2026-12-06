@@ -1,0 +1,17 @@
+{
+  "round": 12,
+  "module": "slack",
+  "edits": [],
+  "gates": [],
+  "raw": {
+    "phase": "triage",
+    "verdict": "accepted",
+    "producedFiles": [
+      "triage: valid=false artifacts="
+    ],
+    "recordedMessage": "Triage valid must be a boolean. See l4/slack/pipeline/newReleasePrompt-refused.json."
+  },
+  "flow": "raw triage: accepted",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

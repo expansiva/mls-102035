@@ -1,0 +1,38 @@
+{
+  "round": 122,
+  "module": "repoHost",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "integration.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "round": 128,
+  "module": "inscricaoEvento",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "workflows.defs.ts"
+    ],
+    "recordedFiles": [
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "round": 18,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "activateSlackBot"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "journeys/activateSlackBot.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "integration.defs.ts",
+      "journeys/activateSlackBot.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

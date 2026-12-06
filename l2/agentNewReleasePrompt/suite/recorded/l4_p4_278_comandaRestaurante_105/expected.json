@@ -1,0 +1,44 @@
+{
+  "round": 105,
+  "module": "comandaRestaurante",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "index",
+        "verMesasEAbrirComanda"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "",
+      "action": "repair",
+      "kind": "journeys",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "journeys",
+          "code": "NS5_JOURNEY_STEP_ENTITY",
+          "path": "journeys[5].business.steps[1].entity"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I2",
+          "path": "journeys.verMesasEAbrirComanda.steps[1]"
+        }
+      ]
+    }
+  ],
+  "raw": {
+    "phase": "repair",
+    "verdict": "accepted",
+    "recordedMessage": "Edit file verMesasEAbrirComanda is not a target. Allowed: index. Expected file: verMesasEAbrirComanda pointer: /business/steps/1/entity. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  "flow": "needs a repair of journeys",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

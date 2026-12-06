@@ -1,0 +1,84 @@
+{
+  "round": 39,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "MessageAudit"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "ontology",
+      "files": [
+        "MessageAudit"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "ontology",
+      "files": [
+        "MessageAudit"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair ontology",
+      "action": "repair",
+      "kind": "ontology",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "ontology",
+          "code": "NRP_GATE_FAILED",
+          "path": "ontology.MessageAudit.storage.uniqueKeys"
+        }
+      ]
+    },
+    {
+      "title": "Repair ontology",
+      "recordedNext": "Repair ontology",
+      "action": "repair",
+      "kind": "ontology",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "ontology",
+          "code": "NRP_GATE_FAILED",
+          "path": "ontology.MessageAudit.record.uniqueKeys"
+        }
+      ]
+    },
+    {
+      "title": "Repair ontology",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": [
+    "journeys/reviewSlackMessageAudit.defs.ts"
+  ],
+  "persist": {
+    "changed": [
+      "ontology/MessageAudit.defs.ts"
+    ],
+    "recordedFiles": [
+      "ontology/MessageAudit.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

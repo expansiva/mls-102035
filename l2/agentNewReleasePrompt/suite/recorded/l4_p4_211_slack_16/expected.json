@@ -1,0 +1,38 @@
+{
+  "round": 16,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "rules.defs.ts"
+    ],
+    "recordedFiles": [
+      "rules.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

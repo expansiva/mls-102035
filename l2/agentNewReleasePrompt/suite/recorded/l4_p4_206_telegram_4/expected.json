@@ -1,0 +1,61 @@
+{
+  "round": 4,
+  "module": "telegram",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "TelegramDeliveryStatus"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "ontology/TelegramDeliveryStatus.defs.ts",
+      "rules.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "integration.defs.ts",
+      "journeys/checkAndActivateBot.defs.ts",
+      "journeys/registerBot.defs.ts",
+      "journeys/reviewAudit.defs.ts",
+      "ontology/TelegramDeliveryStatus.defs.ts",
+      "rules.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

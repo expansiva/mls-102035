@@ -1,0 +1,28 @@
+{
+  "round": 67,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [],
+  "raw": {
+    "phase": "edit",
+    "verdict": "refused",
+    "message": "Edit operation expected is required (null when it does not apply). See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "expectedJson does not match the current value at /processes/1/tasks/0/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "converted": {
+      "phase": "edit",
+      "verdict": "refused",
+      "message": "expected does not match the current value at /processes/1/tasks/0/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+      "recordedMessage": "expectedJson does not match the current value at /processes/1/tasks/0/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json."
+    }
+  },
+  "flow": "raw edit: refused",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

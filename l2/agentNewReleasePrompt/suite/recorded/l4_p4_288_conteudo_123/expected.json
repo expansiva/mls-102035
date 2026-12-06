@@ -1,0 +1,111 @@
+{
+  "round": 123,
+  "module": "conteudo",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "refused",
+      "lines": [
+        "workflows.processes[0].trigger.from is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef."
+      ]
+    },
+    {
+      "phase": "repair",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "refused",
+      "lines": [
+        "workflows.processes[0].trigger.from is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef."
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair workflows",
+      "action": "repair",
+      "kind": "workflows",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I1",
+          "path": "workflows.processes[0].trigger.event"
+        },
+        {
+          "kind": "coherence",
+          "code": "WORKFLOW_RECEIVES",
+          "path": "workflows.sincronizarRepositorio.functions.abrirSincronizacao.receives"
+        }
+      ]
+    },
+    {
+      "title": "Repair workflows",
+      "recordedNext": "Repair workflows",
+      "action": "repair",
+      "kind": "workflows",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "workflows",
+          "code": "NS5_WORKFLOWS_TRIGGER_EVENT",
+          "path": "processes[0].trigger.event"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I1",
+          "path": "workflows.processes[0].trigger.event"
+        },
+        {
+          "kind": "coherence",
+          "code": "WORKFLOW_RECEIVES",
+          "path": "workflows.sincronizarRepositorio.functions.abrirSincronizacao.receives"
+        }
+      ]
+    },
+    {
+      "title": "Repair workflows",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "refused at the gate40 repair (form check)",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "workflows.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "integration.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": [
+      {
+        "file": "workflows.defs.ts",
+        "code": 2353,
+        "text": "Object literal may only specify known properties, and '\"from\"' does not exist in type '{ readonly kind: \"event\" | \"scheduled\" | \"manual\"; readonly schedule?: string | undefined; readonly event?: strin"
+      }
+    ]
+  }
+}

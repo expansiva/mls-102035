@@ -1,0 +1,83 @@
+{
+  "round": 104,
+  "module": "comandaRestaurante",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "Table"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "index",
+        "gerenteCadastraEditaMesas",
+        "gerenteCadastraEditaMenuItems"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "access",
+      "files": [
+        "access"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Judge statistics",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    },
+    {
+      "title": "Judge statistics",
+      "recordedNext": "Verify the edit",
+      "action": "judge-prompt",
+      "same": true,
+      "fresh": []
+    },
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": {
+    "phase": "edit",
+    "verdict": "retry",
+    "message": "Index lists gerenteCadastraEditaMesas but the file was not created.\nIndex lists gerenteCadastraEditaMenuItems but the file was not created. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "Index lists gerenteCadastraEditaMesas but the file was not created.\nIndex lists gerenteCadastraEditaMenuItems but the file was not created. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "ontology/Table.defs.ts",
+      "journeys/gerenteCadastraEditaMesas.defs.ts",
+      "journeys/gerenteCadastraEditaMenuItems.defs.ts",
+      "journeys/index.defs.ts",
+      "access.defs.ts"
+    ],
+    "recordedFiles": [
+      "access.defs.ts",
+      "journeys/gerenteCadastraEditaMenuItems.defs.ts",
+      "journeys/gerenteCadastraEditaMesas.defs.ts",
+      "journeys/index.defs.ts",
+      "ontology/Table.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

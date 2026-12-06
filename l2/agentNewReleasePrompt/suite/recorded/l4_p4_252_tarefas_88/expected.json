@@ -1,0 +1,88 @@
+{
+  "round": 88,
+  "module": "tarefas",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "Tarefa",
+        "Agent",
+        "index"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "createTask",
+        "reviewTask"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "access",
+      "files": [
+        "access"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "",
+      "action": "repair",
+      "kind": "integration",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I14",
+          "path": "ontology.Agent"
+        }
+      ]
+    }
+  ],
+  "raw": {
+    "phase": "repair",
+    "verdict": "refused",
+    "message": "Edit operation expected is required (null when it does not apply). See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "Edit operation expectedJson must be JSON text. See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "converted": {
+      "phase": "repair",
+      "verdict": "refused",
+      "message": "Pointer /ontology does not exist. Expected file: integration pointer: /ontology/Agent. See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+      "recordedMessage": "Edit operation expectedJson must be JSON text. See l4/tarefas/tobe/plan/pipeline/newReleasePrompt-refused.json."
+    }
+  },
+  "flow": "needs a repair of integration",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

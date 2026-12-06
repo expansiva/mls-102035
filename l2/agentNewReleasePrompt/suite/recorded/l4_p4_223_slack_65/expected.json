@@ -1,0 +1,48 @@
+{
+  "round": 65,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "MessageAudit"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "ontology/MessageAudit.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "integration.defs.ts",
+      "ontology/MessageAudit.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

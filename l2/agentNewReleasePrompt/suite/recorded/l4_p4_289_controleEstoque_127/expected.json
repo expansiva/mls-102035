@@ -1,0 +1,84 @@
+{
+  "round": 127,
+  "module": "controleEstoque",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "StockMovement"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair integration",
+      "action": "repair",
+      "kind": "integration",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_FIELD",
+          "path": "inbound[0].maps[1].field"
+        }
+      ]
+    },
+    {
+      "title": "Repair integration",
+      "recordedNext": "Judge statistics",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    },
+    {
+      "title": "Judge statistics",
+      "recordedNext": "Repair integration",
+      "action": "judge-prompt",
+      "same": true,
+      "fresh": []
+    },
+    {
+      "title": "Repair integration",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "ontology/StockMovement.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "integration.defs.ts",
+      "ontology/StockMovement.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

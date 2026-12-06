@@ -1,0 +1,47 @@
+{
+  "round": 126,
+  "module": "inscricaoEvento",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "refused",
+      "lines": [
+        "workflows.processes[0].states is not a field of Ns5WorkflowProcess. Allowed: processId, title, description, trigger, tasks, functions, room."
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "refused at edit30 (form check)",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "workflows.defs.ts"
+    ],
+    "recordedFiles": [
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": [
+      {
+        "file": "workflows.defs.ts",
+        "code": 2353,
+        "text": "Object literal may only specify known properties, and '\"states\"' does not exist in type '{ readonly processId: string; readonly title: string; readonly description: string; readonly trigger: { readonl"
+      }
+    ]
+  }
+}

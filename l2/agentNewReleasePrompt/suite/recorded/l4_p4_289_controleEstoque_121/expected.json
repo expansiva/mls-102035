@@ -1,0 +1,24 @@
+{
+  "round": 121,
+  "module": "controleEstoque",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [],
+  "raw": {
+    "phase": "edit",
+    "verdict": "refused",
+    "message": "Edit file entradaEstoqueRegistrada is not a target. Allowed: StockMovement, index. See l4/controleEstoque/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "Edited ontology file entradaEstoqueRegistrada has the wrong shape. See l4/controleEstoque/tobe/plan/pipeline/newReleasePrompt-refused.json."
+  },
+  "flow": "raw edit: refused",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

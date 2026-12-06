@@ -1,0 +1,84 @@
+{
+  "round": 56,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "MessageAudit"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "reviewSlackMessageAudit"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "access",
+      "files": [
+        "access"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "ontology/MessageAudit.defs.ts",
+      "journeys/reviewSlackMessageAudit.defs.ts",
+      "rules.defs.ts",
+      "access.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "recordedFiles": [
+      "access.defs.ts",
+      "journeys/reviewSlackMessageAudit.defs.ts",
+      "ontology/MessageAudit.defs.ts",
+      "rules.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": [
+      {
+        "file": "ontology/MessageAudit.defs.ts",
+        "code": 2322,
+        "text": "Type 'false' is not assignable to type 'true'. (a field with required: false; normalizeNrpEdit drops it since l4_p4_301, and the OUTPUT tier does not run normalizeNrpEdit)"
+      }
+    ]
+  }
+}

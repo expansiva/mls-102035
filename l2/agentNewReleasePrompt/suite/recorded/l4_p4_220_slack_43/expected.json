@@ -1,0 +1,87 @@
+{
+  "round": 43,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair integration",
+      "action": "repair",
+      "kind": "integration",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_CONNECTION_USED_BY",
+          "path": "connections[1].usedBy[0]"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_CONNECTION_USED_BY",
+          "path": "connections[5].usedBy[0]"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I12",
+          "path": "integration.connections[1].usedBy[0]"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I12",
+          "path": "integration.connections[5].usedBy[0]"
+        }
+      ]
+    },
+    {
+      "title": "Repair integration",
+      "recordedNext": "Write the edited version",
+      "action": "write",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "rules.defs.ts",
+      "workflows.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "integration.defs.ts",
+      "rules.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

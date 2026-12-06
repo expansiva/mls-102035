@@ -1,0 +1,59 @@
+{
+  "round": 25,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "access",
+      "files": [
+        "access"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": {
+    "phase": "edit",
+    "verdict": "retry",
+    "message": "Edit operation expected is required (null when it does not apply). See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "Edit operation expectedJson is longer than 6000 characters. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "converted": {
+      "phase": "edit",
+      "verdict": "retry",
+      "message": "Edit operation expected is longer than 6000 characters. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+      "recordedMessage": "Edit operation expectedJson is longer than 6000 characters. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json."
+    }
+  },
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "rules.defs.ts",
+      "access.defs.ts"
+    ],
+    "recordedFiles": [
+      "access.defs.ts",
+      "rules.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

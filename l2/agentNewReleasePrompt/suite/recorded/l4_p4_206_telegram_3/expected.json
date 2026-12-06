@@ -1,0 +1,27 @@
+{
+  "round": 3,
+  "module": "telegram",
+  "edits": [],
+  "gates": [],
+  "raw": {
+    "phase": "edit",
+    "verdict": "refused",
+    "message": "Edit operation expected is required (null when it does not apply). See l4/telegram/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "Edit payload must list operations. See l4/telegram/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "converted": {
+      "phase": "edit",
+      "verdict": "accepted",
+      "producedFiles": [
+        "TelegramDeliveryStatus"
+      ],
+      "recordedMessage": "Edit payload must list operations. See l4/telegram/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+      "gate": {
+        "action": "write",
+        "fresh": []
+      }
+    }
+  },
+  "flow": "raw edit: refused",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

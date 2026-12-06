@@ -1,0 +1,73 @@
+{
+  "round": 15,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "activateSlackBot"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair integration",
+      "action": "repair",
+      "kind": "integration",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_CONNECTION_USED_BY",
+          "path": "connections[0].usedBy[0]"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I12",
+          "path": "integration.connections[0].usedBy[0]"
+        }
+      ]
+    },
+    {
+      "title": "Repair integration",
+      "recordedNext": "Verification failed",
+      "action": "stop",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_CONNECTION_USED_BY",
+          "path": "connections[0].usedBy[0]"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I12",
+          "path": "integration.connections[0].usedBy[0]"
+        }
+      ]
+    }
+  ],
+  "raw": null,
+  "flow": "stopped by the gate",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

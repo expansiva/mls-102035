@@ -1,0 +1,124 @@
+{
+  "round": 37,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "MessageAudit",
+        "index"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "reviewSlackMessageAudit"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "access",
+      "files": [
+        "access"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "ontology",
+      "files": [
+        "MessageAudit"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair ontology",
+      "action": "repair",
+      "kind": "ontology",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "ontology",
+          "code": "NRP_GATE_FAILED",
+          "path": "ontology.MessageAudit.storage.uniqueKeys"
+        }
+      ]
+    },
+    {
+      "title": "Repair ontology",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": {
+    "phase": "edit",
+    "verdict": "retry",
+    "message": "Edit operation expected is required (null when it does not apply). See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "expectedJson does not match the current value at /connections/7/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "converted": {
+      "phase": "edit",
+      "verdict": "retry",
+      "message": "expected does not match the current value at /connections/7/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+      "recordedMessage": "expectedJson does not match the current value at /connections/7/description. See l4/slack/tobe/plan/pipeline/newReleasePrompt-refused.json."
+    }
+  },
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "ontology/MessageAudit.defs.ts",
+      "ontology/index.defs.ts",
+      "journeys/reviewSlackMessageAudit.defs.ts",
+      "rules.defs.ts",
+      "access.defs.ts",
+      "workflows.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "access.defs.ts",
+      "integration.defs.ts",
+      "journeys/reviewSlackMessageAudit.defs.ts",
+      "ontology/MessageAudit.defs.ts",
+      "ontology/index.defs.ts",
+      "rules.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

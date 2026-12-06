@@ -1,0 +1,28 @@
+{
+  "round": 103,
+  "module": "comandaRestaurante",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [],
+  "raw": {
+    "phase": "edit",
+    "verdict": "refused",
+    "message": "Edit operation expected is required (null when it does not apply). See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "recordedMessage": "Edit operation valueJson must be JSON text. See l4/comandaRestaurante/tobe/plan/pipeline/newReleasePrompt-refused.json.",
+    "converted": {
+      "phase": "edit",
+      "verdict": "failed",
+      "message": "the legacy text is not JSON: Expected ',' or '}' after property value in JSON at position 794 (line 1 column 795)",
+      "recordedMessage": null
+    }
+  },
+  "flow": "raw edit: refused",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

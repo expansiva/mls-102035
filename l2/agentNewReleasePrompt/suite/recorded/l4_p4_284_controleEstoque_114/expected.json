@@ -1,0 +1,39 @@
+{
+  "round": 114,
+  "module": "controleEstoque",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "repair",
+      "kind": "integration",
+      "same": false,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_FIELD",
+          "path": "inbound[0].maps[0].field"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_FIELD",
+          "path": "inbound[0].maps[1].field"
+        }
+      ]
+    }
+  ],
+  "raw": null,
+  "flow": "needs a repair of integration",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

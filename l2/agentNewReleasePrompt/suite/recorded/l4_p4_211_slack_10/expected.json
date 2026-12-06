@@ -1,0 +1,92 @@
+{
+  "round": 10,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "ontology",
+      "files": [
+        "SlackBot",
+        "SlackConversation",
+        "MessageAudit",
+        "CmAgent"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "access",
+      "files": [],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": [
+    "access.defs.ts"
+  ],
+  "persist": {
+    "changed": [
+      "ontology/SlackBot.defs.ts",
+      "ontology/SlackConversation.defs.ts",
+      "ontology/MessageAudit.defs.ts",
+      "ontology/CmAgent.defs.ts",
+      "rules.defs.ts",
+      "workflows.defs.ts",
+      "integration.defs.ts"
+    ],
+    "recordedFiles": [
+      "access.defs.ts",
+      "integration.defs.ts",
+      "ontology/CmAgent.defs.ts",
+      "ontology/MessageAudit.defs.ts",
+      "ontology/SlackBot.defs.ts",
+      "ontology/SlackConversation.defs.ts",
+      "rules.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": [
+      {
+        "file": "ontology/SlackConversation.defs.ts",
+        "code": 2322,
+        "text": "Type 'false' is not assignable to type 'true'. (a field with required: false; normalizeNrpEdit drops it since l4_p4_301, and the OUTPUT tier does not run normalizeNrpEdit)"
+      }
+    ]
+  }
+}

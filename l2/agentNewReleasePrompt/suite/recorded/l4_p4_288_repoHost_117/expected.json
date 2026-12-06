@@ -1,0 +1,75 @@
+{
+  "round": 117,
+  "module": "repoHost",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "refused",
+      "lines": [
+        "integration.outbound[0].eventId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
+        "integration.outbound[0].entityId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
+        "integration.outbound[0].entityRefs is required (list of entity ids)"
+      ]
+    },
+    {
+      "phase": "repair",
+      "kind": "integration",
+      "files": [
+        "integration"
+      ],
+      "verdict": "refused",
+      "lines": [
+        "integration.outbound[0].eventId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
+        "integration.outbound[0].entityId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
+        "integration.outbound[0].entityRefs is required (list of entity ids)"
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair integration",
+      "action": "repair",
+      "kind": "integration",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NRP_GATE_FAILED",
+          "path": "$"
+        },
+        {
+          "kind": "coherence",
+          "code": "NRP_FINALIZE_FAILED",
+          "path": "$"
+        }
+      ]
+    },
+    {
+      "title": "Repair integration",
+      "recordedNext": "Verification failed",
+      "action": "stop",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NRP_GATE_FAILED",
+          "path": "$"
+        },
+        {
+          "kind": "coherence",
+          "code": "NRP_FINALIZE_FAILED",
+          "path": "$"
+        }
+      ]
+    }
+  ],
+  "raw": null,
+  "flow": "refused at edit30 (form check)",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}

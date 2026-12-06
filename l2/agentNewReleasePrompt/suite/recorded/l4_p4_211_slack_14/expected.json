@@ -1,0 +1,127 @@
+{
+  "round": 14,
+  "module": "slack",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "journeys",
+      "files": [
+        "activateSlackBot"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "rules",
+      "files": [
+        "rules"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "phase": "repair",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "accepted"
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair workflows",
+      "action": "repair",
+      "kind": "workflows",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "workflows",
+          "code": "NS5_WORKFLOWS_TRIGGER_EVENT",
+          "path": "processes[4].trigger.event"
+        },
+        {
+          "kind": "workflows",
+          "code": "NS5_WORKFLOWS_TRANSITION_BY",
+          "path": "processes[4].tasks[1].transitionRef"
+        },
+        {
+          "kind": "workflows",
+          "code": "NS5_WORKFLOWS_DECISION",
+          "path": "journeyDecisions[1].processId"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I1",
+          "path": "workflows.processes[4].trigger.event"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I2_ACT_WITHOUT_TRANSITION",
+          "path": "workflows.processes[4].tasks[1]"
+        }
+      ]
+    },
+    {
+      "title": "Repair workflows",
+      "recordedNext": "Repair workflows",
+      "action": "repair",
+      "kind": "workflows",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "workflows",
+          "code": "NS5_WORKFLOWS_TRANSITION",
+          "path": "processes[4].tasks[1].transitionRef"
+        },
+        {
+          "kind": "coherence",
+          "code": "NS5_FINALIZE_I1",
+          "path": "workflows.processes[4].tasks[1].transitionRef"
+        }
+      ]
+    },
+    {
+      "title": "Repair workflows",
+      "recordedNext": "Write the edited version",
+      "action": "stat-judge",
+      "same": true,
+      "fresh": []
+    }
+  ],
+  "raw": null,
+  "flow": "accepted",
+  "mergedVsRecorded": "identical",
+  "persist": {
+    "changed": [
+      "journeys/activateSlackBot.defs.ts",
+      "rules.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "recordedFiles": [
+      "journeys/activateSlackBot.defs.ts",
+      "rules.defs.ts",
+      "workflows.defs.ts"
+    ],
+    "roundTrip": "ok"
+  },
+  "typecheck": {
+    "newErrors": []
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "round": 119,
+  "module": "inscricaoEvento",
+  "edits": [
+    {
+      "phase": "edit",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "refused",
+      "lines": [
+        "workflows.processes[0].id is not a field of Ns5WorkflowProcess. Allowed: processId, title, description, trigger, tasks, functions, room.",
+        "workflows.processes[0].name is not a field of Ns5WorkflowProcess. Allowed: processId, title, description, trigger, tasks, functions, room.",
+        "workflows.processes[0].title is required (text)",
+        "workflows.processes[0].description is required (text)",
+        "workflows.processes[0].trigger.effect is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].trigger.entityRef is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].trigger.fromStatus is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].trigger.transitionRef is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].tasks[0].id is not a field of Ns5WorkflowTask. Allowed: taskId, kind, actorRef, journeyRef, entityRef, effect, transitionRef, entityEffects, next, description, icon, wake.",
+        "workflows.processes[0].tasks[0].type is not a field of Ns5WorkflowTask. Allowed: taskId, kind, actorRef, journeyRef, entityRef, effect, transitionRef, entityEffects, next, description, icon, wake.",
+        "workflows.processes[0].tasks[0].description is required (text)",
+        "workflows.processes[0].tasks[0].next is required (list)"
+      ]
+    },
+    {
+      "phase": "repair",
+      "kind": "workflows",
+      "files": [
+        "workflows"
+      ],
+      "verdict": "refused",
+      "lines": [
+        "workflows.processes[0].id is not a field of Ns5WorkflowProcess. Allowed: processId, title, description, trigger, tasks, functions, room.",
+        "workflows.processes[0].name is not a field of Ns5WorkflowProcess. Allowed: processId, title, description, trigger, tasks, functions, room.",
+        "workflows.processes[0].title is required (text)",
+        "workflows.processes[0].description is required (text)",
+        "workflows.processes[0].trigger.effect is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].trigger.entityRef is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].trigger.fromStatus is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].trigger.transitionRef is not a field of Ns5WorkflowTrigger. Allowed: kind, schedule, event, actorRef.",
+        "workflows.processes[0].tasks[0].id is not a field of Ns5WorkflowTask. Allowed: taskId, kind, actorRef, journeyRef, entityRef, effect, transitionRef, entityEffects, next, description, icon, wake.",
+        "workflows.processes[0].tasks[0].name is not a field of Ns5WorkflowTask. Allowed: taskId, kind, actorRef, journeyRef, entityRef, effect, transitionRef, entityEffects, next, description, icon, wake.",
+        "workflows.processes[0].tasks[0].type is not a field of Ns5WorkflowTask. Allowed: taskId, kind, actorRef, journeyRef, entityRef, effect, transitionRef, entityEffects, next, description, icon, wake.",
+        "workflows.processes[0].tasks[0].fromStatus is not a field of Ns5WorkflowTask. Allowed: taskId, kind, actorRef, journeyRef, entityRef, effect, transitionRef, entityEffects, next, description, icon, wake.",
+        "workflows.processes[0].tasks[0].description is required (text)",
+        "workflows.processes[0].tasks[0].next is required (list)"
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "title": "Verify the edit",
+      "recordedNext": "Repair workflows",
+      "action": "repair",
+      "kind": "workflows",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "workflows",
+          "code": "NRP_GATE_FAILED",
+          "path": "$"
+        }
+      ]
+    },
+    {
+      "title": "Repair workflows",
+      "recordedNext": "Verification failed",
+      "action": "stop",
+      "same": true,
+      "fresh": [
+        {
+          "kind": "workflows",
+          "code": "NRP_GATE_FAILED",
+          "path": "$"
+        }
+      ]
+    }
+  ],
+  "raw": null,
+  "flow": "refused at edit30 (form check)",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
+}
