@@ -1,0 +1,45 @@
+{
+  "note": "The refused operation of a real New Release run (the keys of expected are in another order than the file).",
+  "operation": {
+    "file": "integration",
+    "op": "set",
+    "pointer": "/inbound/0/entityEffects",
+    "expected": [
+      {
+        "effects": [
+          "create"
+        ],
+        "entityId": "StockMovement"
+      },
+      {
+        "effects": [
+          "update"
+        ],
+        "entityId": "Product"
+      }
+    ],
+    "value": [
+      {
+        "effects": [
+          "create"
+        ],
+        "entityId": "StockMovement"
+      }
+    ],
+    "reason": "Remover Product dos efeitos; a chegada do compras cria apenas a movimentação de entrada."
+  },
+  "currentEntityEffects": [
+    {
+      "entityId": "StockMovement",
+      "effects": [
+        "create"
+      ]
+    },
+    {
+      "entityId": "Product",
+      "effects": [
+        "update"
+      ]
+    }
+  ]
+}
