@@ -438,6 +438,7 @@ export function normalizeNrpEdit(
     for (const [id, item] of working) {
       if (kind === 'integration' && isRecord(item.artifact)) upgradeIntegrationArrivals(item.artifact);
       const before = scope.files.find(file => file.id === id);
+      if (kind === 'ontology') dropFalseRequired(item.artifact, before?.artifact);
       if (!item.created && before && sameJson(before.artifact, item.artifact)) continue;
       if (kind === 'integration' && isRecord(item.artifact)) {
         assertIntegrationSystemKeys(item.artifact, before?.artifact);
@@ -455,6 +456,25 @@ export function normalizeNrpEdit(
     if (error instanceof NrpEditRefusal) throw error;
     throw new NrpEditRefusal(error instanceof Error ? error.message : String(error), value);
   }
+}
+
+/**
+ * l4_p4_301: the contract of a field is `required?: true` (`MdmDefField`); `required: false` is the default and is written as no key, so an
+ * edit that says it is normalized, not refused. Only a field whose base did not already say `required: false` is touched, the same scope as
+ * the form check: a field the edit did not write stays as it is.
+ */
+function dropFalseRequired(artifact: unknown, base: unknown): void {
+  const fieldsOf = (entity: unknown): unknown => (isRecord(entity) && isRecord(entity.record) ? entity.record.fields : undefined);
+  const walk = (fields: unknown, before: unknown): void => {
+    if (!isRecord(fields)) return;
+    for (const [id, field] of Object.entries(fields)) {
+      if (!isRecord(field)) continue;
+      const earlier = isRecord(before) && isRecord(before[id]) ? before[id] : undefined;
+      if (field.required === false && earlier?.required !== false) delete field.required;
+      walk(field.fields, earlier?.fields);
+    }
+  };
+  walk(fieldsOf(artifact), fieldsOf(base));
 }
 
 function readOperations(value: unknown): NrpEditOperation[] {

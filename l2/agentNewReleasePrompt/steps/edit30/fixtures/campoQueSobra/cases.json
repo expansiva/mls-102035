@@ -1,0 +1,52 @@
+{
+ "note": "l4_p4_301. 'trigger' is the answer of the run l4_p4_288 (conteudo, repoHost event), whose reparo put `from` on the trigger of the process: the base is the promoted workflows file of conteudo with its task shortened, the value of the operation is the trigger of the candidate. 'json' is the field `catalogItem` of agents/ontology/Tool.defs.ts (`type: \"json\"`), written as an operation on a minimal v3 entity.",
+ "trigger": {
+  "kind": "workflows",
+  "base": {
+   "schemaVersion": "2026-09-17-ns5-workflows-v3",
+   "moduleName": "conteudo",
+   "processes": [
+    {
+     "processId": "sincronizarRepositorio",
+     "title": "Sincronizar repositório de conteúdo",
+     "description": "Quando o repoHost avisa que o repositório de conteúdo mudou, atualizar a lista de pastas e arquivos do módulo.",
+     "trigger": { "kind": "event", "event": "github.repositoryChanged" },
+     "tasks": [
+      { "taskId": "atualizarListaConteudo", "kind": "mechanical", "entityRef": "ContentFile", "effect": "update", "next": [], "description": "Atualiza a lista." }
+     ]
+    }
+   ],
+   "journeyDecisions": []
+  },
+  "operation": {
+   "file": "workflows",
+   "op": "set",
+   "pointer": "/processes/0/trigger",
+   "expected": { "kind": "event", "event": "github.repositoryChanged" },
+   "value": { "kind": "event", "event": "repoHost.repositoryChanged", "from": "repoHost" },
+   "reason": "The event comes from repoHost."
+  },
+  "expected": "workflows.processes[0].trigger.from is not a field of Ns5WorkflowTrigger"
+ },
+ "entity": {
+  "base": {
+   "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+   "moduleName": "agents",
+   "entityId": "Tool",
+   "rules": [],
+   "record": {
+    "fields": {
+     "id": { "type": "uuid", "required": true },
+     "details": {
+      "type": "object",
+      "required": true,
+      "fields": {
+       "name": { "type": "string", "required": true, "title": "Name" },
+       "legacy": { "type": "string", "required": false, "title": "Legacy" }
+      }
+     }
+    }
+   }
+  }
+ }
+}

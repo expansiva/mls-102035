@@ -268,6 +268,46 @@ void test('l4_p4_229: a derived table name is entirely lowercase, and a stored n
   assert.equal(stored.storage.table, 'FooBar_Baz');
 });
 
+void test('l4_p4_301: `required: false` of a field the model wrote is stored as no key, at any depth', () => {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'X',
+    entities: [{ entityId: 'Baz', kind: 'entity', class: 'core', title: 'Baz', description: 'x', displayField: 'id' }],
+    relationships: [],
+  }, 'fooBar');
+  const entity = normalizeNs5OntologyEntityV3({
+    entityId: 'Baz',
+    record: {
+      fields: {
+        note: { type: 'string', required: false },
+        details: { type: 'object', fields: { memo: { type: 'text', required: false }, code: { type: 'string', required: true } } },
+      },
+    },
+    relationships: [],
+    capabilities: [],
+    rules: [],
+  }, 'Baz', { moduleName: 'fooBar', mdm, plan }, [])! as Ns5OntologyTableV3;
+  const fields = entity.record.fields as Record<string, { required?: unknown; fields?: Record<string, { required?: unknown }> }>;
+  assert.equal('required' in fields.note, false);
+  assert.equal('required' in (fields.details.fields?.memo ?? {}), false);
+  assert.equal(fields.details.fields?.code.required, true);
+
+  const external = normalizeNs5OntologyPlanV3({
+    businessDomain: 'X',
+    entities: [{ entityId: 'AgentRecord', kind: 'external', connectionId: 'cm', title: 'Agent', description: 'x', displayField: 'title' }],
+    relationships: [],
+  }, 'agents');
+  const remote = normalizeNs5OntologyEntityV3({
+    entityId: 'AgentRecord',
+    record: { fields: { summary: { type: 'string', required: false }, name: { type: 'string', required: true } } },
+    relationships: [],
+    capabilities: [],
+    rules: [],
+  }, 'AgentRecord', { moduleName: 'agents', mdm, plan: external }, [])!;
+  const remoteFields = remote.record.fields as Record<string, { required?: unknown }>;
+  assert.equal('required' in remoteFields.summary, false, 'an external record goes through the same field normalizer');
+  assert.equal(remoteFields.name.required, true);
+});
+
 void test('l4_p4_107: an external plan derives source and never becomes a table', () => {
   const plan = normalizeNs5OntologyPlanV3({
     businessDomain: 'Agents',
