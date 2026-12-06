@@ -10,7 +10,7 @@ import type { IntegrationMapsGateContext } from '/_102035_/l2/solution/integrati
 import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import { collectNs5InboundPending } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import type { Ns5FinalizeReport, Ns5OracleSources } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
-import { isNs5OntologyV3Entity, ns5OntologyEdges, ns5OntologyEntityViews, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
+import { isNs5OntologyV3Entity, ns5OntologyEdges, ns5OntologyEntityIds, ns5OntologyEntityViews, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import { entityShapeIssuesV3 } from '/_102035_/l2/solution/gates/ontology30/entityShapeV3.js';
 import { NS5_LIFECYCLE_FORM } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import { NS5_STEP_WRITES_FORM } from '/_102035_/l2/solution/helpers/journeyStepForm.js';
@@ -367,7 +367,19 @@ function replaceKind(artifacts: CandidateModule, kind: CandidateGateKind, slice:
     else if (kind === 'workflows') next.workflows = body as CandidateModule['workflows'];
     else next.integration = body as CandidateModule['integration'];
   }
+  if (kind === 'ontology') dropUnlistedEntities(artifacts, next);
   return next;
+}
+
+/**
+ * l4_p4_305: an ontology edit that takes an entity off the index removes the entity, as write50 does (`droppedIndexIds`). Only the ids the
+ * index listed before this edit and the edited index no longer lists leave the candidate. An entity the edit adds with no index line is not
+ * touched here: it stays and the gate names it.
+ */
+function dropUnlistedEntities(before: CandidateModule, next: CandidateModule): void {
+  const kept = new Set(ns5OntologyEntityIds(next.ontologyIndex));
+  const dropped = new Set(ns5OntologyEntityIds(before.ontologyIndex).filter(id => !kept.has(id)));
+  if (dropped.size) next.entities = next.entities.filter(entity => !dropped.has(entity.entityId));
 }
 
 function upsert<T>(items: T[], key: keyof T, id: string, body: unknown): T[] {

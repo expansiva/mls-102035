@@ -127,3 +127,35 @@ test('a new rules error blocks and an error already on the module does not', () 
   const fresh = freshCandidateIssues(classifyCandidateIssues(baseline, verifyCandidateModule(broken, CANDIDATE_GATE_KINDS, [])));
   assert.ok(fresh.some(issue => issue.code === 'NS5_RULES_DESCRIPTION'), fresh.map(issue => `${issue.kind} ${issue.code}`).join(','));
 });
+
+/** l4_p4_305: what an ontology edit does to the entity list of the candidate when it changes the index. */
+function ontologyEdit(artifacts: CandidateModule, files: Array<{ id: string; artifact: unknown }>): CandidateModule {
+  return assembleCandidateModule(artifacts, [{ mode: 'model', kind: 'ontology', artifact: { files } }]);
+}
+
+test('an entity the base index listed and the edited index removed leaves the candidate', () => {
+  const artifacts = tarefasModule();
+  const index = artifacts.ontologyIndex as unknown as { entities: Array<{ entityId: string }> };
+  const removed = index.entities[index.entities.length - 1].entityId;
+  const edited = { ...index, entities: index.entities.filter(row => row.entityId !== removed) };
+  const next = ontologyEdit(artifacts, [{ id: 'index', artifact: edited }]);
+  assert.ok(artifacts.entities.some(entity => entity.entityId === removed));
+  assert.deepEqual(next.entities.map(entity => entity.entityId), artifacts.entities.map(entity => entity.entityId).filter(id => id !== removed));
+});
+
+test('a new entity with no line in the index stays in the candidate, so the gate names it', () => {
+  const artifacts = tarefasModule();
+  const first = structuredClone(artifacts.entities[0]) as unknown as Record<string, unknown>;
+  const fresh = { ...first, entityId: 'Fresh' } as unknown as Ns5OntologyAnyEntity;
+  const next = ontologyEdit(artifacts, [{ id: 'Fresh', artifact: fresh }]);
+  assert.deepEqual(next.entities.map(entity => entity.entityId), [...artifacts.entities.map(entity => entity.entityId), 'Fresh']);
+  const issues = verifyCandidateModule(next, CANDIDATE_GATE_KINDS, []);
+  assert.ok(issues.some(issue => issue.path.startsWith('ontology.Fresh')), issues.map(issue => issue.path).join(','));
+});
+
+test('an ontology edit that leaves the index as it was drops no entity', () => {
+  const artifacts = tarefasModule();
+  const same = ontologyEdit(artifacts, [{ id: 'index', artifact: structuredClone(artifacts.ontologyIndex) }]);
+  assert.deepEqual(same.entities, artifacts.entities);
+  assert.deepEqual(same.ontologyIndex, artifacts.ontologyIndex);
+});
