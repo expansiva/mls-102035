@@ -1,0 +1,46 @@
+{
+ "id": "01_criarCampo",
+ "number": 1,
+ "type": "criarCampo",
+ "title": "Create a field of an entity",
+ "request": "O contrato de locação passa a guardar o telefone de contato do cliente.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "ontology"
+ ],
+ "optionalKinds": [
+  "access"
+ ],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The diff is strict to the table: only the new field. The triage may list access (a new field says who sees it); the base grant of the atendente is fullRecord, so no grant is expected. If a run adds one, widen the matcher with that run as evidence.",
+ "matcher": {
+  "files": [
+   {
+    "file": "ontology/ContratoLocacao.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/record/fields/details/fields/*",
+      "new": true,
+      "exact": true,
+      "group": "newField"
+     },
+     {
+      "path": "/record/fields/*",
+      "new": true,
+      "exact": true,
+      "group": "newField"
+     }
+    ]
+   }
+  ]
+ }
+}

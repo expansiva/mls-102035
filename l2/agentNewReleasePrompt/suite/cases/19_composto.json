@@ -1,0 +1,68 @@
+{
+ "id": "19_composto",
+ "number": 19,
+ "type": "composto",
+ "title": "Two kinds in one request (the l4_p4_289 mould)",
+ "request": "Duas correções. 1) A chegada da entrada de estoque vinda do compras só cria a movimentação de entrada (StockMovement); ela não atualiza o produto, porque o saldo atual e o abaixo do mínimo do produto já são calculados na leitura a partir das movimentações: tirar o Product dos efeitos dessa chegada e tirar da descrição a frase de que ela atualiza o saldo. 2) O tipo da movimentação (StockMovement.movementType) é preenchido pelo sistema e nunca informado pela pessoa: marcar filledBy system na entidade. Nada mais muda; o maps da chegada fica como está.",
+ "moduleName": "controleEstoque",
+ "fixture": "controleEstoque_pre289",
+ "siblings": [
+  "compras"
+ ],
+ "baseDigest": "a44228de46a1bd2cec39fc2be66042de",
+ "kinds": [
+  "integration",
+  "ontology"
+ ],
+ "optionalKinds": [],
+ "composite": true,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The revised request of l4_p4_289 verbatim, against the state before its promotion (8521732c^). The real promoted diff is in the fixture controleEstoque (HEAD), and the test checks the matcher against it. The only change allowed in the maps of the arrival is the removal of the row of movementType (/inbound/0/maps/1): the promoted diff of the 289 removed it, because a field the system fills needs no map row; the 289 spec said the maps stay as they are, and the real result differs.",
+ "matcher": {
+  "files": [
+   {
+    "file": "integration.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/inbound/0/entityEffects/1",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     },
+     {
+      "path": "/inbound/0/description",
+      "ops": [
+       "change"
+      ],
+      "exact": true
+     },
+     {
+      "path": "/inbound/0/maps/1",
+      "ops": [
+       "remove"
+      ],
+      "exact": true,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "file": "ontology/StockMovement.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/record/fields/movementType/filledBy",
+      "new": true,
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}

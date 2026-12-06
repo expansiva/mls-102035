@@ -1,0 +1,66 @@
+{
+ "id": "07_removerRegra",
+ "number": 7,
+ "type": "removerRegra",
+ "title": "Remove a rule",
+ "request": "A regra equipamentoSemSobreposicao não vale mais; fica só a semSobreposicaoEquipamento.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "rules",
+  "ontology"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The rule is in the rules map and in the rules list of Equipamento (index 3) and of ContratoItem (index 0); a list may not cite a rule that is not in the map.",
+ "matcher": {
+  "files": [
+   {
+    "file": "rules.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/rules/equipamentoSemSobreposicao",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   },
+   {
+    "file": "ontology/Equipamento.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/rules/3",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   },
+   {
+    "file": "ontology/ContratoItem.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/rules/0",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}

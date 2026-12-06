@@ -1,0 +1,40 @@
+{
+ "id": "14_criarInbound",
+ "number": 14,
+ "type": "criarInbound",
+ "title": "Create an arrival from a sibling",
+ "request": "Quando um contrato de locação é devolvido, criar uma tarefa para a equipe conferir os equipamentos devolvidos.",
+ "moduleName": "tarefas",
+ "fixture": "tarefas",
+ "siblings": [
+  "locacaoEquipamentos"
+ ],
+ "baseDigest": "b2e35142d8df5acd8cf7e4e68bb5d0d3",
+ "kinds": [
+  "integration"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The pair compras to controleEstoque has its only arrival already, so the case uses the event contratoLocacaoDevolvido that locacaoEquipamentos publishes to any module and nobody receives. One new inbound row with from locacaoEquipamentos and its maps; the rows of maps are inside the new row.",
+ "matcher": {
+  "files": [
+   {
+    "file": "integration.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/inbound",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

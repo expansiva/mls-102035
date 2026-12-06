@@ -1,0 +1,79 @@
+{
+ "id": "06_criarRegra",
+ "number": 6,
+ "type": "criarRegra",
+ "title": "Create a rule",
+ "request": "Não se aluga equipamento em manutenção.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "rules",
+  "ontology"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The rule is one key of the rules map; at least one entity cites it in its rules list (which one is the model's choice). Nothing else changes.",
+ "matcher": {
+  "files": [
+   {
+    "file": "rules.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/rules/*",
+      "ops": [
+       "add"
+      ],
+      "exact": true
+     }
+    ]
+   },
+   {
+    "file": "ontology/ContratoLocacao.defs.ts",
+    "status": "modified",
+    "group": "citation",
+    "paths": [
+     {
+      "path": "/rules",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   },
+   {
+    "file": "ontology/ContratoItem.defs.ts",
+    "status": "modified",
+    "group": "citation",
+    "paths": [
+     {
+      "path": "/rules",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   },
+   {
+    "file": "ontology/Equipamento.defs.ts",
+    "status": "modified",
+    "group": "citation",
+    "paths": [
+     {
+      "path": "/rules",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

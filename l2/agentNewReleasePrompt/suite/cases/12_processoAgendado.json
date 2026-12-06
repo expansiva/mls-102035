@@ -1,0 +1,52 @@
+{
+ "id": "12_processoAgendado",
+ "number": 12,
+ "type": "processoAgendado",
+ "title": "Create a scheduled process",
+ "request": "Todo dia 1, avisar os atendentes dos contratos que vencem no mês.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "workflows"
+ ],
+ "optionalKinds": [
+  "integration"
+ ],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "Expected trigger: kind scheduled. \"Avisar\" may add a cm.notifyPerson call, the way tarefas does its daily notice: that connection (the first of the file, so a new key) is allowed and optional.",
+ "matcher": {
+  "files": [
+   {
+    "file": "workflows.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/processes",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   },
+   {
+    "file": "integration.defs.ts",
+    "status": "modified",
+    "optional": true,
+    "paths": [
+     {
+      "path": "/connections",
+      "new": true,
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}

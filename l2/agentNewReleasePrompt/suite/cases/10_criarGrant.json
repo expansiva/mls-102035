@@ -1,0 +1,46 @@
+{
+ "id": "10_criarGrant",
+ "number": 10,
+ "type": "criarGrant",
+ "title": "Create or change a grant",
+ "request": "O gerente precisa ver os contratos de locação com todos os dados, e não só os totais.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "access"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The table example (the gerente sees statistics of the contracts) is already granted since l4_p4_281 (aggregateOnly, index 2). The request asks for the full record: either one new grant (appended) or the existing gerenteEstatisticaContratoLocacao (index 2) widened. No other grant changes.",
+ "matcher": {
+  "files": [
+   {
+    "file": "access.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/grants",
+      "ops": [
+       "add"
+      ],
+      "group": "grant"
+     },
+     {
+      "path": "/grants/2",
+      "ops": [
+       "change"
+      ],
+      "group": "grant"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "id": "11_criarProcesso",
+ "number": 11,
+ "type": "criarProcesso",
+ "title": "Create an event process",
+ "request": "Quando um inscrito que ocupava vaga cancela a inscrição, o primeiro da lista de espera do mesmo evento deve ser promovido automaticamente. Se não houver ninguém em espera, não acontece nada.",
+ "moduleName": "inscricaoEvento",
+ "fixture": "inscricaoEvento_pre293",
+ "siblings": [],
+ "baseDigest": "e09df0cff3d3d97b82627bf6d8ecb2b6",
+ "kinds": [
+  "workflows"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The request of l4_p4_293 in intention, against the state before it (2193dbf1^); the real promoted diff of that run is the same one-process addition, and the test checks the matcher against it. Expected trigger: event Registration.cancel, one mechanical task that applies the transition promote.",
+ "matcher": {
+  "files": [
+   {
+    "file": "workflows.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/processes",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

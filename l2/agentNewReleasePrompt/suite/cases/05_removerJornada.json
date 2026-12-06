@@ -1,0 +1,59 @@
+{
+ "id": "05_removerJornada",
+ "number": 5,
+ "type": "removerJornada",
+ "title": "Remove a journey",
+ "request": "Não existe mais a consulta da situação dos equipamentos: o gerente não precisa mais dessa tela.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "journeys"
+ ],
+ "optionalKinds": [
+  "workflows",
+  "access"
+ ],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "consultarSituacaoEquipamentos is cited by the index (/journeys/2) and by journeyDecisions (/journeyDecisions/2); the gate refuses a decision for an unknown journey, so it has to go. The grants of the gerente stay as they are.",
+ "matcher": {
+  "files": [
+   {
+    "file": "journeys/consultarSituacaoEquipamentos.defs.ts",
+    "status": "removed"
+   },
+   {
+    "file": "journeys/index.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/journeys/2",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   },
+   {
+    "file": "workflows.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/journeyDecisions/2",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}

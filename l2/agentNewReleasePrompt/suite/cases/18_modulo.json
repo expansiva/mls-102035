@@ -1,0 +1,38 @@
+{
+ "id": "18_modulo",
+ "number": 18,
+ "type": "modulo",
+ "title": "Change the module file",
+ "request": "O módulo passa a ter também a língua inglesa.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "module"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": "The agent has no `module` kind (NRP_ARTIFACT_KINDS has six) and its files do not include module.defs.ts, so today the request is refused or answered with a clarification. The case records what the diff has to be when the kind exists.",
+ "notes": "Only productLanguages of the module file grows; locacaoEquipamentos has pt-BR only.",
+ "matcher": {
+  "files": [
+   {
+    "file": "module.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/productLanguages",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

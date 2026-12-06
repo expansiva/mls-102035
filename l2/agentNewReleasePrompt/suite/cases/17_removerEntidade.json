@@ -1,0 +1,90 @@
+{
+ "id": "17_removerEntidade",
+ "number": 17,
+ "type": "removerEntidade",
+ "title": "Remove an entity",
+ "request": "O painel de compras deixa de existir: não registramos mais o painel nem a tela do gerente que o mostra.",
+ "moduleName": "compras",
+ "fixture": "compras",
+ "siblings": [],
+ "baseDigest": "a4d26a699158b1ca8b3a139638579357",
+ "kinds": [
+  "ontology",
+  "access",
+  "journeys"
+ ],
+ "optionalKinds": [
+  "workflows"
+ ],
+ "composite": false,
+ "triage": {
+  "mayClarify": true,
+  "clarificationAnswer": "Sim, pode apagar o painel e tudo que o cita, inclusive a tela e a permissão do gerente."
+ },
+ "knownGap": null,
+ "notes": "PainelCompras is the entity with the fewest citations in the frozen modules: the ontology index (/entities/7), the grant painelCompras of gerenteCompras (/grants/3, which cites only it) and the journey verPainelCompras (index /journeys/7, decision /journeyDecisions/7). The triage asks before removing an entity, so the case has the answer as a second message.",
+ "matcher": {
+  "files": [
+   {
+    "file": "ontology/PainelCompras.defs.ts",
+    "status": "removed"
+   },
+   {
+    "file": "ontology/index.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/entities/7",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   },
+   {
+    "file": "access.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/grants/3",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   },
+   {
+    "file": "journeys/verPainelCompras.defs.ts",
+    "status": "removed"
+   },
+   {
+    "file": "journeys/index.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/journeys/7",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   },
+   {
+    "file": "workflows.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/journeyDecisions/7",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}

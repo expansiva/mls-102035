@@ -1,0 +1,39 @@
+{
+ "id": "09_alterarCapability",
+ "number": 9,
+ "type": "alterarCapability",
+ "title": "Change a capability",
+ "request": "A busca de contratos por texto deve achar também pelo nome do cliente, e não só pelo número do contrato.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "ontology"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The table example (filter the list by cliente) is already satisfied by locate.byColumn and listByForeignKey of ContratoLocacao, so the case changes the existing capability locate.byText instead. Only that entry of capabilities changes.",
+ "matcher": {
+  "files": [
+   {
+    "file": "ontology/ContratoLocacao.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/capabilities/locate.byText",
+      "ops": [
+       "change"
+      ],
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}

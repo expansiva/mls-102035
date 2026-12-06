@@ -1,0 +1,53 @@
+{
+ "id": "02_criarEntidade",
+ "number": 2,
+ "type": "criarEntidade",
+ "title": "Create an entity",
+ "request": "Registrar as vistorias do equipamento na devolução: cada vistoria guarda o equipamento, a data e as observações do atendente.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "ontology"
+ ],
+ "optionalKinds": [
+  "access",
+  "journeys"
+ ],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "One new entity file (any name) plus its row in the ontology index; the relationship rows of the new entity may also be added to the index. No grant, no journey and no other entity file: the diff stays strict to the table.",
+ "matcher": {
+  "files": [
+   {
+    "file": "ontology/*.defs.ts",
+    "status": "added"
+   },
+   {
+    "file": "ontology/index.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/entities",
+      "ops": [
+       "add"
+      ],
+      "exact": false
+     },
+     {
+      "path": "/relationships",
+      "ops": [
+       "add"
+      ],
+      "optional": true
+     }
+    ]
+   }
+  ]
+ }
+}

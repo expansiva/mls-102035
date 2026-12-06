@@ -1,0 +1,59 @@
+{
+ "id": "04_criarJornada",
+ "number": 4,
+ "type": "criarJornada",
+ "title": "Create a journey",
+ "request": "O atendente consulta os contratos atrasados.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "journeys"
+ ],
+ "optionalKinds": [
+  "access",
+  "workflows"
+ ],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "One journey file and its row in the index. The workflows file lists every journey in journeyDecisions, so its row for the new journey is allowed (the workflows normalization completes it). The atendente already reads the contracts (fullRecord grant): no grant is expected.",
+ "matcher": {
+  "files": [
+   {
+    "file": "journeys/*.defs.ts",
+    "status": "added"
+   },
+   {
+    "file": "journeys/index.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/journeys",
+      "ops": [
+       "add"
+      ]
+     }
+    ]
+   },
+   {
+    "file": "workflows.defs.ts",
+    "status": "modified",
+    "optional": true,
+    "paths": [
+     {
+      "path": "/journeyDecisions",
+      "ops": [
+       "add"
+      ],
+      "exact": false
+     }
+    ]
+   }
+  ]
+ }
+}

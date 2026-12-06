@@ -1,0 +1,51 @@
+{
+ "id": "16_renomearCampo",
+ "number": 16,
+ "type": "renomearCampo",
+ "title": "Rename a field",
+ "request": "O campo dataDevolucaoReal do contrato passa a se chamar dataEfetivaDevolucao.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "ontology"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": true,
+  "clarificationAnswer": "Sim, pode renomear: ainda não há dados em produção e eu já avisei a equipe."
+ },
+ "knownGap": null,
+ "notes": "The old id is the key in record.fields and the payload of the transition devolver. The triage asks before renaming a field (its prompt), so the case has the answer as a second message; the matcher applies after it.",
+ "matcher": {
+  "files": [
+   {
+    "file": "ontology/ContratoLocacao.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/record/fields/dataDevolucaoReal",
+      "ops": [
+       "remove"
+      ],
+      "exact": true
+     },
+     {
+      "path": "/record/fields/dataEfetivaDevolucao",
+      "new": true,
+      "exact": true
+     },
+     {
+      "path": "/transitions/0/payload/0",
+      "ops": [
+       "change"
+      ],
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}

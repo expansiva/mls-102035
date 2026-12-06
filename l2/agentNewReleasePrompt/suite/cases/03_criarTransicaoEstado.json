@@ -1,0 +1,51 @@
+{
+ "id": "03_criarTransicaoEstado",
+ "number": 3,
+ "type": "criarTransicaoEstado",
+ "title": "Create a state and its transitions",
+ "request": "O contrato pode ser suspenso e reativado.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "ontology"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "ContratoLocacao already has lifecycleStates (aberto, devolvido) and the transition devolver; both lists only grow. The status enum may gain the value of the new state. A new transition that no journey applies may be refused by a gate; that would be a measured finding, not a matcher change.",
+ "matcher": {
+  "files": [
+   {
+    "file": "ontology/ContratoLocacao.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/lifecycleStates",
+      "ops": [
+       "add"
+      ]
+     },
+     {
+      "path": "/transitions",
+      "ops": [
+       "add"
+      ]
+     },
+     {
+      "path": "/record/fields/status/values",
+      "ops": [
+       "add"
+      ],
+      "optional": true
+     }
+    ]
+   }
+  ]
+ }
+}

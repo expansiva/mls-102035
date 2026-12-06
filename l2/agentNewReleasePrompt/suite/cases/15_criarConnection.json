@@ -1,0 +1,50 @@
+{
+ "id": "15_criarConnection",
+ "number": 15,
+ "type": "criarConnection",
+ "title": "Create an external system and a call to it",
+ "request": "Ao criar o contrato, consultar o endereço do cliente a partir do CEP dele num serviço externo de CEP.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "integration"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "externalSystems belongs to a newer integration schema, so schemaVersion may change. The integration file of locacaoEquipamentos has neither externalSystems nor connections yet.",
+ "matcher": {
+  "files": [
+   {
+    "file": "integration.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/externalSystems",
+      "new": true,
+      "exact": true
+     },
+     {
+      "path": "/connections",
+      "new": true,
+      "exact": true
+     },
+     {
+      "path": "/schemaVersion",
+      "ops": [
+       "change"
+      ],
+      "exact": true,
+      "optional": true
+     }
+    ]
+   }
+  ]
+ }
+}

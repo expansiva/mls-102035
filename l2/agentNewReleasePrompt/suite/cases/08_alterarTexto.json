@@ -1,0 +1,39 @@
+{
+ "id": "08_alterarTexto",
+ "number": 8,
+ "type": "alterarTexto",
+ "title": "Change a text",
+ "request": "A descrição do contrato de locação deve dizer que o contrato só se encerra quando todos os equipamentos foram devolvidos.",
+ "moduleName": "locacaoEquipamentos",
+ "fixture": "locacaoEquipamentos",
+ "siblings": [],
+ "baseDigest": "41a079eeb82a187b34a522a1862fac4e",
+ "kinds": [
+  "ontology"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "Only the text of one scalar property.",
+ "matcher": {
+  "files": [
+   {
+    "file": "ontology/ContratoLocacao.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/description",
+      "ops": [
+       "change"
+      ],
+      "exact": true
+     }
+    ]
+   }
+  ]
+ }
+}
