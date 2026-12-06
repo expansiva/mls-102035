@@ -509,6 +509,10 @@ void test('journeys20 prompt omits handoffTo except on handoff', () => {
   assert.match(prompt, /"kind": "act"/);
   assert.match(prompt, /"kind": "handoff"/);
   assert.match(prompt, /only locates and inspects/);
+  assert.match(prompt, /`locate`, `inspect`, `act`, `decide`, `handoff`, `explain`/);
+  assert.match(prompt, /`explain`: the step only explains something to the person; it reads and writes nothing/);
+  assert.match(prompt, /its description is the intention \(what the person needs to understand at that point\), not the final text/);
+  assert.match(prompt, /Use it only when the request asks for an explanation or a guidance step/);
   assert.doesNotMatch(prompt, /Every journey has at least one `act` or `decide`/);
   assert.doesNotMatch(prompt, /comanda|garcom|waiter|stock|quantity/i);
   assert.doesNotMatch(prompt, /invite|verify e-mail|login index/i);

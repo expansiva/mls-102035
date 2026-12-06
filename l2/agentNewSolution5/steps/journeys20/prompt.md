@@ -16,13 +16,14 @@ A journey is what a person does to reach an outcome. It is not a screen and not 
 ## Steps
 
 - Every step has a `title`: the short name the person reads on screen for that same step (2 to 6 words, in the module `userLanguage`). A title never adds a step; `description` explains the step in one sentence.
-- `kind` is exactly one of `locate`, `inspect`, `act`, `decide`, `handoff`.
+- `kind` is exactly one of `locate`, `inspect`, `act`, `decide`, `handoff`, `explain`.
+- `explain`: the step only explains something to the person; it reads and writes nothing. Its entity is what the explanation is about, and its description is the intention (what the person needs to understand at that point), not the final text. Use it only when the request asks for an explanation or a guidance step.
 - `entity` is the business object in UpperCamel. Later steps will declare it; here it is a name.
 - A step names **one** business object, in `entity`. When the request says an action also changes something else, say it in the `description` — a journey is what the person does, not which tables get written. Which records an action touches is read later from the ontology, where the entities actually exist.
 - Every `act` declares its `effect`: `create` (a new record), `transition` (a state change — name the `transitionRef`, a lowerCamel id the ontology will declare with this actor in `by`) or `update` (edits fields; no state change). `transitionRef` only with `effect: 'transition'`.
 - Exporting, downloading, printing or sharing records the actor already sees is `inspect` on that entity, never `act`: an `act` always writes.
 - `decide` exists only when the request names a choice by a person that leads to different paths, each outcome a different transition of the entity. Choosing a value and following the same path is `act` with `effect: update`. Confirming a form, validating captured data or applying a system rule is `act`, not `decide`. A module with no decide step is valid.
-- `handoff` when the next step belongs to another actor: set `handoffTo` to that actor's id. Omit `handoffTo` on every other `kind`. The field names the receiving actor of a handoff; it is not "who performs this step" (`actorRef` already does that). A `locate`, `inspect`, `act` or `decide` step that includes `handoffTo` — even set to the journey's own actor — is invalid.
+- `handoff` when the next step belongs to another actor: set `handoffTo` to that actor's id. Omit `handoffTo` on every other `kind`. The field names the receiving actor of a handoff; it is not "who performs this step" (`actorRef` already does that). A `locate`, `inspect`, `act`, `decide` or `explain` step that includes `handoffTo` — even set to the journey's own actor — is invalid.
 - Counter-example (placeholders — use only ids that exist in the module): `{ "stepId": "<stepId>", "kind": "act", "entity": "<Entity>", "handoffTo": "<actorRef>" }` is wrong. Remove the field. A valid handoff is `{ "stepId": "<stepId>", "kind": "handoff", "entity": "<Entity>", "handoffTo": "<otherActor>" }`. `{ "kind": "act", "effect": "update", "transitionRef": "<id>" }` is wrong.
 - A journey that only locates and inspects (a consultation) is valid. `act` and `decide` are
   required only when the request names a change or a human choice.

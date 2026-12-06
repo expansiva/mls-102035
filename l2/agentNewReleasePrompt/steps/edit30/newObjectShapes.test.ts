@@ -98,6 +98,8 @@ void test('the sentence of each type names the required fields, and its example 
   assert.match(NRP_NEW_OBJECT_SHAPES.task.sentence, /next \[\]/u, 'a task with no follower has next []');
   assert.match(NRP_NEW_OBJECT_SHAPES.inbound.sentence, /entityRefs/u);
   assert.match(NRP_NEW_OBJECT_SHAPES.step.sentence, /title and description/u);
+  assert.match(NRP_NEW_OBJECT_SHAPES.step.sentence, /locate, inspect, act, decide, handoff or explain/u);
+  assert.match(NRP_NEW_OBJECT_SHAPES.step.sentence, /explain: the step only explains something to the person; it reads and writes nothing/u);
 });
 
 void test('every id kind of the triage has a decision: its types, or none for transition and state', () => {

@@ -164,7 +164,7 @@ export const NRP_NEW_OBJECT_SHAPES: Readonly<Record<NrpNewObjectType, NrpNewObje
     examples: [{ note: 'the entry of rules', value: { activityNewestFirst: "An agent's activity is listed newest first." } }],
   },
   step: {
-    sentence: 'A new step of a journey is an object with stepId, kind (locate, inspect, act, decide or handoff), entity (an entity of the module), title and description. An act step also has effect (create, update or transition) and, for transition, transitionRef.',
+    sentence: 'A new step of a journey is an object with stepId, kind (locate, inspect, act, decide, handoff or explain), entity (an entity of the module), title and description. explain: the step only explains something to the person; it reads and writes nothing. Its entity is what the explanation is about, and its description is the intention (what the person needs to understand at that point), not the final text. Use it only when the request asks for an explanation or a guidance step. An act step also has effect (create, update or transition) and, for transition, transitionRef.',
     file: 'journey file',
     // Source: mls-102047/l4/hiringPipeline/journeys/rejectApplication.defs.ts:30-38
     examples: [{

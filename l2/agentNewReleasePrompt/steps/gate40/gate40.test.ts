@@ -210,7 +210,8 @@ void test('a twin repair sees both journeys, and an index-only repair is refused
   assert.match(human, /cancelarTarefa, duplicarTarefa/);
   assert.match(human, /"journeyId":"cancelarTarefa"/);
   assert.match(human, /"journeyId":"duplicarTarefa"/);
-  assert.match(human, /locate, inspect, act, decide, or handoff/);
+  assert.match(human, /locate, inspect, act, decide, handoff, or explain/);
+  assert.match(human, /explain: the step only explains something to the person; it reads and writes nothing/);
   assert.match(human, /Do not invent a step kind/);
   assert.match(human, /extend that journey with what the request adds/);
   assert.equal(/change the actor, the entity, or the operations of one cited file/.test(human), false);
