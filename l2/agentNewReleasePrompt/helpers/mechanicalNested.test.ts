@@ -95,16 +95,17 @@ void test('(c) a top-level scalar setScalar stays mechanical with the same resul
   assert.deepEqual(planNrpEditOrders(module(), value).map(order => [order.mode, order.kind]), [['apply', null]]);
 });
 
-void test('a mark on a missing property or target is not converted and still refuses', () => {
-  for (const mark of [
-    { op: 'setScalar', targetId: 'reportBoard', fieldId: 'noSuchProperty', value: 'x' },
-    { op: 'setScalar', targetId: 'noSuchTarget', fieldId: 'disclosure.mode', value: 'x' },
-  ] as NrpMechanicalMark[]) {
-    const value = triage([mark], { mechanicalOnly: true });
-    assert.deepEqual(settleNrpScalarMarks(module(), value), []);
-    assert.deepEqual(value.mechanical, [mark]);
-    assert.throws(() => applyNrpMechanical(module(), value.mechanical), /setScalar needs exactly one/);
-  }
+void test('a mark on a property the target does not have goes to the model; a target that names no kind still refuses', () => {
+  const missingProperty: NrpMechanicalMark = { op: 'setScalar', targetId: 'reportBoard', fieldId: 'noSuchProperty', value: 'x' };
+  const value = triage([missingProperty], { mechanicalOnly: true });
+  assert.equal(settleNrpScalarMarks(module(), value).length, 1);
+  assert.deepEqual(value.mechanical, []);
+  assert.deepEqual(value.artifacts, ['access']);
+  const missingTarget: NrpMechanicalMark = { op: 'setScalar', targetId: 'noSuchTarget', fieldId: 'disclosure.mode', value: 'x' };
+  const refused = triage([missingTarget], { mechanicalOnly: true });
+  assert.deepEqual(settleNrpScalarMarks(module(), refused), []);
+  assert.deepEqual(refused.mechanical, [missingTarget]);
+  assert.throws(() => applyNrpMechanical(module(), refused.mechanical), /setScalar needs exactly one/);
 });
 
 void test('(d) setOptional, setRequired and remove are unchanged, and a mixed triage keeps the mechanical part', () => {

@@ -204,30 +204,38 @@ function setFieldRequired(
 function setScalar(artifacts: NrpModuleArtifacts, mark: NrpMechanicalMark): NrpModuleArtifacts {
   if (!mark.fieldId) throw new Error('setScalar needs the property name in fieldId.');
   const next = clone(artifacts);
-  let found = 0;
-  visit(next, node => {
-    if (!isRecord(node) || !identifies(node, mark.targetId)) return;
-    if (!Object.prototype.hasOwnProperty.call(node, mark.fieldId)) return;
-    const current = node[mark.fieldId];
-    if (!isScalar(current)) return;
-    node[mark.fieldId] = coerce(current, mark.value);
-    found += 1;
-  });
-  if (found !== 1) throw new Error(`setScalar needs exactly one ${mark.targetId}.${mark.fieldId}.`);
+  const holders = scalarHolders(next, mark);
+  if (holders.length !== 1) throw new Error(`setScalar needs exactly one ${mark.targetId}.${mark.fieldId}.`);
+  const [holder] = holders;
+  holder[mark.fieldId] = coerce(holder[mark.fieldId] as string | number | boolean, mark.value);
   return next;
 }
 
+/** The nodes that `identifies` the target and hold `fieldId` as an own scalar property: what setScalar can replace. */
+function scalarHolders(artifacts: NrpModuleArtifacts, mark: NrpMechanicalMark): Array<Record<string, unknown>> {
+  const holders: Array<Record<string, unknown>> = [];
+  visit(artifacts, node => {
+    if (!isRecord(node) || !identifies(node, mark.targetId)) return;
+    if (!Object.prototype.hasOwnProperty.call(node, mark.fieldId)) return;
+    if (isScalar(node[mark.fieldId])) holders.push(node);
+  });
+  return holders;
+}
+
 /**
- * setScalar replaces a scalar property at the top of the item `targetId` names. A mark that asks for anything else
- * (a dotted path, or a property that holds an object or a list) is not mechanical: it becomes a model edit of the
- * file kind that owns the target, so the kind joins `artifacts`, the target joins `targets`, and mechanicalOnly is false.
- * A mark that names no item or no property is left alone: it still refuses in `setScalar`. Returns one note per converted mark.
+ * setScalar stays mechanical only when it names exactly one scalar property at the top of an item, which is what
+ * `setScalar` can replace. Any other mark is not mechanical: a dotted path, a property that holds an object or a list,
+ * a property that no item identified by the target has (a v3 field is a key of `record.fields`, not an id key), or a
+ * property that more than one item holds. Such a mark
+ * becomes a model edit of the file kind that owns the target, so the kind joins `artifacts`, the target joins
+ * `targets`, and mechanicalOnly is false. When the target does not name one kind, the mark is left alone and `setScalar`
+ * still refuses it with an explicit error. Returns one note per converted mark.
  */
 export function settleNrpScalarMarks(artifacts: NrpModuleArtifacts, triage: NrpTriage): string[] {
   const notes: string[] = [];
   const kept: NrpMechanicalMark[] = [];
   for (const mark of triage.mechanical) {
-    const kind = mark.op === 'setScalar' ? nestedScalarKind(artifacts, mark) : null;
+    const kind = mark.op === 'setScalar' ? unresolvedScalarKind(artifacts, mark) : null;
     if (!kind) {
       kept.push(mark);
       continue;
@@ -241,24 +249,12 @@ export function settleNrpScalarMarks(artifacts: NrpModuleArtifacts, triage: NrpT
   return notes;
 }
 
-/** The kind that owns the target when the mark is not a top-level scalar property of it; null when it stays mechanical. */
-function nestedScalarKind(artifacts: NrpModuleArtifacts, mark: NrpMechanicalMark): NrpArtifactKind | null {
+/** The kind that owns the target when the mark does not name exactly one scalar property; null when it stays mechanical or the kind is not one. */
+function unresolvedScalarKind(artifacts: NrpModuleArtifacts, mark: NrpMechanicalMark): NrpArtifactKind | null {
   if (!mark.fieldId) return null;
+  if (scalarHolders(artifacts, mark).length === 1) return null;
   const kinds = kindsOfTarget(artifacts, mark.targetId);
-  if (kinds.size !== 1) return null;
-  if (!mark.fieldId.includes('.')) {
-    let scalar = false;
-    let compound = false;
-    visit(artifacts, node => {
-      if (!isRecord(node) || !identifies(node, mark.targetId)) return;
-      if (!Object.prototype.hasOwnProperty.call(node, mark.fieldId)) return;
-      const current = node[mark.fieldId];
-      if (isScalar(current)) scalar = true;
-      else if (isRecord(current) || Array.isArray(current)) compound = true;
-    });
-    if (scalar || !compound) return null;
-  }
-  return [...kinds][0];
+  return kinds.size === 1 ? [...kinds][0] : null;
 }
 
 const SECTION_KIND: Record<string, NrpArtifactKind> = {
