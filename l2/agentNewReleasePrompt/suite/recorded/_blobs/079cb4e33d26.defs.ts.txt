@@ -1,0 +1,84 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/ontology/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyIndexV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosOntologyIndex = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "locacaoEquipamentos",
+  "businessDomain": "Locadora de equipamentos para construção civil: contratos de locação com controle de disponibilidade dos equipamentos, devolução e multa por atraso.",
+  "platformOntology": "/_102034_/l4/ontology/mdm.defs.ts",
+  "moduleNamespace": {
+    "key": "locacaoEquipamentos",
+    "description": "Branch details.locacaoEquipamentos of the master records this module has a role on; only this module writes it."
+  },
+  "entities": [
+    {
+      "entityId": "Cliente",
+      "kind": "role",
+      "subtype": "Person"
+    },
+    {
+      "entityId": "Equipamento",
+      "kind": "role",
+      "subtype": "AssetEquipment"
+    },
+    {
+      "entityId": "ContratoLocacao",
+      "kind": "entity",
+      "class": "core"
+    },
+    {
+      "entityId": "ContratoItem",
+      "kind": "entity",
+      "class": "supporting"
+    }
+  ],
+  "relationships": [
+    {
+      "relationshipId": "contratoCliente",
+      "from": "ContratoLocacao",
+      "to": "Cliente",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Cada contrato de locação pertence a um cliente.",
+      "field": "ContratoLocacao.clienteId"
+    },
+    {
+      "relationshipId": "contratoItens",
+      "from": "ContratoLocacao",
+      "to": "ContratoItem",
+      "type": "oneToMany",
+      "required": true,
+      "mode": "fk",
+      "description": "Um contrato de locação é composto por um ou mais itens, cada um referenciando um equipamento.",
+      "field": "ContratoItem.contratoId"
+    },
+    {
+      "relationshipId": "itemEquipamento",
+      "from": "ContratoItem",
+      "to": "Equipamento",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Cada item do contrato referencia exatamente um equipamento locado.",
+      "field": "ContratoItem.equipamentoId"
+    },
+    {
+      "relationshipId": "contratoEquipamentos",
+      "from": "Equipamento",
+      "to": "ContratoLocacao",
+      "type": "manyToMany",
+      "required": false,
+      "mode": "throughTable",
+      "description": "Um equipamento participa de vários contratos ao longo do tempo e um contrato inclui vários equipamentos; a ligação se dá pelos itens do contrato.",
+      "through": "ContratoItem",
+      "path": "ContratoItem.equipamentoId → ContratoItem.contratoId",
+      "derived": true
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyIndexV3>;
+
+export type LocacaoEquipamentosOntologyIndexType = typeof locacaoEquipamentosOntologyIndex;
+
+export default locacaoEquipamentosOntologyIndex;

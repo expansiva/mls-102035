@@ -1,0 +1,51 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/journeys/rejectApplication.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const rejectApplicationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "rejectApplication",
+  "business": {
+    "actorRef": "recruiter",
+    "title": "Reject application",
+    "goal": "Reject an application with a reason.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateApplication",
+        "kind": "locate",
+        "entity": "Application",
+        "title": "Find application",
+        "description": "Locate the application to reject."
+      },
+      {
+        "stepId": "inspectApplication",
+        "kind": "inspect",
+        "entity": "Application",
+        "title": "Review application",
+        "description": "Inspect the application before rejecting it."
+      },
+      {
+        "stepId": "rejectWithReason",
+        "kind": "act",
+        "entity": "Application",
+        "effect": "transition",
+        "transitionRef": "reject",
+        "title": "Reject with reason",
+        "description": "Reject the application and record the reason."
+      }
+    ],
+    "outcome": {
+      "statement": "The application is rejected with a reason.",
+      "evidence": [
+        "Application stage changed to rejected with a reason."
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RejectApplicationJourneyType = typeof rejectApplicationJourney;
+
+export default rejectApplicationJourney;

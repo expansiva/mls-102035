@@ -1,0 +1,249 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/ontology/Cliente.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosEntityCliente = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "locacaoEquipamentos",
+  "entityId": "Cliente",
+  "title": "Cliente",
+  "description": "Cliente da locadora que assina o contrato de locação; é uma pessoa do cadastro mestre, criada ou anexada ao registrar o contrato.",
+  "displayField": "details.identification.name",
+  "relationships": {
+    "contratos": {
+      "relationshipId": "contratoCliente",
+      "to": "ContratoLocacao",
+      "via": "ContratoLocacao.clienteId",
+      "cardinality": "1:N",
+      "title": "Contratos de locação",
+      "description": "Cada cliente pode ter vários contratos de locação; um contrato pertence a exatamente um cliente.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Lê o cliente pelo id já conhecido, para preencher nome e documento nos contratos e nas listas.",
+    "locate.byName": "O atendente localiza o cliente pelo nome ao preparar um contrato de locação.",
+    "locate.byDocument": "O atendente busca o cliente pelo CPF para deduplicar antes de criar ou anexar o cadastro.",
+    "locate.byContact": "O atendente encontra o cliente pelo telefone, WhatsApp ou e-mail.",
+    "register.createOrAttach": "Ao confirmar o contrato, o cliente é criado quando não existe e recebe a função Cliente; se já existir, apenas é anexado.",
+    "edit.platformFields": "O atendente mantém nome, documento, endereço e consentimento do cliente.",
+    "inactivate": "O atendente desativa um cliente que não aluga mais, preservando o histórico dos contratos.",
+    "link.contact": "O atendente vincula um telefone, WhatsApp ou e-mail ao cadastro do cliente.",
+    "listLinks": "A tela do cliente mostra os contratos de locação e demais vínculos do registro.",
+    "attach.document": "O atendente anexa cópia de documento ou contrato assinado ao cadastro do cliente.",
+    "comment": "O atendente deixa uma observação no cadastro do cliente.",
+    "audit": "O gerente consulta quem alterou o cadastro do cliente e quando."
+  },
+  "rules": [
+    "rule-foreign-namespace-refused",
+    "rule-delete-blocked-by-relationships",
+    "rule-document-shape-validated",
+    "rule-identity-never-in-namespace",
+    "rule-person-privacy-consent-required-br-eu"
+  ],
+  "kind": "role",
+  "subtype": "Person",
+  "roleTag": "locacaoEquipamentos.Cliente",
+  "source": "/_102034_/l4/ontology/mdm.defs.ts",
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "description": "mdmId; stable through promotion and merge."
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true,
+        "writePrecondition": true,
+        "description": "Bumped by the engine on every write; optimistic concurrency."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "description": "The JSONB document, as a map of groups (see groups).",
+        "fields": {
+          "identification": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "subtype": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Person",
+                    "title": "Pessoa"
+                  }
+                ],
+                "description": "Subtipo de nível 1; sempre Pessoa para o cliente da locação.",
+                "title": "Subtipo"
+              },
+              "name": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "maxLength": 200,
+                "description": "Nome pelo qual o cliente é reconhecido; usado na busca e na exibição.",
+                "title": "Nome"
+              },
+              "status": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Active",
+                    "title": "Ativo"
+                  },
+                  {
+                    "value": "Inactive",
+                    "title": "Inativo"
+                  },
+                  {
+                    "value": "Merged",
+                    "title": "Mesclado"
+                  },
+                  {
+                    "value": "Blocked",
+                    "title": "Bloqueado"
+                  }
+                ],
+                "title": "Situação",
+                "description": "Situação do cadastro no MDM."
+              },
+              "docType": {
+                "type": "enum",
+                "indexed": true,
+                "values": [
+                  {
+                    "value": "CPF",
+                    "title": "CPF"
+                  },
+                  {
+                    "value": "Passport",
+                    "title": "Passaporte"
+                  },
+                  {
+                    "value": "NationalId",
+                    "title": "Registro nacional (RG)"
+                  },
+                  {
+                    "value": "DriversLicense",
+                    "title": "Carteira de motorista"
+                  },
+                  {
+                    "value": "Other",
+                    "title": "Outro"
+                  }
+                ],
+                "title": "Tipo de documento",
+                "description": "Tipo do documento nacional do cliente; o CPF é o principal para deduplicar."
+              },
+              "docId": {
+                "type": "string",
+                "indexed": true,
+                "description": "Número do documento (CPF, passaporte…) usado para deduplicar o cliente.",
+                "title": "Número do documento"
+              },
+              "countryCode": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "pattern": "^[A-Z]{2}$",
+                "maxLength": 2,
+                "default": "US",
+                "description": "ISO 3166-1 alfa-2; define o país do documento e das regras legais (LGPD).",
+                "title": "País"
+              },
+              "tags": {
+                "type": "string",
+                "required": true,
+                "collection": true,
+                "derived": true,
+                "description": "Funções do registro, como locacaoEquipamentos.Cliente, escritas pela plataforma.",
+                "title": "Funções"
+              }
+            },
+            "description": "Colunas do índice que identificam e filtram o cliente."
+          },
+          "base": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "aliases": {
+                "type": "string",
+                "required": true,
+                "collection": true,
+                "description": "Outros nomes pelo qual o cliente responde (nome de solteira, apelido).",
+                "title": "Apelidos"
+              },
+              "addresses": {
+                "type": "object",
+                "required": true,
+                "collection": true,
+                "of": "Address",
+                "title": "Endereços",
+                "description": "Endereços do cliente."
+              },
+              "contacts": {
+                "type": "object",
+                "required": true,
+                "collection": true,
+                "of": "ContactSummary",
+                "derived": true,
+                "description": "Resumo dos canais de contato (telefone, WhatsApp, e-mail) vinculados ao cliente.",
+                "title": "Contatos"
+              },
+              "relationshipRefs": {
+                "type": "object",
+                "required": true,
+                "derived": true,
+                "description": "Chaves compactas de relacionamentos recalculadas pelo motor a cada vínculo.",
+                "title": "Vínculos"
+              }
+            },
+            "description": "O que todo registro possui, sem filtro por esses campos."
+          },
+          "person": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "privacyConsent": {
+                "type": "object",
+                "of": "PrivacyConsent",
+                "description": "Consentimento de tratamento de dados, obrigatório para residentes no Brasil (LGPD) e na UE (GDPR).",
+                "title": "Consentimento de privacidade"
+              }
+            },
+            "description": "Dados de pessoa natural do cliente."
+          },
+          "general": {
+            "type": "object",
+            "owner": "organization",
+            "open": true,
+            "description": "Campos promovidos pela organização quando mais de um módulo precisou deles; somente leitura."
+          },
+          "locacaoEquipamentos": {
+            "type": "object",
+            "owner": "module",
+            "fields": {},
+            "description": "Module namespace; the prompt asked for no data of this module about the record."
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type LocacaoEquipamentosEntityClienteType = typeof locacaoEquipamentosEntityCliente;
+
+export default locacaoEquipamentosEntityCliente;

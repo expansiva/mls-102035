@@ -1,0 +1,17 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "locacaoEquipamentos",
+  "rules": {
+    "equipamentoSemSobreposicao": "Um equipamento não pode estar em dois contratos de locação com períodos sobrepostos.",
+    "semSobreposicaoEquipamento": "Ao incluir um equipamento em um contrato, o período do contrato não pode se sobrepor ao período de outro contrato do mesmo equipamento.",
+    "multaAtraso": "Quando a devolução atrasa, a multa é a soma, para cada equipamento do contrato, do valor da diária multiplicado pelos dias de atraso e por 1,5."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type LocacaoEquipamentosRulesType = typeof locacaoEquipamentosRules;
+
+export default locacaoEquipamentosRules;

@@ -1,0 +1,118 @@
+/// <mls fileReference="_102047_/l4/telegram/access.defs.ts" enhancement="_blank"/>
+
+import type { Ns5AccessArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const telegramAccess = {
+  "schemaVersion": "2026-09-12-ns5-access-v3",
+  "moduleName": "telegram",
+  "actors": [
+    {
+      "actorId": "companyAdmin",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Company admin",
+      "description": "Administrator of the company who registers and manages the Telegram bots, blocks or unblocks conversations, and reads the audit of every message that passed.",
+      "personEntity": ""
+    }
+  ],
+  "grants": [
+    {
+      "grantId": "adminManageBots",
+      "actorRef": "companyAdmin",
+      "title": "Manage Telegram bots",
+      "description": "The company admin registers, checks, activates, pauses, resumes, changes the answering agent of and deactivates every Telegram bot of the company, including informing and seeing its access key.",
+      "entityRefs": [
+        "TelegramBot"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Every Telegram bot of the company."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "The whole bot record, including the access key, the last check with Telegram and who paused it, when and why."
+      }
+    },
+    {
+      "grantId": "adminViewBotDeliveryStatus",
+      "actorRef": "companyAdmin",
+      "title": "View bot delivery status",
+      "description": "Only the company admin can use viewBotDeliveryStatus. Its reviewDeliveryStatus step calls the Telegram connection's delivery-status operation on demand for the bot the admin opened. The status is an external entity of the Telegram connection, like CmAgent is of the cm connection: it is not TelegramBot data and is never persisted. Neither checkBot nor the checkAndActivateBot journey calls this operation.",
+      "entityRefs": [
+        "TelegramDeliveryStatus"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Only the live delivery status of the opened bot, which must belong to the company."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "The complete display-safe Telegram delivery status consists only of whether a delivery address is registered, the number of waiting messages, and the last delivery error with its date. Never show the delivery address itself, the access key, or the secret, including in the displayed error."
+      }
+    },
+    {
+      "grantId": "adminChooseAgent",
+      "actorRef": "companyAdmin",
+      "title": "Choose the answering agent",
+      "description": "The company admin reads the cm agents of the organization to choose the one that answers a bot's conversations.",
+      "entityRefs": [
+        "CmAgent"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Every agent of the organization listed by the cm."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "The agent's reference and name as the cm provides them."
+      }
+    },
+    {
+      "grantId": "adminManageConversations",
+      "actorRef": "companyAdmin",
+      "title": "Review, block and unblock conversations",
+      "description": "The company admin lists and inspects the Telegram chats with the company's bots, sees the identification told by the cm or 'Anonymous', and blocks or unblocks a conversation.",
+      "entityRefs": [
+        "TelegramConversation"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Every conversation of every bot of the company."
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "Everything about the conversation except the technical Telegram chat identifier and the cm room, which are never shown.",
+        "deniedFields": [
+          "TelegramConversation.telegramChatId",
+          "TelegramConversation.cmRoomId"
+        ]
+      }
+    },
+    {
+      "grantId": "adminReadAudit",
+      "actorRef": "companyAdmin",
+      "title": "Read the message audit",
+      "description": "Only the company admin reads the audit of every message that came in, went out or was refused, filtering by period, bot, conversation, direction and result.",
+      "entityRefs": [
+        "MessageAudit"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Every audit record of the company still kept (up to 90 days)."
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "When the message was written (writtenAt) and when the module recorded it (recordedAt), bot, conversation, direction, author, text, answering agent, cm reference and result with its reason; the technical Telegram message identifiers and the cm request reference used for duplicates are not shown.",
+        "deniedFields": [
+          "MessageAudit.telegramMessageId",
+          "MessageAudit.cmRequestReference",
+          "MessageAudit.details.parts.telegramMessageId"
+        ]
+      }
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5AccessArtifact>;
+
+export type TelegramAccessType = typeof telegramAccess;
+
+export default telegramAccess;

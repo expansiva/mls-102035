@@ -1,0 +1,50 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/journeys/recordApplication.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const recordApplicationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "recordApplication",
+  "business": {
+    "actorRef": "recruiter",
+    "title": "Record application",
+    "goal": "Record a candidate's application to an open position.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateCandidate",
+        "kind": "locate",
+        "entity": "Candidate",
+        "title": "Find candidate",
+        "description": "Locate the candidate who is applying to the position."
+      },
+      {
+        "stepId": "locatePosition",
+        "kind": "locate",
+        "entity": "JobPosition",
+        "title": "Choose position",
+        "description": "Choose the open position the candidate applies to."
+      },
+      {
+        "stepId": "createApplication",
+        "kind": "act",
+        "entity": "Application",
+        "effect": "create",
+        "title": "Submit application",
+        "description": "Record the application linking the candidate to the position at the screening stage."
+      }
+    ],
+    "outcome": {
+      "statement": "The application is recorded and starts at the screening stage.",
+      "evidence": [
+        "Application created linking the candidate to the position."
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RecordApplicationJourneyType = typeof recordApplicationJourney;
+
+export default recordApplicationJourney;

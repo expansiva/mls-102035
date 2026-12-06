@@ -1,0 +1,216 @@
+/// <mls fileReference="_102047_/l4/slack/workflows.defs.ts" enhancement="_blank"/>
+
+import type { Ns5WorkflowsArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackWorkflows = {
+  "schemaVersion": "2026-09-17-ns5-workflows-v3",
+  "moduleName": "slack",
+  "processes": [
+    {
+      "processId": "receiveSlackMessage",
+      "title": "Receive a Slack Message",
+      "description": "Carry new direct text messages from Slack to collab-messages and record the outcome once per message.",
+      "trigger": {
+        "kind": "event",
+        "event": "slack.messageArrived"
+      },
+      "tasks": [
+        {
+          "taskId": "prepareIncomingMessage",
+          "kind": "mechanical",
+          "entityRef": "SlackConversation",
+          "effect": "create",
+          "entityEffects": [
+            {
+              "entityId": "SlackConversation",
+              "effects": [
+                "create",
+                "update"
+              ]
+            }
+          ],
+          "next": [
+            "deliverIncomingText",
+            "recordIncomingResult"
+          ],
+          "description": "For a new direct message, capture its audit details, find or create the bot's conversation with the Slack display name and message dates, and route refusals or preparation failures straight to the audit."
+        },
+        {
+          "taskId": "deliverIncomingText",
+          "kind": "mechanical",
+          "entityRef": "SlackConversation",
+          "effect": "update",
+          "next": [
+            "recordIncomingResult"
+          ],
+          "description": "For eligible text only, send collab-messages the conversation reference, employee audience, answering agent, one-person context, Slack account and display name, original timestamp, and text, then retain the returned room and message reference."
+        },
+        {
+          "taskId": "recordIncomingResult",
+          "kind": "mechanical",
+          "entityRef": "MessageAudit",
+          "effect": "create",
+          "next": [],
+          "description": "Append one inbound audit record with the captured message details, the collab-messages reference when available, and the delivered, refused, or failed outcome with its reason where applicable."
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptSlackArrival",
+          "description": "Accept deliveries authenticated by the platform as coming from Slack, resolve the receiving bot, and acknowledge bot messages, edits, removals, and notices outside direct-message scope without recording or forwarding them; start work only once for each new Slack message, acknowledge repeats without side effects, and make no human notification.",
+          "receives": "slack.messageArrived"
+        },
+        {
+          "functionId": "advanceIncomingDelivery",
+          "description": "The process runner advances the accepted delivery, routing non-text messages and attempts against inactive bots or blocked conversations to refusal without calling collab-messages; it returns the recorded outcome and on repeat neither forwards the message again nor appends another audit record."
+        }
+      ]
+    },
+    {
+      "processId": "sendSlackMessage",
+      "title": "Send a Slack Message",
+      "description": "Carry text requested by collab-messages to the existing direct Slack conversation and audit the outcome.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.sendChannelMessage"
+      },
+      "tasks": [
+        {
+          "taskId": "sendTextAndRecordResult",
+          "kind": "mechanical",
+          "entityRef": "MessageAudit",
+          "effect": "create",
+          "next": [],
+          "description": "Resolve the destination solely from the stored conversation, send through its active bot only when the conversation is open, split oversized text into ordered parts, and append one outbound audit record for the request with Slack message identifiers when available and the final outcome and reason."
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptSendRequest",
+          "description": "Accept a text request from collab-messages for a conversation reference, whether a reply or an unsolicited send, and start it only once per request; return the pending or recorded outcome on repeat without resending or appending another audit record, and never take a Slack destination from the caller.",
+          "receives": "cm.sendChannelMessage"
+        },
+        {
+          "functionId": "completeOutgoingDelivery",
+          "description": "The process runner resolves the referenced conversation, records a refusal with the reason if it does not exist, is blocked, or belongs to an inactive bot, and otherwise sends the text and audits the resulting delivery or failure; it returns the outcome to collab-messages without notifying an admin or repeating completed work."
+        }
+      ]
+    },
+    {
+      "processId": "applySlackConversationIdentity",
+      "title": "Apply a Conversation Identification",
+      "description": "Apply or clear the identification supplied by collab-messages without making any identity or delivery decision in Slack.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.setChannelConversationIdentity"
+      },
+      "tasks": [
+        {
+          "taskId": "storeReportedIdentity",
+          "kind": "mechanical",
+          "entityRef": "SlackConversation",
+          "effect": "update",
+          "next": [],
+          "description": "Set the existing conversation's identification to the employee email or external customer record and display name supplied by collab-messages, or clear it when requested, for display and audit only."
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptConversationIdentity",
+          "description": "Accept a set or clear instruction from collab-messages, validate the referenced existing conversation and supplied identification, and return the apply or refusal result without opening a conversation, changing delivery eligibility, or notifying anyone; repeated delivery of the same request has no additional effect.",
+          "receives": "cm.setChannelConversationIdentity"
+        }
+      ]
+    },
+    {
+      "processId": "disableSlackDelivery",
+      "title": "Stop Delivery at Collab-Messages’ Request",
+      "description": "Apply an emergency conversation block or bot pause requested by collab-messages and preserve the source, time, and reason for admin review.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.disableChannel"
+      },
+      "tasks": [
+        {
+          "taskId": "blockConversationByCm",
+          "kind": "mechanical",
+          "entityRef": "SlackConversation",
+          "effect": "transition",
+          "transitionRef": "blockByCm",
+          "next": [],
+          "description": "For a valid conversation-targeted request, block the open conversation and record collab-messages as the source together with the time and reason, leaving reversal to the company admin."
+        },
+        {
+          "taskId": "pauseBotByCm",
+          "kind": "mechanical",
+          "entityRef": "SlackBot",
+          "effect": "transition",
+          "transitionRef": "pauseByCm",
+          "next": [],
+          "description": "For a valid bot-targeted request, pause the active bot and record collab-messages as the source together with the time and reason, leaving reversal to the company admin."
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptDisableRequest",
+          "description": "Accept an emergency request from collab-messages, validate the target and reason, and run only the matching block or pause stage; return the outcome without notifying a person, and do not reapply the change or overwrite its source, time, or reason on repeats.",
+          "receives": "cm.disableChannel"
+        }
+      ]
+    }
+  ],
+  "journeyDecisions": [
+    {
+      "journeyId": "registerSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "activateSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "pauseSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "resumeSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "changeSlackBotAgent",
+      "inProcess": false
+    },
+    {
+      "journeyId": "changeSlackBotAccessKey",
+      "inProcess": false
+    },
+    {
+      "journeyId": "deactivateSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "viewSlackConversations",
+      "inProcess": false
+    },
+    {
+      "journeyId": "blockSlackConversation",
+      "inProcess": false
+    },
+    {
+      "journeyId": "unblockSlackConversation",
+      "inProcess": false
+    },
+    {
+      "journeyId": "reviewSlackMessageAudit",
+      "inProcess": false
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5WorkflowsArtifact>;
+
+export type SlackWorkflowsType = typeof slackWorkflows;
+
+export default slackWorkflows;

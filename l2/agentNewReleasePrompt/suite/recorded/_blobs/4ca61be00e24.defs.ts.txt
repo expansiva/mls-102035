@@ -1,0 +1,92 @@
+/// <mls fileReference="_102047_/l4/slack/access.defs.ts" enhancement="_blank"/>
+
+import type { Ns5AccessArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackAccess = {
+  "schemaVersion": "2026-09-12-ns5-access-v3",
+  "moduleName": "slack",
+  "actors": [
+    {
+      "actorId": "companyAdmin",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Company Admin",
+      "description": "Manages the company’s Slack bot, oversees its conversations, and reviews the message audit.",
+      "personEntity": ""
+    }
+  ],
+  "grants": [
+    {
+      "grantId": "manageSlackBot",
+      "actorRef": "companyAdmin",
+      "title": "Manage the company’s Slack bot",
+      "description": "Register a bot only when the company has no non-deactivated registration. Check and activate it, pause it with a reason, resume it even if Collab-messages paused it, change the answering agent, submit and confirm a replacement access key that is saved only if verified, or deactivate the bot without deleting it. Read setup instructions, copy the delivery address, and review check results.",
+      "entityRefs": [
+        "SlackBot"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Only Slack bot registrations for the admin’s company, including deactivated registrations."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "Only the company admin may read the full SlackBot record within the organization, including the stored access key, answering agent reference, and full pause attribution, including the internal admin reference. On module screens, the access key is masked, and pause attribution shows the admin’s display name or Collab-messages rather than an internal reference. The bot screen uses the answering agent reference to identify the current agent and let the admin choose another of the company’s Collab-messages agents, showing agent display names rather than identifiers. The Slack signing secret is outside this module."
+      }
+    },
+    {
+      "grantId": "selectSlackAnsweringAgent",
+      "actorRef": "companyAdmin",
+      "title": "View and select an answering agent",
+      "description": "View the bot’s answering agent and choose an organization agent when registering the bot or changing its answering agent. This does not grant permission to edit an agent or change what it can do.",
+      "entityRefs": [
+        "CmAgent"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Only Collab-messages agents in the admin’s organization."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "The company admin may read the full read-only CmAgent record within the organization, including CmAgent.id and CmAgent.name. Module screens never display CmAgent.id. The answering-agent picker displays only agent names and submits the selected CmAgent.id as the value stored in SlackBot.answeringAgentId, without creating or resolving an opaque selection reference."
+      }
+    },
+    {
+      "grantId": "manageSlackConversations",
+      "actorRef": "companyAdmin",
+      "title": "Review and manage direct Slack conversations",
+      "description": "List and open direct conversations, review them before changing an agent or deactivating a bot, block a conversation with a reason, and unblock it even if Collab-messages blocked it. This does not grant permission to edit participant identification or routing.",
+      "entityRefs": [
+        "SlackConversation"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Only direct conversations belonging to the company’s Slack bots, including deactivated bots."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "Only the company admin may read the full SlackConversation record within the organization, including its bot reference. On module screens, show the Slack display name, first and last message dates, conversation status, identification label, and block details. The identification label is the reported employee email or customer display name, or Anonymous when no identification is available. Show block attribution as a display name or Collab-messages, never as an internal reference. Do not show technical identifiers or the opaque conversation reference on module screens."
+      }
+    },
+    {
+      "grantId": "readSlackMessageAudit",
+      "actorRef": "companyAdmin",
+      "title": "Read the Slack message audit",
+      "description": "Read retained audit entries and filter by period, conversation, direction, and result. Review recent messages before a pause or block, refused attempts before resuming, and retained records before deactivation. This grant does not permit creating, editing, or deleting audit entries.",
+      "entityRefs": [
+        "MessageAudit"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Only the company’s audit records within the 90-day retention period, including records for deactivated bots and refused attempts without a matching conversation."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "Only the company admin may read the full MessageAudit record within the organization, including the bot, conversation, and agent references and MessageAudit.details.cmSendRequestRef, MessageAudit.details.slackMessageId, and MessageAudit.details.cmMessageRef. Module screens show the recording time, source message time when available, direction, author display name, available text, outcome, and refusal or failure reason. Show the bot name, conversation Slack display name or identification label, and agent name using the context of the recorded attempt when available. The conversation filter presents conversations by Slack display name or identification label and can be used with the period, direction, and result filters. Never display technical identifiers, including the three audit identifiers, or the opaque conversation reference on module screens, including in audit entries and filter controls when a label is unavailable. Retain the three identifiers for audit: MessageAudit.details.cmSendRequestRef also recognizes repeated outgoing send requests, MessageAudit.details.slackMessageId also recognizes repeated incoming Slack messages, and MessageAudit.details.cmMessageRef stores only the reference returned by Collab-messages when the module delivers an incoming message to it."
+      }
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5AccessArtifact>;
+
+export type SlackAccessType = typeof slackAccess;
+
+export default slackAccess;

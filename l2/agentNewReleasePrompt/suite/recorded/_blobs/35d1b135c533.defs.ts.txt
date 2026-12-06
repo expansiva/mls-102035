@@ -1,0 +1,51 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/journeys/registrarDevolucao.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const registrarDevolucaoJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "registrarDevolucao",
+  "business": {
+    "actorRef": "atendente",
+    "title": "Registrar devolução",
+    "goal": "Registrar a data real de devolução dos equipamentos e obter a multa calculada quando houver atraso.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "localizarContrato",
+        "kind": "locate",
+        "entity": "ContratoLocacao",
+        "title": "Localizar contrato",
+        "description": "Busca o contrato de locação cuja devolução será registrada."
+      },
+      {
+        "stepId": "verificarContrato",
+        "kind": "inspect",
+        "entity": "ContratoLocacao",
+        "title": "Verificar período e equipamentos",
+        "description": "Confere a data prevista de devolução e os equipamentos do contrato."
+      },
+      {
+        "stepId": "registrarDataDevolucao",
+        "kind": "act",
+        "entity": "ContratoLocacao",
+        "effect": "transition",
+        "transitionRef": "devolver",
+        "title": "Registrar devolução",
+        "description": "Registra a data real de devolução; o sistema calcula a multa quando há atraso e libera os equipamentos."
+      }
+    ],
+    "outcome": {
+      "statement": "Devolução registrada com a data real e multa calculada automaticamente quando houve atraso.",
+      "evidence": [
+        "Contrato devolvido com data real e multa calculada"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RegistrarDevolucaoJourneyType = typeof registrarDevolucaoJourney;
+
+export default registrarDevolucaoJourney;

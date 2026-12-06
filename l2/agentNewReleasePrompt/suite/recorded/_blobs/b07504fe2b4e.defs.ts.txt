@@ -1,0 +1,152 @@
+/// <mls fileReference="_102047_/l4/comandaRestaurante/ontology/MenuItem.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const comandaRestauranteEntityMenuItem = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "comandaRestaurante",
+  "entityId": "MenuItem",
+  "title": "Item do cardápio",
+  "description": "Item do cardápio do restaurante, com nome e preço. É um Product do catálogo da organização; o preço fica no namespace deste módulo.",
+  "displayField": "details.identification.name",
+  "relationships": {
+    "tabItems": {
+      "relationshipId": "tabItemMenuItem",
+      "to": "TabItem",
+      "via": "TabItem.menuItemId",
+      "cardinality": "1:N",
+      "title": "Itens de comanda que referem este item do cardápio",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Lê um item do cardápio pelo mdmId, para preencher nome e preço ao exibir os itens de uma comanda.",
+    "locate.byName": "Encontra o item no cardápio pelo nome digitado, quando o garçom lança o consumo na comanda.",
+    "register.createOrAttach": "Cria o item do cardápio quando ainda não existe e o marca com o papel comandaRestaurante.MenuItem.",
+    "edit.platformFields": "Altera o nome e os demais campos da plataforma do item do cardápio.",
+    "edit.moduleNamespace": "Altera o preço do item neste restaurante, em details.comandaRestaurante.",
+    "inactivate": "Tira o item do cardápio sem apagá-lo, impedindo que seja lançado em novas comandas."
+  },
+  "rules": [
+    "rule-foreign-namespace-refused",
+    "rule-identity-never-in-namespace",
+    "rule-document-shape-validated"
+  ],
+  "writer": "crud",
+  "kind": "role",
+  "subtype": "Product",
+  "roleTag": "comandaRestaurante.MenuItem",
+  "source": "/_102034_/l4/ontology/mdm.defs.ts",
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "description": "mdmId; stable through promotion and merge."
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true,
+        "writePrecondition": true,
+        "description": "Bumped by the engine on every write; optimistic concurrency."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "description": "The JSONB document, as a map of groups (see groups).",
+        "fields": {
+          "identification": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "name": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "maxLength": 200,
+                "description": "Nome do item como aparece no cardápio e como é reconhecido ao lançar o consumo na comanda.",
+                "title": "Nome"
+              },
+              "status": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Active",
+                    "title": "Ativo"
+                  },
+                  {
+                    "value": "Inactive",
+                    "title": "Inativo"
+                  },
+                  {
+                    "value": "Merged",
+                    "title": "Fundido"
+                  },
+                  {
+                    "value": "Blocked",
+                    "title": "Bloqueado"
+                  }
+                ],
+                "title": "Situação",
+                "description": "Situação do item no catálogo da plataforma; item inativo não pode ser lançado em comanda."
+              },
+              "tags": {
+                "type": "string",
+                "required": true,
+                "collection": true,
+                "derived": true,
+                "description": "Papéis de módulo do registro; este item carrega a tag comandaRestaurante.MenuItem.",
+                "title": "Papéis"
+              }
+            },
+            "description": "Also columns of the index table; that is what makes them filterable and sortable. A field earns a column only when something has to filter or sort by it."
+          },
+          "base": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {},
+            "description": "O que todo registro tem, qualquer que seja o subtipo; nada aqui é usado por um item do cardápio."
+          },
+          "product": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {},
+            "description": "Ramo de produto do catálogo (sku, categoria, marca, unidade); nada aqui é usado por um item do cardápio."
+          },
+          "general": {
+            "type": "object",
+            "owner": "organization",
+            "open": true,
+            "description": "Campos promovidos pela organização quando mais de um módulo precisou deles; este módulo apenas lê este ramo."
+          },
+          "comandaRestaurante": {
+            "type": "object",
+            "owner": "module",
+            "fields": {
+              "price": {
+                "type": "money",
+                "required": true,
+                "title": "Preço",
+                "description": "Preço de venda do item neste restaurante.",
+                "min": 0
+              }
+            },
+            "description": "Namespace deste módulo sobre o registro; guarda o que só o restaurante sabe do item, como o preço."
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type ComandaRestauranteEntityMenuItemType = typeof comandaRestauranteEntityMenuItem;
+
+export default comandaRestauranteEntityMenuItem;

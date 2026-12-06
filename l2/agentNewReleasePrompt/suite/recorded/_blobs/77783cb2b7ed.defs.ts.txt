@@ -1,0 +1,69 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/access.defs.ts" enhancement="_blank"/>
+
+import type { Ns5AccessArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosAccess = {
+  "schemaVersion": "2026-09-12-ns5-access-v3",
+  "moduleName": "locacaoEquipamentos",
+  "actors": [
+    {
+      "actorId": "atendente",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Atendente",
+      "description": "Atendente que cria contratos de locação para clientes, selecionando equipamentos e período, e registra a devolução com a data real.",
+      "personEntity": ""
+    },
+    {
+      "actorId": "gerente",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Gerente",
+      "description": "Gerente que consulta a situação dos equipamentos, vendo quais estão disponíveis, locados ou em manutenção.",
+      "personEntity": ""
+    }
+  ],
+  "grants": [
+    {
+      "grantId": "atendenteLocacao",
+      "actorRef": "atendente",
+      "title": "Atendente de locação",
+      "description": "O atendente localiza clientes e equipamentos, cria contratos de locação com seus itens e registra a devolução com a data real.",
+      "entityRefs": [
+        "Cliente",
+        "Equipamento",
+        "ContratoLocacao",
+        "ContratoItem"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Todos os clientes, equipamentos, contratos e itens de locação da organização."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "O atendente lê o registro completo de clientes, equipamentos, contratos e itens para montar e devolver a locação."
+      }
+    },
+    {
+      "grantId": "gerenteEquipamentos",
+      "actorRef": "gerente",
+      "title": "Gerente de equipamentos",
+      "description": "O gerente consulta a situação dos equipamentos do acervo, vendo quais estão disponíveis, locados ou em manutenção.",
+      "entityRefs": [
+        "Equipamento"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Todos os equipamentos do acervo da organização."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "O gerente lê o registro completo do equipamento, incluindo código, descrição, valor da diária e situação calculada."
+      }
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5AccessArtifact>;
+
+export type LocacaoEquipamentosAccessType = typeof locacaoEquipamentosAccess;
+
+export default locacaoEquipamentosAccess;

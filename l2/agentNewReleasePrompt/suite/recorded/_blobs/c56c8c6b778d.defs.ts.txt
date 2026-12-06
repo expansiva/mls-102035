@@ -1,0 +1,202 @@
+/// <mls fileReference="_102047_/l4/comandaRestaurante/ontology/Tab.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const comandaRestauranteEntityTab = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "comandaRestaurante",
+  "entityId": "Tab",
+  "title": "Comanda",
+  "description": "Comanda aberta para uma mesa, que reúne os itens lançados, o total, o desconto opcional e o pagamento. Fica aberta até o caixa fechá-la.",
+  "displayField": "number",
+  "relationships": {
+    "table": {
+      "relationshipId": "tabTable",
+      "to": "Table",
+      "via": "Tab.tableId",
+      "cardinality": "N:1",
+      "title": "Mesa",
+      "mode": "fk",
+      "required": true
+    },
+    "items": {
+      "relationshipId": "tabItemTab",
+      "to": "TabItem",
+      "via": "TabItem.tabId",
+      "cardinality": "1:N",
+      "title": "Itens da comanda",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    },
+    "payments": {
+      "relationshipId": "paymentTab",
+      "to": "Payment",
+      "via": "Payment.tabId",
+      "cardinality": "1:N",
+      "title": "Pagamentos",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "sequence.next": "Emite o número da comanda no momento em que o garçom a abre.",
+    "create": "Cria a comanda para uma mesa, já na situação Aberta.",
+    "read.byId": "Lê a comanda para conferir os itens, o total e o desconto antes do fechamento.",
+    "locate.byColumn": "Lista comandas filtrando por situação e por mesa para localizar a comanda aberta.",
+    "locate.byText": "Busca a comanda pelo número digitado no campo de busca.",
+    "count": "Conta as comandas abertas para o painel do salão.",
+    "listByForeignKey": "Lista as comandas de uma mesa no histórico da mesa.",
+    "update": "Registra o desconto opcional aplicado pelo caixa sobre o total.",
+    "transition": "Move a comanda de Aberta para Fechada quando o caixa a encerra, liberando a mesa.",
+    "uniqueKey": "Garante que o número da comanda é único no restaurante."
+  },
+  "rules": [
+    "oneOpenTabPerTable",
+    "discountWithinTotal"
+  ],
+  "kind": "entity",
+  "class": "core",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "comandarestaurante_tab",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "number": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "title": "Número",
+        "description": "Número da comanda, emitido pelo sequenciador do módulo no momento da abertura."
+      },
+      "tableId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "Table"
+        ],
+        "title": "Mesa",
+        "description": "Mesa em que a comanda foi aberta."
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "values": [
+          {
+            "value": "open",
+            "title": "Aberta"
+          },
+          {
+            "value": "closed",
+            "title": "Fechada"
+          }
+        ],
+        "title": "Situação",
+        "description": "Situação da comanda: aberta enquanto há consumo, fechada após o pagamento."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "fields": {
+          "openedAt": {
+            "type": "timestamp",
+            "required": true,
+            "filledBy": "system",
+            "title": "Abertura",
+            "description": "Data e hora em que o garçom abriu a comanda."
+          },
+          "closedAt": {
+            "type": "timestamp",
+            "filledBy": "system",
+            "title": "Fechamento",
+            "description": "Data e hora em que o caixa fechou a comanda."
+          },
+          "discount": {
+            "type": "object",
+            "title": "Desconto",
+            "description": "Desconto opcional aplicado pelo caixa sobre o total da comanda.",
+            "fields": {
+              "discountType": {
+                "type": "enum",
+                "values": [
+                  {
+                    "value": "percentual",
+                    "title": "Percentual"
+                  },
+                  {
+                    "value": "valor",
+                    "title": "Valor fixo"
+                  }
+                ],
+                "title": "Tipo de desconto"
+              },
+              "discountValue": {
+                "type": "number",
+                "title": "Valor do desconto",
+                "description": "Percentual (em %) ou valor fixo (em reais), conforme o tipo."
+              }
+            }
+          },
+          "total": {
+            "type": "money",
+            "derived": true,
+            "title": "Total",
+            "description": "Soma dos itens lançados na comanda que não estão cancelados, menos o desconto aplicado. Calculado quando a comanda é lida."
+          }
+        }
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "number"
+    ]
+  ],
+  "lifecycleStates": [
+    {
+      "state": "open",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "closed",
+      "reachedBy": "actor"
+    }
+  ],
+  "transitions": [
+    {
+      "transitionId": "closeTab",
+      "from": [
+        "open"
+      ],
+      "to": "closed",
+      "by": [
+        "caixa"
+      ],
+      "description": "O caixa encerra a comanda, registra a situação Fechada e libera a mesa para novos clientes.",
+      "payload": []
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type ComandaRestauranteEntityTabType = typeof comandaRestauranteEntityTab;
+
+export default comandaRestauranteEntityTab;

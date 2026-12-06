@@ -1,0 +1,194 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/ontology/Equipamento.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosEntityEquipamento = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "locacaoEquipamentos",
+  "entityId": "Equipamento",
+  "title": "Equipamento",
+  "description": "Equipamento de construção do acervo da locadora, com código, descrição e valor da diária; a situação (disponível, locado ou em manutenção) é derivada dos contratos ativos e do registro de manutenção.",
+  "displayField": "details.identification.name",
+  "relationships": {
+    "itemEquipamento": {
+      "relationshipId": "itemEquipamento",
+      "to": "ContratoItem",
+      "via": "ContratoItem.equipamentoId",
+      "cardinality": "1:N",
+      "title": "Itens que locam este equipamento",
+      "description": "Cada item do contrato referencia exatamente um equipamento; um equipamento aparece em vários itens ao longo do tempo.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    },
+    "contratoEquipamentos": {
+      "relationshipId": "contratoEquipamentos",
+      "to": "ContratoLocacao",
+      "via": "ContratoItem",
+      "cardinality": "N:N",
+      "title": "Contratos que locam este equipamento",
+      "description": "Um equipamento participa de vários contratos ao longo do tempo e um contrato inclui vários equipamentos; a ligação se dá pelos itens do contrato.",
+      "mode": "throughTable",
+      "path": "ContratoItem.equipamentoId → ContratoItem.contratoId",
+      "derived": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Lê um equipamento pelo id para exibir código, descrição, valor da diária e situação; usado pelo atendente ao conferir a diária e pelo gerente ao consultar a situação de cada equipamento.",
+    "locate.byName": "Busca equipamentos pela descrição (nome) digitada; usado pelo atendente para selecionar equipamentos e pelo gerente para filtrar o acervo.",
+    "register.createOrAttach": "Cria um equipamento novo no acervo (ou reativa um já existente) e o marca com o papel locacaoEquipamentos.Equipamento; usado pelo atendente ou gerente para cadastrar equipamentos.",
+    "edit.moduleNamespace": "Altera o código, o valor da diária e a marcação de manutenção do equipamento; usado pelo atendente ou gerente para manter os dados da locadora.",
+    "edit.platformFields": "Altera a descrição (nome) e os demais campos que a plataforma possui do equipamento; usado por quem mantém o acervo.",
+    "inactivate": "Tira o equipamento de uso sem apagá-lo; usado pelo gerente quando o equipamento sai do acervo.",
+    "attach.document": "Anexa foto ou documento do equipamento (imagem, manual, laudo); usado pelo atendente para guardar registros do equipamento.",
+    "comment": "Deixa uma anotação no equipamento; usado pelo atendente para registrar ocorrências e observações.",
+    "statusHistory.read": "Mostra quando o equipamento mudou de status e quem mudou; usado pelo gerente para acompanhar o histórico do registro.",
+    "audit": "Mostra quem alterou o quê e quando; usado pelo gerente para auditar as alterações do acervo.",
+    "sequence.next": "Emite o próximo número do código do equipamento; usado no cadastro para gerar o código sequencial.",
+    "locacaoEquipamentos.listarPorSituacao": "Lista os equipamentos pela situação derivada (disponível, locado ou em manutenção), calculada a partir dos contratos ativos e da marcação de manutenção; usado pelo gerente para filtrar os equipamentos por situação."
+  },
+  "rules": [
+    "rule-foreign-namespace-refused",
+    "rule-identity-never-in-namespace",
+    "rule-delete-blocked-by-relationships",
+    "equipamentoSemSobreposicao"
+  ],
+  "writer": "crud",
+  "kind": "role",
+  "subtype": "AssetEquipment",
+  "roleTag": "locacaoEquipamentos.Equipamento",
+  "source": "/_102034_/l4/ontology/mdm.defs.ts",
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "description": "mdmId; stable through promotion and merge."
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true,
+        "writePrecondition": true,
+        "description": "Bumped by the engine on every write; optimistic concurrency."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "description": "The JSONB document, as a map of groups (see groups).",
+        "fields": {
+          "identification": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "name": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "maxLength": 200,
+                "description": "Descrição do equipamento, pela qual ele é reconhecido e localizado no acervo (ex.: 'Betoneira 400L', 'Andaime tubular').",
+                "title": "Descrição"
+              },
+              "status": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Active",
+                    "title": "Ativo"
+                  },
+                  {
+                    "value": "Inactive",
+                    "title": "Inativo"
+                  },
+                  {
+                    "value": "Merged",
+                    "title": "Mesclado"
+                  },
+                  {
+                    "value": "Blocked",
+                    "title": "Bloqueado"
+                  }
+                ],
+                "title": "Status do registro",
+                "description": "Situação do equipamento na plataforma: ativo, inativo, mesclado ou bloqueado."
+              }
+            },
+            "description": "Also columns of the index table; that is what makes them filterable and sortable. A field earns a column only when something has to filter or sort by it."
+          },
+          "base": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {},
+            "description": "What every record has, whatever its subtype, and which nothing filters by."
+          },
+          "assetEquipment": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {},
+            "description": "Machinery, devices, infrastructure equipment."
+          },
+          "general": {
+            "type": "object",
+            "owner": "organization",
+            "open": true,
+            "description": "Fields promoted by the organization when more than one module needed them; the schema lives in the project registry, so a module reads this branch and does not declare it."
+          },
+          "locacaoEquipamentos": {
+            "type": "object",
+            "owner": "module",
+            "fields": {
+              "codigo": {
+                "type": "string",
+                "required": true,
+                "title": "Código",
+                "description": "Código do equipamento na locadora (ex.: 'EQ-001')."
+              },
+              "valorDiaria": {
+                "type": "money",
+                "required": true,
+                "title": "Valor da diária",
+                "description": "Valor cobrado por dia de locação deste equipamento.",
+                "min": 0
+              },
+              "emManutencao": {
+                "type": "boolean",
+                "title": "Em manutenção",
+                "description": "Indica que o equipamento está em manutenção e, por isso, não pode ser locado."
+              },
+              "situacao": {
+                "type": "enum",
+                "derived": true,
+                "title": "Situação",
+                "description": "Situação do equipamento, calculada na leitura: 'locado' quando existe um contrato de locação ativo cujo período (da data de retirada à data prevista de devolução) cobre o dia de hoje e que ainda não foi devolvido; 'em manutenção' quando o equipamento está marcado como em manutenção; 'disponível' quando não está locado nem em manutenção.",
+                "values": [
+                  {
+                    "value": "disponivel",
+                    "title": "Disponível"
+                  },
+                  {
+                    "value": "locado",
+                    "title": "Locado"
+                  },
+                  {
+                    "value": "emManutencao",
+                    "title": "Em manutenção"
+                  }
+                ]
+              }
+            },
+            "description": "One key per module id — Record<moduleId, object>. Only that module writes it (MDM_FOREIGN_NAMESPACE otherwise); other modules see the key by name. Never identity, document, contact or login. Example: \"agendaClinica\": { \"prontuario\": \"PR-000123\" } — its schema is the module's own ontology (Paciente.defs.ts)."
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type LocacaoEquipamentosEntityEquipamentoType = typeof locacaoEquipamentosEntityEquipamento;
+
+export default locacaoEquipamentosEntityEquipamento;

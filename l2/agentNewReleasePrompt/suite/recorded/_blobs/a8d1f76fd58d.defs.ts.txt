@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/keepLists.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const keepListsJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "keepLists",
+  "business": {
+    "actorRef": "gestor",
+    "title": "Keep task lists",
+    "goal": "Register and maintain the lists that group tasks by project or area.",
+    "icon": "list",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "openLists",
+        "kind": "locate",
+        "entity": "Lista",
+        "title": "Open lists",
+        "description": "The manager opens the lists screen.",
+        "icon": "list"
+      },
+      {
+        "stepId": "createList",
+        "kind": "act",
+        "entity": "Lista",
+        "effect": "create",
+        "title": "Create list",
+        "description": "The manager registers a new list for a project or area.",
+        "icon": "list-plus"
+      },
+      {
+        "stepId": "editList",
+        "kind": "act",
+        "entity": "Lista",
+        "effect": "update",
+        "title": "Edit list",
+        "description": "The manager changes the name or description of an existing list.",
+        "icon": "pencil"
+      }
+    ],
+    "outcome": {
+      "statement": "The lists available to group tasks are up to date.",
+      "evidence": [
+        "The new or edited list appears on the lists screen",
+        "The list can be chosen when creating a task"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type KeepListsJourneyType = typeof keepListsJourney;
+
+export default keepListsJourney;

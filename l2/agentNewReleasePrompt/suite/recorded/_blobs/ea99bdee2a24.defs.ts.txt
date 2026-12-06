@@ -1,0 +1,48 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/registerBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const registerBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "registerBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Register a Telegram bot",
+    "goal": "Add a new Telegram bot for the company with its audience, answering agent and access key.",
+    "icon": "bot",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "openBots",
+        "kind": "locate",
+        "entity": "TelegramBot",
+        "title": "Open the bots list",
+        "description": "The admin opens the bots screen, which explains what the module is for and how to create a bot on Telegram when there is none yet.",
+        "icon": "list"
+      },
+      {
+        "stepId": "createBot",
+        "kind": "act",
+        "entity": "TelegramBot",
+        "effect": "create",
+        "title": "Register the bot",
+        "description": "The admin enters the bot name, the audience, the cm agent that answers (chosen from the cm agents) and the access key Telegram gave. The access key field accepts the whole message BotFather sends when the bot is created and keeps only the access key in it (digits, a colon, then the rest of the key); when the text has no access key or more than one, the registration is refused with a plain reason. Otherwise the bot is saved as not configured.",
+        "icon": "plus"
+      }
+    ],
+    "outcome": {
+      "statement": "The new bot is in the company's bots list, not configured yet, with its audience and answering agent.",
+      "evidence": [
+        "The bot appears in the bots list with its name, audience, agent and the situation 'not configured'.",
+        "The access key is visible only to the admin."
+      ]
+    }
+  },
+  "businessHash": "sha256:3af1e80a978050c21f0c584576c840036f2c8cd67a8ae4db13515634e46141c5"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RegisterBotJourneyType = typeof registerBotJourney;
+
+export default registerBotJourney;

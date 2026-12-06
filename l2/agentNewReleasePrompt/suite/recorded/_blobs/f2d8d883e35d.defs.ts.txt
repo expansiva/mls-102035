@@ -1,0 +1,51 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/journeys/advanceApplication.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const advanceApplicationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "advanceApplication",
+  "business": {
+    "actorRef": "recruiter",
+    "title": "Advance application",
+    "goal": "Move a screened application forward to the interview stage.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateApplication",
+        "kind": "locate",
+        "entity": "Application",
+        "title": "Find application",
+        "description": "Locate the application to review."
+      },
+      {
+        "stepId": "inspectApplication",
+        "kind": "inspect",
+        "entity": "Application",
+        "title": "Review application",
+        "description": "Inspect the candidate and position details of the application."
+      },
+      {
+        "stepId": "advanceToInterview",
+        "kind": "act",
+        "entity": "Application",
+        "effect": "transition",
+        "transitionRef": "advanceToInterview",
+        "title": "Advance to interview",
+        "description": "Move the screened application to the interview stage."
+      }
+    ],
+    "outcome": {
+      "statement": "The application moved to the interview stage.",
+      "evidence": [
+        "Application stage changed from screening to interview."
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type AdvanceApplicationJourneyType = typeof advanceApplicationJourney;
+
+export default advanceApplicationJourney;

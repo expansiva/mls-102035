@@ -1,0 +1,46 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/followMyTasks.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const followMyTasksJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "followMyTasks",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Follow my tasks",
+    "goal": "See the tasks I am responsible for, the ones I created and what depends on me now.",
+    "icon": "list-todo",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "openMyTasks",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Open my tasks",
+        "description": "The member opens my tasks, grouped by responsible, created and depends on me now; empty and error are shown apart.",
+        "icon": "list-todo"
+      },
+      {
+        "stepId": "viewTask",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "Open a task",
+        "description": "The member opens a task with its fields, subtasks, checklist counts and situation.",
+        "icon": "eye"
+      }
+    ],
+    "outcome": {
+      "statement": "The member knows the state of their tasks and what needs their action.",
+      "evidence": [
+        "My tasks lists responsible, created and pending-on-me tasks",
+        "An empty list is shown differently from an error"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type FollowMyTasksJourneyType = typeof followMyTasksJourney;
+
+export default followMyTasksJourney;

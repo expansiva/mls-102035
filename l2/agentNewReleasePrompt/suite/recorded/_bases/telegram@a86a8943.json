@@ -1,0 +1,30 @@
+{
+ "module": "telegram",
+ "commit": "a86a8943",
+ "files": {
+  "access.defs.ts": "942c79d5a871",
+  "integration.defs.ts": "e8e3df96fad2",
+  "journeys/blockConversation.defs.ts": "4747d8996413",
+  "journeys/changeBotAccessKey.defs.ts": "ec2972d9d319",
+  "journeys/changeBotAgent.defs.ts": "2ac991557a79",
+  "journeys/checkAndActivateBot.defs.ts": "479a3a846586",
+  "journeys/deactivateBot.defs.ts": "7be7daf9106d",
+  "journeys/index.defs.ts": "a81d2f68132c",
+  "journeys/pauseBot.defs.ts": "768ad5fe21b7",
+  "journeys/registerBot.defs.ts": "ea99bdee2a24",
+  "journeys/resumeBot.defs.ts": "9fcacfdba2b7",
+  "journeys/reviewAudit.defs.ts": "d827bfcc79eb",
+  "journeys/reviewConversations.defs.ts": "e3ac913ab000",
+  "journeys/unblockConversation.defs.ts": "3609951d9f89",
+  "journeys/viewBotDeliveryStatus.defs.ts": "347c37362b42",
+  "module.defs.ts": "026709d83cef",
+  "ontology/CmAgent.defs.ts": "8eb8408b1f01",
+  "ontology/MessageAudit.defs.ts": "d771a0e3e3b6",
+  "ontology/TelegramBot.defs.ts": "9041eb4e6bf5",
+  "ontology/TelegramConversation.defs.ts": "af4eb58de341",
+  "ontology/TelegramDeliveryStatus.defs.ts": "ddc7b748aeff",
+  "ontology/index.defs.ts": "1fe6fb124fe3",
+  "rules.defs.ts": "a9248196e597",
+  "workflows.defs.ts": "136072c45086"
+ }
+}

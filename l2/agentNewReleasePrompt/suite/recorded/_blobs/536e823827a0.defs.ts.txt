@@ -1,0 +1,454 @@
+/// <mls fileReference="_102047_/l4/slack/ontology/SlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackEntitySlackBot = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "slack",
+  "entityId": "SlackBot",
+  "title": "Slack Bot",
+  "description": "The company’s Slack bot registration. At most one registration per company may be non-deactivated. It stores the configured name, Slack-reported bot and workspace names, verification results, and the access key, which is masked in the admin UI and replaced only after successful verification. The bot serves employees and can be not configured, active, paused, or deactivated. Pause details record who paused it, when, and why, whether initiated by the admin or collab-messages. The bot is never deleted; the Slack signing secret stays in the platform’s external systems configuration.",
+  "displayField": "details.name",
+  "relationships": {
+    "answeringAgent": {
+      "relationshipId": "botAnsweringAgent",
+      "to": "CmAgent",
+      "via": "SlackBot.answeringAgentId",
+      "cardinality": "N:1",
+      "title": "Answering agent",
+      "description": "Each registered bot references the collab-messages agent selected to answer its conversations.",
+      "mode": "fk",
+      "required": "For every registered bot."
+    },
+    "conversations": {
+      "relationshipId": "conversationBot",
+      "to": "SlackConversation",
+      "via": "SlackConversation.botId",
+      "cardinality": "1:N",
+      "title": "Bot conversations",
+      "description": "A conversation remains attached to the bot that received its first message and never sends through a replacement bot.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    },
+    "auditRecords": {
+      "relationshipId": "auditBot",
+      "to": "MessageAudit",
+      "via": "MessageAudit.botId",
+      "cardinality": "1:N",
+      "title": "Bot audit records",
+      "description": "The admin reads audit records linked to this bot; an attempt for an unknown conversation may have no bot link.",
+      "mode": "fk",
+      "direction": "to"
+    }
+  },
+  "capabilities": {
+    "read.byId": "Load a known bot by its registration reference for the company admin’s bot screen or for a delivery process using that registration.",
+    "locate.byColumn": "Find the current registration by the authenticated company scope and indexed registration slot for the company admin’s bot screen, or show setup guidance when none exists.",
+    "create": "Register a bot in Not configured with the admin-entered name and key and the selected collab-messages agent, reserving the company’s current slot at insert.",
+    "uniqueKey": "Enforce one non-deactivated registration per company with a database unique key over company scope and the current registration slot, which deactivation clears.",
+    "update": "Apply guarded patches to the agent, verification information, or access key through the admin’s separate actions after their required checks.",
+    "transition": "Apply the declared state changes through guarded status writes for the company admin and the authenticated collab-messages pause process.",
+    "slack.verifyInstallation": "Use Slack’s identity check with the saved key for Check and Activate and with the proposed key after the admin confirms a replacement, keeping the existing key when verification fails.",
+    "slack.selectAnsweringAgent": "Read the organization’s agents through collab-messages and save the company admin’s selection after showing the bot’s conversations.",
+    "slack.showSetupGuide": "Show the company admin the copyable delivery address and instructions for creating and installing the Slack app, granting permissions, finding the access key, and configuring the signing secret in the platform before pasting the address in Slack.",
+    "slack.reviewBotActivity": "Use the conversation and audit bot links to show the company admin the relevant conversations, latest messages, or refusals during the current pause before the corresponding bot action."
+  },
+  "rules": [
+    "oneCurrentSlackBotPerCompany",
+    "slackBotAdminOnly",
+    "slackBotNeverDeleted",
+    "slackBotActivationRequiresVerification",
+    "slackBotPauseRequiresReason",
+    "onlyAdminResumesSlackBot",
+    "slackBotKeyReplacementRequiresVerification",
+    "slackBotAgentBelongsToOrganization",
+    "slackBotCarriesOnlyWhenActive",
+    "slackBotServesEmployees",
+    "slackSigningSecretIsExternal",
+    "slackBotReviewBeforeChange",
+    "slackBotRegistrationRequiresDetails",
+    "slackBotAccessKeyRestricted",
+    "slackBotDoesNotAnswer",
+    "slackBotDeliveryAddressIsCredentialFree",
+    "slackBotDeliveryConfiguredInSlack"
+  ],
+  "kind": "entity",
+  "class": "core",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "slack_slackbot",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "companyScopeId": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "of": "Address",
+        "title": "Company scope",
+        "description": "The company scope supplied by the platform context, used to locate and enforce uniqueness of the company’s current bot; not an administrator input."
+      },
+      "currentRegistrationSlot": {
+        "type": "string",
+        "indexed": true,
+        "derived": true,
+        "of": "Address",
+        "title": "Current registration slot",
+        "description": "The module writes the fixed value current on registration and clears it in the same write that deactivates the bot. A unique key with the company scope prevents concurrent current registrations while allowing multiple deactivated rows with a null slot.",
+        "pattern": "^current$"
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "of": "Address",
+        "values": [
+          {
+            "value": "notConfigured",
+            "title": "Not configured",
+            "description": "Registered and waiting for successful verification."
+          },
+          {
+            "value": "active",
+            "title": "Active",
+            "description": "The bot can carry eligible messages."
+          },
+          {
+            "value": "paused",
+            "title": "Paused",
+            "description": "The bot refuses delivery until an administrator resumes it."
+          },
+          {
+            "value": "deactivated",
+            "title": "Deactivated",
+            "description": "Permanently retired; its conversations and retained audit remain readable."
+          }
+        ],
+        "title": "Status",
+        "description": "The lifecycle state used to determine whether the bot may carry messages."
+      },
+      "answeringAgentId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "of": "Address",
+        "to": [
+          "CmAgent"
+        ],
+        "title": "Answering agent",
+        "description": "The organization’s collab-messages agent selected by the company admin to answer this bot’s conversations."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "of": "Address",
+        "title": "Bot details",
+        "description": "The configuration and review information for this registration; the signing secret is not stored here.",
+        "fields": {
+          "name": {
+            "type": "string",
+            "required": true,
+            "of": "Address",
+            "title": "Bot name",
+            "description": "The display name entered by the company admin when registering the bot."
+          },
+          "accessKey": {
+            "type": "string",
+            "required": true,
+            "secret": true,
+            "of": "Address",
+            "title": "Slack access key",
+            "description": "The installed bot’s Slack access key, entered by the company admin and masked on the admin screen."
+          },
+          "slackBotName": {
+            "type": "string",
+            "of": "Address",
+            "title": "Bot name reported by Slack",
+            "description": "The name Slack reports for the registered installation when available."
+          },
+          "slackWorkspaceName": {
+            "type": "string",
+            "of": "Address",
+            "title": "Workspace name reported by Slack",
+            "description": "The workspace name Slack reports for the registered installation when available."
+          },
+          "slackBotAccountId": {
+            "type": "string",
+            "of": "Address",
+            "title": "Slack bot account reference",
+            "description": "Slack’s verified bot account reference, used internally to recognize its own messages and verify replacement keys for the same installation."
+          },
+          "slackWorkspaceId": {
+            "type": "string",
+            "of": "Address",
+            "title": "Slack workspace reference",
+            "description": "Slack’s verified workspace reference, used internally to validate deliveries and replacement keys for the registered installation."
+          },
+          "activationCheck": {
+            "type": "object",
+            "of": "Address",
+            "title": "Latest activation check",
+            "description": "Present after the admin runs Check and Activate, even if the bot does not activate.",
+            "fields": {
+              "checkedAt": {
+                "type": "timestamp",
+                "required": true,
+                "of": "Address",
+                "title": "Checked at",
+                "description": "When the module checked the registered key with Slack for activation."
+              },
+              "result": {
+                "type": "enum",
+                "required": true,
+                "of": "Address",
+                "values": [
+                  {
+                    "value": "passed",
+                    "title": "Passed"
+                  },
+                  {
+                    "value": "failed",
+                    "title": "Failed"
+                  }
+                ],
+                "title": "Check result",
+                "description": "The outcome of the latest activation check."
+              },
+              "failureReason": {
+                "type": "text",
+                "of": "Address",
+                "title": "Reason the check failed",
+                "description": "A credential-free explanation shown when the activation check fails."
+              }
+            }
+          },
+          "accessKeyCheck": {
+            "type": "object",
+            "of": "Address",
+            "title": "Latest replacement key check",
+            "description": "The latest confirmed replacement attempt, with no copy of the proposed key.",
+            "fields": {
+              "checkedAt": {
+                "type": "timestamp",
+                "required": true,
+                "of": "Address",
+                "title": "Checked at",
+                "description": "When Slack was asked to check the proposed replacement key."
+              },
+              "result": {
+                "type": "enum",
+                "required": true,
+                "of": "Address",
+                "values": [
+                  {
+                    "value": "passed",
+                    "title": "Passed"
+                  },
+                  {
+                    "value": "failed",
+                    "title": "Failed"
+                  }
+                ],
+                "title": "Replacement key check result",
+                "description": "Whether the proposed key passed verification and was saved."
+              },
+              "failureReason": {
+                "type": "text",
+                "of": "Address",
+                "title": "Reason the current key was kept",
+                "description": "A credential-free explanation shown when a proposed replacement is rejected and the existing key is kept."
+              }
+            }
+          },
+          "pause": {
+            "type": "object",
+            "of": "Address",
+            "title": "Most recent pause",
+            "description": "Attribution, time, and reason for the latest pause, kept when the bot resumes or is retired.",
+            "fields": {
+              "source": {
+                "type": "enum",
+                "required": true,
+                "of": "Address",
+                "values": [
+                  {
+                    "value": "companyAdmin",
+                    "title": "Company admin"
+                  },
+                  {
+                    "value": "cm",
+                    "title": "Collab-messages"
+                  }
+                ],
+                "title": "Paused by",
+                "description": "The source of the accepted pause command."
+              },
+              "adminActorRef": {
+                "type": "string",
+                "of": "Address",
+                "title": "Administrator who paused the bot",
+                "description": "An opaque attribution reference from the authenticated session for an admin pause, absent for a collab-messages pause; the screen resolves a display name instead of exposing this reference."
+              },
+              "pausedAt": {
+                "type": "timestamp",
+                "required": true,
+                "of": "Address",
+                "title": "Paused at",
+                "description": "When the bot was paused, also the start of the audit period shown before resuming."
+              },
+              "reason": {
+                "type": "text",
+                "required": true,
+                "of": "Address",
+                "title": "Pause reason",
+                "description": "The nonblank reason supplied by the company admin or collab-messages."
+              }
+            }
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "derived": true,
+            "title": "Slack delivery address",
+            "description": "The copyable delivery address is built from the platform’s Slack delivery endpoint and this bot’s registration reference; it contains neither the access key nor the signing secret."
+          }
+        }
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "companyScopeId",
+      "currentRegistrationSlot"
+    ]
+  ],
+  "lifecycleStates": [
+    {
+      "state": "notConfigured",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "active",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "paused",
+      "reachedBy": "command"
+    },
+    {
+      "state": "deactivated",
+      "reachedBy": "actor"
+    }
+  ],
+  "initialState": "notConfigured",
+  "transitions": [
+    {
+      "transitionId": "activate",
+      "from": [
+        "notConfigured"
+      ],
+      "to": "active",
+      "by": [
+        "companyAdmin"
+      ],
+      "description": "Check the saved key with Slack and store the check date and result. On success, store the verified bot account and workspace identifiers and any names Slack reports, then activate. On failure, store the credential-free reason, keep the bot not configured, and show the reason.",
+      "payload": [],
+      "ruleRefs": [
+        "slackBotAdminOnly",
+        "slackBotActivationRequiresVerification"
+      ]
+    },
+    {
+      "transitionId": "pause",
+      "from": [
+        "active"
+      ],
+      "to": "paused",
+      "by": [
+        "companyAdmin"
+      ],
+      "description": "After the admin is shown the latest audit messages, pause delivery and record the authenticated administrator, time, and reason.",
+      "payload": [
+        "details.pause.reason"
+      ],
+      "ruleRefs": [
+        "slackBotAdminOnly",
+        "slackBotPauseRequiresReason",
+        "slackBotCarriesOnlyWhenActive",
+        "slackBotReviewBeforeChange"
+      ]
+    },
+    {
+      "transitionId": "resume",
+      "from": [
+        "paused"
+      ],
+      "to": "active",
+      "by": [
+        "companyAdmin"
+      ],
+      "description": "Resume delivery after showing who paused the bot, when and why, and the attempts refused during the current pause; blocked conversations remain blocked.",
+      "payload": [],
+      "ruleRefs": [
+        "onlyAdminResumesSlackBot",
+        "slackBotReviewBeforeChange"
+      ]
+    },
+    {
+      "transitionId": "deactivate",
+      "from": [
+        "notConfigured",
+        "active",
+        "paused"
+      ],
+      "to": "deactivated",
+      "by": [
+        "companyAdmin"
+      ],
+      "description": "After showing linked conversations and the retained audit, permanently stop delivery and release the company’s current registration slot without deleting the bot or its conversations or altering audit retention.",
+      "payload": [],
+      "ruleRefs": [
+        "slackBotAdminOnly",
+        "slackBotNeverDeleted",
+        "oneCurrentSlackBotPerCompany",
+        "slackBotCarriesOnlyWhenActive",
+        "slackBotReviewBeforeChange"
+      ]
+    },
+    {
+      "transitionId": "pauseByCm",
+      "from": [
+        "active"
+      ],
+      "to": "paused",
+      "by": [],
+      "description": "Handle an authenticated collab-messages pause command without a screen, recording collab-messages as the source along with the time and supplied reason.",
+      "payload": [
+        "details.pause.reason"
+      ],
+      "ruleRefs": [
+        "slackBotPauseRequiresReason",
+        "onlyAdminResumesSlackBot",
+        "slackBotCarriesOnlyWhenActive"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type SlackEntitySlackBotType = typeof slackEntitySlackBot;
+
+export default slackEntitySlackBot;

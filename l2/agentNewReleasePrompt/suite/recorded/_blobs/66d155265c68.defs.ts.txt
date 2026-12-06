@@ -1,0 +1,47 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/viewSlackConversations.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const viewSlackConversationsJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "viewSlackConversations",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "View Slack Conversations",
+    "goal": "Find and open a direct Slack conversation to see its status and the information available about its participant.",
+    "icon": "messages-square",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "browseSlackConversations",
+        "kind": "locate",
+        "entity": "SlackConversation",
+        "title": "Browse Slack Conversations",
+        "description": "Browse the list of direct Slack conversations and find the one to open.",
+        "icon": "list"
+      },
+      {
+        "stepId": "openConversationDetails",
+        "kind": "inspect",
+        "entity": "SlackConversation",
+        "title": "Open Conversation Details",
+        "description": "Open the conversation and review its Slack display name, first and last message dates, open or blocked status, and any identification supplied by collab-messages.",
+        "icon": "message-square"
+      }
+    ],
+    "outcome": {
+      "statement": "The admin can review a direct conversation without determining or changing the participant’s identity.",
+      "evidence": [
+        "The selected conversation shows its Slack display name, message dates, and status.",
+        "The identification shows the employee email or customer name supplied by collab-messages, or Anonymous when none is available."
+      ]
+    }
+  },
+  "businessHash": "sha256:1695180141130c864b0bbea951c177373b7a82d4736e51d15972e0f0d2d4629d"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ViewSlackConversationsJourneyType = typeof viewSlackConversationsJourney;
+
+export default viewSlackConversationsJourney;

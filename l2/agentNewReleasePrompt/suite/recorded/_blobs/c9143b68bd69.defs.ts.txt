@@ -1,0 +1,215 @@
+/// <mls fileReference="_102047_/l4/slack/workflows.defs.ts" enhancement="_blank"/>
+
+import type { Ns5WorkflowsArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackWorkflows = {
+  "schemaVersion": "2026-09-17-ns5-workflows-v3",
+  "moduleName": "slack",
+  "processes": [
+    {
+      "processId": "receiveSlackMessage",
+      "title": "Receive a Slack Message",
+      "description": "Acknowledge Slack unless the arrival fails. Classify a notice as the bot's own if it carries a bot identifier or its author's Slack account matches the stored SlackBot.details.slackBotAccountId. If no bot account is stored, use only the bot identifier: a notice without one is person-authored. Treat a person-authored notice as a new message only if it is a message in a direct conversation with the bot and carries the Slack conversation, the author's Slack account, and the message ts. Recognize edits and removals solely by the message_changed and message_deleted subtypes, respectively. The subtype of a new message must be absent or one of file_share, me_message, or thread_broadcast. Ignore every other notice, including message_changed, message_deleted, message_replied, and bot_message, acknowledging it without forwarding or recording anything. The notice event identifier identifies the delivery, not the message: the platform uses it to recognize repeat deliveries, and the module does not store it. Slack identifies a message within its conversation by the message's ts. Use the ts text exactly as Slack sends it as the occurrence seed. Before delivering or recording a new direct message, look up an incoming audit record by that verbatim ts in MessageAudit.slackMessageId, without requiring a writtenAt match. Only a hit in this lookup is handled as a repeat: return the recorded response to Slack as an acknowledgment and do no further work. When receiveSlackMessage refuses an attempt or the cm explicitly refuses delivery, it chooses the result, reason code, and plain-language reason at that point and passes them to the audit recorder. The recorder stores the supplied values unchanged, with the code in MessageAudit.details.reasonCode and the words in details.reason; it does not read the bot or conversation, check state, or validate or choose the code. The delivery address contains no bot reference; resolve the bot that is not deactivated. If there is none, choose refused and noBot, and record the attempt with no bot, without creating a conversation or calling the cm. A qualifying message is text only when its text is nonempty. Refuse and audit a qualifying message with empty or absent text as refused with code notText, without calling the cm. Likewise refuse and audit messages for a bot that is not active or in a blocked conversation with code botNotActive or conversationBlocked respectively, without calling the cm. For accepted text, find the conversation for the bot and Slack conversation, or create it. On creation, ask Slack for the person's name and store it, leaving it empty if Slack supplies none. Never leave an occurrence untitled. Use the conversation's identification label if available, otherwise the person's name stored on the conversation, otherwise \"Slack message from\" followed by a space and the author's Slack account. For a noBot refusal before a conversation exists, use \"Slack message refused\" instead. Do not create a conversation solely to title a refusal. Send the cm the conversation reference, audience member, one-person conversation context, author, written time, and text, but no bot reference. Carry only the nonempty text as message content; omit files, attachments, and all other content. The author is the writer's Slack account, with the name stored on the conversation or the account as text if no name is stored. Pass the answering agent in the call context, not in the message. Store the room on the conversation the first time the cm answers and advance its last message date only if the written time is later. Append the audit record once, after the cm answers on successful delivery, with the returned message reference and reasonCode unset; never change it afterward. If the cm explicitly refuses delivery, append a failed audit record with reason code cmError, the cm's reason unchanged, and no cm message reference, then acknowledge Slack only after the audit write succeeds. If the cm is unreachable, let the delivery error fail the arrival without appending an audit record or acknowledging Slack. Slack then redelivers the notice; use the same verbatim message ts to recognize repeats, returning the recorded acknowledgment on a lookup hit and retrying delivery if no audit record exists. Derive the incoming written time from the same ts as seconds since 1970-01-01 UTC: the digits before the dot are whole seconds and the digits after it are fractional seconds. Use this time as MessageAudit.writtenAt for every audited incoming message, including refusals and failures. If a concurrent audit insert is rejected on the unique key (botId, direction, slackMessageId, writtenAt), fail the losing arrival with the store error and persist nothing from that call, including any conversation changes. Do not acknowledge Slack, reread the audit, or return the winning response in that call. Slack redelivers with the same verbatim message ts; the new call's initial lookup finds the winning record and returns its recorded acknowledgment without further work. Store the message's ts verbatim as text in MessageAudit.slackMessageId and the cm's returned message reference, if any, in details.cmMessageRef; leave cmSendRequestRef unset. Use writtenAt as the time-series timestamp, the start of 90-day retention, and the audit screen's period-filter and sort field. The store derives recordedAt on insert for display only. Keep slackMessageId, cmSendRequestRef, details.cmMessageRef, and details.reasonCode internal and out of module screens, screen-facing journeys, and company-admin readable audit fields. Continue showing details.reason in words. The module is new; no migration or backfill is needed.",
+      "trigger": {
+        "kind": "event",
+        "event": "slack.messageArrived"
+      },
+      "tasks": [
+        {
+          "taskId": "deliverToCm",
+          "kind": "mechanical",
+          "entityRef": "SlackConversation",
+          "effect": "update",
+          "next": [],
+          "description": "Acknowledge Slack unless the arrival fails. Classify a notice as the bot's own if it carries a bot identifier or its author's Slack account matches the stored SlackBot.details.slackBotAccountId. If no bot account is stored, use only the bot identifier: a notice without one is person-authored. Proceed only for a person-authored message in a direct conversation with the bot that carries the Slack conversation, the author's Slack account, and the message ts. Recognize edits and removals solely by the message_changed and message_deleted subtypes, respectively. The subtype of a new message must be absent or one of file_share, me_message, or thread_broadcast. Acknowledge every other notice without forwarding or recording anything, including message_changed, message_deleted, message_replied, and bot_message. The notice event identifier identifies the delivery, not the message: the platform uses it to recognize repeat deliveries, and the module does not store it. Slack identifies a message within its conversation by the message's ts. Use the ts text exactly as Slack sends it as the occurrence seed. Before delivering or recording a new direct message, look up an incoming audit record by that verbatim ts in MessageAudit.slackMessageId, without requiring a writtenAt match. Only a hit in this lookup is handled as a repeat: return the recorded response to Slack as an acknowledgment and do no further work. When receiveSlackMessage refuses an attempt or the cm explicitly refuses delivery, choose the result, reason code, and plain-language reason at that point and pass them to the audit recorder. The recorder stores those values unchanged, with the code in MessageAudit.details.reasonCode and the words in details.reason; it does not read the bot or conversation, check state, or validate or choose the code. The delivery address contains no bot reference; resolve the bot that is not deactivated. If there is none, choose refused and noBot, title the occurrence \"Slack message refused\", and record the attempt with no bot, without creating a conversation or calling the cm. A qualifying message is text only when its text is nonempty. Refuse and audit a qualifying message with empty or absent text as refused with code notText, without calling the cm. Likewise refuse and audit messages for a bot that is not active or in a blocked conversation with code botNotActive or conversationBlocked respectively, without calling the cm. For accepted text, find the conversation for the bot and Slack conversation, or create it. On creation, ask Slack for the person's name and store it, leaving it empty if Slack supplies none. For all other occurrences, use the conversation's identification label if available, otherwise the person's name stored on the conversation, otherwise \"Slack message from\" followed by a space and the author's Slack account. Use existing conversation information for refusals when available; do not create a conversation solely to title a refusal. Send the cm the conversation reference, audience member, one-person conversation context, author, written time, and text, but no bot reference. Carry only the nonempty text as message content; omit files, attachments, and all other content. The author is the writer's Slack account, with the name stored on the conversation or the account as text if no name is stored. Pass the answering agent in the call context, not in the message. Store the room on the conversation the first time the cm answers and advance its last message date only if the written time is later. Append the audit record once, after the cm answers on successful delivery, with the returned message reference and reasonCode unset; never change it afterward. If the cm explicitly refuses delivery, append a failed audit record with reason code cmError, the cm's reason unchanged, and no cm message reference, then acknowledge Slack only after the audit write succeeds. If the cm is unreachable, let the delivery error fail the arrival without appending an audit record or acknowledging Slack. Slack then redelivers the notice; use the same verbatim message ts to recognize repeats, returning the recorded acknowledgment on a lookup hit and retrying delivery if no audit record exists. Derive the incoming written time from the same ts as seconds since 1970-01-01 UTC: the digits before the dot are whole seconds and the digits after it are fractional seconds. Use this time as MessageAudit.writtenAt for every audited incoming message, including refusals and failures. If a concurrent audit insert is rejected on the unique key (botId, direction, slackMessageId, writtenAt), propagate the store error and persist nothing from the losing call, including any conversation changes. Do not acknowledge Slack, reread the audit, or return the winning response in that call. Slack redelivers with the same verbatim message ts; the new call's initial lookup finds the winning record and returns its recorded acknowledgment without further work. Store the message's ts verbatim as text in MessageAudit.slackMessageId and the cm's returned message reference, if any, in details.cmMessageRef; leave cmSendRequestRef unset. Use writtenAt as the time-series timestamp, the start of 90-day retention, and the audit screen's period-filter and sort field. The store derives recordedAt on insert for display only. Keep slackMessageId, cmSendRequestRef, details.cmMessageRef, and details.reasonCode internal and out of module screens, screen-facing journeys, and company-admin readable audit fields. Continue showing details.reason in words.",
+          "entityEffects": [
+            {
+              "entityId": "SlackConversation",
+              "effects": [
+                "update",
+                "create"
+              ]
+            },
+            {
+              "entityId": "MessageAudit",
+              "effects": [
+                "create"
+              ]
+            }
+          ]
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptSlackArrival",
+          "description": "Accept deliveries authenticated by the platform as coming from Slack. The platform's delivery address carries no bot reference; the module does not construct, store, or display that address. The notice event identifier identifies the delivery, not the message: the platform uses it to recognize repeat deliveries, and the module does not store it. Classify a notice as the bot's own if it carries a bot identifier or its author's Slack account matches the stored SlackBot.details.slackBotAccountId. If no bot account is stored, use only the bot identifier: a notice without one is person-authored. Treat a person-authored notice as a new message only if it is a message in a direct conversation with the bot and carries the Slack conversation, the author's Slack account, and the message ts. Recognize edits and removals solely by the message_changed and message_deleted subtypes, respectively. The subtype of a new message must be absent or one of file_share, me_message, or thread_broadcast. Acknowledge every other notice, including message_changed, message_deleted, and bot_message, without recording or forwarding anything. Slack identifies a message within its conversation by its ts. Use that ts verbatim as text for the occurrence seed and store it verbatim in MessageAudit.slackMessageId when auditing the message. Before delivery or recording, look for an incoming MessageAudit by that verbatim ts in MessageAudit.slackMessageId, without requiring a writtenAt match. Only on a hit in this lookup, return the recorded acknowledgment and do no further work. Otherwise pass the message identifiers and written time to deliverToCm, which resolves the non-deactivated bot, if any. Carry only nonempty text as message content, omitting files, attachments, and all other content. Pass a qualifying arrival with empty or absent text to deliverToCm for a notText refusal and audit rather than forwarding it to the cm. Derive the incoming writtenAt from the same ts as seconds since 1970-01-01 UTC: the digits before the dot are whole seconds and the digits after it are fractional seconds. If the cm is unreachable or the audit insert loses a unique-key race, propagate the corresponding error without acknowledging Slack. On an insert conflict, persist nothing from the losing call and do not reread or return the winning result. Slack redelivers with the same message ts, and a hit in that call's initial lookup returns the recorded acknowledgment. Otherwise acknowledge Slack after processing completes. Make no human notification.",
+          "receives": "slack.messageArrived"
+        },
+        {
+          "functionId": "advanceIncomingDelivery",
+          "description": "Run deliverToCm for an arrival not already found in the audit. When receiveSlackMessage refuses an ineligible direct message or the cm explicitly refuses delivery, it chooses the result, reason code, and plain-language reason as described by the task and passes them to the audit recorder. The recorder stores them unchanged without reading the bot or conversation, checking state, or validating or choosing the code. Leave reasonCode unset for delivered attempts. If the store rejects a concurrent audit insert on the unique key, propagate the store error and persist nothing from the losing arrival. Do not acknowledge Slack, reread the audit, or return the winning response in that call. Slack redelivers with the same message ts, and the new call's initial lookup returns the recorded acknowledgment without further work. If the cm is unreachable, propagate the delivery error so the arrival fails without audit or acknowledgment. Otherwise acknowledge Slack after the audit write succeeds, including after auditing an explicit cm refusal."
+        }
+      ]
+    },
+    {
+      "processId": "sendSlackMessage",
+      "title": "Send a Slack Message",
+      "description": "Each cm send request is one arrival, identified by the cm's send-request reference, which is stable across retries. Before sending or recording, look up an outbound MessageAudit by that reference in MessageAudit.cmSendRequestRef, without requiring a writtenAt match. Only a hit in this lookup is handled as a repeat: reconstruct the original answer from the recorded result and details.reasonCode and do no further work. For delivered, return success with the stored Slack message identifier (the first part's identifier for multipart text); for refused or failed, use the recorded reason code for the corresponding refusal and return the original words from details.reason. Do not reevaluate delivery eligibility. When sendSlackMessage refuses an attempt or sendText returns Slack's explicit refusal, the process chooses the result, reason code, and plain-language reason at that point and passes them to the audit recorder. The recorder stores the supplied values unchanged, with the code in MessageAudit.details.reasonCode and the words in details.reason; it does not read the bot or conversation, check state, or validate or choose the code. Send only to an existing conversation found by matching the cm's conversation reference to SlackConversation.conversationRef. For a bot-addressed request or an unknown conversation reference, choose refused and noConversation. For blocked conversations, choose refused and conversationBlocked; for conversations whose bot is not active, choose refused and botNotActive. For allowed sends, pass the full text to sendText: that operation splits long text, sends the parts in order, and reports each part's result. The process does not split the text and keeps the part results in the audit. If the send succeeds, audit as delivered with reasonCode unset and advance the conversation's last message date to writtenAt only if it is later. After the audit write succeeds, return the Slack message identifier, using the first part's identifier for a multipart send. If the module refuses the send, answer the cm after the audit write succeeds with a refusal and the same plain-language reason passed to the recorder. Only when Slack explicitly refuses the text does sendText return Slack's refusal as its result; audit that outcome as failed with slackError and Slack's reason unchanged, and after the audit write succeeds answer the cm as refused using that same reason. If Slack is unreachable, propagate the sendText error without appending an audit record or returning a refusal. The cm request fails and the cm retries with the same send-request reference, which is used for repeat recognition. A send that does not succeed does not advance the last message date. For every audited outbound attempt, including refusals and failures, use the cm's supplied written time as MessageAudit.writtenAt, falling back to the attempt time only if the cm supplies no time; never use Slack's send timestamp. The store derives recordedAt on insert for display only. Store the cm request reference in MessageAudit.cmSendRequestRef and Slack message identifiers when available in MessageAudit.slackMessageId; leave details.cmMessageRef unset. The unique keys (botId, direction, cmSendRequestRef, writtenAt) and, when there is a Slack message identifier, (botId, direction, slackMessageId, writtenAt) prevent duplicate audit records. If the store rejects a concurrent audit insert on a unique key, fail the losing request with the store error and persist nothing from that call, including any conversation changes. Do not acknowledge the request, reread the audit, or return the winning response in that call. The cm retries with the same send-request reference; the new call's initial lookup finds the winning record and returns its recorded response without further work. A retry can send the text again if the module fails after Slack accepts it but before the audit record is written; this is accepted. Keep reasonCode internal and out of module screens, screen-facing journeys, and company-admin readable audit fields; continue showing details.reason in words.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.sendChannelMessage"
+      },
+      "tasks": [
+        {
+          "taskId": "sendTextAndRecordResult",
+          "kind": "mechanical",
+          "entityRef": "MessageAudit",
+          "effect": "create",
+          "next": [],
+          "description": "Each cm send request is one arrival, identified by the cm's send-request reference, which is stable across retries. Before sending or recording, look up an outbound MessageAudit by that reference in MessageAudit.cmSendRequestRef, without requiring a writtenAt match. Only a hit in this lookup is handled as a repeat: reconstruct the original answer from the recorded result and details.reasonCode and do no further work. For delivered, return success with the stored Slack message identifier (the first part's identifier for multipart text); for refused or failed, use the recorded reason code for the corresponding refusal and return the original words from details.reason. Do not reevaluate delivery eligibility. When sendSlackMessage refuses an attempt or sendText returns Slack's explicit refusal, choose the result, reason code, and plain-language reason at that point and pass them to the audit recorder. The recorder stores those values unchanged, with the code in MessageAudit.details.reasonCode and the words in details.reason; it does not read the bot or conversation, check state, or validate or choose the code. Send only to an existing conversation found by matching the cm's conversation reference to SlackConversation.conversationRef. For a bot-addressed request or an unknown conversation reference, choose refused and noConversation. For blocked conversations, choose refused and conversationBlocked; for conversations whose bot is not active, choose refused and botNotActive. For allowed sends, pass the full text to sendText: that operation splits long text, sends the parts in order, and reports each part's result. The process does not split the text and keeps the part results in the audit. If the send succeeds, audit as delivered with reasonCode unset and advance the conversation's last message date to writtenAt only if it is later. After the audit write succeeds, return the Slack message identifier, using the first part's identifier for a multipart send. If the module refuses the send, answer the cm after the audit write succeeds with a refusal and the same plain-language reason passed to the recorder. Only when Slack explicitly refuses the text does sendText return Slack's refusal as its result; audit that outcome as failed with slackError and Slack's reason unchanged, and after the audit write succeeds answer the cm as refused using that same reason. If Slack is unreachable, propagate the sendText error without appending an audit record or returning a refusal. The cm request fails and the cm retries with the same send-request reference, which is used for repeat recognition. A send that does not succeed does not advance the last message date. For every audited outbound attempt, including refusals and failures, use the cm's supplied written time as MessageAudit.writtenAt, falling back to the attempt time only if the cm supplies no time; never use Slack's send timestamp. The store derives recordedAt on insert for display only. Store the cm request reference in MessageAudit.cmSendRequestRef and Slack message identifiers when available in MessageAudit.slackMessageId; leave details.cmMessageRef unset. The unique keys (botId, direction, cmSendRequestRef, writtenAt) and, when there is a Slack message identifier, (botId, direction, slackMessageId, writtenAt) prevent duplicate audit records. If the store rejects a concurrent audit insert on a unique key, propagate the store error and persist nothing from the losing call, including any conversation changes. Do not acknowledge the request, reread the audit, or return the winning response in that call. The cm retries with the same send-request reference; the new call's initial lookup finds the winning record and returns its recorded response without further work. A retry can send the text again if the module fails after Slack accepts it but before the audit record is written; this is accepted.",
+          "entityEffects": [
+            {
+              "entityId": "MessageAudit",
+              "effects": [
+                "create"
+              ]
+            },
+            {
+              "entityId": "SlackConversation",
+              "effects": [
+                "update"
+              ]
+            }
+          ]
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptSendRequest",
+          "description": "Accept a text request from the cm, whether a reply or an unsolicited send. The cm reaches this module only through the platform's connection. The platform authenticates the cm; the module does not separately check that the caller is the cm. Before sending or recording, look for an outbound MessageAudit by the original send-request reference in MessageAudit.cmSendRequestRef, without requiring a writtenAt match. On a hit, use the recorded result and details.reasonCode to return the original answer, using the stored Slack identifier for success or the unchanged details.reason for a refusal, without reevaluating eligibility, sending, or appending another record. Otherwise pass the request to sendTextAndRecordResult, carrying the cm's written time or, only if absent, the attempt time. Never take a Slack destination from the caller: a bot-addressed request is processed as a refusal for lack of a conversation. A retry without an audit record can send again after Slack accepted a prior attempt.",
+          "receives": "cm.sendChannelMessage"
+        },
+        {
+          "functionId": "completeOutgoingDelivery",
+          "description": "Run sendTextAndRecordResult for a request not already found in the audit. When sendSlackMessage refuses a send or sendText returns Slack's explicit refusal, the process chooses the distinct audit result, corresponding reason code, and plain-language reason as described by the task and passes them to the audit recorder. The recorder stores them unchanged without reading the bot or conversation, checking state, or validating or choosing the code. After the audit write succeeds, return both outcomes to the cm as refusals with the original reasons in words. If Slack is unreachable, propagate the sendText error without audit or a refusal so the cm request fails and the cm retries with the same send-request reference. For a successful send, leave reasonCode unset and return the Slack identifier after the audit write succeeds, using the first part's identifier for multipart text. If the store rejects a concurrent audit insert on a unique key, propagate the store error and persist nothing from the losing request. Do not acknowledge it, reread the audit, or return the winning response in that call. The cm retries with the same send-request reference, and the new call's initial lookup returns the recorded response without further work. Do not notify an admin."
+        }
+      ]
+    },
+    {
+      "processId": "applySlackConversationIdentity",
+      "title": "Apply a Conversation Identification",
+      "description": "When the cm identifies the person in a conversation or clears that identification, store or clear the identification shown on the conversation without making an identity or delivery decision in Slack. The request has no identifier of its own. If the conversation already has the same identification, or is already anonymous and the request clears it, leave it unchanged and return success. When setting a new identification, store SlackConversation.details.reportedIdentification.identifiedAt as a date and time using the cm's optional since value if supplied, or the time the module received the request otherwise. Clear identifiedAt with the identification. No migration or backfill is needed because the module is new.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.setChannelConversationIdentity"
+      },
+      "tasks": [
+        {
+          "taskId": "storeReportedIdentity",
+          "kind": "mechanical",
+          "entityRef": "SlackConversation",
+          "effect": "update",
+          "next": [],
+          "description": "Use the conversation update to set or clear the existing conversation's reported identification and identifiedAt together. The reported identification is the employee email or external customer record and display name supplied by the cm, for display and audit only. When setting a new identification, use the cm's since timestamp for identifiedAt if supplied, otherwise use the module's request receipt time. Leave the stored timestamp unchanged on a successful no-op."
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptConversationIdentity",
+          "description": "Accept a set or clear instruction from the cm. The cm reaches this module only through the platform's connection. The platform authenticates the cm; the module does not separately check that the caller is the cm. Capture the time the module received the request and pass it with the optional since value to storeReportedIdentity for a valid instruction. Validate the referenced existing conversation and supplied identification, and return the apply or refusal result without opening a conversation, changing delivery eligibility, or notifying anyone; repeated delivery of the same request has no additional effect.",
+          "receives": "cm.setChannelConversationIdentity"
+        }
+      ]
+    },
+    {
+      "processId": "disableSlackDelivery",
+      "title": "Stop Delivery at the cm’s Request",
+      "description": "In an emergency, the cm requests a conversation block or a bot pause and supplies a reason. Each request names either a conversation or a bot, never both. Find the target by matching the cm's conversation reference to SlackConversation.conversationRef or its bot reference to SlackBot.id. Title the process occurrence with the configured name in SlackBot.details.name for a bot-targeted request, or with the stored name in SlackConversation.details.slackDisplayName for a conversation-targeted request, using \"Anonymous\" when no conversation display name is stored. Apply the matching action and record the cm as the source, the time, and the reason. Only the admin can undo it. The request has no identifier of its own: if the conversation is already blocked or the bot is already paused or not active, return success without changing the state or overwriting who first blocked or paused it, when, or why. After the admin unblocks the conversation or resumes the bot, a new cm request can block or pause it again.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.disableChannel"
+      },
+      "tasks": [
+        {
+          "taskId": "blockConversationByCm",
+          "kind": "mechanical",
+          "entityRef": "SlackConversation",
+          "effect": "transition",
+          "transitionRef": "blockByCm",
+          "next": [],
+          "description": "For a valid conversation-targeted request, block the open conversation and record the cm as the source together with the time and reason, leaving reversal to the company admin."
+        },
+        {
+          "taskId": "pauseBotByCm",
+          "kind": "mechanical",
+          "entityRef": "SlackBot",
+          "effect": "transition",
+          "transitionRef": "pauseByCm",
+          "next": [],
+          "description": "For a valid bot-targeted request, pause the active bot and write the stored details.pause record as part of the transition: the cm is the source, the pausing admin is unset, and the record includes the pause time and reason. Leave reversal to the company admin."
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "acceptDisableRequest",
+          "description": "Accept an emergency request from the cm. The cm reaches this module only through the platform's connection. The platform authenticates the cm; the module does not separately check that the caller is the cm. Validate that the request names exactly one target and supplies a reason. Look up the target by matching the cm's conversation reference to SlackConversation.conversationRef or its bot reference to SlackBot.id. Run only the matching block or pause stage and return the outcome without notifying a person. Treat an already blocked conversation or an already paused or inactive bot as a successful no-op, preserving the original source, time, and reason. After an admin reversal, apply a new request against the current state.",
+          "receives": "cm.disableChannel"
+        }
+      ]
+    }
+  ],
+  "journeyDecisions": [
+    {
+      "journeyId": "registerSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "activateSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "pauseSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "resumeSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "changeSlackBotAgent",
+      "inProcess": false
+    },
+    {
+      "journeyId": "changeSlackBotAccessKey",
+      "inProcess": false
+    },
+    {
+      "journeyId": "deactivateSlackBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "viewSlackConversations",
+      "inProcess": false
+    },
+    {
+      "journeyId": "blockSlackConversation",
+      "inProcess": false
+    },
+    {
+      "journeyId": "unblockSlackConversation",
+      "inProcess": false
+    },
+    {
+      "journeyId": "reviewSlackMessageAudit",
+      "inProcess": false
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5WorkflowsArtifact>;
+
+export type SlackWorkflowsType = typeof slackWorkflows;
+
+export default slackWorkflows;

@@ -1,0 +1,89 @@
+/// <mls fileReference="_102047_/l4/financeiro/ontology/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyIndexV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const financeiroOntologyIndex = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "financeiro",
+  "businessDomain": "Contas a receber da organização",
+  "platformOntology": "/_102034_/l4/ontology/mdm.defs.ts",
+  "moduleNamespace": {
+    "key": "financeiro",
+    "description": "Branch details.financeiro of the master records this module has a role on; only this module writes it."
+  },
+  "entities": [
+    {
+      "entityId": "Pagador",
+      "kind": "role",
+      "subtype": "Person"
+    },
+    {
+      "entityId": "Titulo",
+      "kind": "entity",
+      "class": "core"
+    },
+    {
+      "entityId": "Recebimento",
+      "kind": "entity",
+      "class": "event"
+    },
+    {
+      "entityId": "PainelRecebiveis",
+      "kind": "entity",
+      "class": "supporting"
+    },
+    {
+      "entityId": "Extrato",
+      "kind": "entity",
+      "class": "supporting"
+    }
+  ],
+  "relationships": [
+    {
+      "relationshipId": "pagadorDoTitulo",
+      "from": "Titulo",
+      "to": "Pagador",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Cada título a receber pertence a um pagador; o pagador enxerga somente os títulos dele.",
+      "field": "Titulo.pagadorId"
+    },
+    {
+      "relationshipId": "tituloDoRecebimento",
+      "from": "Recebimento",
+      "to": "Titulo",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Cada recebimento baixa um título; um título pode ter vários recebimentos (baixa total ou parcial).",
+      "field": "Recebimento.tituloId"
+    },
+    {
+      "relationshipId": "recebimentosDoPagador",
+      "from": "Pagador",
+      "to": "Recebimento",
+      "type": "oneToMany",
+      "required": false,
+      "mode": "throughTable",
+      "description": "Recebimentos de um pagador, percorridos pelos títulos dele.",
+      "through": "Titulo",
+      "path": "Pagador.id = Titulo.pagadorId; Titulo.id = Recebimento.tituloId",
+      "derived": true
+    },
+    {
+      "relationshipId": "pagadorDoExtrato",
+      "from": "Extrato",
+      "to": "Pagador",
+      "type": "oneToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "O extrato é o resumo de um pagador.",
+      "field": "Extrato.pagadorId"
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyIndexV3>;
+
+export type FinanceiroOntologyIndexType = typeof financeiroOntologyIndex;
+
+export default financeiroOntologyIndex;

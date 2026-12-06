@@ -1,0 +1,228 @@
+/// <mls fileReference="_102047_/l4/slack/integration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5IntegrationArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackIntegration = {
+  "schemaVersion": "2026-11-20-ns5-integration-v5",
+  "moduleName": "slack",
+  "inbound": [],
+  "outbound": [],
+  "plugins": [],
+  "connections": [
+    {
+      "connectionId": "slack",
+      "operationId": "checkBotIdentity",
+      "direction": "call",
+      "usedBy": [
+        "activateSlackBot.checkAndActivateBot",
+        "changeSlackBotAccessKey.confirmAccessKeyChange"
+      ],
+      "description": "When the company admin requests checkAndActivateBot from the bot screen, verify the bot's current access key with Slack as part of that same activation step. Only if the check passes, apply SlackBot.activate and store the passing result and check date in SlackBot.details.activationCheck and the Slack-reported bot and workspace names in details.slackBotName and details.slackWorkspaceName with the activation. If the check fails, refuse activation, show Slack's reason to the company admin, leave the bot unchanged, and store nothing about the failed check. In confirmAccessKeyChange, verify the proposed access key. On a successful replacement check, store the Slack-reported bot name, workspace name, bot account ID, and workspace ID in details.slackBotName, details.slackWorkspaceName, details.slackBotAccountId, and details.slackWorkspaceId. For both passing and failing replacement checks, persist the result, check date, and failure reason when applicable in SlackBot.details.accessKeyCheck. These stored fields are not derived. A failed replacement check leaves the existing key unchanged. Neither step runs autonomously on the server.",
+      "entityRefs": [
+        "SlackBot"
+      ],
+      "effect": "update"
+    },
+    {
+      "connectionId": "slack",
+      "operationId": "readUserDisplayName",
+      "direction": "call",
+      "usedBy": [
+        "receiveSlackMessage.prepareIncomingMessage"
+      ],
+      "description": "Use the associated bot's access key to ask Slack for the author's display name when a direct conversation is first created. If Slack supplies no display name, create the conversation with details.slackDisplayName empty. A Slack display name is not an identification of the person in the platform.",
+      "entityRefs": [
+        "SlackBot"
+      ],
+      "effect": "read"
+    },
+    {
+      "connectionId": "slack",
+      "operationId": "sendText",
+      "direction": "call",
+      "usedBy": [
+        "sendSlackMessage.sendTextAndRecordResult"
+      ],
+      "description": "Send text only to the Slack destination stored on the referenced open conversation, using that conversation's active bot. Send oversized text in order and return Slack message identifiers for successful parts and the reason for any failure.",
+      "entityRefs": [
+        "SlackConversation",
+        "SlackBot"
+      ],
+      "effect": "read"
+    },
+    {
+      "connectionId": "slack",
+      "operationId": "messageArrived",
+      "direction": "serve",
+      "usedBy": [
+        "Receive new direct-message notices from Slack, maintain the conversation, and append the delivery or refusal result to the audit."
+      ],
+      "description": "Accept notices signed by Slack. The delivery address carries no bot reference. Resolve the incoming message to the company's one non-deactivated SlackBot. Ignore channel messages, the bot's own messages, and edits and removals. When Slack supplies a message ID, look it up in MessageAudit for the incoming direction and applicable bot context before delivering or recording. Coordinate concurrent arrivals for that identity so a repeat does not trigger another collab-messages delivery or audit record. If the company has no non-deactivated bot for a new direct message, skip conversation creation and collab-messages delivery and record the attempt in MessageAudit as refused, with the reason that the company has no non-deactivated Slack bot and with no bot ID. A resolved bot must still be active for delivery. Refuse new non-text messages and messages for inactive bots or blocked conversations without delivering them to collab-messages. Create the conversation on the first eligible incoming message even if Slack supplies no display name. The module initializes or advances the stored, non-derived lastMessageAt from the original message timestamp without moving it backward. Record the result once, retaining the Slack-assigned message ID in the indexed MessageAudit.slackMessageId field when supplied. Set the required, stored, indexed top-level MessageAudit.writtenAt to the timestamp supplied by Slack for the message, or to the original attempt time for a refusal. Retries preserve the original writtenAt; the unique key (botId, direction, slackMessageId, writtenAt) guards against concurrent duplicate inserts. The system derives recordedAt when the record is written; it is display-only.",
+      "entityEffects": [
+        {
+          "entityId": "SlackBot",
+          "effects": [
+            "read"
+          ]
+        },
+        {
+          "entityId": "SlackConversation",
+          "effects": [
+            "read",
+            "create",
+            "update"
+          ]
+        },
+        {
+          "entityId": "MessageAudit",
+          "effects": [
+            "read",
+"create"
+          ]
+        }
+      ]
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "listAgents",
+      "direction": "call",
+      "usedBy": [
+        "registerSlackBot.registerBot",
+        "changeSlackBotAgent.changeAnsweringAgent"
+      ],
+      "description": "List the organization's collab-messages agents with each agent's CM identifier and name so the admin can select the answering agent when registering a bot or changing its agent. The agent records remain read-only to this module and stay in collab-messages.",
+      "entityRefs": [
+        "CmAgent"
+      ],
+      "effect": "list"
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "channelMessageReceived",
+      "direction": "call",
+      "usedBy": [
+        "receiveSlackMessage.deliverIncomingText"
+      ],
+      "description": "Deliver eligible Slack text to collab-messages with the conversation reference, employee audience, answering agent, one-to-one context, author's Slack account and optional display name, original timestamp, and text. Keep the returned room on the conversation. MessageAudit.details.cmMessageRef stores only the message reference returned by collab-messages when the module delivers an incoming message; it does not store the outgoing send-request reference.",
+      "entityRefs": [
+        "SlackConversation"
+      ],
+      "effect": "update"
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "sendChannelMessage",
+      "direction": "serve",
+      "usedBy": [
+        "Send a collab-messages text to an existing Slack conversation and append its outcome to the audit."
+      ],
+      "description": "Accept requests at any time. Before sending to Slack or recording, look up the CM send-request reference in MessageAudit for the outgoing direction and applicable bot context. Coordinate concurrent arrivals for that identity so a retry does not trigger another Slack send or audit record. Resolve the Slack destination exclusively from the stored conversation. Refuse, with a reason, if the conversation does not exist, is blocked, or belongs to an inactive bot. Record the send outcome or refusal once, storing the outgoing CM send-request reference in the indexed MessageAudit.cmSendRequestRef field and retaining Slack-assigned message IDs for successful sends in the separately indexed MessageAudit.slackMessageId field. Set the required, stored, indexed top-level MessageAudit.writtenAt to the message timestamp supplied by CM with the send request, or to the original attempt time for a refusal. Retries preserve the original writtenAt; the unique key (botId, direction, cmSendRequestRef, writtenAt) guards against concurrent duplicate inserts. The system derives recordedAt when the record is written; it is display-only. Preserve the rest of the attempt context. MessageAudit.cmSendRequestRef, MessageAudit.slackMessageId, and MessageAudit.details.cmMessageRef are retained as internal technical identifiers. Module screens never display them, and they are excluded from the company admin's readable audit fields. For messages successfully sent to Slack, advance the module-written, stored conversation lastMessageAt only if the message date is later than its current value.",
+      "entityEffects": [
+        {
+          "entityId": "SlackConversation",
+          "effects": [
+            "read",
+            "update"
+          ]
+        },
+        {
+          "entityId": "SlackBot",
+          "effects": [
+            "read"
+          ]
+        },
+        {
+          "entityId": "MessageAudit",
+          "effects": [
+            "read",
+"create"
+          ]
+        }
+      ]
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "setChannelConversationIdentity",
+      "direction": "serve",
+      "usedBy": [
+        "Set or clear the identification reported by collab-messages on an existing Slack conversation."
+      ],
+      "description": "Apply the employee email or the external customer record and display name supplied by collab-messages, or clear the identification on request. Use this information only for display and audit, never for delivery decisions.",
+      "entityEffects": [
+        {
+          "entityId": "SlackConversation",
+          "effects": [
+            "read",
+            "update"
+          ]
+        }
+      ]
+    },
+    {
+      "connectionId": "cm",
+      "operationId": "disableChannel",
+      "direction": "serve",
+      "usedBy": [
+        "Block an open Slack conversation or pause an active Slack bot at the request of collab-messages."
+      ],
+      "description": "Apply the requested block or pause to the valid target. Record collab-messages as the source, along with the time and supplied reason. For a bot pause, the module persists these values in details.pause rather than deriving them. The pause record identifies the pausing admin only for admin-initiated pauses; leave that attribution empty for collab-messages requests. Only the company admin can reverse it.",
+      "entityEffects": [
+        {
+          "entityId": "SlackConversation",
+          "effects": [
+            "read",
+            "update"
+          ]
+        },
+        {
+          "entityId": "SlackBot",
+          "effects": [
+            "read",
+            "update"
+          ]
+        }
+      ]
+    }
+  ],
+  "externalSystems": [
+    {
+      "id": "slack",
+      "title": "Slack",
+      "description": "Slack hosts the company's bot and delivers message notices. The module verifies the bot, reads author display names, and sends direct text through it. To configure delivery, the company admin first enters the signing secret in the platform's Slack external-system settings, then copies the bot-independent delivery address shown on that same screen and pastes it into Slack. The module does not construct, store, or display the delivery address.",
+      "settings": [
+        {
+          "id": "signingSecret",
+          "title": "Slack Signing Secret",
+          "description": "The company admin enters the signing secret supplied by Slack once in the platform's external system settings before configuring delivery in Slack. The Slack module does not store or display this secret. Bot access keys are stored separately with their bots.",
+          "secret": true
+        }
+      ],
+      "operations": [
+        {
+          "operationId": "checkBotIdentity",
+          "direction": "call",
+          "description": "Ask Slack to verify a bot access key and report the bot name, workspace name, bot account ID, and workspace ID, or the reason the check failed."
+        },
+        {
+          "operationId": "readUserDisplayName",
+          "direction": "call",
+          "description": "Ask Slack for the display name associated with the author account of a new direct conversation."
+        },
+        {
+          "operationId": "sendText",
+          "direction": "call",
+          "description": "Send text through the bot to the stored direct Slack conversation, in ordered parts if needed, and report Slack message identifiers and any failure."
+        },
+        {
+          "operationId": "messageArrived",
+          "direction": "serve",
+          "description": "Slack delivers notices to the bot-independent address shown in the platform's Slack external-system settings, including new messages, bot messages, and message edits and removals. Only new direct messages from people are processed."
+        }
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5IntegrationArtifact>;
+
+export type SlackIntegrationType = typeof slackIntegration;
+
+export default slackIntegration;

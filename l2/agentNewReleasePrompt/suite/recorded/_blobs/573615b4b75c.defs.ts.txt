@@ -1,0 +1,91 @@
+/// <mls fileReference="_102047_/l4/slack/ontology/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyIndexV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackOntologyIndex = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "slack",
+  "businessDomain": "Slack direct-message relay between the company’s Slack workspace and collab-messages, with admin-only bot and conversation controls and a 90-day delivery audit. Collab-messages owns rooms, identifies participants, and supplies agent replies; Slack participants are not module users.",
+  "platformOntology": "/_102034_/l4/ontology/mdm.defs.ts",
+  "moduleNamespace": {
+    "key": "slack",
+    "description": "Branch details.slack of the master records this module has a role on; only this module writes it."
+  },
+  "entities": [
+    {
+      "entityId": "SlackBot",
+      "kind": "entity",
+      "class": "core"
+    },
+    {
+      "entityId": "SlackConversation",
+      "kind": "entity",
+      "class": "core"
+    },
+    {
+      "entityId": "MessageAudit",
+      "kind": "entity",
+      "class": "event"
+    },
+    {
+      "entityId": "CmAgent",
+      "kind": "external"
+    }
+  ],
+  "relationships": [
+    {
+      "relationshipId": "botAnsweringAgent",
+      "from": "SlackBot",
+      "to": "CmAgent",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Each registered bot references the collab-messages agent selected to answer its conversations.",
+      "field": "SlackBot.answeringAgentId"
+    },
+    {
+      "relationshipId": "conversationBot",
+      "from": "SlackConversation",
+      "to": "SlackBot",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "Each conversation belongs to the bot that received its first message and can send only through that bot, even if a replacement bot is later registered.",
+      "field": "SlackConversation.botId"
+    },
+    {
+      "relationshipId": "auditBot",
+      "from": "MessageAudit",
+      "to": "SlackBot",
+      "type": "manyToOne",
+      "required": false,
+      "mode": "fk",
+      "description": "An audit record links to its bot when known. An incoming attempt refused because the company has no non-deactivated bot has no bot link; a refused send for an unknown conversation may also lack a bot link.",
+      "field": "MessageAudit.botId"
+    },
+    {
+      "relationshipId": "auditConversation",
+      "from": "MessageAudit",
+      "to": "SlackConversation",
+      "type": "manyToOne",
+      "required": false,
+      "mode": "fk",
+      "description": "An audit record links to its conversation when one exists; refused attempts can be recorded without a conversation.",
+      "field": "MessageAudit.conversationId"
+    },
+    {
+      "relationshipId": "auditAgent",
+      "from": "MessageAudit",
+      "to": "CmAgent",
+      "type": "manyToOne",
+      "required": false,
+      "mode": "fk",
+      "description": "An audit record references the agent associated with the message when known, independently of later changes to the bot’s answering agent.",
+      "field": "MessageAudit.agentId"
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyIndexV3>;
+
+export type SlackOntologyIndexType = typeof slackOntologyIndex;
+
+export default slackOntologyIndex;

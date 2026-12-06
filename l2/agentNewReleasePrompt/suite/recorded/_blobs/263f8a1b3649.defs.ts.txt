@@ -1,0 +1,69 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/journeys/decideOffer.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const decideOfferJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "decideOffer",
+  "business": {
+    "actorRef": "hiringManager",
+    "title": "Decide offer",
+    "goal": "Decide whether to extend an offer to a candidate after the interview.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateApplication",
+        "kind": "locate",
+        "entity": "Application",
+        "title": "Find application",
+        "description": "Locate the application awaiting an offer decision."
+      },
+      {
+        "stepId": "inspectApplication",
+        "kind": "inspect",
+        "entity": "Application",
+        "title": "Review interview",
+        "description": "Inspect the application and its interview outcome."
+      },
+      {
+        "stepId": "decideOfferOutcome",
+        "kind": "decide",
+        "entity": "Application",
+        "title": "Decide offer",
+        "description": "Choose to extend an offer or reject the candidate."
+      },
+      {
+        "stepId": "extendOffer",
+        "kind": "act",
+        "entity": "Application",
+        "effect": "transition",
+        "transitionRef": "extendOffer",
+        "title": "Extend offer",
+        "description": "Move the application to the offer stage.",
+        "decisionRef": "decideOfferOutcome"
+      },
+      {
+        "stepId": "rejectAfterInterview",
+        "kind": "act",
+        "entity": "Application",
+        "effect": "transition",
+        "transitionRef": "rejectAfterInterview",
+        "title": "Reject candidate",
+        "description": "Reject the application with a reason.",
+        "decisionRef": "decideOfferOutcome"
+      }
+    ],
+    "outcome": {
+      "statement": "The application is either moved to the offer stage or rejected.",
+      "evidence": [
+        "Application stage changed to offer or rejected based on the decision."
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type DecideOfferJourneyType = typeof decideOfferJourney;
+
+export default decideOfferJourney;

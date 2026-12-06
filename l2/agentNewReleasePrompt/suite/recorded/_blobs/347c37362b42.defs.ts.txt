@@ -1,0 +1,47 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/viewBotDeliveryStatus.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const viewBotDeliveryStatusJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "viewBotDeliveryStatus",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "See a bot's delivery status",
+    "goal": "See the delivery status Telegram reports for a bot.",
+    "icon": "activity",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBot",
+        "kind": "locate",
+        "entity": "TelegramBot",
+        "title": "Find the bot",
+        "description": "The company admin finds the bot in the bots list and opens it.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewDeliveryStatus",
+        "kind": "inspect",
+        "entity": "TelegramDeliveryStatus",
+        "title": "See the delivery status",
+        "description": "Only the company admin can use this action. TelegramDeliveryStatus belongs to the Telegram connection as an external entity, just as CmAgent belongs to the Cm connection; it is not TelegramBot data. When the admin requests the status, the screen sends only the reference to the opened TelegramBot. The module reads that bot's stored details.accessKey on the server and uses it in the Telegram connection's delivery-status operation for this step. The access key is never requested from or sent to the screen, and the secret is never exposed. The step returns only whether a delivery address is registered, the number of waiting messages, and the last delivery error with its date. The module does not persist any delivery status.",
+        "icon": "eye"
+      }
+    ],
+    "outcome": {
+      "statement": "The company admin sees the delivery status Telegram reports for the bot.",
+      "evidence": [
+        "The screen shows whether a delivery address is registered, the number of messages waiting and the last delivery error with its date.",
+        "Neither the access key nor the secret is shown."
+      ]
+    }
+  },
+  "businessHash": "sha256:cbf078746b4825c8468b27fba7f85358b9491866764141c9977bf2389c3a241f"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ViewBotDeliveryStatusJourneyType = typeof viewBotDeliveryStatusJourney;
+
+export default viewBotDeliveryStatusJourney;

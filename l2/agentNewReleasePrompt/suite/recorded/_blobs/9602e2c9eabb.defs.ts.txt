@@ -1,0 +1,49 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/createTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const createTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "createTask",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Create a task",
+    "goal": "Create a task with its checklist and assign it to a responsible person.",
+    "icon": "square-plus",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "fillTask",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "create",
+        "title": "Create new task",
+        "description": "The member, allowed to create tasks, fills title, description, priority, due date, list, labels, optional parent task, and picks the responsible person by name among users who accept tasks; the responsible person is told.",
+        "icon": "square-plus"
+      },
+      {
+        "stepId": "addChecklistItems",
+        "kind": "act",
+        "entity": "ChecklistItem",
+        "effect": "create",
+        "title": "Add checklist items",
+        "description": "The member writes the steps of the test script as checklist items, each starting as not tested.",
+        "icon": "list-checks"
+      }
+    ],
+    "outcome": {
+      "statement": "The task exists in to do with its checklist and the responsible person has been told.",
+      "evidence": [
+        "The task appears in the creator's my tasks as created by them",
+        "The task appears in the responsible person's my tasks",
+        "Checklist shows all items as not tested"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type CreateTaskJourneyType = typeof createTaskJourney;
+
+export default createTaskJourney;

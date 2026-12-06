@@ -1,0 +1,46 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/journeys/publishEvent.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const publishEventJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "publishEvent",
+  "business": {
+    "actorRef": "organizador",
+    "title": "Cadastrar e publicar evento",
+    "goal": "Cadastrar um novo evento com título, descrição, data, local e número de vagas, e publicá-lo.",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "createEvent",
+        "kind": "act",
+        "entity": "Event",
+        "effect": "create",
+        "title": "Cadastrar evento",
+        "description": "Informar título, descrição, data, local e número de vagas do novo evento."
+      },
+      {
+        "stepId": "publishEvent",
+        "kind": "act",
+        "entity": "Event",
+        "effect": "transition",
+        "transitionRef": "publish",
+        "title": "Publicar evento",
+        "description": "Publicar o evento cadastrado para abrir a página pública de inscrições."
+      }
+    ],
+    "outcome": {
+      "statement": "Evento publicado com página pública de inscrições disponível.",
+      "evidence": [
+        "Evento com estado publicado",
+        "Página pública acessível"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type PublishEventJourneyType = typeof publishEventJourney;
+
+export default publishEventJourney;

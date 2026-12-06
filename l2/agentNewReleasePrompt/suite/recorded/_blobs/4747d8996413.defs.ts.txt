@@ -1,0 +1,64 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/blockConversation.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const blockConversationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "blockConversation",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Block a conversation",
+    "goal": "Stop all messages to and from a Telegram chat.",
+    "icon": "ban",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findConversation",
+        "kind": "locate",
+        "entity": "TelegramConversation",
+        "title": "Find the conversation",
+        "description": "The admin finds the conversation by bot, name shown on Telegram or identification ('Anonymous' when unknown).",
+        "icon": "search"
+      },
+      {
+        "stepId": "inspectConversation",
+        "kind": "inspect",
+        "entity": "TelegramConversation",
+        "title": "Review the conversation",
+        "description": "The admin sees whether it is a person or a group, the first and last message dates and the identification told by the cm.",
+        "icon": "message-square"
+      },
+      {
+        "stepId": "reviewConversationMessages",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Read its messages",
+        "description": "The admin reads the audit records of this conversation to see what was exchanged.",
+        "icon": "file-text"
+      },
+      {
+        "stepId": "blockConversationAct",
+        "kind": "act",
+        "entity": "TelegramConversation",
+        "effect": "transition",
+        "transitionRef": "block",
+        "title": "Block the conversation",
+        "description": "The admin blocks the conversation, giving the reason, and the record keeps who blocked it and when.",
+        "icon": "ban"
+      }
+    ],
+    "outcome": {
+      "statement": "The conversation is blocked: incoming messages are refused and nothing is sent to it.",
+      "evidence": [
+        "The conversation shows the situation 'blocked' with who blocked it, when and why."
+      ]
+    }
+  },
+  "businessHash": "sha256:d957a4ddb4b548e98847a4d7b0f47485287000a6eddc736abb5586172027252f"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type BlockConversationJourneyType = typeof blockConversationJourney;
+
+export default blockConversationJourney;

@@ -1,0 +1,72 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/ontology/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyIndexV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineOntologyIndex = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "hiringPipeline",
+  "businessDomain": "Hiring pipeline: recruiters open job positions and register candidates; a candidate applies to a position and the application moves through screening, interview and offer to hired or rejected; the hiring manager of the position decides the offer and hired outcomes.",
+  "platformOntology": "/_102034_/l4/ontology/mdm.defs.ts",
+  "moduleNamespace": {
+    "key": "hiringPipeline",
+    "description": "Branch details.hiringPipeline of the master records this module has a role on; only this module writes it."
+  },
+  "entities": [
+    {
+      "entityId": "Candidate",
+      "kind": "role",
+      "subtype": "Person"
+    },
+    {
+      "entityId": "HiringManager",
+      "kind": "role",
+      "subtype": "Person"
+    },
+    {
+      "entityId": "JobPosition",
+      "kind": "entity",
+      "class": "core"
+    },
+    {
+      "entityId": "Application",
+      "kind": "entity",
+      "class": "core"
+    }
+  ],
+  "relationships": [
+    {
+      "relationshipId": "candidateApplications",
+      "from": "Candidate",
+      "to": "Application",
+      "type": "oneToMany",
+      "required": true,
+      "mode": "fk",
+      "description": "A candidate submits applications to positions; each application belongs to one candidate.",
+      "field": "Application.candidateId"
+    },
+    {
+      "relationshipId": "positionApplications",
+      "from": "JobPosition",
+      "to": "Application",
+      "type": "oneToMany",
+      "required": true,
+      "mode": "fk",
+      "description": "A position receives applications from candidates; each application targets one position.",
+      "field": "Application.positionId"
+    },
+    {
+      "relationshipId": "positionHiringManager",
+      "from": "JobPosition",
+      "to": "HiringManager",
+      "type": "manyToOne",
+      "required": true,
+      "mode": "fk",
+      "description": "The hiring manager who owns the position and decides its offer and hired outcomes.",
+      "field": "JobPosition.hiringManagerId"
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyIndexV3>;
+
+export type HiringPipelineOntologyIndexType = typeof hiringPipelineOntologyIndex;
+
+export default hiringPipelineOntologyIndex;

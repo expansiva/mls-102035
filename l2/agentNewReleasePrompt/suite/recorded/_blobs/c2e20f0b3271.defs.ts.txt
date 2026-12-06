@@ -1,0 +1,90 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyIndexArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const tarefasJourneyIndex = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "moduleName": "tarefas",
+  "journeys": [
+    {
+      "journeyId": "configureParticipants",
+      "actorRef": "gestor",
+      "title": "Configure participants"
+    },
+    {
+      "journeyId": "keepLists",
+      "actorRef": "gestor",
+      "title": "Keep task lists"
+    },
+    {
+      "journeyId": "createTask",
+      "actorRef": "membroEquipe",
+      "title": "Create a task"
+    },
+    {
+      "journeyId": "workOnTask",
+      "actorRef": "membroEquipe",
+      "title": "Work on an assigned task"
+    },
+    {
+      "journeyId": "reworkReturnedTask",
+      "actorRef": "membroEquipe",
+      "title": "Rework a returned task"
+    },
+    {
+      "journeyId": "reviewTask",
+      "actorRef": "membroEquipe",
+      "title": "Review a task I created"
+    },
+    {
+      "journeyId": "reviewAgentTask",
+      "actorRef": "gestor",
+      "title": "Review an agent's task"
+    },
+    {
+      "journeyId": "followMyTasks",
+      "actorRef": "membroEquipe",
+      "title": "Follow my tasks"
+    },
+    {
+      "journeyId": "dailyDueNotice",
+      "actorRef": "membroEquipe",
+      "title": "Check daily due tasks"
+    },
+    {
+      "journeyId": "editTask",
+      "actorRef": "membroEquipe",
+      "title": "Edit task fields"
+    },
+    {
+      "journeyId": "reassignOwnTask",
+      "actorRef": "membroEquipe",
+      "title": "Reassign a task I created"
+    },
+    {
+      "journeyId": "cancelOwnTask",
+      "actorRef": "membroEquipe",
+      "title": "Cancel a task I created"
+    },
+    {
+      "journeyId": "followAllTasks",
+      "actorRef": "gestor",
+      "title": "Follow all tasks"
+    },
+    {
+      "journeyId": "reassignTask",
+      "actorRef": "gestor",
+      "title": "Reassign a task"
+    },
+    {
+      "journeyId": "cancelTask",
+      "actorRef": "gestor",
+      "title": "Cancel a task"
+    }
+  ],
+  "systemDecisions": []
+} as const satisfies Ns5Readonly<Ns5JourneyIndexArtifact>;
+
+export type TarefasJourneyIndexType = typeof tarefasJourneyIndex;
+
+export default tarefasJourneyIndex;

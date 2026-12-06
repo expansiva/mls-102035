@@ -1,0 +1,66 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/activateSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const activateSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "activateSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Check and Activate the Bot",
+    "goal": "Verify the registered bot with Slack and activate message delivery only if verification succeeds.",
+    "icon": "circle-check",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findRegisteredBot",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Registered Bot",
+        "description": "Use the bot already in view or open the company’s registered bot. Only the company admin can inspect the access key, which is shown only in masked form, and see the answering agent by name. The screen does not show technical identifiers.",
+        "icon": "search"
+      },
+      {
+        "stepId": "checkBotWithSlack",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "update",
+        "title": "Check Bot with Slack",
+        "description": "When the company admin requests a check on the bot screen, verify the bot with Slack and record the date and result in SlackBot.details.activationCheck whether the check passes or fails. Record any bot and workspace names Slack returns and the reason for a failure. Do not change the bot’s status.",
+        "icon": "clipboard-check"
+      },
+      {
+        "stepId": "checkAndActivateBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "transition",
+        "transitionRef": "activate",
+        "title": "Activate Bot",
+        "description": "When the company admin separately requests activation on the bot screen, activate the bot only if the result recorded in SlackBot.details.activationCheck is passing. Do not run another Slack check. A missing or failed check leaves the bot’s status unchanged.",
+        "icon": "circle-check"
+      },
+      {
+        "stepId": "reviewCheckResult",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Review Check Result",
+        "description": "Read the check result and date, the bot and workspace names reported by Slack when available, and the reason if the check failed.",
+        "icon": "clipboard-check"
+      }
+    ],
+    "outcome": {
+      "statement": "The check records its result without changing bot status. Only a separate admin request after a passing check puts the bot into service.",
+      "evidence": [
+        "A dated check result is visible whether it passed or failed, together with any bot and workspace names Slack returned.",
+        "The bot shows Active after successful activation. A failed check shows the reason and leaves the bot’s prior status unchanged."
+      ]
+    }
+  },
+  "businessHash": "sha256:a8d4ae33152f94d0661d0b50c21e17d0fcda0c88091b30732b21d9b2e3b0c72f"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ActivateSlackBotJourneyType = typeof activateSlackBotJourney;
+
+export default activateSlackBotJourney;

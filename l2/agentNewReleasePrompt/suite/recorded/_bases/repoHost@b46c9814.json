@@ -1,0 +1,22 @@
+{
+ "module": "repoHost",
+ "commit": "b46c9814",
+ "files": {
+  "access.defs.ts": "2f0be24e7335",
+  "integration.defs.ts": "9edc1313e9b5",
+  "journeys/configureRepository.defs.ts": "c3e549f245fc",
+  "journeys/index.defs.ts": "f8a6a80ec98b",
+  "journeys/listRepositoryContent.defs.ts": "241eae24224f",
+  "journeys/readFile.defs.ts": "f5402a5a4e10",
+  "journeys/reviewRepositoryChange.defs.ts": "2022ef006875",
+  "journeys/writeFile.defs.ts": "188511d2ff53",
+  "module.defs.ts": "00a920c45310",
+  "ontology/File.defs.ts": "d7e26cfe705e",
+  "ontology/Repository.defs.ts": "6e5ba7e2d9f6",
+  "ontology/RepositoryChange.defs.ts": "7245d7755a08",
+  "ontology/RepositoryItem.defs.ts": "640084e24620",
+  "ontology/index.defs.ts": "1c2c2f177d50",
+  "rules.defs.ts": "3e3567a6997d",
+  "workflows.defs.ts": "5aaa228c638f"
+ }
+}

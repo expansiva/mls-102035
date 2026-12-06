@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/pauseSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const pauseSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "pauseSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Pause the Bot",
+    "goal": "Temporarily stop the bot from carrying messages and record why.",
+    "icon": "pause",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findActiveBot",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Active Bot",
+        "description": "Use the bot already in view or open the company’s active bot.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewRecentBotMessages",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Review Recent Bot Messages",
+        "description": "Review the bot’s latest messages in the audit before pausing it.",
+        "icon": "history"
+      },
+      {
+        "stepId": "pauseBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "transition",
+        "transitionRef": "pause",
+        "title": "Pause the Bot",
+        "description": "Enter the reason and pause the bot, recording who paused it and when.",
+        "icon": "pause"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot stops carrying messages until an admin resumes it.",
+      "evidence": [
+        "The bot shows Paused.",
+        "The pause details show who paused the bot, when, and why."
+      ]
+    }
+  },
+  "businessHash": "sha256:38a2e6d2671dde06e051440d73cf660e94af4ae550d00bca0afe752c8931a82f"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type PauseSlackBotJourneyType = typeof pauseSlackBotJourney;
+
+export default pauseSlackBotJourney;

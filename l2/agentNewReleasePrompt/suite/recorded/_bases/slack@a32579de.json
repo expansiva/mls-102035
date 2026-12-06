@@ -1,0 +1,28 @@
+{
+ "module": "slack",
+ "commit": "a32579de",
+ "files": {
+  "access.defs.ts": "bdd1eecdabc1",
+  "integration.defs.ts": "6f6bcac15403",
+  "journeys/activateSlackBot.defs.ts": "b5c78dfe42c2",
+  "journeys/blockSlackConversation.defs.ts": "248aade05edd",
+  "journeys/changeSlackBotAccessKey.defs.ts": "435a7cf04892",
+  "journeys/changeSlackBotAgent.defs.ts": "19d7ee650609",
+  "journeys/deactivateSlackBot.defs.ts": "3efe47887a78",
+  "journeys/index.defs.ts": "3cc9b3043d36",
+  "journeys/pauseSlackBot.defs.ts": "1455d12ad019",
+  "journeys/registerSlackBot.defs.ts": "43f969f31d59",
+  "journeys/resumeSlackBot.defs.ts": "402590e0d3bd",
+  "journeys/reviewSlackMessageAudit.defs.ts": "c66ada2ab2a2",
+  "journeys/unblockSlackConversation.defs.ts": "112ed88ee670",
+  "journeys/viewSlackConversations.defs.ts": "66d155265c68",
+  "module.defs.ts": "1f971844049d",
+  "ontology/CmAgent.defs.ts": "76c266da4ed7",
+  "ontology/MessageAudit.defs.ts": "22ead3e92eca",
+  "ontology/SlackBot.defs.ts": "fd1606a1a838",
+  "ontology/SlackConversation.defs.ts": "5e704efc5242",
+  "ontology/index.defs.ts": "6bbcc70f5342",
+  "rules.defs.ts": "64f94e569b5f",
+  "workflows.defs.ts": "c9143b68bd69"
+ }
+}

@@ -1,0 +1,18 @@
+/// <mls fileReference="_102047_/l4/comandaRestaurante/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const comandaRestauranteRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "comandaRestaurante",
+  "rules": {
+    "cancelItemOnlyWhileTabOpen": "Um item lançado na comanda só pode ser cancelado enquanto a comanda estiver aberta.",
+    "umaComandaAbertaPorMesa": "Uma mesa só pode ter uma comanda aberta por vez e fica livre quando essa comanda é fechada.",
+    "oneOpenTabPerTable": "Não pode ser aberta uma comanda para uma mesa que já possui comanda aberta.",
+    "discountWithinTotal": "O desconto aplicado pelo caixa não pode exceder o total dos itens não cancelados da comanda."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type ComandaRestauranteRulesType = typeof comandaRestauranteRules;
+
+export default comandaRestauranteRules;

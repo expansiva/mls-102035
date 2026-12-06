@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/unblockSlackConversation.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const unblockSlackConversationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "unblockSlackConversation",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Unblock a Conversation",
+    "goal": "Reopen a blocked conversation after reviewing the reason for the block.",
+    "icon": "lock-open",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findConversationToUnblock",
+        "kind": "locate",
+        "entity": "SlackConversation",
+        "title": "Find Blocked Conversation",
+        "description": "Use the blocked conversation already in view or find it in the conversation list.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewBlockDetails",
+        "kind": "inspect",
+        "entity": "SlackConversation",
+        "title": "Review Block Details",
+        "description": "Review who blocked the conversation, when it was blocked, and the reason, including when collab-messages initiated the block.",
+        "icon": "info"
+      },
+      {
+        "stepId": "unblockConversation",
+        "kind": "act",
+        "entity": "SlackConversation",
+        "effect": "transition",
+        "transitionRef": "unblock",
+        "title": "Unblock the Conversation",
+        "description": "Reopen the conversation so it can carry messages again when its bot is active.",
+        "icon": "lock-open"
+      }
+    ],
+    "outcome": {
+      "statement": "The conversation is no longer blocked and can carry messages when its bot is active.",
+      "evidence": [
+        "The conversation shows Open."
+      ]
+    }
+  },
+  "businessHash": "sha256:05e3d7d98cc6430126ce9c43ae4ee80923f08bdbfbc9c9e83ccf0aba0fdf896f"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type UnblockSlackConversationJourneyType = typeof unblockSlackConversationJourney;
+
+export default unblockSlackConversationJourney;

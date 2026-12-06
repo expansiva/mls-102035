@@ -1,0 +1,55 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/changeBotAgent.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const changeBotAgentJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "changeBotAgent",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Change the answering agent",
+    "goal": "Make another cm agent answer the conversations of a bot.",
+    "icon": "user-cog",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBotForAgent",
+        "kind": "locate",
+        "entity": "TelegramBot",
+        "title": "Find the bot",
+        "description": "The admin finds the bot in the bots list.",
+        "icon": "search"
+      },
+      {
+        "stepId": "changeAgent",
+        "kind": "act",
+        "entity": "TelegramBot",
+        "effect": "update",
+        "title": "Choose another agent",
+        "description": "The admin chooses another agent from the cm agents to answer the bot's conversations.",
+        "icon": "user-cog"
+      },
+      {
+        "stepId": "viewAffectedConversations",
+        "kind": "inspect",
+        "entity": "TelegramConversation",
+        "title": "See the bot's conversations",
+        "description": "The admin sees the conversations of this bot that the new agent will now answer.",
+        "icon": "messages-square"
+      }
+    ],
+    "outcome": {
+      "statement": "New messages of the bot are delivered to the cm with the newly chosen agent.",
+      "evidence": [
+        "The bots list shows the new agent for the bot."
+      ]
+    }
+  },
+  "businessHash": "sha256:c9cbc77d1a099abfc312be0f25a7edbf847f41e78c502620b5a9c6ca800fe531"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ChangeBotAgentJourneyType = typeof changeBotAgentJourney;
+
+export default changeBotAgentJourney;

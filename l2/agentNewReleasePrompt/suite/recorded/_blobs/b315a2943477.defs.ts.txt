@@ -1,0 +1,47 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/reassignTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reassignTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reassignTask",
+  "business": {
+    "actorRef": "gestor",
+    "title": "Reassign a task",
+    "goal": "Change the responsible person of any task.",
+    "icon": "user-round-cog",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findTaskReassign",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Find the task",
+        "description": "The manager opens the task from the follow-up.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reassignResponsible",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "update",
+        "title": "Choose new responsible",
+        "description": "The manager picks a new responsible person by name among users who accept tasks; the new person becomes who acts now and is told.",
+        "icon": "user-round-cog"
+      }
+    ],
+    "outcome": {
+      "statement": "The task has a new responsible person who has been told.",
+      "evidence": [
+        "The task shows the new responsible person",
+        "The new responsible person received a notification"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReassignTaskJourneyType = typeof reassignTaskJourney;
+
+export default reassignTaskJourney;

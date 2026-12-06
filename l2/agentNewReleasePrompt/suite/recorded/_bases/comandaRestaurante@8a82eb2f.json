@@ -1,0 +1,21 @@
+{
+ "module": "comandaRestaurante",
+ "commit": "8a82eb2f",
+ "files": {
+  "access.defs.ts": "f93f1486c1f5",
+  "integration.defs.ts": "be69592fe31c",
+  "journeys/cancelTabItem.defs.ts": "4df3db1210ba",
+  "journeys/closeTab.defs.ts": "0b97cd47c453",
+  "journeys/index.defs.ts": "9e3aca2099cd",
+  "journeys/openTabAndAddItems.defs.ts": "17cf0492ec23",
+  "module.defs.ts": "c396d4f02180",
+  "ontology/MenuItem.defs.ts": "b07504fe2b4e",
+  "ontology/Payment.defs.ts": "f56b3557c124",
+  "ontology/Tab.defs.ts": "c56c8c6b778d",
+  "ontology/TabItem.defs.ts": "b76510fcf960",
+  "ontology/Table.defs.ts": "d763d599b459",
+  "ontology/index.defs.ts": "8967a2d4ba82",
+  "rules.defs.ts": "1d86404bb76a",
+  "workflows.defs.ts": "60789590ad4e"
+ }
+}

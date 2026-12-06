@@ -1,0 +1,76 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/workOnTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const workOnTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "workOnTask",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Work on an assigned task",
+    "goal": "Start an assigned task, record the checklist results and send it to review.",
+    "icon": "play",
+    "entry": {
+      "mode": "fromNotification"
+    },
+    "steps": [
+      {
+        "stepId": "openMyTask",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Find my task",
+        "description": "The member opens the task from the notification or from my tasks, among the tasks they are responsible for.",
+        "icon": "inbox"
+      },
+      {
+        "stepId": "inspectTask",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "Review task details",
+        "description": "The member reads the fields, subtasks, checklist counts and, if returned, the return reason.",
+        "icon": "eye"
+      },
+      {
+        "stepId": "startTask",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "iniciar",
+        "title": "Start task",
+        "description": "The member starts the task, which moves from to do to in progress.",
+        "icon": "play"
+      },
+      {
+        "stepId": "markChecklist",
+        "kind": "act",
+        "entity": "ChecklistItem",
+        "effect": "update",
+        "title": "Mark checklist results",
+        "description": "While the task is in progress the member sets each item as passed or failed with a note, posting evidence as messages in the task conversation.",
+        "icon": "list-checks"
+      },
+      {
+        "stepId": "sendToReview",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "enviarRevisao",
+        "title": "Send to review",
+        "description": "The member sends the task to review; the creator, or the person responsible for the creating agent, or the manager, is told.",
+        "icon": "send"
+      }
+    ],
+    "outcome": {
+      "statement": "The task is in review with its checklist results recorded.",
+      "evidence": [
+        "The task situation shows in review",
+        "The checklist shows how many items passed, failed and were not tested",
+        "The reviewer received a notification"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type WorkOnTaskJourneyType = typeof workOnTaskJourney;
+
+export default workOnTaskJourney;

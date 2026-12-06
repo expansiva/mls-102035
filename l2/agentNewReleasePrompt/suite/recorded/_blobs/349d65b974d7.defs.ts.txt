@@ -1,0 +1,218 @@
+/// <mls fileReference="_102047_/l4/tarefas/workflows.defs.ts" enhancement="_blank"/>
+
+import type { Ns5WorkflowsArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const tarefasWorkflows = {
+  "schemaVersion": "2026-09-17-ns5-workflows-v3",
+  "moduleName": "tarefas",
+  "processes": [
+    {
+      "processId": "tarefa",
+      "title": "Task",
+      "description": "Each task is one occurrence: the creator hands the work to the responsible person, who sends it to review, and the reviewer accepts it or returns it until it is done or cancelled.",
+      "trigger": {
+        "kind": "manual",
+        "actorRef": "membroEquipe"
+      },
+      "tasks": [
+        {
+          "taskId": "criarTarefa",
+          "kind": "human",
+          "actorRef": "membroEquipe",
+          "journeyRef": "createTask",
+          "next": [
+            "executarTarefa"
+          ],
+          "description": "The creator writes the task and its checklist and hands it to the responsible person, who is told.",
+          "icon": "square-plus"
+        },
+        {
+          "taskId": "executarTarefa",
+          "kind": "human",
+          "actorRef": "membroEquipe",
+          "journeyRef": "workOnTask",
+          "next": [
+            "aguardarRevisao"
+          ],
+          "description": "The responsible person starts the task, marks the checklist and sends it to review.",
+          "icon": "list-checks"
+        },
+        {
+          "taskId": "aguardarRevisao",
+          "kind": "wait",
+          "next": [
+            "revisarTarefa",
+            "revisarTarefaAgente"
+          ],
+          "description": "The task waits in review while the reviewer is resolved: the creator, the person responsible for the creating agent, or the manager when the cm tells none.",
+          "icon": "hourglass",
+          "wake": {
+            "mode": "none"
+          }
+        },
+        {
+          "taskId": "revisarTarefa",
+          "kind": "human",
+          "actorRef": "membroEquipe",
+          "journeyRef": "reviewTask",
+          "next": [
+            "retrabalharTarefa"
+          ],
+          "description": "The creator, or the person responsible for the creating agent, accepts the task as done or returns it with the reason.",
+          "icon": "clipboard-check"
+        },
+        {
+          "taskId": "revisarTarefaAgente",
+          "kind": "human",
+          "actorRef": "gestor",
+          "journeyRef": "reviewAgentTask",
+          "next": [
+            "retrabalharTarefa"
+          ],
+          "description": "The manager accepts or returns a task created by an agent with no responsible person in the cm.",
+          "icon": "bot"
+        },
+        {
+          "taskId": "retrabalharTarefa",
+          "kind": "human",
+          "actorRef": "membroEquipe",
+          "journeyRef": "reworkReturnedTask",
+          "next": [
+            "aguardarRevisao"
+          ],
+          "description": "The responsible person reads the return reason, fixes the work and sends the task to review again.",
+          "icon": "rotate-ccw"
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "abrirOcorrenciaTarefa",
+          "description": "Called by the screen BFF or by the cm on behalf of an agent right after a task is created; validates the task exists and has no occurrence yet, asks the cm for the origin message and the Task that references the record, passes the turn to the responsible person and asks the cm to tell them; returns the occurrence id; a repeated call returns the same occurrence without notifying again."
+        },
+        {
+          "functionId": "avancarEtapaTarefa",
+          "description": "Called by the screen BFF or by the cm when a person answers in a channel; validates the caller is who acts now and the transition is allowed for the current situation, applies start, send to review, accept or return (with the reason), records the progress, passes the turn to the next person and asks the cm to notify them; returns the new situation and who acts now; repeating the same transition on a task already in the target situation changes nothing and notifies no one."
+        },
+        {
+          "functionId": "resolverRevisor",
+          "description": "Called when the task goes to review; for a task created by a person returns that creator, for a task created by an agent reads the agent in the cm and returns its responsible person, or the manager when the cm tells none; writes nothing and is safe to repeat."
+        },
+        {
+          "functionId": "resolverResponsavel",
+          "description": "Called when the task is opened, returned or reassigned; returns the responsible person of the task, who must be a participant that accepts tasks and never an agent; writes nothing and is safe to repeat."
+        },
+        {
+          "functionId": "reatribuirOcorrencia",
+          "description": "Called by the screen BFF after the creator or the manager reassigns a task; validates the caller may reassign and the new person accepts tasks, moves who acts now to the new person when the turn was with the responsible person, and asks the cm to tell them; repeating with the same person changes nothing."
+        },
+        {
+          "functionId": "encerrarOcorrenciaTarefa",
+          "description": "Called by the screen BFF when the task is cancelled by the creator or the manager, or after it is accepted as done; closes the occurrence in the cm, tells the responsible person of a cancellation, and returns the closed state; a repeated call on a closed occurrence does nothing."
+        }
+      ]
+    },
+    {
+      "processId": "avisoDiario",
+      "title": "Daily due tasks notice",
+      "description": "Every day at 8:00 each responsible person receives their open tasks that are due today or late.",
+      "trigger": {
+        "kind": "scheduled",
+        "schedule": "Every day at 8:00"
+      },
+      "tasks": [
+        {
+          "taskId": "avisarVencidas",
+          "kind": "alert",
+          "actorRef": "membroEquipe",
+          "next": [],
+          "description": "Check your open tasks that are due today or late, listed in the 8:00 notice, and open each one (dailyDueNotice).",
+          "icon": "bell"
+        }
+      ],
+      "room": "person",
+      "functions": [
+        {
+          "functionId": "abrirAvisoDiario",
+          "description": "Called by the 8:00 schedule; finds each responsible person with open tasks due today or late and opens one notice occurrence per person through the cm with that list; skips a person whose previous notice has not finished, and a failure for one person never blocks the others; returns how many notices were opened; repeating on the same day opens nothing new for a person already noticed."
+        },
+        {
+          "functionId": "listarVencidasDaPessoa",
+          "description": "Called by the notice occurrence and the screen BFF; returns the open tasks of the person that are due today or late, each with a link to its task; writes nothing and is safe to repeat."
+        }
+      ]
+    }
+  ],
+  "journeyDecisions": [
+    {
+      "journeyId": "configureParticipants",
+      "inProcess": false
+    },
+    {
+      "journeyId": "keepLists",
+      "inProcess": false
+    },
+    {
+      "journeyId": "createTask",
+      "inProcess": true,
+      "processId": "tarefa"
+    },
+    {
+      "journeyId": "workOnTask",
+      "inProcess": true,
+      "processId": "tarefa"
+    },
+    {
+      "journeyId": "reworkReturnedTask",
+      "inProcess": true,
+      "processId": "tarefa"
+    },
+    {
+      "journeyId": "reviewTask",
+      "inProcess": true,
+      "processId": "tarefa"
+    },
+    {
+      "journeyId": "reviewAgentTask",
+      "inProcess": true,
+      "processId": "tarefa"
+    },
+    {
+      "journeyId": "followMyTasks",
+      "inProcess": false
+    },
+    {
+      "journeyId": "dailyDueNotice",
+      "inProcess": true,
+      "processId": "avisoDiario"
+    },
+    {
+      "journeyId": "editTask",
+      "inProcess": false
+    },
+    {
+      "journeyId": "reassignOwnTask",
+      "inProcess": false
+    },
+    {
+      "journeyId": "cancelOwnTask",
+      "inProcess": false
+    },
+    {
+      "journeyId": "followAllTasks",
+      "inProcess": false
+    },
+    {
+      "journeyId": "reassignTask",
+      "inProcess": false
+    },
+    {
+      "journeyId": "cancelTask",
+      "inProcess": false
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5WorkflowsArtifact>;
+
+export type TarefasWorkflowsType = typeof tarefasWorkflows;
+
+export default tarefasWorkflows;

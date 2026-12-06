@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/activateSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const activateSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "activateSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Check and Activate the Bot",
+    "goal": "Verify the registered bot with Slack and activate message delivery only if verification succeeds.",
+    "icon": "circle-check",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findRegisteredBot",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Registered Bot",
+        "description": "Use the bot already in view or open the company’s registered bot. Only the company admin can inspect the access key, which is shown only in masked form, and see the answering agent by name. The screen does not show technical identifiers.",
+        "icon": "search"
+      },
+      {
+        "stepId": "checkAndActivateBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "transition",
+        "transitionRef": "activate",
+        "title": "Check and Activate Bot",
+        "description": "When the company admin requests activation on the bot screen, call the existing integration operation that verifies the bot with Slack. Only if the check passes, apply SlackBot.activate and store the check result, check date, and Slack-reported bot and workspace names in SlackBot.details.activationCheck as part of the activation. If the check fails, refuse activation, show Slack’s reason to the company admin, leave the bot unchanged, and store nothing about the failed check.",
+        "icon": "circle-check"
+      },
+      {
+        "stepId": "reviewCheckResult",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Review Check Result",
+        "description": "After successful activation, read the stored check result, date, and bot and workspace names reported by Slack. If activation is refused, show the reason from Slack in the response to the company admin without storing the failed check.",
+        "icon": "clipboard-check"
+      }
+    ],
+    "outcome": {
+      "statement": "The Slack check is part of the company admin’s activation request. Only a passing check puts the bot into service and is stored with the activation.",
+      "evidence": [
+        "The bot shows Active after successful verification and activation, with the check result, date, and Slack-reported bot and workspace names stored together.",
+        "If verification fails, the company admin sees Slack’s reason, the bot is unchanged, and nothing about the failed check is stored."
+      ]
+    }
+  },
+  "businessHash": "sha256:9ef46f7e132f81344f13122aaa39b02cba2c571898f7dc264efd5ab834f5c208"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ActivateSlackBotJourneyType = typeof activateSlackBotJourney;
+
+export default activateSlackBotJourney;

@@ -1,0 +1,168 @@
+/// <mls fileReference="_102047_/l4/comandaRestaurante/ontology/TabItem.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const comandaRestauranteEntityTabItem = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "comandaRestaurante",
+  "entityId": "TabItem",
+  "title": "Item da comanda",
+  "description": "Item lançado na comanda, com quantidade e observação. Pode ser cancelado enquanto a comanda está aberta, mantendo o histórico.",
+  "displayField": "menuItemId",
+  "relationships": {
+    "tab": {
+      "relationshipId": "tabItemTab",
+      "to": "Tab",
+      "via": "TabItem.tabId",
+      "cardinality": "N:1",
+      "title": "Comanda",
+      "description": "Cada item lançado pertence a uma comanda.",
+      "mode": "fk",
+      "required": true
+    },
+    "menuItem": {
+      "relationshipId": "tabItemMenuItem",
+      "to": "MenuItem",
+      "via": "TabItem.menuItemId",
+      "cardinality": "N:1",
+      "title": "Item do cardápio",
+      "description": "Cada item da comanda refere um item do cardápio, de onde vem o preço.",
+      "mode": "fk",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "create": "Cria um novo item lançado na comanda quando o garçom adiciona um item do cardápio com quantidade e observação.",
+    "transition": "Move o item de lançado para cancelado quando o garçom cancela um item lançado por engano, mantendo o histórico na comanda.",
+    "listByForeignKey": "Lista os itens de uma comanda para o garçom conferir o que já foi lançado.",
+    "read.byId": "Lê um item da comanda quando o id já é conhecido.",
+    "read.mdmRecord": "Lê o item do cardápio referido pelo item da comanda, para mostrar o nome e o preço do produto.",
+    "locate.byColumn": "Lista os itens filtrados por comanda, item do cardápio ou situação.",
+    "count": "Conta os itens lançados em uma comanda para exibir o total de itens."
+  },
+  "rules": [
+    "cancelItemOnlyWhileTabOpen"
+  ],
+  "kind": "entity",
+  "class": "event",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "comandarestaurante_tabitem",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "tabId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "Tab"
+        ],
+        "title": "Comanda",
+        "description": "Comanda à qual o item foi lançado."
+      },
+      "menuItemId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "MenuItem"
+        ],
+        "title": "Item do cardápio",
+        "description": "Item do cardápio consumido, de onde vem o preço."
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "values": [
+          {
+            "value": "added",
+            "title": "Lançado"
+          },
+          {
+            "value": "cancelled",
+            "title": "Cancelado"
+          }
+        ],
+        "title": "Situação",
+        "description": "Situação do item na comanda: lançado ou cancelado. Movida pela transição cancelItem, realizada pelo garçom."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "fields": {
+          "quantity": {
+            "type": "integer",
+            "required": true,
+            "title": "Quantidade",
+            "description": "Quantidade do item consumido.",
+            "min": 1
+          },
+          "observation": {
+            "type": "text",
+            "title": "Observação",
+            "description": "Observação do cliente sobre o item, como ponto da carne ou retirada de ingredientes."
+          },
+          "unitPrice": {
+            "type": "money",
+            "required": true,
+            "filledBy": "system",
+            "title": "Preço unitário",
+            "description": "Preço do item do cardápio capturado no momento do lançamento, mantendo o histórico mesmo se o preço do cardápio mudar."
+          },
+          "itemTotal": {
+            "type": "money",
+            "derived": true,
+            "title": "Subtotal do item",
+            "description": "Valor do item na comanda: a quantidade multiplicada pelo preço unitário capturado no lançamento."
+          }
+        }
+      }
+    }
+  },
+  "lifecycleStates": [
+    {
+      "state": "added",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "cancelled",
+      "reachedBy": "actor"
+    }
+  ],
+  "transitions": [
+    {
+      "transitionId": "cancelItem",
+      "from": [
+        "added"
+      ],
+      "to": "cancelled",
+      "by": [
+        "garcom"
+      ],
+      "description": "O garçom cancela um item lançado por engano, mantendo o histórico na comanda aberta.",
+      "ruleRefs": [
+        "cancelItemOnlyWhileTabOpen"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type ComandaRestauranteEntityTabItemType = typeof comandaRestauranteEntityTabItem;
+
+export default comandaRestauranteEntityTabItem;

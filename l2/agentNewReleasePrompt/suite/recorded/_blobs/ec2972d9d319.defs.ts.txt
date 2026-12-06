@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/changeBotAccessKey.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const changeBotAccessKeyJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "changeBotAccessKey",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Change a bot's access key",
+    "goal": "Replace the access key of a registered bot with a new one that Telegram accepts.",
+    "icon": "key",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBot",
+        "kind": "locate",
+        "entity": "TelegramBot",
+        "title": "Find the bot",
+        "description": "The admin finds the bot in the bots list and opens it.",
+        "icon": "search"
+      },
+      {
+        "stepId": "enterNewKey",
+        "kind": "decide",
+        "entity": "TelegramBot",
+        "title": "Enter the new key",
+        "description": "The admin pastes the new access key or the whole BotFather message. The module extracts the access key only if the text contains exactly one. Otherwise it rejects the text and explains whether no access key or more than one was found. This step does not call Telegram.",
+        "icon": "shield-check"
+      },
+      {
+        "stepId": "changeKey",
+        "kind": "act",
+        "entity": "TelegramBot",
+        "effect": "update",
+        "title": "Save the new key",
+        "description": "Before replacing the old access key, the module calls Telegram getMe with the new key to validate it. If validation fails, the module shows the reason, leaves the bot and its old key unchanged, and does not call setWebhook. If validation succeeds, the new key replaces the old one. Only if the bot is active, the module then calls Telegram setWebhook with the new key so delivery continues. The audit and the conversations of the bot stay as they are.",
+        "icon": "key"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot uses the new access key, checked with Telegram, and keeps its audit and conversations.",
+      "evidence": [
+        "The bot shows the new access key masked, with a button to show it.",
+        "When the check failed, the old key is kept and the reason is shown.",
+        "An active bot keeps receiving its text messages with the new key."
+      ]
+    }
+  },
+  "businessHash": "sha256:d6c60c37627171773b1b4dc8683aba49deeb880522f99b7dac03e847996daa41"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ChangeBotAccessKeyJourneyType = typeof changeBotAccessKeyJourney;
+
+export default changeBotAccessKeyJourney;

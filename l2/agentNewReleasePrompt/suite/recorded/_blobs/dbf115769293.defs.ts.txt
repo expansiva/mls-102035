@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/registerSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const registerSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "registerSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Register the Slack Bot",
+    "goal": "Register the company’s Slack bot and find the instructions and address needed to finish setup in Slack.",
+    "icon": "bot",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "readSetupGuide",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Read Slack Setup Guide",
+        "description": "Review how to create and install the app in Slack, grant the required permissions, find the access key, and set the signing secret in the platform’s external systems configuration before pasting the delivery address in Slack.",
+        "icon": "book-open"
+      },
+      {
+        "stepId": "registerBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "create",
+        "title": "Register Slack Bot",
+        "description": "Enter the bot name and Slack access key and select the answering agent from collab-messages, provided there is no bot that has not been deactivated.",
+        "icon": "plus"
+      },
+      {
+        "stepId": "copyDeliveryAddress",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Copy Slack Delivery Address",
+        "description": "Copy the registered bot’s delivery address and consult the guide for where to paste it in Slack’s own settings.",
+        "icon": "copy"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot is registered for employee conversations and is not yet active.",
+      "evidence": [
+        "The bot shows its name, selected agent, masked access key, and Not configured status.",
+        "The delivery address is ready to copy, and the guide directs the admin to the platform’s external systems configuration for the signing secret."
+      ]
+    }
+  },
+  "businessHash": "sha256:4ca83dda879ac630c3ac36b4980b738932d59a2bcb252e0d7194c7f34070a612"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RegisterSlackBotJourneyType = typeof registerSlackBotJourney;
+
+export default registerSlackBotJourney;

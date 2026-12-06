@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/unblockConversation.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const unblockConversationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "unblockConversation",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Unblock a conversation",
+    "goal": "Reopen a blocked conversation, including one blocked by the cm.",
+    "icon": "lock-open",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBlockedConversation",
+        "kind": "locate",
+        "entity": "TelegramConversation",
+        "title": "Find the blocked conversation",
+        "description": "The admin filters the conversations by the situation 'blocked'.",
+        "icon": "search"
+      },
+      {
+        "stepId": "inspectBlock",
+        "kind": "inspect",
+        "entity": "TelegramConversation",
+        "title": "See why it was blocked",
+        "description": "The admin reads who blocked the conversation, when and why.",
+        "icon": "info"
+      },
+      {
+        "stepId": "unblockConversationAct",
+        "kind": "act",
+        "entity": "TelegramConversation",
+        "effect": "transition",
+        "transitionRef": "unblock",
+        "title": "Unblock the conversation",
+        "description": "The admin unblocks the conversation so messages flow again.",
+        "icon": "lock-open"
+      }
+    ],
+    "outcome": {
+      "statement": "The conversation is open again and messages are carried.",
+      "evidence": [
+        "The conversation shows the situation 'open'."
+      ]
+    }
+  },
+  "businessHash": "sha256:f182b0814a146a66a6387e934ac93104d7437f975bf23daf5432ba1cf2c4b789"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type UnblockConversationJourneyType = typeof unblockConversationJourney;
+
+export default unblockConversationJourney;

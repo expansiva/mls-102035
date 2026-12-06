@@ -1,0 +1,20 @@
+{
+ "module": "inscricaoEvento",
+ "commit": "8521732c",
+ "files": {
+  "access.defs.ts": "fb38993e8f95",
+  "integration.defs.ts": "f17dbb186774",
+  "journeys/cancelRegistration.defs.ts": "7124328b2b37",
+  "journeys/index.defs.ts": "d825ad551a9f",
+  "journeys/monitorRegistrations.defs.ts": "130b1be1176a",
+  "journeys/publishEvent.defs.ts": "db18400c75c7",
+  "journeys/registerForEvent.defs.ts": "2813099aade3",
+  "module.defs.ts": "a7b23bfe5845",
+  "ontology/Event.defs.ts": "65fd5445e986",
+  "ontology/Registrant.defs.ts": "85abc785f780",
+  "ontology/Registration.defs.ts": "df8fbdd9cd46",
+  "ontology/index.defs.ts": "e82e24354fc3",
+  "rules.defs.ts": "ce1d9645a6dd",
+  "workflows.defs.ts": "c66ba1087ff3"
+ }
+}

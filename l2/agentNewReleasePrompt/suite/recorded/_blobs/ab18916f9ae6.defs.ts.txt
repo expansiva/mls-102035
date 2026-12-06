@@ -1,0 +1,55 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/reassignOwnTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reassignOwnTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reassignOwnTask",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Reassign a task I created",
+    "goal": "Change the responsible person of a task the member created.",
+    "icon": "user-round-cog",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findCreated",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Find created task",
+        "description": "The member opens a task they created.",
+        "icon": "search"
+      },
+      {
+        "stepId": "checkCurrentResponsible",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "Check current responsible",
+        "description": "The member sees who is responsible now and the task situation before reassigning.",
+        "icon": "eye"
+      },
+      {
+        "stepId": "reassignCreated",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "update",
+        "title": "Choose new responsible",
+        "description": "The member picks a new responsible person by name among users who accept tasks; the new person becomes who acts now and is told.",
+        "icon": "user-round-cog"
+      }
+    ],
+    "outcome": {
+      "statement": "The task has a new responsible person who has been told.",
+      "evidence": [
+        "The task shows the new responsible person",
+        "The task appears in the new person's my tasks"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReassignOwnTaskJourneyType = typeof reassignOwnTaskJourney;
+
+export default reassignOwnTaskJourney;

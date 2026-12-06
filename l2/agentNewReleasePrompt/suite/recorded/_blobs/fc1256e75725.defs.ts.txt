@@ -1,0 +1,134 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/workflows.defs.ts" enhancement="_blank"/>
+
+import type { Ns5WorkflowsArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineWorkflows = {
+  "schemaVersion": "2026-09-17-ns5-workflows-v3",
+  "moduleName": "hiringPipeline",
+  "processes": [
+    {
+      "processId": "applicationPipeline",
+      "title": "Application pipeline",
+      "description": "Moves an application from the interview to offer and hire decisions, handing work to the position's hiring manager and closing the position when its headcount is filled.",
+      "trigger": {
+        "kind": "event",
+        "event": "Application.advanceToInterview"
+      },
+      "tasks": [
+        {
+          "taskId": "decideOffer",
+          "kind": "human",
+          "actorRef": "hiringManager",
+          "journeyRef": "decideOffer",
+          "next": [
+            "waitForOffer"
+          ],
+          "description": "Decide after the interview whether to extend an offer to the candidate or reject the application."
+        },
+        {
+          "taskId": "waitForOffer",
+          "kind": "wait",
+          "next": [
+            "decideHire"
+          ],
+          "description": "Pause until the application reaches the offer stage after the hiring manager extends the offer.",
+          "wake": {
+            "mode": "none"
+          }
+        },
+        {
+          "taskId": "decideHire",
+          "kind": "human",
+          "actorRef": "hiringManager",
+          "journeyRef": "decideHire",
+          "next": [
+            "waitForHire"
+          ],
+          "description": "Decide after the offer whether to hire the candidate or reject the application."
+        },
+        {
+          "taskId": "waitForHire",
+          "kind": "wait",
+          "next": [
+            "closeFilledPosition"
+          ],
+          "description": "Pause until the application reaches the hired stage after the hiring manager hires the candidate.",
+          "wake": {
+            "mode": "none"
+          }
+        },
+        {
+          "taskId": "closeFilledPosition",
+          "kind": "mechanical",
+          "entityRef": "JobPosition",
+          "effect": "update",
+          "entityEffects": [
+            {
+              "entityId": "JobPosition",
+              "effects": [
+                "update"
+              ]
+            }
+          ],
+          "next": [],
+          "description": "Close the position automatically when its headcount is filled after a hire."
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "openApplicationPipeline",
+          "description": "Called by the cm when Application.advanceToInterview fires. It validates that the application is at the interview stage, creates the occurrence with the first decideOffer task, and returns the task that references the application. A repeated call for the same application returns the existing occurrence without creating another."
+        },
+        {
+          "functionId": "advanceApplicationPipeline",
+          "description": "Called by the cm or the screen BFF when a human stage completes. It applies the stage transition, records the progress, passes the turn to the next task, and asks the cm to notify the hiring manager resolved for the stage. A repeated call for the same stage is idempotent and does not advance twice."
+        },
+        {
+          "functionId": "resolveApplicationStageActor",
+          "description": "Decides who the person of the stage is: the hiring manager of the position for decideOffer and decideHire. It returns the actor and the room where the occurrence conversation happens."
+        },
+        {
+          "functionId": "closePositionWhenFilled",
+          "description": "Called by the routine when the hired wait completes to run the mechanical close. It checks whether the position headcount is now filled and, if so, updates the JobPosition to closed; otherwise it records no change. A repeated call does not close an already closed position twice."
+        }
+      ]
+    }
+  ],
+  "journeyDecisions": [
+    {
+      "journeyId": "openJobPosition",
+      "inProcess": false
+    },
+    {
+      "journeyId": "registerCandidate",
+      "inProcess": false
+    },
+    {
+      "journeyId": "recordApplication",
+      "inProcess": false
+    },
+    {
+      "journeyId": "advanceApplication",
+      "inProcess": false
+    },
+    {
+      "journeyId": "rejectApplication",
+      "inProcess": false
+    },
+    {
+      "journeyId": "decideOffer",
+      "inProcess": true,
+      "processId": "applicationPipeline"
+    },
+    {
+      "journeyId": "decideHire",
+      "inProcess": true,
+      "processId": "applicationPipeline"
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5WorkflowsArtifact>;
+
+export type HiringPipelineWorkflowsType = typeof hiringPipelineWorkflows;
+
+export default hiringPipelineWorkflows;

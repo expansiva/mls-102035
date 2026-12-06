@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/pauseBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const pauseBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "pauseBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Pause a bot",
+    "goal": "Temporarily stop a bot from carrying messages after seeing what passed through it.",
+    "icon": "pause",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBotToPause",
+        "kind": "locate",
+        "entity": "TelegramBot",
+        "title": "Find the bot",
+        "description": "The admin finds the active bot in the bots list.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewBotMessages",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "See the bot's recent messages",
+        "description": "The admin reads the recent audit records of this bot to understand what is passing through it.",
+        "icon": "file-text"
+      },
+      {
+        "stepId": "pauseBotAct",
+        "kind": "act",
+        "entity": "TelegramBot",
+        "effect": "transition",
+        "transitionRef": "pause",
+        "title": "Pause the bot",
+        "description": "The admin pauses the bot, giving the reason, and the record keeps who paused it and when.",
+        "icon": "pause"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot is paused; incoming messages are refused and nothing is sent through it.",
+      "evidence": [
+        "The bot shows the situation 'paused' with who paused it, when and why."
+      ]
+    }
+  },
+  "businessHash": "sha256:7ec5948de10996e97f2fcd2176c2b20b2d7c6a40f81e5a983df99f322781185a"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type PauseBotJourneyType = typeof pauseBotJourney;
+
+export default pauseBotJourney;

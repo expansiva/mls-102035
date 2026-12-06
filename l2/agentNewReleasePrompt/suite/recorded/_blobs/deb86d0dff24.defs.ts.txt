@@ -1,0 +1,95 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/access.defs.ts" enhancement="_blank"/>
+
+import type { Ns5AccessArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineAccess = {
+  "schemaVersion": "2026-09-12-ns5-access-v3",
+  "moduleName": "hiringPipeline",
+  "actors": [
+    {
+      "actorId": "recruiter",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Recruiter",
+      "description": "Opens job positions, registers candidates and moves applications through the pipeline. Does everything except the offer and hired decisions.",
+      "personEntity": ""
+    },
+    {
+      "actorId": "hiringManager",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Hiring Manager",
+      "description": "The manager of a position who decides the offer and hired outcomes.",
+      "personEntity": "HiringManager"
+    }
+  ],
+  "grants": [
+    {
+      "grantId": "recruiterPipeline",
+      "actorRef": "recruiter",
+      "title": "Recruiter pipeline access",
+      "description": "Opens job positions, registers candidates and moves applications through the pipeline. Reads and writes candidates, hiring managers, job positions and applications across the organization.",
+      "entityRefs": [
+        "Candidate",
+        "HiringManager",
+        "JobPosition",
+        "Application"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "All records of the organization."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "The recruiter reads and writes the full records of candidates, hiring managers, job positions and applications."
+      }
+    },
+    {
+      "grantId": "hiringManagerPipeline",
+      "actorRef": "hiringManager",
+      "title": "Hiring manager pipeline decisions",
+      "description": "Decides the offer and hired outcomes for applications to the job positions assigned to this hiring manager.",
+      "entityRefs": [
+        "JobPosition",
+        "Application"
+      ],
+      "dataScope": {
+        "mode": "assigned",
+        "description": "Job positions assigned to this hiring manager and the applications to those positions.",
+        "anchorEntity": "HiringManager"
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "The hiring manager reads the full position and application records under their positions and writes the application offer and hire decisions."
+      }
+    },
+    {
+      "grantId": "hiringManagerCandidates",
+      "actorRef": "hiringManager",
+      "title": "Candidate review for hiring decisions",
+      "description": "Reads the candidates who applied to the hiring manager's positions to evaluate them for offer and hire decisions.",
+      "entityRefs": [
+        "Candidate"
+      ],
+      "dataScope": {
+        "mode": "assigned",
+        "description": "Candidates whose applications belong to job positions assigned to this hiring manager.",
+        "anchorEntity": "HiringManager"
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "The hiring manager sees each candidate's name, contact summary, resume link and source, but not the document, consent or other platform data.",
+        "allowedFields": [
+          "Candidate.details.identification.name",
+          "Candidate.details.base.contacts",
+          "Candidate.details.hiringPipeline.resumeLink",
+          "Candidate.details.hiringPipeline.source"
+        ]
+      }
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5AccessArtifact>;
+
+export type HiringPipelineAccessType = typeof hiringPipelineAccess;
+
+export default hiringPipelineAccess;

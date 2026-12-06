@@ -1,0 +1,64 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/resumeBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const resumeBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "resumeBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Resume a paused bot",
+    "goal": "Bring a paused bot back into service, including one paused by the cm.",
+    "icon": "play",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findPausedBot",
+        "kind": "locate",
+        "entity": "TelegramBot",
+        "title": "Find the paused bot",
+        "description": "The admin finds the paused bot in the bots list.",
+        "icon": "search"
+      },
+      {
+        "stepId": "inspectPause",
+        "kind": "inspect",
+        "entity": "TelegramBot",
+        "title": "See why it was paused",
+        "description": "The admin reads who paused the bot, when and why, including pauses requested by the cm.",
+        "icon": "info"
+      },
+      {
+        "stepId": "reviewRefusedWhilePaused",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "See refused messages",
+        "description": "The admin reads the attempts refused while the bot was paused.",
+        "icon": "file-x"
+      },
+      {
+        "stepId": "resumeBotAct",
+        "kind": "act",
+        "entity": "TelegramBot",
+        "effect": "transition",
+        "transitionRef": "resume",
+        "title": "Resume the bot",
+        "description": "The admin resumes the bot so it carries messages again.",
+        "icon": "play"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot is active again and carries messages.",
+      "evidence": [
+        "The bot shows the situation 'active'."
+      ]
+    }
+  },
+  "businessHash": "sha256:cae5f3d9ba2409cfcde4d9e620a7a72b06d9235de3fb6881c3dfc1868d111452"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ResumeBotJourneyType = typeof resumeBotJourney;
+
+export default resumeBotJourney;

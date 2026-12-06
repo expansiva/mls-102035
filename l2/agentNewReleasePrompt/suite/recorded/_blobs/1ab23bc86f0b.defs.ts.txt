@@ -1,0 +1,169 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/ontology/JobPosition.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineEntityJobPosition = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "hiringPipeline",
+  "entityId": "JobPosition",
+  "title": "Job Position",
+  "description": "A job opening with title, department, description and headcount. It closes automatically when its headcount is filled.",
+  "displayField": "title",
+  "relationships": {
+    "applications": {
+      "relationshipId": "positionApplications",
+      "to": "Application",
+      "via": "Application.positionId",
+      "cardinality": "1:N",
+      "title": "Applications",
+      "description": "The applications received by this position.",
+      "mode": "fk",
+      "required": true
+    },
+    "hiringManager": {
+      "relationshipId": "positionHiringManager",
+      "to": "HiringManager",
+      "via": "JobPosition.hiringManagerId",
+      "cardinality": "N:1",
+      "title": "Hiring manager",
+      "description": "The hiring manager who owns the position and decides its offer and hired outcomes.",
+      "mode": "fk",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Reads one job position when its id is already known — the position screen and any screen that holds the id.",
+    "locate.byColumn": "Lists job positions filtered by department, status or hiring manager, ordered and paged — the recruiter's position list.",
+    "locate.byText": "Finds job positions whose title contains the typed text — the search box over the position list.",
+    "count": "Counts the positions a filter matches, ignoring the page — the total badge on the position list.",
+    "listByForeignKey": "Lists the positions owned by one hiring manager — the hiring manager's list of positions.",
+    "create": "Opens a new job position with title, department, description and headcount — the recruiter opening a position.",
+    "update": "Changes part of a position, such as its description or headcount — the recruiter maintaining the position.",
+    "transition": "Moves a position from open to closed when its headcount is filled — the close-filled-position process.",
+    "read.mdmRecord": "Reads the hiring manager master record a position points at, to show the manager's name — every screen showing a position."
+  },
+  "rules": [
+    "closeWhenHeadcountFilled"
+  ],
+  "kind": "entity",
+  "class": "core",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "hiringpipeline_jobposition",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "title": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "title": "Title",
+        "description": "The title of the job opening, the name shown for the position and searched in lists.",
+        "maxLength": 200
+      },
+      "department": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "title": "Department",
+        "description": "The department the position belongs to; positions are filtered by it.",
+        "maxLength": 100
+      },
+      "hiringManagerId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "HiringManager"
+        ],
+        "title": "Hiring manager",
+        "description": "The hiring manager who owns this position and decides its offer and hired outcomes; the recruiter chooses them from the organization's users when opening the position."
+      },
+      "headcount": {
+        "type": "integer",
+        "required": true,
+        "indexed": true,
+        "title": "Headcount",
+        "description": "The number of openings for this position; the position closes when this many candidates are hired.",
+        "min": 1
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "values": [
+          {
+            "value": "open",
+            "title": "Open"
+          },
+          {
+            "value": "closed",
+            "title": "Closed"
+          }
+        ],
+        "title": "Status",
+        "description": "Open when created; closed by the process when the headcount is filled."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "fields": {
+          "description": {
+            "type": "text",
+            "required": true,
+            "title": "Description",
+            "description": "The description of the job opening."
+          },
+          "hiredCount": {
+            "type": "integer",
+            "derived": true,
+            "title": "Hired count",
+            "description": "The number of applications to this position that reached the hired stage; the position closes when this count reaches the headcount."
+          }
+        }
+      }
+    }
+  },
+  "lifecycleStates": [
+    {
+      "state": "open",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "closed",
+      "reachedBy": "command"
+    }
+  ],
+  "transitions": [
+    {
+      "transitionId": "closeWhenFilled",
+      "from": [
+        "open"
+      ],
+      "to": "closed",
+      "by": [],
+      "description": "The position closes automatically when its headcount is filled; the close-filled-position process moves it from open to closed.",
+      "ruleRefs": [
+        "closeWhenHeadcountFilled"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type HiringPipelineEntityJobPositionType = typeof hiringPipelineEntityJobPosition;
+
+export default hiringPipelineEntityJobPosition;

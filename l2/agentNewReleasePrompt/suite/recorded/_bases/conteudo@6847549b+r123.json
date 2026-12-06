@@ -1,0 +1,22 @@
+{
+ "module": "conteudo",
+ "commit": "6847549b",
+ "chain": "the candidate round 123 left in tobe/plan (the files its write step recorded) on top of the commit",
+ "files": {
+  "access.defs.ts": "393bf2de8923",
+  "integration.defs.ts": "77bbccf66963",
+  "journeys/consultarHistorico.defs.ts": "82f6f91a3679",
+  "journeys/criarConteudo.defs.ts": "505328f350a9",
+  "journeys/editarSalvarArquivo.defs.ts": "1c9f7670a790",
+  "journeys/explorarConteudo.defs.ts": "3cc09f557db7",
+  "journeys/index.defs.ts": "2e503191e09e",
+  "module.defs.ts": "db376f47bafc",
+  "ontology/ContentFile.defs.ts": "c3b5f93c650d",
+  "ontology/ContentFolder.defs.ts": "1a7c83e01e7f",
+  "ontology/Editor.defs.ts": "3e22dccac8df",
+  "ontology/PublicationHistory.defs.ts": "78d0b9dc3f37",
+  "ontology/index.defs.ts": "d1eb74b36b74",
+  "rules.defs.ts": "25ed72242e3c",
+  "workflows.defs.ts": "1d9a20466d10"
+ }
+}

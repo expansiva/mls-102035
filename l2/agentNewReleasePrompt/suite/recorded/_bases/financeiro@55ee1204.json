@@ -1,0 +1,25 @@
+{
+ "module": "financeiro",
+ "commit": "55ee1204",
+ "files": {
+  "access.defs.ts": "2a80e0debeb8",
+  "integration.defs.ts": "30160c0d3d24",
+  "journeys/consultarMeusTitulos.defs.ts": "c070dd212673",
+  "journeys/consultarPainelRecebiveis.defs.ts": "6f9c97da2e67",
+  "journeys/consultarTitulosVencidos.defs.ts": "ccbc2806da1d",
+  "journeys/emitirExtrato.defs.ts": "30c512fd4ff0",
+  "journeys/estornarRecebimento.defs.ts": "78d2867cd42a",
+  "journeys/index.defs.ts": "637b38edc1a6",
+  "journeys/pagarTitulo.defs.ts": "d702ec5080cd",
+  "journeys/receberTitulo.defs.ts": "4794d6d285f0",
+  "module.defs.ts": "1deb609120bc",
+  "ontology/Extrato.defs.ts": "5f7abdf7e643",
+  "ontology/Pagador.defs.ts": "3d44a70300f6",
+  "ontology/PainelRecebiveis.defs.ts": "fd741d0da000",
+  "ontology/Recebimento.defs.ts": "65ed3f90c43f",
+  "ontology/Titulo.defs.ts": "5b3063c2e3a3",
+  "ontology/index.defs.ts": "88081a46724f",
+  "rules.defs.ts": "5f1ded1a1d31",
+  "workflows.defs.ts": "8f46e8d141ff"
+ }
+}

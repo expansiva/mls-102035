@@ -1,0 +1,76 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/reviewAgentTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reviewAgentTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reviewAgentTask",
+  "business": {
+    "actorRef": "gestor",
+    "title": "Review an agent's task",
+    "goal": "Accept or return a task created by an agent that has no responsible person in the cm.",
+    "icon": "bot",
+    "entry": {
+      "mode": "fromNotification"
+    },
+    "steps": [
+      {
+        "stepId": "openAgentTask",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Open agent task",
+        "description": "The manager opens the agent-created task in review from the notification.",
+        "icon": "inbox"
+      },
+      {
+        "stepId": "checkAgentTask",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "Check checklist results",
+        "description": "The manager reads the checklist counts, notes and the evidence in the task conversation.",
+        "icon": "eye"
+      },
+      {
+        "stepId": "decideAgentTask",
+        "kind": "decide",
+        "entity": "Tarefa",
+        "title": "Accept or return",
+        "description": "The manager chooses to accept or return the task.",
+        "icon": "git-branch"
+      },
+      {
+        "stepId": "acceptAgentTask",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "aceitar",
+        "title": "Accept task",
+        "description": "The manager accepts the task, which becomes done.",
+        "icon": "check",
+        "decisionRef": "decideAgentTask"
+      },
+      {
+        "stepId": "returnAgentTask",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "devolver",
+        "title": "Return with reason",
+        "description": "The manager returns the task with the reason and it goes back to in progress.",
+        "icon": "undo-2",
+        "decisionRef": "decideAgentTask"
+      }
+    ],
+    "outcome": {
+      "statement": "The agent-created task is reviewed even without a responsible person for the agent.",
+      "evidence": [
+        "The task situation shows done, or in progress with the reason",
+        "The agent can read the task and its checklist"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReviewAgentTaskJourneyType = typeof reviewAgentTaskJourney;
+
+export default reviewAgentTaskJourney;

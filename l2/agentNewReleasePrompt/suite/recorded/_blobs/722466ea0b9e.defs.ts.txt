@@ -1,0 +1,54 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/followAllTasks.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const followAllTasksJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "followAllTasks",
+  "business": {
+    "actorRef": "gestor",
+    "title": "Follow all tasks",
+    "goal": "Follow every task by list, responsible, creator, priority, due date and situation in a list and a board.",
+    "icon": "kanban",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "openFollowUp",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Open task follow-up",
+        "description": "The manager opens the follow-up and filters by list, responsible, creator, priority, due date and situation; empty and error are shown apart.",
+        "icon": "filter"
+      },
+      {
+        "stepId": "viewBoard",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "View board by situation",
+        "description": "The manager switches between the list and the board grouped by situation.",
+        "icon": "kanban"
+      },
+      {
+        "stepId": "openOneTask",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "Open a task",
+        "description": "The manager opens a task with its fields, subtasks, checklist counts and situation.",
+        "icon": "eye"
+      }
+    ],
+    "outcome": {
+      "statement": "The manager sees the state of all tasks of the team.",
+      "evidence": [
+        "The list and the board show tasks matching the filters",
+        "Each column of the board corresponds to one situation"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type FollowAllTasksJourneyType = typeof followAllTasksJourney;
+
+export default followAllTasksJourney;

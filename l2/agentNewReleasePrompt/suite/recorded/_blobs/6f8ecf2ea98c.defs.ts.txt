@@ -1,0 +1,42 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/journeys/consultarSituacaoEquipamentos.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const consultarSituacaoEquipamentosJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "consultarSituacaoEquipamentos",
+  "business": {
+    "actorRef": "gerente",
+    "title": "Consultar situação dos equipamentos",
+    "goal": "Ver quais equipamentos estão disponíveis, locados ou em manutenção.",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "localizarEquipamentos",
+        "kind": "locate",
+        "entity": "Equipamento",
+        "title": "Localizar equipamentos",
+        "description": "Filtra os equipamentos pela situação desejada."
+      },
+      {
+        "stepId": "verSituacaoEquipamento",
+        "kind": "inspect",
+        "entity": "Equipamento",
+        "title": "Ver situação do equipamento",
+        "description": "Consulta a situação de cada equipamento: disponível, locado ou em manutenção."
+      }
+    ],
+    "outcome": {
+      "statement": "Relação dos equipamentos com a situação atual.",
+      "evidence": [
+        "Lista de equipamentos disponíveis, locados e em manutenção"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ConsultarSituacaoEquipamentosJourneyType = typeof consultarSituacaoEquipamentosJourney;
+
+export default consultarSituacaoEquipamentosJourney;

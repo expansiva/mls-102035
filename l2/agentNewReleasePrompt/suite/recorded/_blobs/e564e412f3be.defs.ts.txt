@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/journeys/criarContratoLocacao.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const criarContratoLocacaoJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "criarContratoLocacao",
+  "business": {
+    "actorRef": "atendente",
+    "title": "Criar contrato de locação",
+    "goal": "Criar um contrato de locação para um cliente, com um ou mais equipamentos e o período de retirada e devolução.",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "localizarCliente",
+        "kind": "locate",
+        "entity": "Cliente",
+        "title": "Localizar cliente",
+        "description": "Busca o cliente que vai locar os equipamentos."
+      },
+      {
+        "stepId": "selecionarEquipamentos",
+        "kind": "locate",
+        "entity": "Equipamento",
+        "title": "Selecionar equipamentos",
+        "description": "Localiza os equipamentos disponíveis para incluir no contrato."
+      },
+      {
+        "stepId": "verificarDiaria",
+        "kind": "inspect",
+        "entity": "Equipamento",
+        "title": "Verificar valor da diária",
+        "description": "Confere o valor da diária e a situação de cada equipamento selecionado."
+      },
+      {
+        "stepId": "confirmarContrato",
+        "kind": "act",
+        "entity": "ContratoLocacao",
+        "effect": "create",
+        "title": "Confirmar contrato",
+        "description": "Cria o contrato com o cliente, os equipamentos e o período; o sistema impede períodos sobrepostos para o mesmo equipamento."
+      }
+    ],
+    "outcome": {
+      "statement": "Contrato de locação criado com o cliente, os equipamentos e o período informados.",
+      "evidence": [
+        "Contrato de locação registrado com os equipamentos e período"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type CriarContratoLocacaoJourneyType = typeof criarContratoLocacaoJourney;
+
+export default criarContratoLocacaoJourney;

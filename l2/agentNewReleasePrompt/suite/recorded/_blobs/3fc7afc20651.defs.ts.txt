@@ -1,0 +1,18 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "hiringPipeline",
+  "rules": {
+    "closeWhenHeadcountFilled": "A job position closes automatically when the number of hired applications reaches its headcount.",
+    "rejectionRequiresReason": "An application can only be rejected with a recorded reason.",
+    "singleApplicationPerPosition": "A candidate can have only one application per job position.",
+    "positionMustBeOpen": "An application can only be recorded against an open job position."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type HiringPipelineRulesType = typeof hiringPipelineRules;
+
+export default hiringPipelineRules;

@@ -1,0 +1,134 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/ontology/HiringManager.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineEntityHiringManager = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "hiringPipeline",
+  "entityId": "HiringManager",
+  "title": "Hiring Manager",
+  "description": "An organization user who owns a job position and decides the offer and hired outcomes.",
+  "displayField": "details.identification.name",
+  "relationships": {
+    "positions": {
+      "relationshipId": "positionHiringManager",
+      "to": "JobPosition",
+      "via": "JobPosition.hiringManagerId",
+      "cardinality": "1:N",
+      "title": "Positions managed",
+      "description": "The job positions this person owns as hiring manager.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Reads a hiring manager record by id to show their name on the positions they own.",
+    "locate.users": "Lists people who already have a platform login, so the recruiter picks the hiring manager of a position instead of registering a new person."
+  },
+  "rules": [],
+  "kind": "role",
+  "subtype": "Person",
+  "roleTag": "hiringPipeline.HiringManager",
+  "source": "/_102034_/l4/ontology/mdm.defs.ts",
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "description": "mdmId; stable through promotion and merge."
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true,
+        "writePrecondition": true,
+        "description": "Bumped by the engine on every write; optimistic concurrency."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "description": "The JSONB document, as a map of groups (see groups).",
+        "fields": {
+          "identification": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "subtype": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Person",
+                    "title": "Person"
+                  }
+                ],
+                "description": "Always Person for a hiring manager.",
+                "title": "Subtype"
+              },
+              "name": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "maxLength": 200,
+                "description": "How the hiring manager is shown on a position.",
+                "title": "Name"
+              },
+              "status": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Active",
+                    "title": "Active"
+                  },
+                  {
+                    "value": "Inactive",
+                    "title": "Inactive"
+                  }
+                ],
+                "title": "Status",
+                "description": "Whether the hiring manager is active; managed by the platform."
+              }
+            },
+            "description": "Also columns of the index table; that is what makes them filterable and sortable. A field earns a column only when something has to filter or sort by it."
+          },
+          "base": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {},
+            "description": "Shared platform fields; none are used for a hiring manager, so this branch stays empty."
+          },
+          "person": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {},
+            "description": "Natural-person fields; none are used for a hiring manager, so this branch stays empty."
+          },
+          "general": {
+            "type": "object",
+            "owner": "organization",
+            "open": true,
+            "description": "Fields promoted by the organization; read here, never declared."
+          },
+          "hiringPipeline": {
+            "type": "object",
+            "owner": "module",
+            "fields": {},
+            "description": "Module namespace; the prompt asked for no data of this module about the record."
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type HiringPipelineEntityHiringManagerType = typeof hiringPipelineEntityHiringManager;
+
+export default hiringPipelineEntityHiringManager;

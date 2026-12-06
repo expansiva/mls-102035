@@ -1,0 +1,20 @@
+{
+ "module": "controleEstoque",
+ "commit": "8ea6617f",
+ "files": {
+  "access.defs.ts": "16b5695b87d7",
+  "integration.defs.ts": "c9abf4506197",
+  "journeys/atenderAvisoEstoqueMinimo.defs.ts": "716d4b9795e6",
+  "journeys/cadastrarProduto.defs.ts": "acbe7d101454",
+  "journeys/consultarSaldoProduto.defs.ts": "886f68854aed",
+  "journeys/index.defs.ts": "99273d92e664",
+  "journeys/registrarEntrada.defs.ts": "ce4ee5ee0e98",
+  "journeys/registrarSaida.defs.ts": "844785c49696",
+  "module.defs.ts": "e98963a0902d",
+  "ontology/Product.defs.ts": "c4083d4c83f9",
+  "ontology/StockMovement.defs.ts": "687f5e0292c3",
+  "ontology/index.defs.ts": "38433d004017",
+  "rules.defs.ts": "f18cd0adfa7a",
+  "workflows.defs.ts": "4c2dc5fad498"
+ }
+}

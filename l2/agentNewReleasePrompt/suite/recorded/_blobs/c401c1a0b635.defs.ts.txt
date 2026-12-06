@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/registerSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const registerSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "registerSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Register the Slack Bot",
+    "goal": "Register the company’s Slack bot and find the instructions and address needed to finish setup in Slack.",
+    "icon": "bot",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "readSetupGuide",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Read Slack Setup Guide",
+        "description": "On the bot screen, review how to create and install the app in Slack, grant the required permissions, and find the access key. The guide recommends setting the signing secret in the platform’s external systems configuration before pasting the delivery address in Slack. This order is guidance only; the module does not check it.",
+        "icon": "book-open"
+      },
+      {
+        "stepId": "registerBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "create",
+        "title": "Register Slack Bot",
+        "description": "Enter the bot name and Slack access key and select the answering agent from collab-messages. On submission, the module reads the company’s bots and their statuses. It refuses registration if any bot is in a status other than Deactivated; otherwise, it creates the bot. The one-current-bot rule is enforced only by this registration check, which does not guard against simultaneous registrations.",
+        "icon": "plus"
+      },
+      {
+        "stepId": "copyDeliveryAddress",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Copy Slack Delivery Address",
+        "description": "Copy the registered bot’s delivery address and consult the guide for where to paste it in Slack’s own settings.",
+        "icon": "copy"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot is registered for employee conversations and is not yet active.",
+      "evidence": [
+        "The bot shows its name, selected agent, masked access key, and Not configured status.",
+        "The delivery address is ready to copy, and the guide directs the admin to the platform’s external systems configuration for the signing secret."
+      ]
+    }
+  },
+  "businessHash": "sha256:ef6bf3ee5c935922c475fa95b1ff45a6b3b272dd6293092476872ce46ee9b4db"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RegisterSlackBotJourneyType = typeof registerSlackBotJourney;
+
+export default registerSlackBotJourney;

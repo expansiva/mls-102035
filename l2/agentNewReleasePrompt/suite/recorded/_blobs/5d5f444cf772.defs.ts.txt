@@ -1,0 +1,60 @@
+/// <mls fileReference="_102047_/l4/slack/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "slack",
+  "rules": {
+    "slackBotAdminOnly": "Only the company admin may access the bot screen or perform administrator actions on the bot; people messaging the bot in Slack have no module access.",
+    "oneCurrentSlackBotPerCompany": "A company may register a bot only if it has no bot that has not been deactivated.",
+    "slackBotRegistrationRequiresDetails": "Registration requires a bot name, a selected answering agent, and the access key Slack issued for the installed bot, and the registration starts out not configured.",
+    "slackBotActivationRequiresVerification": "A not-configured bot becomes active only when Slack verifies its saved access key, and each activation check retains its date, outcome, any bot and workspace names Slack reports, and the reason if verification fails.",
+    "slackBotPauseRequiresReason": "Pausing an active bot requires a nonblank reason and records who paused it, whether the company admin or authenticated collab-messages, and when.",
+    "slackBotCarriesOnlyWhenActive": "A bot may carry messages in either direction only while active.",
+    "slackBotReviewBeforeChange": "Before pausing, resuming, changing the answering agent, or deactivating a bot, the company admin is shown, respectively, its latest audited messages; who paused it, when and why, and attempts refused during that pause; its conversations; or its conversations and retained audit records.",
+    "onlyAdminResumesSlackBot": "Only the company admin may return a paused bot to active status, even if collab-messages paused it.",
+    "slackBotNeverDeleted": "A bot is never deleted, and deactivation permanently retires it while keeping its conversations and unexpired audit records readable.",
+    "slackBotAccessKeyRestricted": "The installed bot's access key is kept with its registration, may be entered only by the company admin, and is shown only to that admin in masked form.",
+    "slackBotKeyReplacementRequiresVerification": "An access key is replaced only after the company admin confirms the change and Slack verifies the proposed key for the registered installation; failed verification leaves the current key in place and the failure reason is shown.",
+    "slackBotAgentBelongsToOrganization": "The answering agent selected for a bot must be one of the company's agents in collab-messages.",
+    "slackBotServesEmployees": "The bot serves the employee audience only and passes that audience to collab-messages regardless of any reported participant identification.",
+    "slackBotDoesNotAnswer": "The Slack module carries and records text without generating replies or deciding what an answering agent may do.",
+    "slackSigningSecretIsExternal": "The single Slack signing secret for the module is configured in the platform's external systems settings and is never stored or displayed by the Slack module.",
+    "slackSigningSecretConfiguredBeforeDeliveryAddress": "The company admin must configure the signing secret in the platform's external systems settings before pasting the delivery address into Slack.",
+    "slackBotDeliveryAddressIsCredentialFree": "A bot's copyable delivery address contains neither the Slack access key nor the signing secret.",
+    "slackBotDeliveryConfiguredInSlack": "The delivery address is configured by the company admin in Slack, not by the Slack module.",
+    "conversationsAreDirect": "A conversation represents a direct Slack exchange between one person and one bot, and messages posted in Slack channels are not carried.",
+    "conversationStartsWithIncomingMessage": "A direct conversation is created on its first incoming message and retains the participant's display name obtained from Slack and the date that message was written.",
+    "conversationLastMessageDateDoesNotRegress": "The last message date is the latest known message date for the conversation and does not move backward when an older message arrives late.",
+    "conversationBlockRequiresReasonAndAttribution": "Blocking an open conversation requires a nonblank reason and records when it was blocked and whether the action was taken by the authenticated company admin or by authenticated collab-messages.",
+    "conversationReviewBeforeStatusChange": "Before blocking a conversation the company admin is shown its latest audited messages, and before unblocking it the admin is shown who blocked it, when, and why.",
+    "conversationDeliveryRequiresOpenAndActive": "A conversation may carry messages in either direction only while it is open and its bot is active.",
+    "onlyAdminCanUnblockConversation": "Only the company admin may reopen a blocked conversation, even if collab-messages blocked it.",
+    "conversationRoutingIsFixed": "An outgoing text is sent only through the conversation's original bot to its original Slack destination, which collab-messages cannot supply or override.",
+    "conversationReferenceIsOpaque": "A conversation has a stable, opaque reference for exchange with collab-messages that is never shown on module screens.",
+    "conversationOutboundRequiresExistingConversation": "Collab-messages may request an outgoing text without a preceding incoming message to answer, but a request that does not refer to an existing conversation is refused with a reason.",
+    "conversationRetainsCmRoom": "A conversation retains the room reference returned by collab-messages when one is supplied.",
+    "onlyCmReportsConversationIdentification": "Only collab-messages may supply or clear a participant's identification, which is an employee email or an external customer's platform record with a display name.",
+    "conversationIdentificationIsDisplayAndAuditOnly": "Reported identification is used only for display and audit, never to resolve identity or decide whether to carry messages.",
+    "conversationWithoutIdentificationIsAnonymous": "A conversation with no current identification is shown as Anonymous, including after collab-messages clears a previous identification.",
+    "conversationAndAuditScreensAreAdminOnly": "Only the company admin may access the conversation and audit screens.",
+    "slackMessagesMustBeText": "Only text is carried, and a new non-text message sent directly to the bot is refused and audited rather than forwarded to collab-messages.",
+    "slackOutboundTextPartsStayInOrder": "An outgoing text that exceeds Slack's single-message limit is sent in order as parts within that limit and audited as one outgoing message.",
+    "messageAuditAppendOnly": "Each distinct incoming or outgoing message or refused attempt that is not ignored produces one audit record, and that record cannot be edited after it is written.",
+    "messageAuditAdminOnly": "Only the company admin may read message audit records.",
+    "messageAuditRetention": "Each audit record is erased 90 days after it was written.",
+    "messageAuditDeduplicate": "Repeated delivery of the same incoming Slack message or outgoing collab-messages request must not result in another delivery, send, or audit record.",
+    "messageAuditIgnoreSlackNotices": "Slack notices of the bot's own messages, message edits, and message removals are neither forwarded nor audited.",
+    "messageAuditOutcomeReason": "Each audit record states whether the attempt was delivered, refused, or failed, with a plain-language reason for every refusal or failure, including partial delivery when only some outgoing parts were sent.",
+    "messageAuditPreservesAttemptContext": "An audit record preserves the available bot, conversation, direction, timing, author, original text, Slack message references, agent at the time of the attempt, and any message reference returned by collab-messages.",
+    "messageAuditFilterCombinations": "Retained audit records may be filtered by any combination of period, conversation, direction, and result.",
+    "messageAuditHideTechnicalIds": "Technical identifiers retained for audit and routing are not shown on any module screen.",
+    "cmAgentReadOnly": "The Slack module may read and select collab-messages agents but may not create or modify them or configure their permissions.",
+    "cmAgentOrganizationScope": "Only collab-messages agents belonging to the company's organization are available for selection in the Slack module."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type SlackRulesType = typeof slackRules;
+
+export default slackRules;

@@ -1,0 +1,187 @@
+/// <mls fileReference="_102047_/l4/telegram/workflows.defs.ts" enhancement="_blank"/>
+
+import type { Ns5WorkflowsArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const telegramWorkflows = {
+  "schemaVersion": "2026-09-17-ns5-workflows-v3",
+  "moduleName": "telegram",
+  "processes": [
+    {
+      "processId": "sendCmMessage",
+      "title": "Send a cm text to a Telegram conversation",
+      "description": "Each request of the cm is one arrival, identified by the cm's reference of the message, which is the same on every retry (rule outboundRequestOnce). This module sends only to a conversation the cm names by its reference (rule sendOnlyToConversationChat). The other form the cm may use, a Telegram address with the reference of a bot, names no conversation and is always refused with the reason that there is no conversation; that refusal is recorded in the audit when the bot it names is one the module has. A conversation reference the module does not have is refused with the same reason and no audit record is written, because no bot is known and an audit record always names a bot. Before sending, the module looks for an audit record with the same cm reference: when there is one, nothing is sent and the first result is returned. A long text is split by the sendText operation, which sends the parts in order and reports the result of each part; the process does not split the text itself and keeps the parts in the audit record. If the module fails after Telegram accepted the text and before the audit record is written, a retry of the cm may send the text again; this is accepted. The entry returns to the cm the identifier Telegram gave to the message sent, the one of the first part when the text went in several parts. Whenever the text is not sent, the cm is answered as refused, with the reason: when there is no conversation, when the conversation is blocked, when the bot is not active, and also when Telegram refuses the text or cannot be reached, in which case the reason is the one Telegram gave; nothing is returned as a value. There is no other answer for a request that will not be sent, and the cm must not repeat such a request. Only the audit record of the attempt differs: its result is refused when a rule of the module refused the text, and failed, with Telegram's reason, when Telegram refused the text or could not be reached. A repeated request with the same cm reference whose first attempt has an audit record gets the same answer as the first one and nothing is sent: the same identifier, or the same refusal. A request refused without an audit record (no conversation and no known bot) keeps no answer, and a repeat of it is evaluated again.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.sendChannelMessage"
+      },
+      "tasks": [
+        {
+          "taskId": "sendAndRecord",
+          "kind": "mechanical",
+          "entityRef": "MessageAudit",
+          "effect": "create",
+          "next": [],
+          "description": "Send the text through the conversation's bot and add one audit record with the result. Whenever the text is not sent, the request is answered to the cm as refused, with the reason: when there is no conversation, when the conversation is blocked, when the bot is not active, and also when Telegram refuses the text or cannot be reached, in which case the reason is the one Telegram gave. There is no other answer for a request that will not be sent, and the cm must not repeat such a request. Only the audit record of the attempt differs: its result is refused when a rule of the module refused the text, and failed, with Telegram's reason, when Telegram refused the text or could not be reached. In every one of these cases where a bot is known, the audit record of the attempt stays recorded: answering refused does not undo it. A repeated request with the same cm reference whose first attempt has an audit record gets the same answer as the first one and nothing is sent: the same identifier, or the same refusal. A request refused without an audit record (no conversation and no known bot) keeps no answer, and a repeat of it is evaluated again. The first and last message dates of the conversation are derived from its messages and are not written here.",
+          "icon": "send"
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "receiveSendChannelMessage",
+          "description": "Called by the cm with the conversation reference, its request reference and the text. The conversation reference the cm uses is the identifier of the conversation in this module, the same reference the module sends to the cm when it delivers a message; the bot reference the cm uses is the identifier of the bot in this module. Neither is the cm room, which the module only keeps. It checks that the conversation exists, that it is open and that its bot is active, then sends the text in order through the bot to that conversation's Telegram chat only, split into parts when it is longer than Telegram accepts. It adds an outgoing audit record with the result (delivered, refused with the reason, or failed with the reason). The first and last message dates of the conversation are derived from its messages and are never written by this process. The result of each part comes from what the sendText operation answers: the message identifiers it returns are the parts that were delivered, in the order they were sent; when it reports a failure, the part right after those is the one that failed, with the reason Telegram gave, and the parts after it were not attempted and are not recorded. The parts are recorded when the sendText answer carries more than one message identifier, or when it reports a failure after at least one delivered part: a text answered with a single identifier has no parts recorded, and a failure before any part was delivered is recorded only in the result of the audit record, with its reason and no part. When the sendText call itself throws (Telegram refuses the text or cannot be reached), the function catches that error, records the failed attempt in the audit and answers refused with the reason the error carries; it does not let the error propagate. A sendText answer that reports success with no message identifier is treated as a failure, with the reason that Telegram gave no identifier. The chat identifier of the conversation is kept as text and is given to sendText exactly as it is kept. It returns to the cm the identifier Telegram gave to the message sent, the one of the first part when the text went in several parts. Whenever the text is not sent, the request is answered to the cm as refused, with the reason: when there is no conversation, when the conversation is blocked, when the bot is not active, and also when Telegram refuses the text or cannot be reached, in which case the reason is the one Telegram gave; nothing is returned as a value. There is no other answer for a request that will not be sent, and the cm must not repeat such a request. Only the audit record of the attempt differs: its result is refused when a rule of the module refused the text, and failed, with Telegram's reason, when Telegram refused the text or could not be reached. In every one of these cases where a bot is known, the audit record of the attempt stays recorded: answering refused does not undo it. A repeated request with the same cm reference whose first attempt has an audit record gets the same answer as the first one and nothing is sent: the same identifier, or the same refusal. A request refused without an audit record (no conversation and no known bot) keeps no answer, and a repeat of it is evaluated again.",
+          "receives": "cm.sendChannelMessage"
+        }
+      ]
+    },
+    {
+      "processId": "applyCmIdentity",
+      "title": "Record the identification told by the cm",
+      "description": "When the cm tells who the person of a conversation is, or clears it, the module keeps or clears the identification shown on the conversation. The request of the cm has no identifier of its own, so repeating it is harmless by the state: when the conversation already has the same identification, or is already anonymous and the request clears it, nothing changes and it is not an error. A later request that identifies or clears the same conversation again is applied. The date of the identification is the date the cm sends as since when it comes, and the time the module received the request when it does not.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.setChannelConversationIdentity"
+      },
+      "tasks": [
+        {
+          "taskId": "updateIdentity",
+          "kind": "mechanical",
+          "entityRef": "TelegramConversation",
+          "effect": "update",
+          "next": [],
+          "description": "Set the e-mail or platform record and the display name told by the cm on the conversation, or clear them so it shows as Anonymous.",
+          "icon": "user-check"
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "receiveConversationIdentity",
+          "description": "Called by the cm with the conversation reference and either an identification plus a display name, or a clear request. The conversation reference the cm uses is the identifier of the conversation in this module, the same reference the module sends to the cm when it delivers a message; the bot reference the cm uses is the identifier of the bot in this module. Neither is the cm room, which the module only keeps. An e-mail identifies an employee and a person record of the platform identifies an external customer; the display name the cm sends is the name shown for the conversation. It validates that the conversation exists and writes the identification; a request without an identification clears it and the conversation is anonymous again. It decides nothing else by it. It returns nothing: the answer to the cm is empty, because the cm expects no value from this request. Repeating the same call leaves the same result; an unknown conversation is answered as not found.",
+          "receives": "cm.setChannelConversationIdentity"
+        }
+      ]
+    },
+    {
+      "processId": "applyCmDisable",
+      "title": "Block a conversation or pause a bot at the cm's request",
+      "description": "In an extreme case the cm asks to block a conversation or to pause a bot, giving the reason; the module applies it and records that the cm did it, when and why, so only the admin can undo it. The request of the cm has no identifier of its own, so repeating it is harmless by the state: a conversation that is already blocked, or a bot that is already paused or is not active, is left as it is, who blocked or paused it first is kept, and it is not an error. After the admin unblocks the conversation or resumes the bot, a new request of the cm blocks or pauses it again. A request names either a conversation or a bot, never both.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.disableChannel"
+      },
+      "tasks": [
+        {
+          "taskId": "blockConversationByCm",
+          "kind": "mechanical",
+          "entityRef": "TelegramConversation",
+          "effect": "transition",
+          "transitionRef": "blockByCm",
+          "next": [],
+          "description": "When the request names a conversation, block it and keep that the cm blocked it, when and the reason.",
+          "icon": "ban"
+        },
+        {
+          "taskId": "pauseBotByCm",
+          "kind": "mechanical",
+          "entityRef": "TelegramBot",
+          "effect": "transition",
+          "transitionRef": "pauseByCm",
+          "next": [],
+          "description": "When the request names a bot, pause it and keep that the cm paused it, when and the reason.",
+          "icon": "pause-circle"
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "receiveDisableChannel",
+          "description": "Called by the cm with either a conversation reference or a bot reference, and the reason. The conversation reference the cm uses is the identifier of the conversation in this module, the same reference the module sends to the cm when it delivers a message; the bot reference the cm uses is the identifier of the bot in this module. Neither is the cm room, which the module only keeps. It validates that the target exists and the reason is given, then blocks the conversation or pauses the bot, recording the cm as author with the date and reason. A conversation already blocked or a bot already paused is left as is. It returns nothing: the answer to the cm is empty, because the cm expects no value from this request. An unknown conversation or bot is answered as not found.",
+          "receives": "cm.disableChannel"
+        }
+      ]
+    },
+    {
+      "processId": "deliverIncomingMessage",
+      "title": "Deliver an accepted incoming message to the cm",
+      "description": "Each message Telegram delivers is one arrival, identified by the identifier Telegram gave to the message together with the bot of the delivery address, as the rule inboundMessageOnce says. The same message delivered again is neither recorded nor delivered to the cm again: before recording, the module looks for an audit record of the same bot, incoming, with the same Telegram message identifier, and when the store refuses a second record with the same unique key it is the same message arriving again; in both cases it is acknowledged and not delivered again. A notice from Telegram that carries no message is answered with the empty acknowledgement and ignored: nothing is recorded. The module finds the bot only from the bot identifier carried as the one parameter of the delivery address it arrived on. An arrival with no bot parameter, or naming a bot the module does not have, is refused: no conversation is created, nothing is delivered to the cm and no audit record is written. Otherwise the module delivers the accepted text to the cm with the conversation reference, the bot's audience sent as member for employees, room for meetings and external for external customers, whether the chat is a person or a group, the author, the written time and the text; no bot reference is sent to the cm. The answering agent goes in the context of the call and not inside the message, and the cm recognises a repeated delivery by the bot together with the Telegram message identifier. The author is never empty: when Telegram reports neither a person nor a sender chat, the author is the chat itself, its account is the chat identifier and its name is the name of the conversation; when the author has no first or last name, no user name and no title, its name is the account identifier as text. The audit record keeps the same author. The written time is the time Telegram gives to the message, so the same message always arrives with the same written time and the unique key of the audit (the bot, the incoming direction, the Telegram message identifier and the written time) refuses a second record of the same message. The cm answers with its room and its reference for the message: the room is kept on the conversation the first time the cm answers. The audit record of a message is written once, after the cm answered, already with the reference the cm returned as its cm reference (not on the conversation), and it is never changed afterwards. If the same message is delivered twice at the same moment, both deliveries may call the cm: the cm recognises the second one by the key and gives the same answer, the unique key of the audit refuses the second record, and that delivery ends as a repeated one, acknowledged. A write that collides with another message of the same conversation arriving at the same time is not a repetition: the arrival fails, nothing of it is kept, and Telegram delivers it again. Only a second audit record of the same message, refused by the unique key of the audit, is a repetition. When the cm cannot be reached or does not accept the delivery, the entry does not fail: it writes the audit record of the message with the result failed and the reason, without a cm reference, answers Telegram with the same empty acknowledgement, and the message is not delivered again. The first and last message dates of a conversation are derived from its messages and never written by the process. The entry answers Telegram with an empty acknowledgement in every case that names a known bot: accepted, refused and recorded, failed and recorded, or repeated, except when a write of this arrival collides with another message of the same conversation, in which case the arrival fails so that Telegram delivers it again.",
+      "trigger": {
+        "kind": "event",
+        "event": "telegram.messageArrived"
+      },
+      "tasks": [
+        {
+          "taskId": "deliverToCm",
+          "kind": "mechanical",
+          "entityRef": "TelegramConversation",
+          "effect": "update",
+          "next": [],
+          "description": "Find the bot only from the bot parameter of the delivery address the text arrived on; when that parameter is missing or names a bot the module does not have, refuse the arrival without creating a conversation, delivering to the cm or writing an audit record. A notice from Telegram that carries no message is answered with the empty acknowledgement and ignored: nothing is recorded. A repeated message is recognised by the audit: before recording, look for an audit record of the same bot, incoming, with the same Telegram message identifier; when the store refuses a second record with the same unique key, it is the same message arriving again; in both cases acknowledge it and do not deliver it to the cm again. The conversation kind is person for a private chat and group for any other chat; its name is the chat title, without a title the first and last name, without them the user name, without any of them the chat identifier as text. The author is the person Telegram reports as the sender, or the chat it reports as the sender when there is no person: the account is that identifier and the name is the first and last name, without them the user name, without them the title. The author is never empty: when Telegram reports neither a person nor a sender chat, the author is the chat itself, its account is the chat identifier and its name is the name of the conversation; when the author has no first or last name, no user name and no title, its name is the account identifier as text. The audit record keeps the same author. The written time is the time Telegram gives to the message, so the same message always has the same written time and the unique key of the audit (the bot, the incoming direction, the Telegram message identifier and the written time) refuses a second record of the same message. Otherwise deliver the accepted incoming text to the cm with the conversation reference, the bot audience (employees as member, meetings as room, external customers as external), whether the chat is a person or a group, the author, the written time and the text; no bot reference is sent to the cm. The answering agent goes in the context of the call, not inside the message, and the cm recognises a repeated delivery by the bot together with the Telegram message identifier. Keep the cm room on the conversation the first time the cm answers. Write the audit record of the message once, after the cm answered, already with the reference the cm returned as its cm reference (not on the conversation), and never change it afterwards. If the same message is delivered twice at the same moment, both deliveries may call the cm: the cm gives the same answer, the unique key of the audit refuses the second record, and that delivery ends as a repeated one, acknowledged. A write that collides with another message of the same conversation arriving at the same time is not a repetition: the arrival fails, nothing of it is kept, and Telegram delivers it again. Only a second audit record of the same message, refused by the unique key of the audit, is a repetition. When the cm cannot be reached or does not accept the delivery, do not fail: write the audit record with the result failed and the reason, without a cm reference, answer Telegram with the same empty acknowledgement, and do not deliver the message again. The first and last message dates of the conversation are derived from its messages and never written.",
+          "icon": "inbox"
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "receiveMessageArrived",
+          "description": "Entry of the process for an incoming Telegram text; the bot is known only from the bot identifier that is the one parameter of the delivery address the text arrived on, because Telegram does not say it in the message. An arrival with no bot parameter, or naming a bot the module does not have, is refused: no conversation is created, nothing is delivered to the cm and no audit record is written. A notice from Telegram that carries no message is answered with the empty acknowledgement and ignored: nothing is recorded. A repeated message is recognised by the audit (an audit record of the same bot, incoming, with the same Telegram message identifier) or by the store refusing a second record with the same unique key; it is acknowledged and not delivered to the cm again. The conversation kind is person for a private chat and group for any other chat; its name is the chat title, without a title the first and last name, without them the user name, without any of them the chat identifier as text. The author is the person Telegram reports as the sender, or the chat it reports as the sender when there is no person: the account is that identifier and the name is the first and last name, without them the user name, without them the title. The author is never empty: when Telegram reports neither a person nor a sender chat, the author is the chat itself, its account is the chat identifier and its name is the name of the conversation; when the author has no first or last name, no user name and no title, its name is the account identifier as text. The audit record keeps the same author. The written time is the time Telegram gives to the message, so the same message always has the same written time and the unique key of the audit (the bot, the incoming direction, the Telegram message identifier and the written time) refuses a second record of the same message. For an accepted text it delivers it to the cm with the conversation reference, the bot audience (employees as member, meetings as room, external customers as external), whether the chat is a person or a group, the author, the written time and the text; no bot reference is sent to the cm. The answering agent goes in the context of the call, not inside the message, and the cm recognises a repeated delivery by the bot together with the Telegram message identifier. The cm room it returns is kept on the conversation the first time the cm answers. The audit record of the message is written once, after the cm answered, already with the reference the cm returned as its cm reference (not on the conversation), and is never changed afterwards. If the same message is delivered twice at the same moment, both deliveries may call the cm: the cm gives the same answer, the unique key of the audit refuses the second record, and that delivery ends as a repeated one, acknowledged. A write that collides with another message of the same conversation arriving at the same time is not a repetition: the arrival fails, nothing of it is kept, and Telegram delivers it again. Only a second audit record of the same message, refused by the unique key of the audit, is a repetition. When the cm cannot be reached or does not accept the delivery, the entry does not fail: it writes the audit record with the result failed and the reason, without a cm reference, answers Telegram with the same empty acknowledgement, and the message is not delivered again. The first and last message dates of the conversation are derived from its messages and never written. The conversation reference the cm uses is the identifier of the conversation in this module, the same reference the module sends here; it is not the cm room, which the module only keeps. It returns an empty answer to Telegram, except when a write of this arrival collides with another message of the same conversation, in which case the arrival fails so that Telegram delivers it again.",
+          "receives": "telegram.messageArrived"
+        }
+      ]
+    }
+  ],
+  "journeyDecisions": [
+    {
+      "journeyId": "registerBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "checkAndActivateBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "pauseBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "resumeBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "changeBotAgent",
+      "inProcess": false
+    },
+    {
+      "journeyId": "deactivateBot",
+      "inProcess": false
+    },
+    {
+      "journeyId": "blockConversation",
+      "inProcess": false
+    },
+    {
+      "journeyId": "unblockConversation",
+      "inProcess": false
+    },
+    {
+      "journeyId": "reviewConversations",
+      "inProcess": false
+    },
+    {
+      "journeyId": "reviewAudit",
+      "inProcess": false
+    },
+    {
+      "journeyId": "changeBotAccessKey",
+      "inProcess": false
+    },
+    {
+      "journeyId": "viewBotDeliveryStatus",
+      "inProcess": false
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5WorkflowsArtifact>;
+
+export type TelegramWorkflowsType = typeof telegramWorkflows;
+
+export default telegramWorkflows;

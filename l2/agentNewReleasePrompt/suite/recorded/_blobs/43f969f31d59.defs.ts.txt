@@ -1,0 +1,48 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/registerSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const registerSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "registerSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Register the Slack Bot",
+    "goal": "Register the company’s Slack bot and find the instructions needed to finish setup in Slack.",
+    "icon": "bot",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "readSetupGuide",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Read Slack Setup Guide",
+        "description": "On the bot screen, review how to create and install the app in Slack, grant the required permissions, and find the access key. In the platform’s external-system settings for Slack, first enter the signing secret. Then copy the delivery address shown on that same settings screen and paste it into Slack. The bot module does not construct, store, or display the address, and it does not check the order of these setup actions.",
+        "icon": "book-open"
+      },
+      {
+        "stepId": "registerBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "create",
+        "title": "Register Slack Bot",
+        "description": "Enter the bot name and Slack access key and select the answering agent from collab-messages. On submission, the module reads the company’s bots and their statuses. It refuses registration if any bot is in a status other than Deactivated; otherwise, it creates the bot. The one-current-bot rule is enforced only by this registration check, which does not guard against simultaneous registrations.",
+        "icon": "plus"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot is registered for employee conversations and is not yet active.",
+      "evidence": [
+        "The bot shows its name, selected agent, masked access key, and Not configured status.",
+        "The guide directs the admin to enter the signing secret in the platform’s Slack external-system settings, then copy the delivery address from that same screen and paste it into Slack."
+      ]
+    }
+  },
+  "businessHash": "sha256:7998ab5697979a4cf9afd7ef7a7859165ce1c3fa82c24f1a0a2c326a2193f43e"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RegisterSlackBotJourneyType = typeof registerSlackBotJourney;
+
+export default registerSlackBotJourney;

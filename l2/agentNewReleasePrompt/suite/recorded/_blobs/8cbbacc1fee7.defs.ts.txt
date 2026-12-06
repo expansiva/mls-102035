@@ -1,0 +1,69 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/journeys/decideHire.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const decideHireJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "decideHire",
+  "business": {
+    "actorRef": "hiringManager",
+    "title": "Decide hire",
+    "goal": "Decide whether to hire the candidate or reject the application.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateApplication",
+        "kind": "locate",
+        "entity": "Application",
+        "title": "Find application",
+        "description": "Locate the application at the offer stage."
+      },
+      {
+        "stepId": "inspectApplication",
+        "kind": "inspect",
+        "entity": "Application",
+        "title": "Review offer",
+        "description": "Inspect the application and its offer outcome."
+      },
+      {
+        "stepId": "decideHireOutcome",
+        "kind": "decide",
+        "entity": "Application",
+        "title": "Decide hire",
+        "description": "Choose to hire the candidate or reject the application."
+      },
+      {
+        "stepId": "hireCandidate",
+        "kind": "act",
+        "entity": "Application",
+        "effect": "transition",
+        "transitionRef": "hire",
+        "title": "Hire candidate",
+        "description": "Move the application to the hired stage.",
+        "decisionRef": "decideHireOutcome"
+      },
+      {
+        "stepId": "rejectAfterOffer",
+        "kind": "act",
+        "entity": "Application",
+        "effect": "transition",
+        "transitionRef": "rejectAfterOffer",
+        "title": "Reject application",
+        "description": "Reject the application with a reason.",
+        "decisionRef": "decideHireOutcome"
+      }
+    ],
+    "outcome": {
+      "statement": "The application is either hired or rejected with a reason.",
+      "evidence": [
+        "Application stage changed to hired or rejected based on the decision."
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type DecideHireJourneyType = typeof decideHireJourney;
+
+export default decideHireJourney;

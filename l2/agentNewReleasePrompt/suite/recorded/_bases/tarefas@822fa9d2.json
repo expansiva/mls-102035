@@ -1,0 +1,33 @@
+{
+ "module": "tarefas",
+ "commit": "822fa9d2",
+ "files": {
+  "access.defs.ts": "3993f86cafe9",
+  "integration.defs.ts": "e63beb7eb117",
+  "journeys/cancelOwnTask.defs.ts": "a99a1d42c83c",
+  "journeys/cancelTask.defs.ts": "9e28e40608b1",
+  "journeys/configureParticipants.defs.ts": "c333bb2b8872",
+  "journeys/createTask.defs.ts": "9602e2c9eabb",
+  "journeys/dailyDueNotice.defs.ts": "a9403494f5c2",
+  "journeys/editTask.defs.ts": "b0d539ed1743",
+  "journeys/followAllTasks.defs.ts": "722466ea0b9e",
+  "journeys/followMyTasks.defs.ts": "bc77dc816eb3",
+  "journeys/index.defs.ts": "c2e20f0b3271",
+  "journeys/keepLists.defs.ts": "a8d1f76fd58d",
+  "journeys/reassignOwnTask.defs.ts": "ab18916f9ae6",
+  "journeys/reassignTask.defs.ts": "b315a2943477",
+  "journeys/reviewAgentTask.defs.ts": "e297d7cfb485",
+  "journeys/reviewTask.defs.ts": "845c505d1641",
+  "journeys/reworkReturnedTask.defs.ts": "d21bf1bcbe2c",
+  "journeys/workOnTask.defs.ts": "ff2c3bc62035",
+  "module.defs.ts": "4febddfed47a",
+  "ontology/Agent.defs.ts": "4c857272152b",
+  "ontology/ChecklistItem.defs.ts": "89306963fd1a",
+  "ontology/Lista.defs.ts": "0dcad3ad67ab",
+  "ontology/Participante.defs.ts": "ba7b5c4448e3",
+  "ontology/Tarefa.defs.ts": "7e349332b8d7",
+  "ontology/index.defs.ts": "8b4cbe4cfab0",
+  "rules.defs.ts": "bfe18fb0232b",
+  "workflows.defs.ts": "349d65b974d7"
+ }
+}

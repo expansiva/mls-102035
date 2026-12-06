@@ -1,0 +1,20 @@
+{
+ "module": "locacaoEquipamentos",
+ "commit": "026715b7",
+ "files": {
+  "access.defs.ts": "77783cb2b7ed",
+  "integration.defs.ts": "f8d605d8afcc",
+  "journeys/consultarSituacaoEquipamentos.defs.ts": "6f8ecf2ea98c",
+  "journeys/criarContratoLocacao.defs.ts": "e564e412f3be",
+  "journeys/index.defs.ts": "00cf507be2d2",
+  "journeys/registrarDevolucao.defs.ts": "35d1b135c533",
+  "module.defs.ts": "4e9d55423bae",
+  "ontology/Cliente.defs.ts": "a271bd8be6eb",
+  "ontology/ContratoItem.defs.ts": "755f1def9369",
+  "ontology/ContratoLocacao.defs.ts": "1a57d520a53f",
+  "ontology/Equipamento.defs.ts": "b0fe3a34d2df",
+  "ontology/index.defs.ts": "079cb4e33d26",
+  "rules.defs.ts": "b4d6bdefac31",
+  "workflows.defs.ts": "38cf023cb802"
+ }
+}

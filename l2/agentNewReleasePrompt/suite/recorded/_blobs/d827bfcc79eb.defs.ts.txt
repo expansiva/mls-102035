@@ -1,0 +1,46 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/reviewAudit.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reviewAuditJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reviewAudit",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Review the message audit",
+    "goal": "Find out what passed through the bots, what was refused and what failed.",
+    "icon": "file-search",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "filterAudit",
+        "kind": "locate",
+        "entity": "MessageAudit",
+        "title": "Filter the audit",
+        "description": "The admin filters the audit records by period of the time the message was written (writtenAt), bot, conversation, direction and result; the audit list shows each record by its writtenAt and is ordered by writtenAt.",
+        "icon": "filter"
+      },
+      {
+        "stepId": "viewAuditRecord",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "View an audit record",
+        "description": "The admin reads when the message was written (writtenAt) and when the module recorded it (recordedAt), which bot and conversation, the direction, the author, the text, the answering agent and the result with its reason.",
+        "icon": "file-text"
+      }
+    ],
+    "outcome": {
+      "statement": "The admin sees every message that came in or went out, and every refused attempt, from the last 90 days.",
+      "evidence": [
+        "The audit list shows the filtered records with their result: delivered, refused with the reason, or failed with the reason."
+      ]
+    }
+  },
+  "businessHash": "sha256:b9ec048b67508bb2433bba6549d6ee9ad574fec972780513102822fcb4424917"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReviewAuditJourneyType = typeof reviewAuditJourney;
+
+export default reviewAuditJourney;

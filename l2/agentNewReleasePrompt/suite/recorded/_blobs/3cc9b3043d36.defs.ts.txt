@@ -1,0 +1,70 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyIndexArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackJourneyIndex = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "moduleName": "slack",
+  "journeys": [
+    {
+      "journeyId": "registerSlackBot",
+      "actorRef": "companyAdmin",
+      "title": "Register the Slack Bot"
+    },
+    {
+      "journeyId": "activateSlackBot",
+      "actorRef": "companyAdmin",
+      "title": "Check and Activate the Bot"
+    },
+    {
+      "journeyId": "pauseSlackBot",
+      "actorRef": "companyAdmin",
+      "title": "Pause the Bot"
+    },
+    {
+      "journeyId": "resumeSlackBot",
+      "actorRef": "companyAdmin",
+      "title": "Resume the Bot"
+    },
+    {
+      "journeyId": "changeSlackBotAgent",
+      "actorRef": "companyAdmin",
+      "title": "Change the Answering Agent"
+    },
+    {
+      "journeyId": "changeSlackBotAccessKey",
+      "actorRef": "companyAdmin",
+      "title": "Change the Slack Access Key"
+    },
+    {
+      "journeyId": "deactivateSlackBot",
+      "actorRef": "companyAdmin",
+      "title": "Deactivate the Bot"
+    },
+    {
+      "journeyId": "viewSlackConversations",
+      "actorRef": "companyAdmin",
+      "title": "View Slack Conversations"
+    },
+    {
+      "journeyId": "blockSlackConversation",
+      "actorRef": "companyAdmin",
+      "title": "Block a Conversation"
+    },
+    {
+      "journeyId": "unblockSlackConversation",
+      "actorRef": "companyAdmin",
+      "title": "Unblock a Conversation"
+    },
+    {
+      "journeyId": "reviewSlackMessageAudit",
+      "actorRef": "companyAdmin",
+      "title": "Review the Message Audit"
+    }
+  ],
+  "systemDecisions": []
+} as const satisfies Ns5Readonly<Ns5JourneyIndexArtifact>;
+
+export type SlackJourneyIndexType = typeof slackJourneyIndex;
+
+export default slackJourneyIndex;

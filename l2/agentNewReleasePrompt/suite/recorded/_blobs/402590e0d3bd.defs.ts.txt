@@ -1,0 +1,65 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/resumeSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const resumeSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "resumeSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Resume the Bot",
+    "goal": "Restore message delivery after reviewing why the bot was paused and what was refused during the pause.",
+    "icon": "play",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findPausedBot",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Paused Bot",
+        "description": "Use the bot already in view or open the company’s paused bot.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewPauseDetails",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Review Pause Details",
+        "description": "Review who paused the bot, when it was paused, and the reason, including when collab-messages initiated the pause.",
+        "icon": "info"
+      },
+      {
+        "stepId": "reviewPausedAttempts",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Review Refused Attempts",
+        "description": "Review attempts recorded as refused for the bot while it was paused.",
+        "icon": "history"
+      },
+      {
+        "stepId": "resumeBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "transition",
+        "transitionRef": "resume",
+        "title": "Resume the Bot",
+        "description": "Resume the bot so it can carry messages for open conversations again.",
+        "icon": "play"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot is back in service for open conversations.",
+      "evidence": [
+        "The bot shows Active again.",
+        "Refused attempts from the pause remain readable in the audit within its retention period."
+      ]
+    }
+  },
+  "businessHash": "sha256:9c3497225dea139d2c134d1aebd626fd2bf6317876a00408ca0ff088577f3e54"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ResumeSlackBotJourneyType = typeof resumeSlackBotJourney;
+
+export default resumeSlackBotJourney;

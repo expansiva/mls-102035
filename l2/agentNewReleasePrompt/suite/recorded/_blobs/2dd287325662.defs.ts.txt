@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/activateSlackBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const activateSlackBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "activateSlackBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Check and Activate the Bot",
+    "goal": "Verify the registered bot with Slack and activate message delivery only if verification succeeds.",
+    "icon": "circle-check",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findRegisteredBot",
+        "kind": "locate",
+        "entity": "SlackBot",
+        "title": "Find Registered Bot",
+        "description": "Use the bot already in view or open the company’s registered bot.",
+        "icon": "search"
+      },
+      {
+        "stepId": "checkAndActivateBot",
+        "kind": "act",
+        "entity": "SlackBot",
+        "effect": "transition",
+        "transitionRef": "activate",
+        "title": "Check and Activate Bot",
+        "description": "Run one action that verifies the bot with Slack, saves the check date and result and any names Slack reports, and activates the bot only if the check passes.",
+        "icon": "circle-check"
+      },
+      {
+        "stepId": "reviewCheckResult",
+        "kind": "inspect",
+        "entity": "SlackBot",
+        "title": "Review Check Result",
+        "description": "Read the check result and date, the bot and workspace names reported by Slack when available, and the reason if the check failed.",
+        "icon": "clipboard-check"
+      }
+    ],
+    "outcome": {
+      "statement": "A successful check puts the bot into service; a failed check leaves it unactivated and explains why.",
+      "evidence": [
+        "A dated check result is visible together with any bot and workspace names Slack returned.",
+        "The bot shows Active on success, or remains unactivated with the failure reason shown."
+      ]
+    }
+  },
+  "businessHash": "sha256:07e3adc207239d8f4068c9c66c0299cc515f43ebe34b13a1cd76af3a75c871ac"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ActivateSlackBotJourneyType = typeof activateSlackBotJourney;
+
+export default activateSlackBotJourney;

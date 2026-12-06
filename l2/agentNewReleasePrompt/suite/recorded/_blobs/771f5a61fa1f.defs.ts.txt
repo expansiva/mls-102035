@@ -1,0 +1,47 @@
+/// <mls fileReference="_102047_/l4/slack/journeys/reviewSlackMessageAudit.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reviewSlackMessageAuditJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reviewSlackMessageAudit",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Review the Message Audit",
+    "goal": "Find and review what happened to Slack messages and refused attempts within the audit retention period.",
+    "icon": "history",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "filterMessageAudit",
+        "kind": "locate",
+        "entity": "MessageAudit",
+        "title": "Filter Message Audit",
+        "description": "Find audit records using any combination of period, conversation, direction, and result filters.",
+        "icon": "list-filter"
+      },
+      {
+        "stepId": "reviewMessageResults",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Review Message Results",
+        "description": "Review matching records for message context, available text, and delivery results, including the reasons for refusals or failures, without displaying technical identifiers.",
+        "icon": "file-text"
+      }
+    ],
+    "outcome": {
+      "statement": "The admin can trace incoming and outgoing messages and refused attempts retained for 90 days.",
+      "evidence": [
+        "The audit lists retained records matching the selected filters.",
+        "A matching record shows whether the message was delivered, refused, or failed, with the reason for a refusal or failure."
+      ]
+    }
+  },
+  "businessHash": "sha256:c65246c1c3d560adef927ca8b4729048c53c4d300481eb975bc4838f18ed544d"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReviewSlackMessageAuditJourneyType = typeof reviewSlackMessageAuditJourney;
+
+export default reviewSlackMessageAuditJourney;

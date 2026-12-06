@@ -1,0 +1,314 @@
+/// <mls fileReference="_102047_/l4/slack/ontology/SlackConversation.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackEntitySlackConversation = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "slack",
+  "entityId": "SlackConversation",
+  "title": "Slack Conversation",
+  "description": "A direct Slack conversation created from its first incoming message. It stores the Slack account and display name, the internal conversation reference and Slack routing reference, first and last message dates, the collab-messages room reference when returned, and open or blocked status with who blocked it, when, and why. Optional identification supplied or cleared by collab-messages is display and audit context only: an employee email or an external customer’s platform record reference and display name. Without it the identification is shown as Anonymous. The module never resolves identities or uses them to control delivery.",
+  "displayField": "details.slackDisplayName",
+  "relationships": {
+    "bot": {
+      "relationshipId": "conversationBot",
+      "to": "SlackBot",
+      "via": "SlackConversation.botId",
+      "cardinality": "N:1",
+      "title": "Owning bot",
+      "description": "Every conversation belongs to the bot that received its first message and sends only through that bot, even after a replacement bot is registered.",
+      "mode": "fk",
+      "required": "For every conversation."
+    },
+    "auditRecords": {
+      "relationshipId": "auditConversation",
+      "to": "MessageAudit",
+      "via": "MessageAudit.conversationId",
+      "cardinality": "1:N",
+      "title": "Retained message audit",
+      "description": "Retained message and refusal records linked to this conversation when one exists, readable only by the company admin.",
+      "mode": "fk",
+      "direction": "to"
+    }
+  },
+  "capabilities": {
+    "read.byId": "Opens the selected conversation by its row ID for the company admin without displaying the ID.",
+    "locate.byColumn": "Lists conversations by most recent message for the company admin and resolves indexed references for Slack deliveries and collab-messages commands.",
+    "listByForeignKey": "Lists a bot's conversations by bot ID for the company admin to review before changing agents or deactivating the bot.",
+    "create": "Creates an open row from the first eligible Slack direct message, using the bot and Slack conversation reference. Stores the display name if Slack provides one; otherwise creates the row with the display name empty.",
+    "update": "Updates message recency and the room returned by collab-messages, and stores or clears identification only on collab-messages' report.",
+    "transition": "Updates conversation status and block details together, allowing the company admin to block or reopen and collab-messages only to block.",
+    "uniqueKey": "Enforces one row per bot and Slack direct conversation and one row per opaque conversation reference, including when inbound notices arrive concurrently.",
+    "slack.reviewConversationAudit": "Reads recent retained MessageAudit entries by conversation for the company admin to review before blocking.",
+    "slack.resolveConversationRoute": "Resolves outbound text from collab-messages by the opaque conversation reference and permits sending only to the stored Slack destination through its active bot while the conversation is open."
+  },
+  "rules": [
+    "conversationsAreDirect",
+    "conversationRoutingIsFixed",
+    "conversationReferenceIsOpaque",
+    "conversationDeliveryRequiresOpenAndActive",
+    "onlyCmReportsConversationIdentification",
+    "conversationIdentificationIsDisplayAndAuditOnly",
+    "conversationBlockRequiresReasonAndAttribution",
+    "onlyAdminCanUnblockConversation",
+    "conversationAndAuditScreensAreAdminOnly",
+    "conversationStartsWithIncomingMessage",
+    "conversationLastMessageDateDoesNotRegress",
+    "conversationReviewBeforeStatusChange",
+    "conversationOutboundRequiresExistingConversation",
+    "conversationRetainsCmRoom",
+    "conversationWithoutIdentificationIsAnonymous"
+  ],
+  "writer": "inbound",
+  "kind": "entity",
+  "class": "core",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "slack_slackconversation",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "botId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "SlackBot"
+        ],
+        "title": "Bot",
+        "description": "The bot that received the first message and remains the only bot that can send to this conversation."
+      },
+      "conversationRef": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "title": "Conversation reference",
+        "description": "Stable opaque reference generated at creation and exchanged with collab-messages; never displayed."
+      },
+      "slackConversationRef": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "title": "Slack conversation reference",
+        "description": "Direct conversation reference received from Slack, used with the owning bot to find the row and as the only outbound destination."
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "values": [
+          {
+            "value": "open",
+            "title": "Open",
+            "description": "Can carry text when the owning bot is active."
+          },
+          {
+            "value": "blocked",
+            "title": "Blocked",
+            "description": "Cannot carry text in either direction."
+          }
+        ],
+        "title": "Status",
+        "description": "Whether the conversation is open or blocked."
+      },
+      "lastMessageAt": {
+        "type": "timestamp",
+        "required": true,
+        "indexed": true,
+        "title": "Last message",
+        "description": "The module stores the first incoming message date at creation and advances the stored value only when a later message date is known. Late arrivals and concurrent writes do not move it backward. Used to list the most recent conversations first."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "title": "Details",
+        "description": "Display and integration context that is not filtered, sorted or deduplicated.",
+        "fields": {
+          "slackAccount": {
+            "type": "string",
+            "required": true,
+            "title": "Slack account",
+            "description": "Account identifier received from Slack, not a login or a resolved platform identity."
+          },
+          "slackDisplayName": {
+            "type": "string",
+            "required": false,
+            "title": "Slack display name",
+            "description": "Participant's display name reported by Slack when the conversation is created; left empty if Slack does not provide it."
+          },
+          "firstMessageAt": {
+            "type": "timestamp",
+            "required": true,
+            "title": "First message",
+            "description": "When the incoming message that opened the conversation was written."
+          },
+          "cmRoomRef": {
+            "type": "string",
+            "title": "Collab-messages room reference",
+            "description": "Room reference returned by collab-messages, empty until supplied; message-specific references belong to MessageAudit."
+          },
+          "reportedIdentification": {
+            "type": "object",
+            "title": "Reported identification",
+            "description": "Optional display and audit context supplied or cleared by collab-messages, never an identity or login managed by this module.",
+            "fields": {
+              "kind": {
+                "type": "enum",
+                "required": true,
+                "values": [
+                  {
+                    "value": "employee",
+                    "title": "Employee"
+                  },
+                  {
+                    "value": "externalCustomer",
+                    "title": "External customer"
+                  }
+                ],
+                "title": "Identification type",
+                "description": "Type reported by collab-messages; it does not change the bot audience or authorize delivery."
+              },
+              "employeeEmail": {
+                "type": "string",
+                "title": "Employee email",
+                "description": "Email supplied by collab-messages for an employee; required for that identification type and absent otherwise."
+              },
+              "customerRecordRef": {
+                "type": "string",
+                "title": "External customer record reference",
+                "description": "Opaque platform person record reference supplied by collab-messages for an external customer; required for that identification type, never used for identity resolution, and not shown on screen."
+              },
+              "customerDisplayName": {
+                "type": "string",
+                "title": "External customer display name",
+                "description": "Display name supplied by collab-messages alongside the customer record reference; required for an external customer and absent otherwise."
+              }
+            }
+          },
+          "block": {
+            "type": "object",
+            "title": "Block details",
+            "description": "Attribution, time and reason for the latest block, required while blocked and retained after reopening.",
+            "fields": {
+              "reason": {
+                "type": "text",
+                "required": true,
+                "title": "Reason",
+                "description": "Nonblank reason supplied by the company admin or collab-messages."
+              },
+              "blockedBy": {
+                "type": "string",
+                "required": true,
+                "title": "Blocked by",
+                "description": "Attribution captured from the authenticated admin's session or labeled Collab-messages for a service-initiated block; not supplied by the caller as a field."
+              },
+              "blockedAt": {
+                "type": "timestamp",
+                "required": true,
+                "title": "Blocked at",
+                "description": "Time when the module applied the block."
+              }
+            }
+          },
+          "identificationLabel": {
+            "type": "string",
+            "derived": true,
+            "title": "Identification",
+            "description": "Shows the employee email or the external customer's display name reported by collab-messages; shows Anonymous when no identification has been reported or when collab-messages clears it."
+          }
+        }
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "conversationRef"
+    ],
+    [
+      "botId",
+      "slackConversationRef"
+    ]
+  ],
+  "lifecycleStates": [
+    {
+      "state": "open",
+      "reachedBy": "command"
+    },
+    {
+      "state": "blocked",
+      "reachedBy": "actor"
+    }
+  ],
+  "initialState": "open",
+  "transitions": [
+    {
+      "transitionId": "block",
+      "from": [
+        "open"
+      ],
+      "to": "blocked",
+      "by": [
+        "companyAdmin"
+      ],
+      "description": "After reviewing recent audit entries, the company admin supplies a reason and blocks the conversation; the module records the admin and time and stops delivery in both directions.",
+      "payload": [
+        "details.block.reason"
+      ],
+      "ruleRefs": [
+        "conversationBlockRequiresReasonAndAttribution",
+        "conversationDeliveryRequiresOpenAndActive"
+      ]
+    },
+    {
+      "transitionId": "unblock",
+      "from": [
+        "blocked"
+      ],
+      "to": "open",
+      "by": [
+        "companyAdmin"
+      ],
+      "description": "After reviewing who applied the block, when and why, the company admin reopens the conversation; delivery is allowed only if its bot is active.",
+      "payload": [],
+      "ruleRefs": [
+        "onlyAdminCanUnblockConversation",
+        "conversationDeliveryRequiresOpenAndActive"
+      ]
+    },
+    {
+      "transitionId": "blockByCm",
+      "from": [
+        "open"
+      ],
+      "to": "blocked",
+      "by": [],
+      "description": "The authenticated collab-messages command supplies a reason; the module attributes the block to collab-messages, records the time and stops both directions until the company admin reopens it.",
+      "payload": [
+        "details.block.reason"
+      ],
+      "ruleRefs": [
+        "conversationBlockRequiresReasonAndAttribution",
+        "onlyAdminCanUnblockConversation",
+        "conversationDeliveryRequiresOpenAndActive"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type SlackEntitySlackConversationType = typeof slackEntitySlackConversation;
+
+export default slackEntitySlackConversation;

@@ -1,0 +1,196 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/ontology/ContratoLocacao.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosEntityContratoLocacao = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "locacaoEquipamentos",
+  "entityId": "ContratoLocacao",
+  "title": "Contrato de locação",
+  "description": "Contrato de locação firmado com um cliente para um ou mais equipamentos, com data de retirada e data prevista de devolução; registra a data real de devolução e a multa por atraso.",
+  "displayField": "numero",
+  "relationships": {
+    "contratoCliente": {
+      "relationshipId": "contratoCliente",
+      "to": "Cliente",
+      "via": "ContratoLocacao.clienteId",
+      "cardinality": "N:1",
+      "title": "Cliente do contrato",
+      "mode": "fk",
+      "required": true
+    },
+    "contratoItens": {
+      "relationshipId": "contratoItens",
+      "to": "ContratoItem",
+      "via": "ContratoItem.contratoId",
+      "cardinality": "1:N",
+      "title": "Itens do contrato",
+      "mode": "fk",
+      "required": true
+    },
+    "contratoEquipamentos": {
+      "relationshipId": "contratoEquipamentos",
+      "to": "Equipamento",
+      "via": "ContratoItem",
+      "cardinality": "N:N",
+      "title": "Equipamentos do contrato",
+      "mode": "throughTable",
+      "path": "ContratoItem.equipamentoId → ContratoItem.contratoId",
+      "derived": true,
+      "direction": "to"
+    }
+  },
+  "capabilities": {
+    "read.byId": "Lê um contrato de locação pelo id, quando a tela já o possui.",
+    "locate.byColumn": "Lista os contratos de locação por filtro de igualdade em colunas indexadas (cliente, situação, datas), para o atendente localizar o contrato da devolução e o gerente consultar a carteira.",
+    "locate.byText": "Busca contratos cujo número contém o texto digitado, para localizar rapidamente pelo número.",
+    "count": "Conta os contratos que um filtro seleciona, para totais em listas.",
+    "listByForeignKey": "Lista os contratos de locação de um cliente, na tela do cliente.",
+    "create": "Cria um novo contrato de locação com o cliente, os equipamentos e o período, impedindo períodos sobrepostos para o mesmo equipamento.",
+    "update": "Altera parte de um contrato, para correções do atendente antes da devolução.",
+    "transition": "Move o contrato de aberto para devolvido ao registrar a devolução, calculando a multa em caso de atraso e liberando os equipamentos.",
+    "uniqueKey": "Garante que o número do contrato de locação seja único.",
+    "transaction": "Grava o contrato e seus itens de uma só vez na criação, para que nunca exista contrato sem itens.",
+    "read.mdmRecord": "Lê o registro do cliente e dos equipamentos apontados pelas chaves estrangeiras, para exibir nome e valores.",
+    "sequence.next": "Emite o próximo número do contrato no momento da criação."
+  },
+  "rules": [
+    "semSobreposicaoEquipamento",
+    "multaAtraso"
+  ],
+  "kind": "entity",
+  "class": "core",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "locacaoequipamentos_contratolocacao",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "numero": {
+        "type": "string",
+        "required": true,
+        "unique": true,
+        "indexed": true,
+        "filledBy": "system",
+        "title": "Número do contrato",
+        "description": "Número do contrato de locação, emitido automaticamente pela sequência da plataforma no momento da criação; o atendente nunca o digita."
+      },
+      "clienteId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "Cliente"
+        ],
+        "title": "Cliente",
+        "description": "Cliente que firma o contrato de locação."
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "values": [
+          {
+            "value": "aberto",
+            "title": "Aberto"
+          },
+          {
+            "value": "devolvido",
+            "title": "Devolvido"
+          }
+        ],
+        "title": "Situação",
+        "description": "Situação do contrato de locação: aberto enquanto os equipamentos estão locados, devolvido após o registro da devolução."
+      },
+      "dataRetirada": {
+        "type": "date",
+        "required": true,
+        "indexed": true,
+        "title": "Data de retirada",
+        "description": "Data em que os equipamentos são retirados pelo cliente."
+      },
+      "dataPrevistaDevolucao": {
+        "type": "date",
+        "required": true,
+        "indexed": true,
+        "title": "Data prevista de devolução",
+        "description": "Data em que os equipamentos devem ser devolvidos."
+      },
+      "dataDevolucaoReal": {
+        "type": "date",
+        "indexed": true,
+        "title": "Data real de devolução",
+        "description": "Data em que os equipamentos foram efetivamente devolvidos, registrada na devolução."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "title": "Detalhes",
+        "description": "Documento JSONB com informações adicionais do contrato de locação.",
+        "fields": {
+          "atrasado": {
+            "type": "boolean",
+            "derived": true,
+            "title": "Atrasado",
+            "description": "Indica se a devolução ocorreu em atraso: a data real de devolução é posterior à data prevista de devolução. É falso enquanto a devolução não tiver sido registrada."
+          },
+          "multa": {
+            "type": "money",
+            "derived": true,
+            "title": "Multa por atraso",
+            "description": "Multa por atraso: quando há atraso, o valor é a soma, para cada equipamento do contrato, do valor da diária do equipamento multiplicado pelos dias de atraso (data real menos data prevista de devolução) e por 1,5; é zero quando não há atraso ou quando a devolução ainda não foi registrada."
+          }
+        }
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "numero"
+    ]
+  ],
+  "lifecycleStates": [
+    {
+      "state": "aberto",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "devolvido",
+      "reachedBy": "actor"
+    }
+  ],
+  "transitions": [
+    {
+      "transitionId": "devolver",
+      "from": [
+        "aberto"
+      ],
+      "to": "devolvido",
+      "by": [
+        "atendente"
+      ],
+      "description": "Registra a data real de devolução dos equipamentos; o sistema calcula a multa quando há atraso e libera os equipamentos.",
+      "payload": [
+        "dataDevolucaoReal"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type LocacaoEquipamentosEntityContratoLocacaoType = typeof locacaoEquipamentosEntityContratoLocacao;
+
+export default locacaoEquipamentosEntityContratoLocacao;

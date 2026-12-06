@@ -1,0 +1,65 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/deactivateBot.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const deactivateBotJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "deactivateBot",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Deactivate a bot",
+    "goal": "Retire a bot that is no longer used while keeping its audit readable.",
+    "icon": "power-off",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findBotToDeactivate",
+        "kind": "locate",
+        "entity": "TelegramBot",
+        "title": "Find the bot",
+        "description": "The admin finds the bot in the bots list.",
+        "icon": "search"
+      },
+      {
+        "stepId": "reviewBotConversations",
+        "kind": "inspect",
+        "entity": "TelegramConversation",
+        "title": "See its conversations",
+        "description": "The admin sees which conversations still use this bot and their last message dates.",
+        "icon": "messages-square"
+      },
+      {
+        "stepId": "deactivateBotAct",
+        "kind": "act",
+        "entity": "TelegramBot",
+        "effect": "transition",
+        "transitionRef": "deactivate",
+        "title": "Deactivate the bot",
+        "description": "The admin deactivates the bot; it is never deleted, so its conversations and audit stay readable.",
+        "icon": "power-off"
+      },
+      {
+        "stepId": "confirmAuditReadable",
+        "kind": "inspect",
+        "entity": "MessageAudit",
+        "title": "Check the bot's audit",
+        "description": "The admin confirms the audit records of the deactivated bot are still listed.",
+        "icon": "file-search"
+      }
+    ],
+    "outcome": {
+      "statement": "The bot no longer carries messages and its history stays available.",
+      "evidence": [
+        "The bot shows the situation 'deactivated'.",
+        "Audit records of the bot are still listed."
+      ]
+    }
+  },
+  "businessHash": "sha256:bb018e0da88ba4b4ebde3f9b0a236229432f0279204a423ab9446eea57ede535"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type DeactivateBotJourneyType = typeof deactivateBotJourney;
+
+export default deactivateBotJourney;

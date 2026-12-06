@@ -1,0 +1,24 @@
+{
+ "module": "hiringPipeline",
+ "commit": "a0f02046",
+ "files": {
+  "access.defs.ts": "deb86d0dff24",
+  "integration.defs.ts": "b324a45956f2",
+  "journeys/advanceApplication.defs.ts": "f2d8d883e35d",
+  "journeys/decideHire.defs.ts": "8cbbacc1fee7",
+  "journeys/decideOffer.defs.ts": "263f8a1b3649",
+  "journeys/index.defs.ts": "bac7e2e4810c",
+  "journeys/openJobPosition.defs.ts": "fd32920b8636",
+  "journeys/recordApplication.defs.ts": "6da34163a548",
+  "journeys/registerCandidate.defs.ts": "f6b42ba4d3f8",
+  "journeys/rejectApplication.defs.ts": "3ce037eb6948",
+  "module.defs.ts": "1198083ed794",
+  "ontology/Application.defs.ts": "f42771892bc8",
+  "ontology/Candidate.defs.ts": "0e524a7d7ae6",
+  "ontology/HiringManager.defs.ts": "dd7b631cb2fb",
+  "ontology/JobPosition.defs.ts": "1ab23bc86f0b",
+  "ontology/index.defs.ts": "ca98c81ab0f5",
+  "rules.defs.ts": "3fc7afc20651",
+  "workflows.defs.ts": "fc1256e75725"
+ }
+}

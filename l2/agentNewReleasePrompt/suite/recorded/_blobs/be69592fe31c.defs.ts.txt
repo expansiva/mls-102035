@@ -1,0 +1,38 @@
+/// <mls fileReference="_102047_/l4/comandaRestaurante/integration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5IntegrationArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const comandaRestauranteIntegration = {
+  "schemaVersion": "2026-11-17-ns5-integration-v3",
+  "moduleName": "comandaRestaurante",
+  "inbound": [],
+  "outbound": [
+    {
+      "id": "comandaFechada",
+      "kind": "event",
+      "to": "any",
+      "event": "comandaFechada",
+      "on": "Tab.closeTab",
+      "description": "Publica o fechamento da comanda: total, desconto opcional e forma de pagamento registrada, com a mesa liberada.",
+      "entityRefs": [
+        "Tab"
+      ]
+    },
+    {
+      "id": "itemCancelado",
+      "kind": "event",
+      "to": "any",
+      "event": "itemCancelado",
+      "on": "TabItem.cancelItem",
+      "description": "Publica o cancelamento de um item lançado por engano em uma comanda aberta.",
+      "entityRefs": [
+        "TabItem"
+      ]
+    }
+  ],
+  "plugins": []
+} as const satisfies Ns5Readonly<Ns5IntegrationArtifact>;
+
+export type ComandaRestauranteIntegrationType = typeof comandaRestauranteIntegration;
+
+export default comandaRestauranteIntegration;

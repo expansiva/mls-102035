@@ -1,0 +1,102 @@
+/// <mls fileReference="_102047_/l4/comandaRestaurante/ontology/Table.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const comandaRestauranteEntityTable = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "comandaRestaurante",
+  "entityId": "Table",
+  "title": "Mesa",
+  "description": "Mesa física do restaurante onde os clientes são atendidos. A ocupação é derivada das comandas abertas que a apontam: fica ocupada ao abrir e livre ao fechar.",
+  "displayField": "number",
+  "relationships": {
+    "tabs": {
+      "relationshipId": "tabTable",
+      "to": "Tab",
+      "via": "Tab.tableId",
+      "cardinality": "1:N",
+      "title": "Comandas da mesa",
+      "description": "Comandas abertas para esta mesa ao longo do tempo; a ocupação deriva das comandas em aberto.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Lê uma mesa quando o id já é conhecido; usado por telas que já têm a mesa.",
+    "locate.byColumn": "O garçom lista e filtra as mesas pelo número para encontrar a mesa do cliente e abrir a comanda (locateTable).",
+    "locate.byText": "Busca uma mesa pelo texto digitado no número; usado na caixa de busca da lista de mesas.",
+    "count": "Conta as mesas que o filtro casa; usado no total do cabeçalho da lista de mesas.",
+    "create": "Cria uma mesa ao montar o salão; usado pelo gerente.",
+    "update": "Altera os dados de uma mesa (número, lugares, área); usado pelo gerente.",
+    "delete": "Remove uma mesa fisicamente; usado pelo administrador."
+  },
+  "rules": [
+    "umaComandaAbertaPorMesa"
+  ],
+  "writer": "crud",
+  "kind": "entity",
+  "class": "supporting",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "comandarestaurante_table",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "number": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "title": "Número",
+        "description": "Identificação da mesa no salão, gravada na porta ou no chão; única entre as mesas do restaurante.",
+        "maxLength": 16
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "fields": {
+          "seats": {
+            "type": "integer",
+            "title": "Lugares",
+            "description": "Quantidade de lugares da mesa, para o garçom acomodar os clientes.",
+            "min": 1
+          },
+          "zone": {
+            "type": "string",
+            "title": "Área",
+            "description": "Área do salão onde a mesa fica (salão, varanda, bar).",
+            "maxLength": 40
+          },
+          "occupied": {
+            "type": "boolean",
+            "derived": true,
+            "title": "Ocupada",
+            "description": "Ocupada enquanto houver uma comanda aberta apontando para esta mesa; livre quando a última comanda é fechada. Deriva das comandas abertas, nunca é digitada."
+          }
+        }
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "number"
+    ]
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type ComandaRestauranteEntityTableType = typeof comandaRestauranteEntityTable;
+
+export default comandaRestauranteEntityTable;

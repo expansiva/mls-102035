@@ -1,0 +1,75 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyIndexArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const telegramJourneyIndex = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "moduleName": "telegram",
+  "journeys": [
+    {
+      "journeyId": "registerBot",
+      "actorRef": "companyAdmin",
+      "title": "Register a Telegram bot"
+    },
+    {
+      "journeyId": "checkAndActivateBot",
+      "actorRef": "companyAdmin",
+      "title": "Check and activate a bot"
+    },
+    {
+      "journeyId": "pauseBot",
+      "actorRef": "companyAdmin",
+      "title": "Pause a bot"
+    },
+    {
+      "journeyId": "resumeBot",
+      "actorRef": "companyAdmin",
+      "title": "Resume a paused bot"
+    },
+    {
+      "journeyId": "changeBotAgent",
+      "actorRef": "companyAdmin",
+      "title": "Change the answering agent"
+    },
+    {
+      "journeyId": "deactivateBot",
+      "actorRef": "companyAdmin",
+      "title": "Deactivate a bot"
+    },
+    {
+      "journeyId": "blockConversation",
+      "actorRef": "companyAdmin",
+      "title": "Block a conversation"
+    },
+    {
+      "journeyId": "unblockConversation",
+      "actorRef": "companyAdmin",
+      "title": "Unblock a conversation"
+    },
+    {
+      "journeyId": "reviewConversations",
+      "actorRef": "companyAdmin",
+      "title": "Review conversations"
+    },
+    {
+      "journeyId": "reviewAudit",
+      "actorRef": "companyAdmin",
+      "title": "Review the message audit"
+    },
+    {
+      "journeyId": "changeBotAccessKey",
+      "actorRef": "companyAdmin",
+      "title": "Change a bot's access key"
+    },
+    {
+      "journeyId": "viewBotDeliveryStatus",
+      "actorRef": "companyAdmin",
+      "title": "See a bot's delivery status"
+    }
+  ],
+  "systemDecisions": []
+} as const satisfies Ns5Readonly<Ns5JourneyIndexArtifact>;
+
+export type TelegramJourneyIndexType = typeof telegramJourneyIndex;
+
+export default telegramJourneyIndex;

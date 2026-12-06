@@ -1,0 +1,232 @@
+/// <mls fileReference="_102047_/l4/slack/ontology/MessageAudit.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const slackEntityMessageAudit = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "slack",
+  "entityId": "MessageAudit",
+  "title": "Message Audit",
+  "description": "An append-only, admin-only record of one distinct incoming or outgoing message or refused attempt. It records time, direction, available author and text context, Slack message identifiers including identifiers for sent parts, the agent at the time, any returned collab-messages message reference, and the delivered, refused, or failed result with the reason when applicable. Duplicate deliveries do not add rows; ignored Slack notices leave no row. Records are filterable by period, conversation, direction, and result and expire 90 days after writing.",
+  "displayField": "recordedAt",
+  "relationships": {
+    "bot": {
+      "relationshipId": "auditBot",
+      "to": "SlackBot",
+      "via": "MessageAudit.botId",
+      "cardinality": "N:1",
+      "title": "Bot",
+      "description": "Links to the bot when known, including after deactivation; a refused send for an unknown conversation may have no bot.",
+      "mode": "fk"
+    },
+    "conversation": {
+      "relationshipId": "auditConversation",
+      "to": "SlackConversation",
+      "via": "MessageAudit.conversationId",
+      "cardinality": "N:1",
+      "title": "Conversation",
+      "description": "Links to the direct conversation when one exists; some refused attempts have no conversation.",
+      "mode": "fk"
+    },
+    "agent": {
+      "relationshipId": "auditAgent",
+      "to": "CmAgent",
+      "via": "MessageAudit.agentId",
+      "cardinality": "N:1",
+      "title": "Answering agent",
+      "description": "Links to the collab-messages agent associated with the attempt when known, independently of later changes to the answering agent.",
+      "mode": "fk"
+    }
+  },
+  "capabilities": {
+    "create": "The incoming and outgoing processes append one entry with the final result for each distinct message or refused attempt, without an admin screen open.",
+    "locate.byColumn": "The Company Admin pages through audit entries newest first, using any combination of recorded period, conversation, direction, and result; the period uses indexed lower and upper bounds.",
+    "listByForeignKey": "The Company Admin reviews the latest entries by bot or conversation before pausing, blocking, or deactivating, and narrows the bot’s entries to refusals during its pause before resuming.",
+    "slack.deduplicateMessageAttempts": "The incoming and outgoing processes use a stable Slack message identity or collab-messages request identity to suppress retries before repeating any delivery or appending another audit entry.",
+    "slack.expireMessageAudit": "The platform’s automatic time-series retention removes entries 90 days after they were written; the Company Admin cannot edit or delete entries."
+  },
+  "rules": [
+    "messageAuditAppendOnly",
+    "messageAuditAdminOnly",
+    "messageAuditRetention",
+    "messageAuditDeduplicate",
+    "messageAuditIgnoreSlackNotices",
+    "messageAuditOutcomeReason",
+    "messageAuditHideTechnicalIds",
+    "slackMessagesMustBeText",
+    "slackOutboundTextPartsStayInOrder",
+    "messageAuditPreservesAttemptContext",
+    "messageAuditFilterCombinations"
+  ],
+  "writer": "inbound",
+  "kind": "entity",
+  "class": "event",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "slack_messageaudit",
+    "kind": "timeSeries",
+    "retentionDays": 90
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "recordedAt": {
+        "type": "timestamp",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "of": "Address",
+        "title": "Recorded at",
+        "description": "Time the module wrote the audit entry, used to order and filter entries and start the 90-day retention period."
+      },
+      "botId": {
+        "type": "record",
+        "indexed": true,
+        "of": "Address",
+        "to": [
+          "SlackBot"
+        ],
+        "title": "Bot",
+        "description": "Bot associated with this attempt, when known; a retired bot can still be shown in retained audit entries."
+      },
+      "conversationId": {
+        "type": "record",
+        "indexed": true,
+        "of": "Address",
+        "to": [
+          "SlackConversation"
+        ],
+        "title": "Conversation",
+        "description": "Direct conversation involved in this attempt, when one exists."
+      },
+      "agentId": {
+        "type": "record",
+        "indexed": true,
+        "of": "Address",
+        "to": [
+          "CmAgent"
+        ],
+        "title": "Answering agent",
+        "description": "Collab-messages agent associated with the attempt at the time, when known, regardless of later bot configuration changes."
+      },
+      "direction": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "of": "Address",
+        "values": [
+          {
+            "value": "incoming",
+            "title": "Incoming",
+            "description": "From Slack to collab-messages."
+          },
+          {
+            "value": "outgoing",
+            "title": "Outgoing",
+            "description": "From collab-messages to Slack."
+          }
+        ],
+        "title": "Direction",
+        "description": "Which way the message was to travel, including for refused and failed attempts."
+      },
+      "result": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "of": "Address",
+        "values": [
+          {
+            "value": "delivered",
+            "title": "Delivered",
+            "description": "Accepted by collab-messages for an incoming text or sent to Slack in full for an outgoing text."
+          },
+          {
+            "value": "refused",
+            "title": "Refused",
+            "description": "The module did not attempt delivery because the message or request was not eligible."
+          },
+          {
+            "value": "failed",
+            "title": "Failed",
+            "description": "The module could not complete delivery; an outgoing send may have sent only some parts."
+          }
+        ],
+        "title": "Result",
+        "description": "Final recorded outcome, not a mutable lifecycle status."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "of": "Address",
+        "title": "Message details",
+        "description": "Available message context and outcome explanation preserved as they were when the entry was written.",
+        "fields": {
+          "messageWrittenAt": {
+            "type": "timestamp",
+            "of": "Address",
+            "title": "Message time",
+            "description": "When the source says the message was written, if available, distinct from when the outcome was recorded."
+          },
+          "authorSlackAccount": {
+            "type": "string",
+            "of": "Address",
+            "title": "Author’s Slack account",
+            "description": "Slack account identifier of the author, if known; kept as audit context and not shown as a technical identifier."
+          },
+          "authorDisplayName": {
+            "type": "string",
+            "of": "Address",
+            "title": "Author name",
+            "description": "Author’s display name as known at the time of the attempt, not an identity determined by this module."
+          },
+          "text": {
+            "type": "text",
+            "of": "Address",
+            "title": "Message text",
+            "description": "Original incoming or requested outgoing text when available, before any splitting into Slack parts."
+          },
+          "slackMessageId": {
+            "type": "string",
+            "of": "Address",
+            "title": "Slack message identifier",
+            "description": "Identifier Slack provided for the incoming message or for an outgoing message sent in one part, if available; not displayed on screens."
+          },
+          "slackPartMessageIds": {
+            "type": "string",
+            "collection": true,
+            "of": "Address",
+            "title": "Slack identifiers for sent parts",
+            "description": "Slack identifiers returned for parts of a split outgoing text, in send order, including parts successfully sent before a failure; not displayed on screens."
+          },
+          "cmMessageRef": {
+            "type": "string",
+            "of": "Address",
+            "title": "Collab-messages message reference",
+            "description": "Message reference returned by collab-messages, empty when none was returned and not displayed on screens."
+          },
+          "reason": {
+            "type": "text",
+            "of": "Address",
+            "title": "Reason",
+            "description": "Plain-language explanation required for a refusal or failure, including why the bot could not carry the text or whether only some parts were sent; empty for delivery."
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type SlackEntityMessageAuditType = typeof slackEntityMessageAudit;
+
+export default slackEntityMessageAudit;

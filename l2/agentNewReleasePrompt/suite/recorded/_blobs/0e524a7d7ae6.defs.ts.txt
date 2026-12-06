@@ -1,0 +1,262 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/ontology/Candidate.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineEntityCandidate = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "hiringPipeline",
+  "entityId": "Candidate",
+  "title": "Candidate",
+  "description": "A person registered as a candidate with name, e-mail, resume and source, who applies to job positions.",
+  "displayField": "details.identification.name",
+  "relationships": {
+    "candidateApplications": {
+      "relationshipId": "candidateApplications",
+      "to": "Application",
+      "via": "Application.candidateId",
+      "cardinality": "1:N",
+      "title": "Applications",
+      "description": "The applications this candidate submitted to positions; each application belongs to one candidate.",
+      "mode": "fk",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Reads one candidate, or a handful at once, when the id is already known — get, getMany and hydrateMany over the index and document store — so application lists and screens can show the candidate's name and details.",
+    "locate.byName": "Finds candidates whose name contains the typed text — listByType narrows by subtype and status then matches the name — so the recruiter can pick the candidate when recording an application.",
+    "locate.byDocument": "Finds the candidate that holds a national document — findByDocument — so the recruiter deduplicates before registering a new candidate.",
+    "locate.byContact": "Finds the candidate that owns an e-mail or phone — findByContact over ContactChannel — so the recruiter can check whether a candidate is already registered.",
+    "register.createOrAttach": "Creates the candidate when absent and marks the record with the hiringPipeline.Candidate role — dedup by document, then attachRole writes the namespace, tag and audit — when the recruiter registers a candidate.",
+    "edit.platformFields": "Changes the candidate's name, document and consent — entity.update — when the recruiter corrects a candidate's identification.",
+    "edit.moduleNamespace": "Changes only details.hiringPipeline, the resume link and source — attachRole or update carrying the module key — when the recruiter edits a candidate's hiring data.",
+    "link.contact": "Adds the candidate's e-mail or phone as a ContactChannel linked by HasContact — the engine fills relationshipRefs.contacts — when the recruiter registers or updates the candidate's e-mail.",
+    "listLinks": "Shows the candidate's related records with validity and role — relationship.list and relatedOfMany — on the candidate screen.",
+    "inactivate": "Takes a candidate out of use without deleting — status Active to Inactive, and reactivate undoes it — when the recruiter deactivates a candidate.",
+    "statusHistory.read": "Shows when the candidate's status changed and who changed it — mdm_status_history — on the candidate screen.",
+    "audit": "Shows who changed what and when on the candidate — mdm_audit_log — for an administrator reviewing candidate data."
+  },
+  "rules": [
+    "rule-identity-never-in-namespace",
+    "rule-foreign-namespace-refused",
+    "rule-delete-blocked-by-relationships",
+    "rule-person-privacy-consent-required-br-eu",
+    "rule-person-ssn-unique-for-us"
+  ],
+  "kind": "role",
+  "subtype": "Person",
+  "roleTag": "hiringPipeline.Candidate",
+  "source": "/_102034_/l4/ontology/mdm.defs.ts",
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "description": "mdmId; stable through promotion and merge."
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true,
+        "writePrecondition": true,
+        "description": "Bumped by the engine on every write; optimistic concurrency."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "description": "The candidate record document.",
+        "fields": {
+          "identification": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "subtype": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Person",
+                    "title": "Person"
+                  }
+                ],
+                "description": "Fixed to Person for this role.",
+                "title": "Subtype"
+              },
+              "name": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "maxLength": 200,
+                "description": "The candidate's full name; how the recruiter recognises the record and the only text filter.",
+                "title": "Name"
+              },
+              "status": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Active",
+                    "title": "Active"
+                  },
+                  {
+                    "value": "Inactive",
+                    "title": "Inactive"
+                  },
+                  {
+                    "value": "Merged",
+                    "title": "Merged"
+                  },
+                  {
+                    "value": "Blocked",
+                    "title": "Blocked"
+                  }
+                ],
+                "title": "Status",
+                "description": "MDM status of the candidate record."
+              },
+              "docType": {
+                "type": "enum",
+                "indexed": true,
+                "values": [
+                  {
+                    "value": "SSN",
+                    "title": "SSN"
+                  },
+                  {
+                    "value": "EIN",
+                    "title": "EIN"
+                  },
+                  {
+                    "value": "Passport",
+                    "title": "Passport"
+                  },
+                  {
+                    "value": "DriversLicense",
+                    "title": "Driver's license"
+                  },
+                  {
+                    "value": "NationalId",
+                    "title": "National ID"
+                  },
+                  {
+                    "value": "CPF",
+                    "title": "CPF"
+                  },
+                  {
+                    "value": "CNPJ",
+                    "title": "CNPJ"
+                  },
+                  {
+                    "value": "VAT",
+                    "title": "VAT"
+                  },
+                  {
+                    "value": "Other",
+                    "title": "Other"
+                  }
+                ],
+                "title": "Document type",
+                "description": "National document type used to deduplicate candidates before registration."
+              },
+              "docId": {
+                "type": "string",
+                "indexed": true,
+                "description": "The national document number; unique together with docType.",
+                "title": "Document number"
+              },
+              "countryCode": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "pattern": "^[A-Z]{2}$",
+                "maxLength": 2,
+                "default": "US",
+                "description": "ISO 3166-1 alpha-2 country of the candidate; decides which consent rules apply.",
+                "title": "Country"
+              },
+              "tags": {
+                "type": "string",
+                "required": true,
+                "collection": true,
+                "derived": true,
+                "description": "Module roles as <moduleId>.<Entity>; carries hiringPipeline.Candidate.",
+                "title": "Role tags"
+              }
+            },
+            "description": "Platform index columns of the candidate."
+          },
+          "base": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "contacts": {
+                "type": "object",
+                "required": true,
+                "collection": true,
+                "of": "ContactSummary",
+                "derived": true,
+                "description": "Summary of the candidate's e-mail and phone ContactChannel records linked by HasContact; the e-mail is a contact, never a string on this record.",
+                "title": "Contacts"
+              },
+              "relationshipRefs": {
+                "type": "object",
+                "required": true,
+                "derived": true,
+                "description": "Compact keys recomputed on every link and unlink.",
+                "title": "Relationship refs"
+              }
+            },
+            "description": "What every record has, whatever its subtype."
+          },
+          "person": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "privacyConsent": {
+                "type": "object",
+                "of": "PrivacyConsent",
+                "description": "Required for candidates in Brazil (LGPD) and the EU (GDPR).",
+                "title": "Privacy consent"
+              }
+            },
+            "description": "Natural-person data of the candidate."
+          },
+          "general": {
+            "type": "object",
+            "owner": "organization",
+            "open": true,
+            "description": "Fields promoted by the organization; read only, declared elsewhere."
+          },
+          "hiringPipeline": {
+            "type": "object",
+            "owner": "module",
+            "fields": {
+              "resumeLink": {
+                "type": "string",
+                "required": true,
+                "title": "Resume link",
+                "description": "URL to the candidate's resume, hosted outside the platform."
+              },
+              "source": {
+                "type": "string",
+                "required": true,
+                "title": "Source",
+                "description": "Where the candidate came from — referral, job board, agency, website or direct."
+              }
+            },
+            "description": "What only this module knows about the candidate."
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type HiringPipelineEntityCandidateType = typeof hiringPipelineEntityCandidate;
+
+export default hiringPipelineEntityCandidate;

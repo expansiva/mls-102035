@@ -1,0 +1,18 @@
+/// <mls fileReference="_102047_/l4/financeiro/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const financeiroRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "financeiro",
+  "rules": {
+    "estornoSomenteMesmoDia": "Um recebimento só pode ser estornado no mesmo dia em que foi registrado.",
+    "tituloValorPositivo": "O valor de um título a receber deve ser positivo.",
+    "tituloQuitadoNaoRecebe": "Um título quitado não pode receber novos recebimentos.",
+    "tituloVencidoSomenteNaoQuitado": "Um título é vencido somente quando o vencimento já passou e ele ainda não foi quitado."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type FinanceiroRulesType = typeof financeiroRules;
+
+export default financeiroRules;

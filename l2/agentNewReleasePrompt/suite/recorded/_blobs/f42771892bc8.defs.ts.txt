@@ -1,0 +1,256 @@
+/// <mls fileReference="_102047_/l4/hiringPipeline/ontology/Application.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const hiringPipelineEntityApplication = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "hiringPipeline",
+  "entityId": "Application",
+  "title": "Application",
+  "description": "A candidate's application to a job position, moving through the stages screening, interview, offer and then hired or rejected.",
+  "displayField": "candidateId",
+  "relationships": {
+    "candidate": {
+      "relationshipId": "candidateApplications",
+      "to": "Candidate",
+      "via": "Application.candidateId",
+      "cardinality": "N:1",
+      "title": "Candidate",
+      "description": "The candidate who submitted this application; every application belongs to exactly one candidate.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    },
+    "position": {
+      "relationshipId": "positionApplications",
+      "to": "JobPosition",
+      "via": "Application.positionId",
+      "cardinality": "N:1",
+      "title": "Position",
+      "description": "The position this application targets; every application targets exactly one position.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Reads one application by its id, in one indexed lookup; used when the recruiter or the hiring manager opens an application to inspect it.",
+    "locate.byColumn": "Lists applications filtered by candidate, position or stage, ordered and paged on the indexed columns; used on the application list and the pipeline view of a position.",
+    "locate.byText": "Finds applications whose columns contain typed text by a case-insensitive scan; used by a search box over applications.",
+    "count": "Counts the applications a filter matches, ignoring the page; used for the total shown on a position or candidate screen.",
+    "listByForeignKey": "Lists the applications pointing at one candidate or one position by foreign key; used to show a candidate's applications or a position's received applications.",
+    "create": "Writes a new application linking a candidate to an open position at the screening stage, in one insert; used by the recruiter recording an application.",
+    "update": "Changes part of an application, such as the rejection reason, as a patch; used by the recruiter maintaining the record.",
+    "transition": "Moves an application from one stage to the next or to rejected by updating the indexed status column; used by the recruiter to advance and reject, and by the hiring manager to extend the offer and decide the hire.",
+    "uniqueKey": "Refuses a second application by the same candidate to the same position through a unique index; enforced by the engine on write.",
+    "read.mdmRecord": "Reads the Candidate and JobPosition master records the foreign keys point at to show the candidate's name and the position's title; used on every application screen."
+  },
+  "rules": [
+    "singleApplicationPerPosition",
+    "rejectionRequiresReason",
+    "positionMustBeOpen"
+  ],
+  "kind": "entity",
+  "class": "core",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "hiringpipeline_application",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "candidateId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "Candidate"
+        ],
+        "title": "Candidate",
+        "description": "The candidate who is applying to the position."
+      },
+      "positionId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "JobPosition"
+        ],
+        "title": "Position",
+        "description": "The open position the candidate applies to."
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "values": [
+          {
+            "value": "screening",
+            "title": "Screening"
+          },
+          {
+            "value": "interview",
+            "title": "Interview"
+          },
+          {
+            "value": "offer",
+            "title": "Offer"
+          },
+          {
+            "value": "hired",
+            "title": "Hired"
+          },
+          {
+            "value": "rejected",
+            "title": "Rejected"
+          }
+        ],
+        "title": "Stage",
+        "description": "The current stage of the application: screening, interview, offer, then hired or rejected."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "title": "Details",
+        "description": "Additional data of the application that nobody filters by.",
+        "fields": {
+          "rejectionReason": {
+            "type": "text",
+            "title": "Rejection reason",
+            "description": "The reason recorded when the application is rejected."
+          }
+        }
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "candidateId",
+      "positionId"
+    ]
+  ],
+  "lifecycleStates": [
+    {
+      "state": "screening",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "interview",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "offer",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "hired",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "rejected",
+      "reachedBy": "actor"
+    }
+  ],
+  "transitions": [
+    {
+      "transitionId": "advanceToInterview",
+      "from": [
+        "screening"
+      ],
+      "to": "interview",
+      "by": [
+        "recruiter"
+      ],
+      "description": "Move a screened application forward to the interview stage."
+    },
+    {
+      "transitionId": "reject",
+      "from": [
+        "screening"
+      ],
+      "to": "rejected",
+      "by": [
+        "recruiter"
+      ],
+      "description": "Reject an application at the screening stage and record the reason.",
+      "payload": [
+        "details.rejectionReason"
+      ],
+      "ruleRefs": [
+        "rejectionRequiresReason"
+      ]
+    },
+    {
+      "transitionId": "extendOffer",
+      "from": [
+        "interview"
+      ],
+      "to": "offer",
+      "by": [
+        "hiringManager"
+      ],
+      "description": "Extend an offer to the candidate after the interview."
+    },
+    {
+      "transitionId": "rejectAfterInterview",
+      "from": [
+        "interview"
+      ],
+      "to": "rejected",
+      "by": [
+        "hiringManager"
+      ],
+      "description": "Reject the application after the interview and record the reason.",
+      "payload": [
+        "details.rejectionReason"
+      ],
+      "ruleRefs": [
+        "rejectionRequiresReason"
+      ]
+    },
+    {
+      "transitionId": "hire",
+      "from": [
+        "offer"
+      ],
+      "to": "hired",
+      "by": [
+        "hiringManager"
+      ],
+      "description": "Hire the candidate."
+    },
+    {
+      "transitionId": "rejectAfterOffer",
+      "from": [
+        "offer"
+      ],
+      "to": "rejected",
+      "by": [
+        "hiringManager"
+      ],
+      "description": "Reject the application after the offer and record the reason.",
+      "payload": [
+        "details.rejectionReason"
+      ],
+      "ruleRefs": [
+        "rejectionRequiresReason"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type HiringPipelineEntityApplicationType = typeof hiringPipelineEntityApplication;
+
+export default hiringPipelineEntityApplication;

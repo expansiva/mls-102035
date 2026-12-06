@@ -1,0 +1,62 @@
+/// <mls fileReference="_102047_/l4/tarefas/ontology/Agent.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const tarefasEntityAgent = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "tarefas",
+  "entityId": "Agent",
+  "title": "Agent",
+  "description": "An agent of the organization (a virtual employee of the cm, such as Kai), read from the cm with its responsible person. It may create tasks, never accepts them and is never responsible for one.",
+  "displayField": "name",
+  "relationships": {
+    "tarefasCriadas": {
+      "relationshipId": "tarefaAgenteCriador",
+      "to": "Tarefa",
+      "via": "Tarefa.agenteCriadorId",
+      "cardinality": "1:N",
+      "title": "Tasks created by the agent",
+      "description": "Tasks this agent created; its responsible person in the cm reviews them, or the manager when there is none.",
+      "mode": "fk",
+      "direction": "to"
+    }
+  },
+  "capabilities": {},
+  "rules": [
+    "agentNeverResponsible",
+    "agentReviewByResponsibleOrManager"
+  ],
+  "kind": "external",
+  "connectionId": "cm",
+  "record": {
+    "fields": {
+      "agentId": {
+        "type": "string",
+        "required": true,
+        "title": "Agent id",
+        "description": "The id the cm gives to the agent, kept exactly as delivered; the task keeps it to point at the agent that created it."
+      },
+      "name": {
+        "type": "string",
+        "required": true,
+        "title": "Name",
+        "description": "Name of the agent in the cm (for example Kai), shown as the creator of a task."
+      },
+      "enabled": {
+        "type": "boolean",
+        "required": true,
+        "title": "Enabled",
+        "description": "Whether the agent is on in the cm; only an enabled agent is offered as the creator of a task."
+      },
+      "responsibleUserId": {
+        "type": "string",
+        "title": "Responsible person",
+        "description": "The organization user the cm names as responsible for the agent; this person reviews the tasks the agent created and is told when one goes to review. When absent, the manager does it."
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type TarefasEntityAgentType = typeof tarefasEntityAgent;
+
+export default tarefasEntityAgent;

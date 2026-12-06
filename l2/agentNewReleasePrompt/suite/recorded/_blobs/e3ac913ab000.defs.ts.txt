@@ -1,0 +1,46 @@
+/// <mls fileReference="_102047_/l4/telegram/journeys/reviewConversations.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reviewConversationsJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reviewConversations",
+  "business": {
+    "actorRef": "companyAdmin",
+    "title": "Review conversations",
+    "goal": "See which Telegram chats talk with the company's bots and who they are when the cm knows.",
+    "icon": "messages-square",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "listConversations",
+        "kind": "locate",
+        "entity": "TelegramConversation",
+        "title": "List the conversations",
+        "description": "The admin lists the conversations by bot and situation.",
+        "icon": "list"
+      },
+      {
+        "stepId": "viewConversation",
+        "kind": "inspect",
+        "entity": "TelegramConversation",
+        "title": "View a conversation",
+        "description": "The admin sees the name on Telegram, person or group, the first and last message dates, the situation and the identification or 'Anonymous'.",
+        "icon": "message-square"
+      }
+    ],
+    "outcome": {
+      "statement": "The admin knows the conversations of each bot and their situation.",
+      "evidence": [
+        "The list shows each conversation with its bot, name, situation and identification or 'Anonymous', without technical ids."
+      ]
+    }
+  },
+  "businessHash": "sha256:c57b399241eb49b0ba5bb9dc7462a63ab4f02a14e8d528dd7d6a9e45fdc4e3e3"
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReviewConversationsJourneyType = typeof reviewConversationsJourney;
+
+export default reviewConversationsJourney;

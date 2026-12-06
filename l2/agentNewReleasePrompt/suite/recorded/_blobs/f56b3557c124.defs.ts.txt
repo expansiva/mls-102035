@@ -1,0 +1,119 @@
+/// <mls fileReference="_102047_/l4/comandaRestaurante/ontology/Payment.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const comandaRestauranteEntityPayment = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "comandaRestaurante",
+  "entityId": "Payment",
+  "title": "Pagamento",
+  "description": "Pagamento registrado no fechamento da comanda, com a forma de pagamento e o valor pago.",
+  "displayField": "paymentMethod",
+  "relationships": {
+    "tab": {
+      "relationshipId": "paymentTab",
+      "to": "Tab",
+      "via": "Payment.tabId",
+      "cardinality": "N:1",
+      "title": "Comanda",
+      "description": "O pagamento é registrado para uma comanda, no seu fechamento.",
+      "mode": "fk",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "create": "Registra um novo pagamento no fechamento da comanda, com a forma de pagamento e o valor pago; usado pelo caixa ao fechar a comanda.",
+    "read.byId": "Lê um pagamento quando o id já é conhecido; usado por qualquer tela que já tenha o pagamento.",
+    "listByForeignKey": "Lista os pagamentos de uma comanda; usado pela tela da comanda para mostrar como foi pago.",
+    "locate.byColumn": "Lista pagamentos filtrando por comanda, forma de pagamento ou data, com ordenação e paginação; usado em listagens e relatórios de pagamentos.",
+    "count": "Conta os pagamentos que um filtro encontra; usado no cabeçalho de uma listagem de pagamentos."
+  },
+  "rules": [],
+  "kind": "entity",
+  "class": "event",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "comandarestaurante_payment",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "tabId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "Tab"
+        ],
+        "title": "Comanda",
+        "description": "A comanda que este pagamento quita, registrado no momento do fechamento."
+      },
+      "paymentMethod": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "values": [
+          {
+            "value": "dinheiro",
+            "title": "Dinheiro"
+          },
+          {
+            "value": "debito",
+            "title": "Débito"
+          },
+          {
+            "value": "credito",
+            "title": "Crédito"
+          },
+          {
+            "value": "pix",
+            "title": "PIX"
+          },
+          {
+            "value": "voucher",
+            "title": "Vale-refeição"
+          }
+        ],
+        "title": "Forma de pagamento",
+        "description": "Como o cliente pagou a comanda: dinheiro, cartão, PIX ou vale-refeição."
+      },
+      "paidAt": {
+        "type": "timestamp",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "title": "Data e hora do pagamento",
+        "description": "Momento em que o pagamento foi registrado, gravado pelo sistema."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "fields": {
+          "amount": {
+            "type": "money",
+            "required": true,
+            "title": "Valor pago",
+            "description": "Valor pago pelo cliente, igual ao total da comanda após o desconto aplicado.",
+            "min": 0.01
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type ComandaRestauranteEntityPaymentType = typeof comandaRestauranteEntityPayment;
+
+export default comandaRestauranteEntityPayment;

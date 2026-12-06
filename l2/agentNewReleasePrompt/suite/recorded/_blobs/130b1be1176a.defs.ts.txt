@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/journeys/monitorRegistrations.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const monitorRegistrationsJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "monitorRegistrations",
+  "business": {
+    "actorRef": "organizador",
+    "title": "Acompanhar inscrições",
+    "goal": "Acompanhar os inscritos de um evento, o total de vagas ocupadas e baixar a lista em CSV.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateEvent",
+        "kind": "locate",
+        "entity": "Event",
+        "title": "Localizar evento",
+        "description": "Encontrar o evento cujas inscrições serão acompanhadas."
+      },
+      {
+        "stepId": "viewOccupancy",
+        "kind": "inspect",
+        "entity": "Event",
+        "title": "Ver vagas ocupadas",
+        "description": "Conferir o total de vagas ocupadas do evento."
+      },
+      {
+        "stepId": "viewRegistrants",
+        "kind": "inspect",
+        "entity": "Registration",
+        "title": "Ver inscritos",
+        "description": "Visualizar a lista de inscritos do evento."
+      },
+      {
+        "stepId": "downloadCsv",
+        "kind": "inspect",
+        "entity": "Registration",
+        "title": "Baixar lista CSV",
+        "description": "Baixar a lista de inscritos em CSV."
+      }
+    ],
+    "outcome": {
+      "statement": "Inscritos visualizados e lista em CSV baixada.",
+      "evidence": [
+        "Lista de inscritos visível",
+        "Arquivo CSV baixado"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type MonitorRegistrationsJourneyType = typeof monitorRegistrationsJourney;
+
+export default monitorRegistrationsJourney;
