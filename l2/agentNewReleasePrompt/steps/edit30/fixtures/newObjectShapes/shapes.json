@@ -1,0 +1,208 @@
+{
+  "process": {
+    "source": "mls-102047/l4/agents/workflows.defs.ts:125-151",
+    "translated": false,
+    "object": {
+      "processId": "executionRecording",
+      "title": "Record an agent execution",
+      "description": "When the cm sends the summary of a finished execution, the module records it once for the activity of the agent.",
+      "trigger": {
+        "kind": "event",
+        "event": "cm.record"
+      },
+      "tasks": [
+        {
+          "taskId": "recordExecution",
+          "kind": "mechanical",
+          "entityRef": "ExecutionSummary",
+          "effect": "create",
+          "next": [],
+          "description": "Store the execution summary with when, how long, cost, actions and results, whether a person took over and the link to the conversation.",
+          "icon": "history"
+        }
+      ],
+      "room": "exclusive",
+      "functions": [
+        {
+          "functionId": "recordExecutionSummary",
+          "description": "Called by the cm arrival cm.record; validates the agent and the execution identity, writes the summary and returns it; the same execution sent again is not recorded twice and returns the existing summary."
+        }
+      ]
+    }
+  },
+  "trigger": {
+    "source": "mls-102047/l4/compras/workflows.defs.ts:85-88",
+    "translated": false,
+    "object": {
+      "kind": "event",
+      "event": "SolicitacaoCompra.autorizar"
+    }
+  },
+  "task": {
+    "source": "mls-102047/l4/telegram/workflows.defs.ts:84-93",
+    "translated": false,
+    "object": {
+      "taskId": "pauseBotByCm",
+      "kind": "mechanical",
+      "entityRef": "TelegramBot",
+      "effect": "transition",
+      "transitionRef": "pauseByCm",
+      "next": [],
+      "description": "When the request names a bot, pause it and keep that the cm paused it, when and the reason.",
+      "icon": "pause-circle"
+    }
+  },
+  "outbound": {
+    "source": "mls-102047/l4/tarefas/integration.defs.ts:44-54",
+    "translated": false,
+    "object": {
+      "id": "tarefaCancelada",
+      "kind": "event",
+      "to": "any",
+      "event": "tarefaCancelada",
+      "on": "Tarefa.cancelar",
+      "description": "Published when the creator or the manager cancels a task.",
+      "entityRefs": [
+        "Tarefa"
+      ]
+    }
+  },
+  "inbound": {
+    "source": "mls-102047/l4/compras/integration.defs.ts:25-40",
+    "translated": true,
+    "object": {
+      "id": "produtoAtualizado",
+      "kind": "event",
+      "from": "organization",
+      "event": "mdmUpdated",
+      "description": "",
+      "entityRefs": [],
+      "entityEffects": [
+        {
+          "entityId": "Produto",
+          "effects": [
+            "update"
+          ]
+        }
+      ]
+    }
+  },
+  "connection": {
+    "source": "mls-102047/l4/repoHost/integration.defs.ts:28-40",
+    "translated": true,
+    "object": {
+      "connectionId": "github",
+      "operationId": "readFile",
+      "direction": "call",
+      "usedBy": [
+        "readFile.readFileContent"
+      ],
+      "description": "",
+      "entityRefs": [
+        "File"
+      ],
+      "effect": "read"
+    }
+  },
+  "externalSystem": {
+    "source": "mls-102047/l4/repoHost/integration.defs.ts:73-113",
+    "translated": true,
+    "object": {
+      "id": "github",
+      "title": "",
+      "description": "",
+      "settings": [
+        {
+          "id": "repository",
+          "title": "",
+          "description": "",
+          "secret": false
+        },
+        {
+          "id": "accessKey",
+          "title": "",
+          "description": "",
+          "secret": true
+        }
+      ],
+      "operations": [
+        {
+          "operationId": "listRepositoryItems",
+          "direction": "call",
+          "description": ""
+        },
+        {
+          "operationId": "readFile",
+          "direction": "call",
+          "description": ""
+        },
+        {
+          "operationId": "writeFile",
+          "direction": "call",
+          "description": ""
+        },
+        {
+          "operationId": "repositoryChanged",
+          "direction": "serve",
+          "description": ""
+        }
+      ]
+    }
+  },
+  "fieldDetails": {
+    "source": "mls-102047/l4/tarefas/ontology/Tarefa.defs.ts:226",
+    "translated": false,
+    "note": "entry of record.fields.details.fields",
+    "object": {
+      "descricao": {
+        "type": "text",
+        "title": "Description",
+        "description": "Free description of what is to be done."
+      }
+    }
+  },
+  "fieldColumn": {
+    "source": "mls-102047/l4/agents/ontology/Tool.defs.ts:115",
+    "translated": false,
+    "note": "entry of record.fields",
+    "object": {
+      "subject": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "title": "Subject",
+        "description": "Subject inside the module: the second level of the tree."
+      }
+    }
+  },
+  "rule": {
+    "source": "mls-102047/l4/agents/rules.defs.ts:47",
+    "translated": false,
+    "note": "entry of rules",
+    "object": {
+      "activityNewestFirst": "An agent's activity is listed newest first."
+    }
+  },
+  "step": {
+    "source": "mls-102047/l4/hiringPipeline/journeys/rejectApplication.defs.ts:30-38",
+    "translated": false,
+    "object": {
+      "stepId": "rejectWithReason",
+      "kind": "act",
+      "entity": "Application",
+      "effect": "transition",
+      "transitionRef": "reject",
+      "title": "Reject with reason",
+      "description": "Reject the application and record the reason."
+    }
+  },
+  "indexRow": {
+    "source": "mls-102047/l4/agents/journeys/index.defs.ts:9-13",
+    "translated": false,
+    "object": {
+      "journeyId": "createVirtualEmployee",
+      "actorRef": "companyAdmin",
+      "title": "Create a virtual employee"
+    }
+  }
+}

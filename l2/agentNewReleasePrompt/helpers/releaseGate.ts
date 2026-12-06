@@ -407,6 +407,7 @@ export function buildNrpRepairHumanPrompt(
   earlier: readonly string[] = [],
   references: readonly string[] = [],
   mapsSection = '',
+  newObjects = '',
 ): string {
   const lines = nrpRepairIssueLines(issues, kind, catalog);
   const files = nrpRepairPromptFiles(kind, issues, catalog);
@@ -422,6 +423,7 @@ export function buildNrpRepairHumanPrompt(
   if (allowed.length) parts.push(`Allowed files: ${allowed.join(', ')}`);
   parts.push(...references);
   if (kind === 'integration' && mapsSection) parts.push(mapsSection);
+  if (newObjects) parts.push(newObjects);
   if (issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN' || issue.code === 'NS5_JOURNEY_STEP_KIND')) {
     parts.push(NRP_JOURNEY_RULES);
   }

@@ -27,6 +27,7 @@ import {
 import { createNs4FlexibleWorkerTool, unwrapNs4FlexibleWorkerPayload } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { unwrapNrpResult } from '/_102035_/l2/agentNewReleasePrompt/helpers/unwrapResult.js';
+import { nrpNewObjectBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/newObjectShapes.js';
 import { nrpIntegrationMapsSection, readNrpIntegrationMaps } from '/_102035_/l2/agentNewReleasePrompt/helpers/integrationMaps.js';
 import {
   NRP_ARTIFACT_KINDS,
@@ -169,6 +170,9 @@ export function buildNrpEditHumanPrompt(
   if (kind === 'ontology') lines.push(`${NRP_LIFECYCLE_INTRO}\n${NS5_LIFECYCLE_FORM}`);
   if (kind === 'journeys') lines.push(NS5_STEP_WRITES_FORM);
   if (kind === 'workflows') lines.push(NS5_WORKFLOW_RECEIVES_FORM, NRP_WORKFLOW_EFFECTS_SHAPE);
+  // The form of the objects this change creates (l4_p4_295): only when the triage listed a new id of this kind.
+  const newObjects = nrpNewObjectBlock(kind, triage.newIds, kind === 'journeys' ? (occupied ?? files).map(file => file.id) : []);
+  if (newObjects) lines.push(newObjects);
   if (creates.length && reference) {
     const rule = kind === 'journeys' ? NRP_JOURNEY_SHAPE : NRP_ONTOLOGY_SHAPE;
     lines.push(`${rule}\nSibling ${reference.id} (reference only; do not edit it unless it is an allowed file):\n${nrpJsonValueBlock(reference.artifact)}`);

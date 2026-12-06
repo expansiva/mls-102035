@@ -28,6 +28,7 @@ import {
 } from '/_102035_/l2/agentNewReleasePrompt/helpers/releaseGate.js';
 import { applyNrpMechanical } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import { nrpRepairReferenceLines } from '/_102035_/l2/agentNewReleasePrompt/helpers/repairReferences.js';
+import { nrpNewObjectBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/newObjectShapes.js';
 import {
   nrpIntegrationMapsGateContext,
   nrpIntegrationMapsSection,
@@ -424,6 +425,7 @@ export function repairHumanPrompt(
     earlierLines(cursor.repaired, decision.kind),
     nrpRepairReferenceLines(merged, issues, decision.kind, cursor.triage.newIds ?? []),
     decision.kind === 'integration' ? nrpIntegrationMapsSection(merged, cursor.request, maps) : '',
+    nrpNewObjectBlock(decision.kind, cursor.triage.newIds, baseArtifacts.journeys.map(journey => journey.journeyId)),
   );
 }
 
