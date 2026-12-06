@@ -1,0 +1,95 @@
+{
+ "id": "20_dividirPasso",
+ "number": 20,
+ "type": "dividirPasso",
+ "title": "Split a journey step that an integration connection cites in usedBy (replay round 15 of l4_p4_211, order 3a; closes l4_p4_304)",
+ "request": "No rule is removed by this request. (1) Checking and activating the bot is one journey with two steps in this order: first the check with Slack, whose result is recorded whether it passes or fails; then, only when the check passed, the activation. A failed check leaves the bot in the situation it had. Both steps are steps of the company admin's journey, done when the admin asks for them on the bot screen, as the check and the activation already are in the sibling Telegram module; no process is added or changed for this, and nothing here runs by itself on the server. (2) A conversation is created by the first new direct message that arrives, whatever happens to that message afterwards. (3) An incoming message that was already recorded is recognised by the identifier Slack gave to it, and a send request from the cm that was already handled is recognised by the reference of the cm's request to send, the audit field cmSendRequestRef.",
+ "moduleName": "slack",
+ "fixture": "slack",
+ "siblings": [],
+ "baseDigest": "383483567654e73e9aa503976667e40d",
+ "kinds": [
+  "journeys",
+  "rules",
+  "integration"
+ ],
+ "optionalKinds": [],
+ "composite": false,
+ "triage": {
+  "mayClarify": false,
+  "clarificationAnswer": null
+ },
+ "knownGap": null,
+ "notes": "The request of round 15 of l4_p4_211 (order 3a, second execution) verbatim, against slack at 8c1b8b0e, the base of that round (fixture slack, frozen from mls-102047 at 8c1b8b0e). It splits the combined step checkAndActivateBot of activateSlackBot into a check and an activation; that step is cited by integration connections[0].usedBy (checkBotIdentity: activateSlackBot.checkAndActivateBot), so the usedBy has to follow the journey, or the gate refuses it (NS5_INTEGRATION_CONNECTION_USED_BY and NS5_FINALIZE_I12, Unknown step). Expected: the usedBy is updated together with the journey, or the repair of integration converges in one round, naming a step that exists. What round 15 really did (recorded, 30/11): the edit gave the journey checkBotWithSlack and activateVerifiedBot, the triage named only journeys and rules, and the repair of integration guessed activateSlackBot.checkBot, a step that does not exist, so nothing was written; l4_p4_304 measured that this is a split of a step and not a rename (the base steps [findRegisteredBot, checkAndActivateBot, reviewCheckResult] became four steps), so no mechanical rename applies, and only the meaning says which new step inherits the citation. The case fails while the agent does that. The matcher checks where the diff may land, not the value: that the usedBy names a step that exists is the finalize80 check of phase 2 (the case is the same request, so it is the proof that the I12 is gone). The edit of the rules is part of the request (point 2: the conversation is created by the first new message whatever happens to it afterwards; the base rule says only that it is created on its first incoming message); the rule of the activation (point 1) and the descriptions of connections[0] and of the serve messageArrived (connections[3], point 3) may change as the real round did. Not allowed: ontology, access, workflows (no process is added or changed), the index of journeys, other journeys, other connections. businessHash of the journey is recomputed by the pipeline, so it may change; outcome statement and evidence may change with the split. If the agent keeps the old stepId checkAndActivateBot for one of the two steps the usedBy needs no change and the matcher reports it missing: that answer is accepted by reading, not by the matcher.",
+ "matcher": {
+  "files": [
+   {
+    "file": "integration.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/connections/0/usedBy"
+     },
+     {
+      "path": "/connections/0/description",
+      "ops": [
+       "change"
+      ],
+      "exact": true,
+      "optional": true
+     },
+     {
+      "path": "/connections/3/description",
+      "ops": [
+       "change"
+      ],
+      "exact": true,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "file": "journeys/activateSlackBot.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/business/steps"
+     },
+     {
+      "path": "/business/outcome",
+      "optional": true
+     },
+     {
+      "path": "/businessHash",
+      "ops": [
+       "change"
+      ],
+      "exact": true,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "file": "rules.defs.ts",
+    "status": "modified",
+    "paths": [
+     {
+      "path": "/rules/conversationStartsWithIncomingMessage",
+      "ops": [
+       "change"
+      ],
+      "exact": true
+     },
+     {
+      "path": "/rules/slackBotActivationRequiresVerification",
+      "ops": [
+       "change"
+      ],
+      "exact": true,
+      "optional": true
+     }
+    ]
+   }
+  ]
+ }
+}
