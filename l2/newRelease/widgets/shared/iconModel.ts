@@ -4,7 +4,7 @@ import { LUCIDE_ICONS, isLucideIcon } from '../../../solution/lucideIcons.js';
 import type { Ns5JourneyStep, Ns5WorkflowTask } from '../../../solution/types.js';
 export type LucideName = typeof LUCIDE_ICONS[number];
 export const JOURNEY_ICON_DEFAULTS: Readonly<Record<Ns5JourneyStep['kind'], LucideName>> = {
-  locate: 'search', inspect: 'eye', act: 'check', decide: 'git-branch', handoff: 'arrow-right-left',
+  locate: 'search', inspect: 'eye', act: 'check', decide: 'git-branch', handoff: 'arrow-right-left', explain: 'book-open',
 };
 export const WORKFLOW_ICON_DEFAULTS: Readonly<Record<Ns5WorkflowTask['kind'] | 'system', LucideName>> = {
   human: 'user', mechanical: 'settings', system: 'settings', llm: 'bot', wait: 'clock', alert: 'bell',

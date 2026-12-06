@@ -120,8 +120,12 @@ export interface Ns5ModuleArtifact {
 export interface Ns5JourneyStep {
   /** Identity of the step; I6 names a handoff by this id. */
   stepId: string;
-  /** journeys20 gate; finalize80 maps act/decide onto ontology transitions. */
-  kind: 'locate' | 'inspect' | 'act' | 'decide' | 'handoff';
+  /**
+   * journeys20 gate; finalize80 maps act/decide onto ontology transitions.
+   * `explain` only explains: it reads and writes nothing. Its description is the
+   * intention (what the person needs to understand), not the final text.
+   */
+  kind: 'locate' | 'inspect' | 'act' | 'decide' | 'handoff' | 'explain';
   /** ontology30 must declare this UpperCamel id; finalize80 checks it exists. */
   entity: string;
   /** ontology30 must declare each extra entity the step also changes. */

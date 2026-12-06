@@ -738,6 +738,94 @@ void test('persistArtifacts reconciles journey defs against the index', () => {
   assert.match(persist, /normalizations/);
 });
 
+type JourneyJsonSchema = {
+  type?: string;
+  const?: unknown;
+  enum?: unknown[];
+  pattern?: string;
+  minLength?: number;
+  minItems?: number;
+  required?: string[];
+  additionalProperties?: boolean;
+  properties?: Record<string, JourneyJsonSchema>;
+  items?: JourneyJsonSchema;
+  $ref?: string;
+  $defs?: Record<string, JourneyJsonSchema>;
+};
+
+function journeySchemaNode(root: JourneyJsonSchema, schema: JourneyJsonSchema): JourneyJsonSchema {
+  if (!schema.$ref) return schema;
+  const name = schema.$ref.slice('#/$defs/'.length);
+  const def = root.$defs?.[name];
+  if (!def) throw new Error(`missing ${schema.$ref}`);
+  return def;
+}
+
+/** The slice of draft 2020-12 that journey.schema.json uses. */
+function journeySchemaAccepts(root: JourneyJsonSchema, schema: JourneyJsonSchema, value: unknown): boolean {
+  const node = journeySchemaNode(root, schema);
+  if (node.const !== undefined && value !== node.const) return false;
+  if (node.enum && !node.enum.includes(value)) return false;
+  if (node.type === 'string') {
+    if (typeof value !== 'string') return false;
+    if (node.minLength !== undefined && value.length < node.minLength) return false;
+    if (node.pattern && !new RegExp(node.pattern).test(value)) return false;
+  }
+  if (node.type === 'array') {
+    if (!Array.isArray(value)) return false;
+    if (node.minItems !== undefined && value.length < node.minItems) return false;
+    if (node.items && value.some(item => !journeySchemaAccepts(root, node.items as JourneyJsonSchema, item))) return false;
+  }
+  if (node.type === 'object') {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+    const record = value as Record<string, unknown>;
+    for (const key of node.required ?? []) {
+      if (!(key in record)) return false;
+    }
+    const known = new Set(Object.keys(node.properties ?? {}));
+    if (node.additionalProperties === false && Object.keys(record).some(key => !known.has(key))) return false;
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      if (key in record && !journeySchemaAccepts(root, child, record[key])) return false;
+    }
+  }
+  return true;
+}
+
+void test('journey schema accepts an explain step and keeps the journey version', () => {
+  const schema = loadSchema() as JourneyJsonSchema;
+  const explain = {
+    schemaVersion: '2026-09-10-ns5-journey-v1',
+    journeys: [{
+      journeyId: 'explainAccess',
+      business: {
+        actorRef: 'admin',
+        title: 'First steps',
+        goal: 'The person understands where the key comes from.',
+        entry: { mode: 'coldStart' },
+        steps: [{
+          stepId: 'explainAccessKey',
+          kind: 'explain',
+          entity: 'Registration',
+          title: 'Where the access key comes from',
+          description: 'The person needs to understand that the key is created outside this app and pasted at registration.',
+        }],
+        outcome: {
+          statement: 'The person knows where the key comes from.',
+          evidence: ['The key source is stated.'],
+        },
+      },
+    }],
+  };
+  assert.equal(journeySchemaAccepts(schema, schema, explain), true);
+  const invented = structuredClone(explain);
+  invented.journeys[0].business.steps[0].kind = 'invented';
+  assert.equal(journeySchemaAccepts(schema, schema, invented), false);
+  assert.equal(schema.properties?.schemaVersion?.const, '2026-09-10-ns5-journey-v1');
+  const artifact = ns5JourneyFromDraft(drafts(explain)[0]);
+  assert.equal(artifact.schemaVersion, '2026-09-10-ns5-journey-v1');
+  assert.equal(artifact.business.steps[0]?.kind, 'explain');
+});
+
 void test('human prompt carries the source request and module actors', () => {
   const human = buildNs5JourneysHumanPrompt({
     sourcePrompt: 'modulo comandaRestaurante, portugues. perfis: garcom e caixa.',

@@ -69,7 +69,7 @@
       "required": ["stepId", "kind", "entity", "title", "description"],
       "properties": {
         "stepId": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-        "kind": { "type": "string", "enum": ["locate", "inspect", "act", "decide", "handoff"] },
+        "kind": { "type": "string", "enum": ["locate", "inspect", "act", "decide", "handoff", "explain"] },
         "entity": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
         "effect": { "type": "string", "enum": ["create", "update", "transition"] },
         "transitionRef": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
