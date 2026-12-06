@@ -18,7 +18,7 @@
   "clarificationAnswer": null
  },
  "knownGap": null,
- "notes": "ContratoLocacao already has lifecycleStates (aberto, devolvido) and the transition devolver; both lists only grow. The status enum may gain the value of the new state. A new transition that no journey applies may be refused by a gate; that would be a measured finding, not a matcher change.",
+ "notes": "ContratoLocacao already has lifecycleStates (aberto, devolvido) and the transition devolver; both lists only grow. The status enum may gain the value of the new state. A new transition that no journey applies may be refused by a gate; that would be a measured finding, not a matcher change. Matcher widened 06/12 (planner decision, phase 2 case 03 measured): adding a state and a transition may add /initialState and adjust the description of the status field; both are optional and legitimate consequences.",
  "matcher": {
   "files": [
    {
@@ -41,6 +41,19 @@
       "path": "/record/fields/status/values",
       "ops": [
        "add"
+      ],
+      "optional": true
+     },
+     {
+      "path": "/initialState",
+      "new": true,
+      "exact": true,
+      "optional": true
+     },
+     {
+      "path": "/record/fields/status/description",
+      "ops": [
+       "change"
       ],
       "optional": true
      }
