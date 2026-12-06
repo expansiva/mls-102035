@@ -1,0 +1,57 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/ontology/index.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyIndexV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoOntologyIndex = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "inscricaoEvento",
+  "businessDomain": "Inscrição em eventos: o organizador cadastra e publica eventos com vagas limitadas; o público se inscreve com nome e e-mail, entrando em lista de espera quando as vagas acabam; o organizador acompanha os inscritos, o total de vagas ocupadas e exporta a lista em CSV.",
+  "platformOntology": "/_102034_/l4/ontology/mdm.defs.ts",
+  "moduleNamespace": {
+    "key": "inscricaoEvento",
+    "description": "Branch details.inscricaoEvento of the master records this module has a role on; only this module writes it."
+  },
+  "entities": [
+    {
+      "entityId": "Registrant",
+      "kind": "role",
+      "subtype": "Person"
+    },
+    {
+      "entityId": "Event",
+      "kind": "entity",
+      "class": "core"
+    },
+    {
+      "entityId": "Registration",
+      "kind": "entity",
+      "class": "event"
+    }
+  ],
+  "relationships": [
+    {
+      "relationshipId": "eventRegistrations",
+      "from": "Event",
+      "to": "Registration",
+      "type": "oneToMany",
+      "required": true,
+      "mode": "fk",
+      "description": "Um evento recebe várias inscrições do público.",
+      "field": "Registration.eventId"
+    },
+    {
+      "relationshipId": "registrantRegistrations",
+      "from": "Registrant",
+      "to": "Registration",
+      "type": "oneToMany",
+      "required": true,
+      "mode": "fk",
+      "description": "Um registrante pode se inscrever em vários eventos, mas apenas uma vez por evento.",
+      "field": "Registration.registrantId"
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyIndexV3>;
+
+export type InscricaoEventoOntologyIndexType = typeof inscricaoEventoOntologyIndex;
+
+export default inscricaoEventoOntologyIndex;

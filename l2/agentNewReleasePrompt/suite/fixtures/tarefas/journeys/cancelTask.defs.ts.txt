@@ -1,0 +1,48 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/cancelTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const cancelTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "cancelTask",
+  "business": {
+    "actorRef": "gestor",
+    "title": "Cancel a task",
+    "goal": "Cancel any task that is no longer needed.",
+    "icon": "circle-x",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findTaskCancel",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Find the task",
+        "description": "The manager opens the task from the follow-up.",
+        "icon": "search"
+      },
+      {
+        "stepId": "cancelAny",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "cancelar",
+        "title": "Cancel task",
+        "description": "The manager cancels the task and the responsible person is told.",
+        "icon": "circle-x"
+      }
+    ],
+    "outcome": {
+      "statement": "The task is cancelled.",
+      "evidence": [
+        "The task situation shows cancelled",
+        "The task appears in the cancelled column of the board"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type CancelTaskJourneyType = typeof cancelTaskJourney;
+
+export default cancelTaskJourney;

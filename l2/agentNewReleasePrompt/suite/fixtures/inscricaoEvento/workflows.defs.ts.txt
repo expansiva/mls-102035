@@ -1,0 +1,52 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/workflows.defs.ts" enhancement="_blank"/>
+
+import type { Ns5WorkflowsArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoWorkflows = {
+  "schemaVersion": "2026-09-17-ns5-workflows-v3",
+  "moduleName": "inscricaoEvento",
+  "processes": [
+  {
+    "tasks": [
+      {
+        "kind": "mechanical",
+        "next": [],
+        "effect": "transition",
+        "taskId": "promoteFirstWaitlistedTask",
+        "entityRef": "Registration",
+        "description": "Applies the promote transition to the first waitlisted registration of the same event.",
+        "transitionRef": "promote"
+      }
+    ],
+    "title": "Promote the first waitlisted registration when an active registration is cancelled",
+    "trigger": {
+      "kind": "event",
+      "event": "Registration.cancel"
+    },
+    "processId": "promoteFirstWaitlisted",
+    "description": "Starts on the cancellation of an active registration and applies the promote transition to the first waitlisted registration of the same event. When there is no waitlisted registration, the process ends without effect."
+  }
+],
+  "journeyDecisions": [
+    {
+      "journeyId": "publishEvent",
+      "inProcess": false
+    },
+    {
+      "journeyId": "monitorRegistrations",
+      "inProcess": false
+    },
+    {
+      "journeyId": "registerForEvent",
+      "inProcess": false
+    },
+    {
+      "journeyId": "cancelRegistration",
+      "inProcess": false
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5WorkflowsArtifact>;
+
+export type InscricaoEventoWorkflowsType = typeof inscricaoEventoWorkflows;
+
+export default inscricaoEventoWorkflows;

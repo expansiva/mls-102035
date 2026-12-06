@@ -1,0 +1,38 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/dailyDueNotice.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const dailyDueNoticeJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "dailyDueNotice",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Check daily due tasks",
+    "goal": "See the open tasks due today or late from the 8:00 daily notice.",
+    "icon": "alarm-clock",
+    "entry": {
+      "mode": "fromNotification"
+    },
+    "steps": [
+      {
+        "stepId": "readNotice",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Open daily notice",
+        "description": "The member opens the 8:00 notice listing their open tasks due today or late, each one leading to its task screen.",
+        "icon": "bell"
+      }
+    ],
+    "outcome": {
+      "statement": "The member knows which of their open tasks are due today or late.",
+      "evidence": [
+        "The notice lists the member's open tasks due today or late",
+        "Each listed task opens on the task screen"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type DailyDueNoticeJourneyType = typeof dailyDueNoticeJourney;
+
+export default dailyDueNoticeJourney;

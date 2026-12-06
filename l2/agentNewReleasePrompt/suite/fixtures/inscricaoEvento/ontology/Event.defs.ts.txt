@@ -1,0 +1,169 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/ontology/Event.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoEntityEvent = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "inscricaoEvento",
+  "entityId": "Event",
+  "title": "Evento",
+  "description": "Evento cadastrado e publicado pelo organizador, com título, descrição, data, local e número de vagas. Quando publicado, abre a página pública de inscrições; as vagas ocupadas e a lista de espera são derivadas das inscrições.",
+  "displayField": "title",
+  "relationships": {
+    "eventRegistrations": {
+      "relationshipId": "eventRegistrations",
+      "to": "Registration",
+      "via": "Registration.eventId",
+      "cardinality": "1:N",
+      "title": "Inscrições do evento",
+      "description": "Um evento recebe várias inscrições do público.",
+      "mode": "fk",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Ler os dados completos de um evento — título, descrição, data, local, vagas e as vagas ocupadas derivadas — quando o id já é conhecido; o organizador abre um evento e a página pública exibe o evento publicado.",
+    "locate.byColumn": "Listar eventos filtrados por data ou status, ordenados e paginados; o organizador usa na lista de eventos e a página pública lista apenas os publicados.",
+    "locate.byText": "Buscar eventos pelo título digitado, em qualquer parte do texto; o organizador usa a busca da lista de eventos.",
+    "count": "Contar os eventos que um filtro encontra, ignorando a página; o organizador vê o total no cabeçalho da lista.",
+    "create": "Cadastrar um novo evento com título, descrição, data, local e número de vagas; o organizador cria o evento na tela de cadastro.",
+    "update": "Editar parte dos dados de um evento ainda rascunho; o organizador corrige o cadastro antes de publicar.",
+    "transition": "Publicar o evento, movendo-o de rascunho para publicado e abrindo a página pública de inscrições; o organizador publica."
+  },
+  "rules": [
+    "eventPublishable"
+  ],
+  "kind": "entity",
+  "class": "core",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "inscricaoevento_event",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "title": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "title": "Título",
+        "description": "Título do evento, exibido na lista e na página pública; o organizador identifica e busca o evento por ele.",
+        "maxLength": 160
+      },
+      "date": {
+        "type": "date",
+        "required": true,
+        "indexed": true,
+        "title": "Data",
+        "description": "Data em que o evento acontece; a lista de eventos é ordenada e filtrada por ela."
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "values": [
+          {
+            "value": "draft",
+            "title": "Rascunho"
+          },
+          {
+            "value": "published",
+            "title": "Publicado"
+          }
+        ],
+        "title": "Status",
+        "description": "Situação do evento: rascunho ao cadastrar e publicado após a publicação; apenas eventos publicados abrem a página pública de inscrições."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "title": "Detalhes",
+        "description": "Demais dados do evento que ninguém filtra: a descrição, o local e o número de vagas.",
+        "fields": {
+          "description": {
+            "type": "text",
+            "required": true,
+            "title": "Descrição",
+            "description": "Descrição do evento, exibida na página pública de inscrições."
+          },
+          "local": {
+            "type": "string",
+            "required": true,
+            "title": "Local",
+            "description": "Local onde o evento acontece — endereço ou nome do lugar, exibido na página pública.",
+            "maxLength": 300
+          },
+          "spots": {
+            "type": "integer",
+            "required": true,
+            "title": "Número de vagas",
+            "description": "Total de vagas disponíveis para o evento; quando todas são ocupadas, novas inscrições entram na lista de espera.",
+            "min": 1
+          },
+          "occupiedSpots": {
+            "type": "integer",
+            "derived": true,
+            "title": "Vagas ocupadas",
+            "description": "Total de vagas ocupadas do evento, calculado quando o evento é lido contando as inscrições confirmadas que ganharam uma vaga."
+          },
+          "availableSpots": {
+            "type": "integer",
+            "derived": true,
+            "title": "Vagas disponíveis",
+            "description": "Vagas ainda disponíveis no evento, calculadas quando o evento é lido a partir do total de vagas e das vagas já ocupadas. Quando não há mais vagas, uma nova inscrição entra na lista de espera."
+          },
+          "waitingListCount": {
+            "type": "integer",
+            "derived": true,
+            "title": "Lista de espera",
+            "description": "Quantidade de pessoas na lista de espera do evento, contada a partir das inscrições que aguardam uma vaga na ordem de chegada."
+          }
+        }
+      }
+    }
+  },
+  "lifecycleStates": [
+    {
+      "state": "draft",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "published",
+      "reachedBy": "actor"
+    }
+  ],
+  "transitions": [
+    {
+      "transitionId": "publish",
+      "from": [
+        "draft"
+      ],
+      "to": "published",
+      "by": [
+        "organizador"
+      ],
+      "description": "Publicar o evento cadastrado, abrindo a página pública de inscrições.",
+      "payload": [],
+      "ruleRefs": [
+        "eventPublishable"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type InscricaoEventoEntityEventType = typeof inscricaoEventoEntityEvent;
+
+export default inscricaoEventoEntityEvent;

@@ -1,0 +1,44 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/journeys/registerForEvent.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const registerForEventJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "registerForEvent",
+  "business": {
+    "actorRef": "publico",
+    "title": "Inscrever-se em evento",
+    "goal": "Inscrever-se em um evento publicado informando nome e e-mail.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateEvent",
+        "kind": "locate",
+        "entity": "Event",
+        "title": "Encontrar evento",
+        "description": "Acessar a página pública do evento publicado."
+      },
+      {
+        "stepId": "register",
+        "kind": "act",
+        "entity": "Registration",
+        "effect": "create",
+        "title": "Inscrever-se",
+        "description": "Informar nome e e-mail para se inscrever; se as vagas acabarem, entra na lista de espera."
+      }
+    ],
+    "outcome": {
+      "statement": "Inscrição confirmada no evento ou entrada na lista de espera.",
+      "evidence": [
+        "Inscrição registrada",
+        "Posição na lista de espera, quando aplicável"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type RegisterForEventJourneyType = typeof registerForEventJourney;
+
+export default registerForEventJourney;

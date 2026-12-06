@@ -1,0 +1,45 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/journeys/cancelRegistration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const cancelRegistrationJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "cancelRegistration",
+  "business": {
+    "actorRef": "publico",
+    "title": "Cancelar inscrição",
+    "goal": "Cancelar a própria inscrição em um evento.",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "locateRegistration",
+        "kind": "locate",
+        "entity": "Registration",
+        "title": "Encontrar inscrição",
+        "description": "Localizar a própria inscrição no evento."
+      },
+      {
+        "stepId": "cancelRegistration",
+        "kind": "act",
+        "entity": "Registration",
+        "effect": "transition",
+        "transitionRef": "cancel",
+        "title": "Cancelar inscrição",
+        "description": "Cancelar a inscrição; o primeiro da lista de espera é promovido automaticamente."
+      }
+    ],
+    "outcome": {
+      "statement": "Inscrição cancelada e vaga liberada.",
+      "evidence": [
+        "Inscrição com estado cancelado",
+        "Vaga liberada para o primeiro da lista de espera"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type CancelRegistrationJourneyType = typeof cancelRegistrationJourney;
+
+export default cancelRegistrationJourney;

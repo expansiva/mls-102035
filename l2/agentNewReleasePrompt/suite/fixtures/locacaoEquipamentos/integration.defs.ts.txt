@@ -1,0 +1,38 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/integration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5IntegrationArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosIntegration = {
+  "schemaVersion": "2026-11-17-ns5-integration-v3",
+  "moduleName": "locacaoEquipamentos",
+  "inbound": [],
+  "outbound": [
+    {
+      "id": "contratoLocacaoCriado",
+      "kind": "event",
+      "to": "any",
+      "event": "contratoLocacaoCriado",
+      "on": "ContratoLocacao.create",
+      "description": "Publica a criação de um contrato de locação, para que outros módulos saibam que os equipamentos do contrato ficaram locados no período.",
+      "entityRefs": [
+        "ContratoLocacao"
+      ]
+    },
+    {
+      "id": "contratoLocacaoDevolvido",
+      "kind": "event",
+      "to": "any",
+      "event": "contratoLocacaoDevolvido",
+      "on": "ContratoLocacao.devolver",
+      "description": "Publica a devolução de um contrato de locação, informando a data real de devolução, a liberação dos equipamentos e a multa calculada quando houve atraso.",
+      "entityRefs": [
+        "ContratoLocacao"
+      ]
+    }
+  ],
+  "plugins": []
+} as const satisfies Ns5Readonly<Ns5IntegrationArtifact>;
+
+export type LocacaoEquipamentosIntegrationType = typeof locacaoEquipamentosIntegration;
+
+export default locacaoEquipamentosIntegration;

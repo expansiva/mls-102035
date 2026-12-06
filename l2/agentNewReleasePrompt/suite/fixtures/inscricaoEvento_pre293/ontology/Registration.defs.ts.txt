@@ -1,0 +1,189 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/ontology/Registration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoEntityRegistration = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "inscricaoEvento",
+  "entityId": "Registration",
+  "title": "Inscrição",
+  "description": "Inscrição de um registrante em um evento publicado. Ocupa uma vaga ou entra na lista de espera na ordem de chegada; quando um inscrito cancela, o primeiro da lista de espera é promovido automaticamente.",
+  "displayField": "registrantId",
+  "relationships": {
+    "event": {
+      "relationshipId": "eventRegistrations",
+      "to": "Event",
+      "via": "Registration.eventId",
+      "cardinality": "N:1",
+      "title": "Evento da inscrição",
+      "description": "A inscrição pertence a um evento; o evento reúne todas as suas inscrições.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    },
+    "registrant": {
+      "relationshipId": "registrantRegistrations",
+      "to": "Registrant",
+      "via": "Registration.registrantId",
+      "cardinality": "N:1",
+      "title": "Registrante da inscrição",
+      "description": "A inscrição pertence a um registrante; o mesmo registrante só se inscreve uma vez por evento.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Lê uma inscrição quando o id já é conhecido; busca pela chave primária; qualquer tela que já possui a inscrição em mãos.",
+    "locate.byColumn": "Lista inscrições filtrando por colunas indexadas — evento, registrante e situação — ordenadas e paginadas; a lista de inscritos do organizador e as próprias inscrições do público.",
+    "locate.byText": "Encontra inscrições cujo texto aparece em uma coluna; uma caixa de busca sobre a lista.",
+    "count": "Conta as inscrições que um filtro casa, ignorando a página; o organizador confere o total de vagas ocupadas contando as inscrições ativas do evento.",
+    "listByForeignKey": "Lista as inscrições que apontam para um evento ou para um registrante; o organizador vê os inscritos de um evento e o público vê as próprias inscrições.",
+    "create": "Grava uma nova inscrição; o público se inscreve informando nome e e-mail, ocupando uma vaga ou entrando na lista de espera quando as vagas acabam.",
+    "transition": "Move a inscrição entre estados do ciclo de vida; o público cancela a própria inscrição e o sistema promove o primeiro da lista de espera quando uma vaga é liberada.",
+    "uniqueKey": "Recusa uma segunda inscrição do mesmo registrante no mesmo evento; o engine garante que o mesmo e-mail só se inscreve uma vez por evento.",
+    "transaction": "Grava várias linhas de forma atômica; o cancelamento de uma inscrição e a promoção do primeiro da lista de espera acontecem juntos.",
+    "read.mdmRecord": "Lê o Registrante que a inscrição aponta; as telas mostram o nome e o e-mail do inscrito.",
+    "inscricaoEvento.exportCsv": "Exporta a lista de inscritos de um evento em CSV; o organizador baixa a lista para acompanhamento externo."
+  },
+  "rules": [
+    "uniqueRegistrationPerEvent",
+    "waitlistWhenFull",
+    "promoteFirstInWaitlist"
+  ],
+  "kind": "entity",
+  "class": "event",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "inscricaoevento_registration",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "eventId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "to": [
+          "Event"
+        ],
+        "title": "Evento",
+        "description": "O evento em que a pessoa se inscreve. O sistema o define pela página pública do evento; o usuário nunca o envia."
+      },
+      "registrantId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "to": [
+          "Registrant"
+        ],
+        "title": "Registrante",
+        "description": "A pessoa que se inscreve. O sistema a resolve pelo nome e e-mail informados na inscrição; o usuário nunca envia o id."
+      },
+      "status": {
+        "type": "enum",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "values": [
+          {
+            "value": "active",
+            "title": "Ativa",
+            "description": "Ocupa uma vaga do evento"
+          },
+          {
+            "value": "waitlisted",
+            "title": "Lista de espera",
+            "description": "Aguarda vaga na ordem de chegada"
+          },
+          {
+            "value": "cancelled",
+            "title": "Cancelada",
+            "description": "Inscrição cancelada"
+          }
+        ],
+        "title": "Situação",
+        "description": "Situação da inscrição no evento, movida pelas transições do ciclo de vida. O sistema define 'ativa' (com vaga) ou 'lista de espera' (evento lotado) na criação, e a altera no cancelamento e na promoção da lista de espera."
+      },
+      "registeredAt": {
+        "type": "timestamp",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "title": "Momento da inscrição",
+        "description": "Data e hora em que a inscrição foi feita. O sistema grava na criação; a ordem de chegada da lista de espera segue este campo."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "filledBy": "system",
+        "title": "Detalhes",
+        "description": "Documento JSONB sem campos próprios nesta inscrição: o nome e o e-mail do inscrito vivem no registro do Registrante."
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "eventId",
+      "registrantId"
+    ]
+  ],
+  "lifecycleStates": [
+    {
+      "state": "active",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "waitlisted",
+      "reachedBy": "actor"
+    },
+    {
+      "state": "cancelled",
+      "reachedBy": "actor"
+    }
+  ],
+  "transitions": [
+    {
+      "transitionId": "cancel",
+      "from": [
+        "active",
+        "waitlisted"
+      ],
+      "to": "cancelled",
+      "by": [
+        "publico"
+      ],
+      "description": "O próprio inscrito cancela a inscrição. Se ocupava uma vaga, o primeiro da lista de espera é promovido automaticamente."
+    },
+    {
+      "transitionId": "promote",
+      "from": [
+        "waitlisted"
+      ],
+      "to": "active",
+      "by": [],
+      "description": "Promove o primeiro da lista de espera para vaga ocupada quando uma vaga é liberada pelo cancelamento de um inscrito ativo.",
+      "ruleRefs": [
+        "promoteFirstInWaitlist"
+      ]
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type InscricaoEventoEntityRegistrationType = typeof inscricaoEventoEntityRegistration;
+
+export default inscricaoEventoEntityRegistration;

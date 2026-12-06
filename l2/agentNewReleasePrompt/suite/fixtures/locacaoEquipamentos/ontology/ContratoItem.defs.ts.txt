@@ -1,0 +1,131 @@
+/// <mls fileReference="_102047_/l4/locacaoEquipamentos/ontology/ContratoItem.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const locacaoEquipamentosEntityContratoItem = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "locacaoEquipamentos",
+  "entityId": "ContratoItem",
+  "title": "Item do contrato",
+  "description": "Linha do contrato que referencia um equipamento locado e o valor da diária contratado na data do contrato; permite impedir que o mesmo equipamento esteja em contratos com períodos sobrepostos.",
+  "displayField": "descricaoEquipamento",
+  "relationships": {
+    "contrato": {
+      "relationshipId": "contratoItens",
+      "to": "ContratoLocacao",
+      "via": "ContratoItem.contratoId",
+      "cardinality": "N:1",
+      "title": "Contrato de locação",
+      "description": "Contrato ao qual este item pertence.",
+      "mode": "fk",
+      "direction": "to",
+      "required": true
+    },
+    "equipamento": {
+      "relationshipId": "itemEquipamento",
+      "to": "Equipamento",
+      "via": "ContratoItem.equipamentoId",
+      "cardinality": "N:1",
+      "title": "Equipamento locado",
+      "description": "Equipamento referenciado por este item.",
+      "mode": "fk",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "read.byId": "Lê um item do contrato quando o id já é conhecido, por findOne sobre o repositório da tabela; usado pelas telas que já têm o id do item.",
+    "locate.byColumn": "Lista itens filtrados por colunas indexadas (contrato, equipamento), ordenados e paginados; usado pelo atendente ao montar o contrato e pelo gerente ao inspecionar os contratos de um equipamento.",
+    "listByForeignKey": "Lista os itens que apontam para um contrato, montando a lista de itens do contrato, e os itens que apontam para um equipamento, para o gerente ver onde o equipamento está.",
+    "create": "Grava um novo item do contrato, em transação com o contrato e os demais itens; usado pelo atendente ao montar o contrato.",
+    "update": "Altera o valor da diária ou troca o equipamento de um item enquanto o contrato ainda não foi efetivado; usado pelo atendente.",
+    "delete": "Remove fisicamente um item do contrato antes de o contrato ser efetivado; usado pelo atendente.",
+    "uniqueKey": "Recusa um segundo item do mesmo contrato apontando para o mesmo equipamento; o índice único é imposto pelo motor na gravação.",
+    "read.mdmRecord": "Lê o registro do equipamento referenciado pelo item para mostrar o código e os dados atuais do equipamento; usado por toda tela que mostra o equipamento por trás de um item.",
+    "transaction": "Grava o contrato e seus itens tudo ou nada; usado pelo atendente ao criar o contrato com seus itens."
+  },
+  "rules": [
+    "equipamentoSemSobreposicao"
+  ],
+  "kind": "entity",
+  "class": "supporting",
+  "storage": {
+    "target": "moduleDatabase",
+    "table": "locacaoequipamentos_contratoitem",
+    "kind": "relational"
+  },
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "derived": true,
+        "indexed": true,
+        "title": "Id"
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true
+      },
+      "contratoId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "to": [
+          "ContratoLocacao"
+        ],
+        "title": "Contrato",
+        "description": "Contrato de locação ao qual este item pertence; preenchido pelo sistema com o contrato em edição quando o item é criado."
+      },
+      "equipamentoId": {
+        "type": "record",
+        "required": true,
+        "indexed": true,
+        "to": [
+          "Equipamento"
+        ],
+        "title": "Equipamento",
+        "description": "Equipamento locado neste item; o atendente seleciona o equipamento ao montar o contrato."
+      },
+      "descricaoEquipamento": {
+        "type": "string",
+        "required": true,
+        "indexed": true,
+        "filledBy": "system",
+        "title": "Descrição do equipamento",
+        "description": "Descrição do equipamento no momento do contrato, copiada do cadastro do equipamento quando o item é criado; título do item nas listas."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "title": "Detalhes do item",
+        "description": "Demais dados do item que não são filtrados nem ordenados.",
+        "fields": {
+          "valorDiaria": {
+            "type": "money",
+            "required": true,
+            "title": "Valor da diária",
+            "description": "Valor da diária contratado para este equipamento na data do contrato; base do cálculo da multa por atraso."
+          },
+          "multa": {
+            "type": "money",
+            "derived": true,
+            "title": "Multa por atraso",
+            "description": "Multa deste item quando a devolução do contrato atrasou: o valor da diária contratado multiplicado pelos dias de atraso (a data real de devolução menos a data prevista de devolução, quando positiva) e por 1,5. Calculada quando o item é lido e nunca armazenada."
+          }
+        }
+      }
+    }
+  },
+  "uniqueKeys": [
+    [
+      "contratoId",
+      "equipamentoId"
+    ]
+  ]
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type LocacaoEquipamentosEntityContratoItemType = typeof locacaoEquipamentosEntityContratoItem;
+
+export default locacaoEquipamentosEntityContratoItem;

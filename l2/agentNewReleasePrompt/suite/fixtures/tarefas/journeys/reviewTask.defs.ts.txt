@@ -1,0 +1,76 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/reviewTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reviewTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reviewTask",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Review a task I created",
+    "goal": "Accept or return a task in review that the member created; only the creator reviews it.",
+    "icon": "clipboard-check",
+    "entry": {
+      "mode": "fromNotification"
+    },
+    "steps": [
+      {
+        "stepId": "openReview",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Open task in review",
+        "description": "The member opens the task in review from the notification or from what depends on them now.",
+        "icon": "inbox"
+      },
+      {
+        "stepId": "checkResults",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "Check checklist results",
+        "description": "The member reads the checklist counts, notes and the evidence in the task conversation.",
+        "icon": "eye"
+      },
+      {
+        "stepId": "decideReview",
+        "kind": "decide",
+        "entity": "Tarefa",
+        "title": "Accept or return",
+        "description": "The member chooses to accept the task or return it with a reason.",
+        "icon": "git-branch"
+      },
+      {
+        "stepId": "acceptTask",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "aceitar",
+        "title": "Accept task",
+        "description": "The member accepts the task, which becomes done.",
+        "icon": "check",
+        "decisionRef": "decideReview"
+      },
+      {
+        "stepId": "returnTask",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "devolver",
+        "title": "Return with reason",
+        "description": "The member returns the task with the reason; it goes back to in progress and the responsible person is told.",
+        "icon": "undo-2",
+        "decisionRef": "decideReview"
+      }
+    ],
+    "outcome": {
+      "statement": "The task is either done or back in progress with a reason.",
+      "evidence": [
+        "The task situation shows done, or in progress with the return reason",
+        "The responsible person was notified of the result"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReviewTaskJourneyType = typeof reviewTaskJourney;
+
+export default reviewTaskJourney;

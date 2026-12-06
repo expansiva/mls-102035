@@ -1,0 +1,65 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/reworkReturnedTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const reworkReturnedTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "reworkReturnedTask",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Rework a returned task",
+    "goal": "See why a task was returned, fix it and send it back to review.",
+    "icon": "rotate-ccw",
+    "entry": {
+      "mode": "fromNotification"
+    },
+    "steps": [
+      {
+        "stepId": "openReturned",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Open returned task",
+        "description": "The member opens the task returned to in progress from the notification or from what depends on them now.",
+        "icon": "inbox"
+      },
+      {
+        "stepId": "readReason",
+        "kind": "inspect",
+        "entity": "Tarefa",
+        "title": "Read return reason",
+        "description": "The member reads the reason given by the reviewer and the checklist results.",
+        "icon": "message-square"
+      },
+      {
+        "stepId": "updateResults",
+        "kind": "act",
+        "entity": "ChecklistItem",
+        "effect": "update",
+        "title": "Update checklist results",
+        "description": "The member updates the result and note of the items fixed.",
+        "icon": "list-checks"
+      },
+      {
+        "stepId": "resendReview",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "transition",
+        "transitionRef": "enviarRevisao",
+        "title": "Send to review again",
+        "description": "The member sends the task to review again and the reviewer is told.",
+        "icon": "send"
+      }
+    ],
+    "outcome": {
+      "statement": "The returned task is back in review after rework.",
+      "evidence": [
+        "The task situation shows in review",
+        "The updated checklist results are visible"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ReworkReturnedTaskJourneyType = typeof reworkReturnedTaskJourney;
+
+export default reworkReturnedTaskJourney;

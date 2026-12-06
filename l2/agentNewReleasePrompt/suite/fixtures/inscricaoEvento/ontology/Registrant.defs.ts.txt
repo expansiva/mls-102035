@@ -1,0 +1,143 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/ontology/Registrant.defs.ts" enhancement="_blank"/>
+
+import type { Ns5OntologyEntityV3, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoEntityRegistrant = {
+  "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+  "moduleName": "inscricaoEvento",
+  "entityId": "Registrant",
+  "title": "Registrante",
+  "description": "Pessoa do público que se inscreve em eventos publicados informando nome e e-mail. O e-mail identifica a pessoa entre eventos; por evento, cada pessoa pode ter apenas uma inscrição.",
+  "displayField": "details.identification.name",
+  "relationships": {
+    "registrations": {
+      "relationshipId": "registrantRegistrations",
+      "to": "Registration",
+      "via": "Registration.registrantId",
+      "cardinality": "1:N",
+      "title": "Inscrições",
+      "description": "As inscrições deste registrante nos eventos; cada pessoa pode se inscrever apenas uma vez por evento.",
+      "mode": "fk",
+      "required": true
+    }
+  },
+  "capabilities": {
+    "register.createOrAttach": "O público se inscreve informando nome e e-mail; o motor localiza a pessoa pelo e-mail, cria o registro quando não existe e o marca com o papel de registrante.",
+    "read.byId": "A tela do organizador lê o nome e o e-mail de cada registrante ao apresentar a lista de inscritos de um evento.",
+    "locate.byName": "O organizador procura registrantes pelo nome, digitando parte do texto.",
+    "locate.byContact": "O motor encontra a pessoa pelo e-mail informado, para garantir que o mesmo e-mail não se inscreva duas vezes no mesmo evento.",
+    "link.contact": "O e-mail informado na inscrição é criado como canal de contato e vinculado à pessoa pela relação HasContact."
+  },
+  "rules": [
+    "rule-identity-never-in-namespace",
+    "rule-foreign-namespace-refused"
+  ],
+  "kind": "role",
+  "subtype": "Person",
+  "roleTag": "inscricaoEvento.Registrant",
+  "source": "/_102034_/l4/ontology/mdm.defs.ts",
+  "record": {
+    "fields": {
+      "id": {
+        "type": "uuid",
+        "required": true,
+        "indexed": true,
+        "derived": true,
+        "description": "mdmId; stable through promotion and merge."
+      },
+      "version": {
+        "type": "integer",
+        "required": true,
+        "derived": true,
+        "writePrecondition": true,
+        "description": "Bumped by the engine on every write; optimistic concurrency."
+      },
+      "details": {
+        "type": "object",
+        "required": true,
+        "description": "O documento do registrante, ramo por ramo.",
+        "fields": {
+          "identification": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "name": {
+                "type": "string",
+                "required": true,
+                "indexed": true,
+                "maxLength": 200,
+                "description": "Nome informado pela pessoa ao se inscrever; é como o organizador reconhece o registrante na lista de inscritos.",
+                "title": "Nome"
+              },
+              "status": {
+                "type": "enum",
+                "required": true,
+                "indexed": true,
+                "derived": true,
+                "values": [
+                  {
+                    "value": "Active",
+                    "title": "Ativo"
+                  },
+                  {
+                    "value": "Inactive",
+                    "title": "Inativo"
+                  },
+                  {
+                    "value": "Merged",
+                    "title": "Mesclado"
+                  },
+                  {
+                    "value": "Blocked",
+                    "title": "Bloqueado"
+                  }
+                ],
+                "title": "Situação",
+                "description": "Situação do registrante no cadastro mestre; um registrante inativo não gera novas inscrições."
+              }
+            },
+            "description": "O que identifica o registrante e é filtrável e ordenável."
+          },
+          "base": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {
+              "contacts": {
+                "type": "object",
+                "required": true,
+                "collection": true,
+                "of": "ContactSummary",
+                "derived": true,
+                "description": "Resumo dos canais de contato vinculados; é aqui que aparece o e-mail informado na inscrição.",
+                "title": "Contatos"
+              }
+            },
+            "description": "O que todo registro tem, independentemente do subtipo."
+          },
+          "person": {
+            "type": "object",
+            "owner": "platform",
+            "fields": {},
+            "description": "Ramo do subtipo Pessoa; o registrante fornece apenas nome e e-mail, então este ramo permanece vazio."
+          },
+          "general": {
+            "type": "object",
+            "owner": "organization",
+            "open": true,
+            "description": "Campos promovidos pela organização quando mais de um módulo precisou deles; o módulo lê e não declara."
+          },
+          "inscricaoEvento": {
+            "type": "object",
+            "owner": "module",
+            "fields": {},
+            "description": "Module namespace; the prompt asked for no data of this module about the record."
+          }
+        }
+      }
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5OntologyEntityV3>;
+
+export type InscricaoEventoEntityRegistrantType = typeof inscricaoEventoEntityRegistrant;
+
+export default inscricaoEventoEntityRegistrant;

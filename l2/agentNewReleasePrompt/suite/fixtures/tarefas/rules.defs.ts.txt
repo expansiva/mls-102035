@@ -1,0 +1,45 @@
+/// <mls fileReference="_102047_/l4/tarefas/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const tarefasRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "tarefas",
+  "rules": {
+    "somenteResponsavelExecuta": "Only the responsible person of a task may start it and send it to review.",
+    "somenteRevisorDecide": "Only the creator of a task in review reviews it, either accepting it, which makes it done, or returning it with a reason, which takes it back to in progress.",
+    "devolucaoExigeMotivo": "Returning a task from review to in progress requires a reason, which the responsible person can read when working on it again.",
+    "cancelamentoSoCriadorOuGestor": "Only the creator of a task or the manager may cancel it, and only while it is to do, in progress or in review.",
+    "participanteMarcasPadraoSim": "A participant whose marks the manager has not yet set accepts tasks and may create tasks.",
+    "participanteEscolhaNaoSobrescrita": "A mark the manager has already set for a participant is never overwritten by the default.",
+    "participanteEscolhidoNaoRegistrado": "A participant is chosen by the manager among the existing users of the organization; the module registers nobody and asks for no personal data.",
+    "responsavelDeveAceitarTarefas": "The responsible person of a task, when created or reassigned, must be an active participant who accepts tasks, chosen by name and never by e-mail.",
+    "criarTarefaExigePodeCriar": "A person may create a task only when they are marked as allowed to create tasks.",
+    "gestorVemDoAcessoPlataforma": "Being a manager comes from the platform access, never from the participant marks.",
+    "listaNomeUnico": "Each list has a name that no other list of the module uses.",
+    "listaMantidaPeloGestor": "Only the manager creates and changes lists.",
+    "criadorPodeCriarTarefas": "The person kept as creator of a task must be a participant allowed to create tasks at the moment of creation.",
+    "responsavelAceitaTarefas": "A task has exactly one responsible person, who is a participant who accepts tasks.",
+    "criadorPessoaOuAgente": "A task has exactly one creator, who is always a participant.",
+    "edicaoNaoMudaSituacao": "Whoever sees a task may edit its fields, but editing never changes its situation or its responsible person.",
+    "reatribuicaoSoCriadorOuGestor": "Only the creator of a task or the manager may reassign it, and the new responsible person becomes who acts now and is told.",
+    "checklistSoEmAndamento": "The result and note of a checklist item can be set only while its task is in progress.",
+    "avisoDiarioPorPessoa": "Every day at 8:00 each responsible person receives their open tasks due today or late; a notice not finished for one person does not start another for that person and never blocks the others.",
+    "membroVeResponsavelOuCriadas": "A member sees the tasks they are responsible for, the ones they created and the ones that depend on them now, while the manager sees all tasks.",
+    "checklistItemStartsNotTested": "A new checklist item starts with the result not tested.",
+    "checklistResultOnlyInProgress": "A checklist item result may only change to passed, failed or not tested while its task is in progress.",
+    "checklistResultByResponsible": "Only the responsible person of the task sets the result and note of its checklist items.",
+    "contagemChecklist": "The task shows how many of its checklist items passed, failed and were not tested, counted from the results of its items.",
+    "quemAgeAgoraCalculado": "Who acts now on a task is the responsible person while it is to do or in progress, its creator while it is in review, and nobody when it is done or cancelled.",
+    "tarefaVencidaOuHoje": "A task is due today or late when it is to do, in progress or in review and its due date is today or before today.",
+    "avisoAquemAgeAgora": "When a task is created its responsible person is told, and at each change of situation whoever acts now is told.",
+    "cincoSituacoes": "A task is always in one of only five situations, to do, in progress, in review, done or cancelled, and a returned task goes back to in progress rather than to a situation of its own.",
+    "prioridadeValores": "The priority of a task is low, medium or high.",
+    "assistenteCriaEmNomeDaPessoa": "When the platform assistant creates a task for someone, it creates it in that person's name, and that person is its creator.",
+    "tarefaCriadaComChecklist": "A task may be created together with its checklist items in the same action, each item starting as not tested."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type TarefasRulesType = typeof tarefasRules;
+
+export default tarefasRules;

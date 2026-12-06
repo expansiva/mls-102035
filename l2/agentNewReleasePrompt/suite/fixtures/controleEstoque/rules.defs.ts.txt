@@ -1,0 +1,19 @@
+/// <mls fileReference="_102047_/l4/controleEstoque/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const controleEstoqueRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "controleEstoque",
+  "rules": {
+    "stockBelowMinimum": "O saldo atual de um produto é considerado abaixo do mínimo quando é menor que o saldo mínimo definido para ele, gerando o aviso de reposição ao estoquista.",
+    "stockMovementImmutable": "Uma movimentação de estoque registrada não pode ser alterada.",
+    "positiveQuantity": "A quantidade de uma movimentação de estoque é sempre positiva; o sentido de entrada ou saída é dado pelo tipo da movimentação.",
+    "sufficientStock": "Uma saída só pode ser registrada quando o saldo atual do produto é suficiente para cobrir a quantidade de saída.",
+    "currentStockIsNetMovement": "O saldo atual de um produto é a soma das quantidades das movimentações de entrada menos a soma das quantidades das movimentações de saída registradas para ele."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type ControleEstoqueRulesType = typeof controleEstoqueRules;
+
+export default controleEstoqueRules;

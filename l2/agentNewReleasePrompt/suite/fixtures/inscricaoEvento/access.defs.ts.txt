@@ -1,0 +1,106 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/access.defs.ts" enhancement="_blank"/>
+
+import type { Ns5AccessArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoAccess = {
+  "schemaVersion": "2026-09-12-ns5-access-v3",
+  "moduleName": "inscricaoEvento",
+  "actors": [
+    {
+      "actorId": "organizador",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Organizador",
+      "description": "Pessoa da organização que cadastra eventos com título, descrição, data, local e número de vagas, publica, acompanha os inscritos, o total de vagas ocupadas e baixa a lista em CSV.",
+      "personEntity": ""
+    },
+    {
+      "actorId": "publico",
+      "kind": "external",
+      "origin": "named",
+      "title": "Público",
+      "description": "Qualquer pessoa que se inscreve em um evento publicado informando nome e e-mail, podendo entrar em lista de espera quando as vagas acabam.",
+      "personEntity": "Registrant"
+    }
+  ],
+  "grants": [
+    {
+      "grantId": "manageEvents",
+      "actorRef": "organizador",
+      "title": "Gerenciar eventos",
+      "description": "Cadastra, publica e consulta os eventos da organização, incluindo título, descrição, data, local e número de vagas.",
+      "entityRefs": [
+        "Event"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Todos os eventos da organização."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "O organizador lê e edita todos os campos do evento, incluindo as contagens derivadas de vagas ocupadas, disponíveis e lista de espera."
+      }
+    },
+    {
+      "grantId": "monitorRegistrations",
+      "actorRef": "organizador",
+      "title": "Acompanhar inscrições",
+      "description": "Visualiza as inscrições dos eventos, o status e a data de inscrição e baixa a lista em CSV.",
+      "entityRefs": [
+        "Registration"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Todas as inscrições da organização."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "O organizador lê todos os campos da inscrição, inclusive status e data de inscrição."
+      }
+    },
+    {
+      "grantId": "viewRegistrantInfo",
+      "actorRef": "organizador",
+      "title": "Ver dados do inscrito",
+      "description": "Visualiza o nome e o e-mail do inscrito na lista de inscritos e no CSV.",
+      "entityRefs": [
+        "Registrant"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Todos os registrantes da organização."
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "O organizador lê apenas o nome e os contatos (e-mail) do inscrito.",
+        "allowedFields": [
+          "Registrant.details.identification.name",
+          "Registrant.details.base.contacts"
+        ]
+      }
+    },
+    {
+      "grantId": "manageOwnRegistration",
+      "actorRef": "publico",
+      "title": "Inscrever-se e gerenciar minha inscrição",
+      "description": "Acessa a página pública do evento publicado para se inscrever e gerencia a própria inscrição, localizando-a e cancelando-a.",
+      "entityRefs": [
+        "Event",
+        "Registration"
+      ],
+      "dataScope": {
+        "mode": "own",
+        "description": "Inscrições do próprio registrante e eventos publicados exibidos na página pública de inscrição.",
+        "anchorEntity": "Registrant"
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "O inscrito lê os dados do evento publicado e todos os campos da própria inscrição."
+      }
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5AccessArtifact>;
+
+export type InscricaoEventoAccessType = typeof inscricaoEventoAccess;
+
+export default inscricaoEventoAccess;

@@ -1,0 +1,47 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/editTask.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const editTaskJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "editTask",
+  "business": {
+    "actorRef": "membroEquipe",
+    "title": "Edit task fields",
+    "goal": "Correct a task's fields without changing its situation.",
+    "icon": "pencil",
+    "entry": {
+      "mode": "contextOrLookup"
+    },
+    "steps": [
+      {
+        "stepId": "findTaskEdit",
+        "kind": "locate",
+        "entity": "Tarefa",
+        "title": "Find the task",
+        "description": "The member opens a task they can see, from context or from my tasks.",
+        "icon": "search"
+      },
+      {
+        "stepId": "updateFields",
+        "kind": "act",
+        "entity": "Tarefa",
+        "effect": "update",
+        "title": "Edit fields",
+        "description": "The member changes title, description, priority, due date, list, labels or checklist texts without changing the situation.",
+        "icon": "pencil"
+      }
+    ],
+    "outcome": {
+      "statement": "The task fields are updated and its situation is unchanged.",
+      "evidence": [
+        "The task screen shows the new values",
+        "The situation is the same as before"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type EditTaskJourneyType = typeof editTaskJourney;
+
+export default editTaskJourney;

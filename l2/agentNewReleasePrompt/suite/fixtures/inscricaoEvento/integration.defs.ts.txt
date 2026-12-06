@@ -1,0 +1,60 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/integration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5IntegrationArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoIntegration = {
+  "schemaVersion": "2026-11-17-ns5-integration-v3",
+  "moduleName": "inscricaoEvento",
+  "inbound": [],
+  "outbound": [
+    {
+      "id": "eventoPublicado",
+      "kind": "event",
+      "to": "any",
+      "event": "eventoPublicado",
+      "on": "Event.publish",
+      "description": "Publica o aviso de que um evento foi publicado e sua página pública de inscrições está aberta.",
+      "entityRefs": [
+        "Event"
+      ]
+    },
+    {
+      "id": "inscricaoRealizada",
+      "kind": "event",
+      "to": "any",
+      "event": "inscricaoRealizada",
+      "on": "Registration.create",
+      "description": "Publica o aviso de que uma nova inscrição foi realizada em um evento, seja ocupando uma vaga ou entrando na lista de espera.",
+      "entityRefs": [
+        "Registration"
+      ]
+    },
+    {
+      "id": "inscricaoCancelada",
+      "kind": "event",
+      "to": "any",
+      "event": "inscricaoCancelada",
+      "on": "Registration.cancel",
+      "description": "Publica o aviso de que uma inscrição foi cancelada, liberando uma vaga no evento.",
+      "entityRefs": [
+        "Registration"
+      ]
+    },
+    {
+      "id": "inscricaoPromovida",
+      "kind": "event",
+      "to": "any",
+      "event": "inscricaoPromovida",
+      "on": "Registration.promote",
+      "description": "Publica o aviso de que o primeiro da lista de espera foi promovido para vaga ocupada no evento.",
+      "entityRefs": [
+        "Registration"
+      ]
+    }
+  ],
+  "plugins": []
+} as const satisfies Ns5Readonly<Ns5IntegrationArtifact>;
+
+export type InscricaoEventoIntegrationType = typeof inscricaoEventoIntegration;
+
+export default inscricaoEventoIntegration;

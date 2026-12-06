@@ -1,0 +1,84 @@
+/// <mls fileReference="_102047_/l4/tarefas/integration.defs.ts" enhancement="_blank"/>
+
+import type { Ns5IntegrationArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const tarefasIntegration = {
+  "schemaVersion": "2026-11-17-ns5-integration-v3",
+  "moduleName": "tarefas",
+  "inbound": [],
+  "outbound": [
+    {
+      "id": "tarefaCriada",
+      "kind": "event",
+      "to": "any",
+      "event": "tarefaCriada",
+      "on": "Tarefa.create",
+      "description": "Published when a task is created, with its responsible person, creator (always a person), list and due date.",
+      "entityRefs": [
+        "Tarefa"
+      ]
+    },
+    {
+      "id": "tarefaConcluida",
+      "kind": "event",
+      "to": "any",
+      "event": "tarefaConcluida",
+      "on": "Tarefa.aceitar",
+      "description": "Published when the creator accepts a task and it becomes done, with the task and its checklist results.",
+      "entityRefs": [
+        "Tarefa",
+        "ChecklistItem"
+      ]
+    },
+    {
+      "id": "tarefaDevolvida",
+      "kind": "event",
+      "to": "any",
+      "event": "tarefaDevolvida",
+      "on": "Tarefa.devolver",
+      "description": "Published when the creator returns a task to in progress with the reason.",
+      "entityRefs": [
+        "Tarefa"
+      ]
+    },
+    {
+      "id": "tarefaCancelada",
+      "kind": "event",
+      "to": "any",
+      "event": "tarefaCancelada",
+      "on": "Tarefa.cancelar",
+      "description": "Published when the creator or the manager cancels a task.",
+      "entityRefs": [
+        "Tarefa"
+      ]
+    }
+  ],
+  "plugins": [],
+  "connections": [
+    {
+      "connectionId": "cm",
+      "operationId": "notifyPerson",
+      "direction": "call",
+      "usedBy": [
+        "tarefa.criarTarefa",
+        "tarefa.executarTarefa",
+        "tarefa.revisarTarefa",
+        "tarefa.retrabalharTarefa",
+        "reassignTask.reassignResponsible",
+        "reassignOwnTask.reassignCreated",
+        "cancelTask.cancelAny",
+        "cancelOwnTask.cancelCreated",
+        "avisoDiario.avisarVencidas"
+      ],
+      "description": "Tells a person, through the cm, about a task: the responsible person when the task is created, reassigned, returned or cancelled; the reviewer when it goes to review; and each responsible person at 8:00 with their open tasks due today or late.",
+      "entityRefs": [
+        "Tarefa"
+      ],
+      "effect": "read"
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5IntegrationArtifact>;
+
+export type TarefasIntegrationType = typeof tarefasIntegration;
+
+export default tarefasIntegration;

@@ -1,0 +1,56 @@
+/// <mls fileReference="_102047_/l4/tarefas/journeys/configureParticipants.defs.ts" enhancement="_blank"/>
+
+import type { Ns5JourneyArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const configureParticipantsJourney = {
+  "schemaVersion": "2026-09-10-ns5-journey-v1",
+  "journeyId": "configureParticipants",
+  "business": {
+    "actorRef": "gestor",
+    "title": "Configure participants",
+    "goal": "Choose which organization users take part and mark whether each one accepts tasks and may create tasks.",
+    "icon": "users",
+    "entry": {
+      "mode": "coldStart"
+    },
+    "steps": [
+      {
+        "stepId": "openParticipants",
+        "kind": "locate",
+        "entity": "Participante",
+        "title": "Open participants",
+        "description": "The manager opens the participants screen and searches organization users by name.",
+        "icon": "search"
+      },
+      {
+        "stepId": "addParticipant",
+        "kind": "act",
+        "entity": "Participante",
+        "effect": "create",
+        "title": "Add participant",
+        "description": "The manager picks a user from the organization user list to take part; a new participant accepts tasks and may create tasks by default.",
+        "icon": "user-plus"
+      },
+      {
+        "stepId": "setMarks",
+        "kind": "act",
+        "entity": "Participante",
+        "effect": "update",
+        "title": "Set participant marks",
+        "description": "The manager marks whether the participant accepts tasks and whether they may create tasks; a choice already made is never overwritten by the default.",
+        "icon": "user-cog"
+      }
+    ],
+    "outcome": {
+      "statement": "The chosen users take part in the module with their marks set.",
+      "evidence": [
+        "The participant appears in the participants list",
+        "The accepts tasks and may create tasks marks show the manager's choice"
+      ]
+    }
+  }
+} as const satisfies Ns5Readonly<Ns5JourneyArtifact>;
+
+export type ConfigureParticipantsJourneyType = typeof configureParticipantsJourney;
+
+export default configureParticipantsJourney;

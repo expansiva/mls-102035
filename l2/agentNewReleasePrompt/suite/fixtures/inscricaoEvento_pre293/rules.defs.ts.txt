@@ -1,0 +1,18 @@
+/// <mls fileReference="_102047_/l4/inscricaoEvento/rules.defs.ts" enhancement="_blank"/>
+
+import type { Ns5RulesArtifactV2, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const inscricaoEventoRules = {
+  "schemaVersion": "2026-09-16-ns5-rules-v2",
+  "moduleName": "inscricaoEvento",
+  "rules": {
+    "eventPublishable": "Um evento só pode ser publicado quando título, descrição, data, local e número de vagas estão preenchidos.",
+    "uniqueRegistrationPerEvent": "O mesmo e-mail só pode ter uma inscrição em cada evento.",
+    "waitlistWhenFull": "Quando todas as vagas do evento estão ocupadas, novas inscrições entram na lista de espera na ordem de chegada.",
+    "promoteFirstInWaitlist": "Quando um inscrito com vaga cancela, o primeiro da lista de espera é promovido automaticamente para a vaga liberada."
+  }
+} as const satisfies Ns5Readonly<Ns5RulesArtifactV2>;
+
+export type InscricaoEventoRulesType = typeof inscricaoEventoRules;
+
+export default inscricaoEventoRules;

@@ -1,0 +1,147 @@
+/// <mls fileReference="_102047_/l4/tarefas/access.defs.ts" enhancement="_blank"/>
+
+import type { Ns5AccessArtifact, Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const tarefasAccess = {
+  "schemaVersion": "2026-09-12-ns5-access-v3",
+  "moduleName": "tarefas",
+  "actors": [
+    {
+      "actorId": "membroEquipe",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Team member",
+      "description": "Organization user who signs in, creates tasks when allowed, takes tasks as the responsible person, starts them, fills the checklist results and sends them to review, and reviews (accepts or returns) the tasks they created.",
+      "personEntity": "Participante"
+    },
+    {
+      "actorId": "gestor",
+      "kind": "internal",
+      "origin": "named",
+      "title": "Manager",
+      "description": "Organization user with manager access from the platform; chooses the participants and their marks, keeps the lists, follows all tasks in list and board, and reassigns and cancels tasks.",
+      "personEntity": ""
+    }
+  ],
+  "grants": [
+    {
+      "grantId": "gestorParticipantes",
+      "actorRef": "gestor",
+      "title": "Manage participants",
+      "description": "The manager chooses organization users to take part and marks whether each one accepts tasks and may create tasks.",
+      "entityRefs": [
+        "Participante"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Every organization user chosen or available to take part in the task module."
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "Name, platform status and the task marks; no personal base data.",
+        "allowedFields": [
+          "Participante.details.identification",
+          "Participante.details.tarefas"
+        ]
+      }
+    },
+    {
+      "grantId": "gestorListas",
+      "actorRef": "gestor",
+      "title": "Keep task lists",
+      "description": "The manager registers and edits the lists that group tasks by project or area.",
+      "entityRefs": [
+        "Lista"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "All lists of the organization."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "The whole list record."
+      }
+    },
+    {
+      "grantId": "gestorTarefas",
+      "actorRef": "gestor",
+      "title": "Follow all tasks",
+      "description": "The manager follows every task and its checklist, reassigns and cancels tasks.",
+      "entityRefs": [
+        "Tarefa",
+        "ChecklistItem"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "All tasks and checklist items of the organization."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "Every field of tasks and checklist items, including counts and who acts now."
+      }
+    },
+    {
+      "grantId": "membroMinhasTarefas",
+      "actorRef": "membroEquipe",
+      "title": "My tasks",
+      "description": "The member sees, works on, edits, reviews, reassigns and cancels the tasks they are responsible for or created, with their checklist.",
+      "entityRefs": [
+        "Tarefa",
+        "ChecklistItem"
+      ],
+      "dataScope": {
+        "mode": "own",
+        "description": "Tasks where the member is the responsible person or the creator, and the checklist items of those tasks.",
+        "anchorEntity": "Participante"
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "Every field of the task and its checklist items."
+      }
+    },
+    {
+      "grantId": "membroParticipantes",
+      "actorRef": "membroEquipe",
+      "title": "Pick a responsible person",
+      "description": "The member searches participants by name to choose the responsible person and sees the marks that allow them to accept or create tasks.",
+      "entityRefs": [
+        "Participante"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "Participants of the task module offered by name."
+      },
+      "disclosure": {
+        "mode": "fieldsOnly",
+        "description": "Name, status and task marks only; no e-mail or personal data.",
+        "allowedFields": [
+          "Participante.details.identification.name",
+          "Participante.details.identification.status",
+          "Participante.details.tarefas.aceitaTarefas",
+          "Participante.details.tarefas.podeCriarTarefas"
+        ]
+      }
+    },
+    {
+      "grantId": "membroListas",
+      "actorRef": "membroEquipe",
+      "title": "Read task lists",
+      "description": "The member reads the lists to place a task in a project or area.",
+      "entityRefs": [
+        "Lista"
+      ],
+      "dataScope": {
+        "mode": "organization",
+        "description": "All lists of the organization."
+      },
+      "disclosure": {
+        "mode": "fullRecord",
+        "description": "Name and description of the list."
+      }
+    }
+  ]
+} as const satisfies Ns5Readonly<Ns5AccessArtifact>;
+
+export type TarefasAccessType = typeof tarefasAccess;
+
+export default tarefasAccess;
