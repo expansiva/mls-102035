@@ -31,11 +31,17 @@ const INBOUND_EVENT_REF = /^([a-z][A-Za-z0-9]*)\.([a-z][A-Za-z0-9]*)$/;
  * not belong here.
  */
 export const NS5_PLUGIN_CATALOG = [
-  { pluginId: 'stripe', terms: ['stripe'] },
-  { pluginId: 'cardPayment', terms: ['cardPayment', 'card payment'] },
+  { pluginId: 'stripe', terms: ['stripe'], implemented: false },
+  { pluginId: 'cardPayment', terms: ['cardPayment', 'card payment'], implemented: false },
 ] as const;
 
 export const NS5_PLUGIN_IDS: readonly string[] = NS5_PLUGIN_CATALOG.map(item => item.pluginId);
+
+/** One source for whether the platform implements a catalog plugin. An id outside the catalog is not implemented. */
+export function isNs5PluginImplemented(pluginId: string): boolean {
+  const item = NS5_PLUGIN_CATALOG.find(entry => entry.pluginId === pluginId);
+  return Boolean(item?.implemented);
+}
 
 export type Ns5IntegrationItemKind = 'moduleEndpoint' | 'event' | 'external';
 export type Ns5IntegrationEffect = 'create' | 'update' | 'transition';
