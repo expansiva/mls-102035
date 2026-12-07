@@ -125,10 +125,11 @@ export interface IntegrationFitInput {
    */
   isPluginImplemented?: (pluginId: string) => boolean;
   /**
-   * Values the consumer already fills, by arrival id and by field, for this module and for siblings.
+   * Values the consumer already fills: by consumer module, by `consumes` (`<producer>.<event>`), by field.
+   * The consumer side looks up this module; the producer side looks up the sibling that consumes.
    * Absent: the report is the one written before this input existed.
    */
-  fixedValues?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  fixedValues?: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>>>;
 }
 
 interface OfferView {
@@ -236,6 +237,14 @@ function suggestionFor(consumer: string, producer: string, event: string, entity
   };
 }
 
+function fixedByField(
+  fixedValues: IntegrationFitInput['fixedValues'],
+  consumer: string,
+  consumes: string,
+): Readonly<Record<string, string>> | undefined {
+  return fixedValues?.[consumer]?.[consumes];
+}
+
 function fixedOf(byField: Readonly<Record<string, string>> | undefined, field: string): string | undefined {
   if (!byField || !Object.prototype.hasOwnProperty.call(byField, field)) return undefined;
   return byField[field];
@@ -341,7 +350,10 @@ function consumerRows(
     const event = eventOf(inbound);
     const sibling = input.siblings[from];
     const offer = offerOf(sibling, event);
-    const needs = judgeNeeds(input.moduleName, from, inbound, input.module.entities, offer, input.fixedValues?.[inbound.id]);
+    const needs = judgeNeeds(
+      input.moduleName, from, inbound, input.module.entities, offer,
+      fixedByField(input.fixedValues, input.moduleName, `${from}.${event}`),
+    );
     const key = `${from}.${event}`;
     rows.push({ key, inboundId: inbound.id, from, event, producer: offer.producer, needs, state: stateOf(key, needs, previous) });
   }
@@ -363,7 +375,10 @@ function producerRows(input: IntegrationFitInput): IntegrationFitProducerRow[] {
         .filter(item => item.kind === 'event' && item.from === input.moduleName && eventOf(item) === event)
         .sort((a, b) => byText(a.id, b.id));
       for (const inbound of inbounds) {
-        const needs = judgeNeeds(name, input.moduleName, inbound, sibling.entities, offer, input.fixedValues?.[inbound.id]);
+        const needs = judgeNeeds(
+          name, input.moduleName, inbound, sibling.entities, offer,
+          fixedByField(input.fixedValues, name, `${input.moduleName}.${event}`),
+        );
         consumers.push({
           moduleName: name,
           inboundId: inbound.id,

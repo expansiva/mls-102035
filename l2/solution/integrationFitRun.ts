@@ -23,6 +23,7 @@ import {
   type IntegrationFitPrevious,
   type IntegrationFitReport,
 } from '/_102035_/l2/solution/integrationFit.js';
+import { readIntegrationFitFixedValues } from '/_102035_/l2/solution/integrationFitFixedValues.js';
 import type { Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import type { Ns5IntegrationArtifact, Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
@@ -108,12 +109,17 @@ export async function runIntegrationFit(input: {
     const stored = await readStoredFit(input.previousFiles);
     const carried = integrationFitPreviousInput(stored);
     const previous = stored ? (stored.asConsumer ?? null) : null;
+    const fixedValues = await readIntegrationFitFixedValues([
+      input.moduleName,
+      ...input.siblings.map(sibling => sibling.moduleName),
+    ]);
     const fit = checkIntegrationFit({
       moduleName: input.moduleName,
       module: input.module,
       siblings,
       catalogConnectionIds: ns5ConnectionCatalogs().map(catalog => catalog.connectionId),
       ...carried,
+      ...(Object.keys(fixedValues).length ? { fixedValues } : {}),
     });
     return { fit, previous };
   } catch (error) {

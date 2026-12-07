@@ -20,6 +20,11 @@ const FILLED = 'Item.filled';
 const OPEN = 'Item.open';
 const UNMAPPED = 'Item.loose';
 const OFFER = 'Record.name';
+const CONSUMES = `${SELLER}.published`;
+
+function fixed(byField: Record<string, string>, moduleName = BUYER): NonNullable<IntegrationFitInput['fixedValues']> {
+  return { [moduleName]: { [CONSUMES]: byField } };
+}
 
 function entity(moduleName: string, entityId: string, fieldIds: readonly string[]): Ns5OntologyAnyEntity {
   const fields: Record<string, { type: 'string'; required: true }> = {};
@@ -118,7 +123,7 @@ void test('without fixed values the report does not change when the input is omi
 });
 
 void test('a noSource row with a fixed value is fixedValue, and an ok row stays ok', () => {
-  const report = checkIntegrationFit(input({ [ARRIVAL]: { [FILLED]: 'set', [KEPT]: 'ignored', [UNMAPPED]: 'alone' } }, MAPS));
+  const report = checkIntegrationFit(input(fixed({ [FILLED]: 'set', [KEPT]: 'ignored', [UNMAPPED]: 'alone' }), MAPS));
   const filled = need(report, FILLED).found;
   assert.deepEqual(
     { status: filled.status, value: filled.value, suggestion: filled.suggestion, from: filled.from },
@@ -135,7 +140,7 @@ void test('a noSource row with a fixed value is fixedValue, and an ok row stays 
     moduleName: BUYER,
     module: withLoose,
     siblings: { [SELLER]: seller() },
-    fixedValues: { [ARRIVAL]: { [UNMAPPED]: 'alone' } },
+    fixedValues: fixed({ [UNMAPPED]: 'alone' }),
   });
   const loose = need(looseReport, UNMAPPED).found;
   assert.equal(loose.status, 'fixedValue');
@@ -144,13 +149,13 @@ void test('a noSource row with a fixed value is fixedValue, and an ok row stays 
 });
 
 void test('a fixed value is met for the producer, the pending signature and the arrival state', () => {
-  const fixed = { [ARRIVAL]: { [FILLED]: 'set' } };
-  const report = checkIntegrationFit(input(fixed, MAPS));
+  const values = fixed({ [FILLED]: 'set' });
+  const report = checkIntegrationFit(input(values, MAPS));
   const open = need(report, OPEN);
   assert.equal(open.found.status, 'noSource');
   assert.equal(open.row.state, 'open');
   const keptConfirmed = checkIntegrationFit({
-    ...input(fixed, MAPS),
+    ...input(values, MAPS),
     previous: [{
       key: `${SELLER}.published`,
       state: 'confirmed',
@@ -159,7 +164,7 @@ void test('a fixed value is met for the producer, the pending signature and the 
   });
   assert.equal(need(keptConfirmed, OPEN).row.state, 'confirmed');
   const stale = checkIntegrationFit({
-    ...input(fixed, MAPS),
+    ...input(values, MAPS),
     previous: [{
       key: `${SELLER}.published`,
       state: 'confirmed',
@@ -168,9 +173,9 @@ void test('a fixed value is met for the producer, the pending signature and the 
   });
   assert.equal(need(stale, OPEN).row.state, 'open');
 
-  const closed = checkIntegrationFit(input({ [ARRIVAL]: { [FILLED]: 'set', [OPEN]: 'set' } }, MAPS));
+  const closed = checkIntegrationFit(input(fixed({ [FILLED]: 'set', [OPEN]: 'set' }), MAPS));
   assert.equal(need(closed, FILLED).row.state, 'ok');
-  const stillOpen = checkIntegrationFit(input({ [ARRIVAL]: { [FILLED]: 'set' } }, MAPS));
+  const stillOpen = checkIntegrationFit(input(fixed({ [FILLED]: 'set' }), MAPS));
   assert.equal(need(stillOpen, OPEN).found.status, 'noSource');
   assert.equal(need(stillOpen, OPEN).row.state, 'open');
 
@@ -178,16 +183,34 @@ void test('a fixed value is met for the producer, the pending signature and the 
     moduleName: SELLER,
     module: seller(),
     siblings: { [BUYER]: buyer(MAPS) },
-    fixedValues: fixed,
+    fixedValues: values,
   });
   const consumer = asProducer.asProducer[0]?.consumers.find(item => item.inboundId === ARRIVAL);
   assert.deepEqual(consumer?.unmet, [OPEN]);
 });
 
 void test('finalize80 does not warn about a fixed value', () => {
-  const report = checkIntegrationFit(input({ [ARRIVAL]: { [FILLED]: 'set' } }, MAPS));
+  const report = checkIntegrationFit(input(fixed({ [FILLED]: 'set' }), MAPS));
   const messages = integrationFitWarnings(report).map(issue => issue.message);
   assert.equal(messages.some(message => message.includes(FILLED)), false);
   assert.equal(messages.some(message => message.includes('fixedValue')), false);
   assert.ok(messages.some(message => message.includes(`${OPEN}: noSource.`)));
+});
+
+void test('two consumers with the same arrival id keep their own fixed values on the producer side', () => {
+  const other = 'other';
+  const otherModule = buyer(MAPS);
+  const report = checkIntegrationFit({
+    moduleName: SELLER,
+    module: seller(),
+    siblings: { [BUYER]: buyer(MAPS), [other]: otherModule },
+    fixedValues: {
+      ...fixed({ [FILLED]: 'from-buyer' }),
+      ...fixed({ [OPEN]: 'from-other' }, other),
+    },
+  });
+  const byName = Object.fromEntries((report.asProducer[0]?.consumers || []).map(item => [item.moduleName, item.unmet]));
+  assert.deepEqual(byName[BUYER], [OPEN]);
+  assert.deepEqual(byName[other], [FILLED]);
+  assert.equal(report.asProducer[0]?.consumers.every(item => item.inboundId === ARRIVAL), true);
 });
