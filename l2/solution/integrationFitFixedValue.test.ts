@@ -111,6 +111,8 @@ void test('without fixed values the report does not change when the input is omi
   const { row, found } = need(omitted, FILLED);
   assert.equal(found.status, 'noSource');
   assert.equal(found.suggestion?.kind, 'alterModule');
+  assert.match(found.suggestion?.request || '', /Record/);
+  assert.match(found.suggestion?.request || '', /a field/);
   assert.equal(need(omitted, KEPT).found.status, 'ok');
   assert.equal(row.state, 'open');
 });

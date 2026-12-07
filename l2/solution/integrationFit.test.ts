@@ -97,6 +97,8 @@ void test('case 1: controleEstoque from compras: the product has no source, the 
   assert.equal(product?.suggestion?.moduleName, 'compras');
   assert.match(product?.suggestion?.request || '', /entradaEstoqueRegistrada/);
   assert.match(product?.suggestion?.request || '', /StockMovement\.productId/);
+  assert.match(product?.suggestion?.request || '', /Recebimento/);
+  assert.match(product?.suggestion?.request || '', /a field/);
   assert.equal(found.needs.find(need => need.field === 'StockMovement.occurredAt')?.from, 'Recebimento.dataRecebimento');
   assert.equal(found.needs.find(need => need.field === 'StockMovement.occurredAt')?.suggestion, undefined);
 });
@@ -108,6 +110,11 @@ void test('case 2: financeiro from mensalidadesAcademia: the payer has no source
   const need = row(report, key).needs.find(item => item.field === 'Titulo.pagadorId');
   assert.equal(need?.status, 'noSource');
   assert.equal(need?.suggestion?.moduleName, 'mensalidadesAcademia');
+  assert.match(need?.suggestion?.request || '', /MonthlyFee/);
+  assert.match(need?.suggestion?.request || '', /mensalidadeGerada/);
+  assert.match(need?.suggestion?.request || '', /financeiro/);
+  assert.match(need?.suggestion?.request || '', /Titulo\.pagadorId/);
+  assert.match(need?.suggestion?.request || '', /a field/);
   assert.equal(statuses(report, key)['Titulo.vencimento'], 'ok');
   assert.equal(statuses(report, key)['Titulo.details.valor'], 'ok');
   assert.equal(row(report, key).state, 'open');
@@ -124,6 +131,8 @@ void test('case 3: financeiro from ordenServicio: the payer is ok (the person of
   const due = row(report, key).needs.find(item => item.field === 'Titulo.vencimento');
   assert.equal(due?.status, 'noSource');
   assert.equal(due?.suggestion?.moduleName, 'ordenServicio');
+  assert.match(due?.suggestion?.request || '', /OrdenServicio/);
+  assert.match(due?.suggestion?.request || '', /a field/);
   assert.equal(row(report, key).state, 'open');
 });
 
@@ -139,6 +148,8 @@ void test('case 4: financeiro from comandaRestaurante: payer and due date have n
     const need = row(report, key).needs.find(item => item.field === field);
     assert.equal(need?.suggestion?.kind, 'alterModule');
     assert.equal(need?.suggestion?.moduleName, 'comandaRestaurante');
+    assert.match(need?.suggestion?.request || '', /Tab/);
+    assert.match(need?.suggestion?.request || '', /a field/);
   }
 });
 

@@ -227,12 +227,12 @@ export function publishedRecordOf(
   return offer.producer === 'present' ? { entityId: offer.entityId, paths: [...offer.paths] } : null;
 }
 
-function suggestionFor(consumer: string, producer: string, event: string, need: NeedSpec): IntegrationFitSuggestion {
+function suggestionFor(consumer: string, producer: string, event: string, entityId: string, need: NeedSpec): IntegrationFitSuggestion {
   const detail = need.description ? ` (${need.description})` : '';
   return {
     kind: 'alterModule',
     moduleName: producer,
-    request: `Publish, in the record of the event "${event}", the data that the module "${consumer}" needs for ${need.field}${detail}.`,
+    request: `Add to the entity ${entityId}, which is the record the event "${event}" publishes, a field with the data that the module "${consumer}" needs for ${need.field}${detail}.`,
   };
 }
 
@@ -264,7 +264,7 @@ function judgeNeeds(
     if (value !== undefined) return { field: need.field, from, status: 'fixedValue', value };
     if (!row) return { field: need.field, from: '', status: 'notMapped' };
     const result: IntegrationFitNeed = { field: need.field, from, status: 'noSource' };
-    if (offer.producer === 'present') result.suggestion = suggestionFor(consumer, producer, event, need);
+    if (offer.producer === 'present') result.suggestion = suggestionFor(consumer, producer, event, offer.entityId, need);
     return result;
   });
 }
