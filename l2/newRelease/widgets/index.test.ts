@@ -171,8 +171,8 @@ test('Integration expands declared plugins and saves the unavailable plugin deci
   }
 
   for (const [language, unavailable, ok, action, effect] of [
-    ['en', 'Unavailable on the platform', 'Available', 'Continue without adjustment', 'is refused and returns a reason'],
-    ['pt', 'Não disponível na plataforma', 'Disponível', 'Seguir sem ajuste', 'será recusada com um motivo'],
+    ['en', 'No module of the project offers it', 'Available', 'Continue without adjustment', 'is refused and returns a reason'],
+    ['pt', 'Nenhum módulo do projeto oferece', 'Disponível', 'Seguir sem ajuste', 'será recusada com um motivo'],
   ] as const) {
     integration.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
     const view = integration.render();
@@ -214,7 +214,7 @@ test('Integration expands declared plugins and saves the unavailable plugin deci
   assert.match(templateText(integration.render()), /Seguindo sem ajuste/);
   await button(integration.render(), 'Desfazer')!.click();
   assert.equal(integration.fit.report.plugins[0].state, 'open');
-  assert.match(templateText(integration.render()), /Não disponível na plataforma/);
+  assert.match(templateText(integration.render()), /Nenhum módulo do projeto oferece/);
 });
 
 test('confirmed snapshot keeps graph and text navigation but hides prompt and discard', () => {
