@@ -85,7 +85,7 @@ export function buildNs5IntegrationTool(
 ): mls.msg.LLMTool {
   return createTool(
     'submitNs5Integration',
-    'Submit what enters and leaves the module: inbound events that write entities, outbound events bound to a transition or create, platform plugins used by a journey step or process task, systems outside the app the module declares, and the connection operations (platform catalog, this module\'s systems or a sibling\'s) it calls or serves. Empty lists are valid only when no structural signal exists.',
+    'Submit what enters and leaves the module: inbound events that write entities, outbound events bound to a transition or create, plugins used by a journey step or process task, systems outside the app the module declares, and the connection operations (platform catalog, this module\'s systems or a sibling\'s) it calls or serves. Empty lists are valid only when no structural signal exists.',
     schema,
   );
 }
@@ -237,7 +237,7 @@ export function buildNs5IntegrationHumanPrompt(input: {
     '## Entities declared writer inbound (must have an inbound entityEffects entry that creates or updates them, or a serve connection row that creates or updates them)',
     input.inboundWriters.length ? input.inboundWriters.map(id => `- ${id}`).join('\n') : '(none)',
     '',
-    '## Platform plugin catalog',
+    '## Plugin catalog',
     NS5_PLUGIN_CATALOG.map(item => `- ${item.pluginId} (terms: ${item.terms.join(', ')})`).join('\n'),
     '',
     '## Connection catalog',

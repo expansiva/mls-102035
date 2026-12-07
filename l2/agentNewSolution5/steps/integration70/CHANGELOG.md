@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-07 (l4_p4_329 s1)
+
+- `prompt`: a plugin is an outside feature a module of the project offers, not a platform adapter. A sibling that already declares that system is used in `connections` and gets no plugin; otherwise the request is registered in `plugins`. The tool description and the human-prompt heading no longer call the plugin "platform". Three more places that the model reads lose the word too: `prompt.md` (the sentence on integrations and the structural-signal list) and the message of `NS5_INTEGRATION_PLUGIN_UNKNOWN` in the gate (`is not in the plugin catalog.`). The rule of the gate does not change.
+
 ## 2026-12-05 (l4_p4_284 s3)
 
 - An inbound `kind: event` from a sibling may carry `maps`: a list of `{ field, from }` (optional; both keys required in each row; `from` is `""` when the producer has no such data). `submitNs5Integration` takes it, the normalize keeps it (an absent or empty `maps` leaves no key), and `prompt.md` describes it.

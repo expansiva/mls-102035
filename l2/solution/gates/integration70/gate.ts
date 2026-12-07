@@ -454,7 +454,7 @@ function validatePlugin(
     error(
       issues,
       'NS5_INTEGRATION_PLUGIN_UNKNOWN',
-      `pluginId ${plugin.pluginId} is not in the platform plugin catalog.`,
+      `pluginId ${plugin.pluginId} is not in the plugin catalog.`,
       `${path}.pluginId`,
     );
   }

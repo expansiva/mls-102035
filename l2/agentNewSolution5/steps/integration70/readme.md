@@ -5,7 +5,7 @@ One LLM call with tool `submitNs5Integration` **only when a structural signal ex
 
 v2 form (ns5_31), and v5 when an arrival carries `entityEffects`. A module talks to another by event (`outbound.on` = `Entity.transitionId` or
 `Entity.create`; an inbound arrival writes by `entityEffects`, or by `writes` + `effect` on an older artifact), module endpoint, external system, or
-platform plugin (`usedBy` = `journey.step` or `process.task`). The human prompt shows each ref with what it does (step `title: description`, stage `kind: description`, cut at 240 characters) so the model can put a step or stage that goes over outside records on the `call` that lists or reads them.
+a plugin, an outside feature a module of the project offers (`usedBy` = `journey.step` or `process.task`). The human prompt shows each ref with what it does (step `title: description`, stage `kind: description`, cut at 240 characters) so the model can put a step or stage that goes over outside records on the `call` that lists or reads them.
 
 ## Input
 
@@ -13,7 +13,7 @@ platform plugin (`usedBy` = `journey.step` or `process.task`). The human prompt 
 - Module actors (`kind: system` is a signal)
 - Ontology entity ids
 - Solution registry module names (siblings)
-- Platform plugin catalog (closed; same ids E6 has named)
+- Plugin catalog (closed; same ids E6 has named)
 - `externalSystems` that the sibling modules declare, read from each sibling's own `l4/<sibling>/integration.defs.ts` (never from a written list)
 
 ## Output
@@ -30,7 +30,7 @@ step.
 The step calls the model only when at least one of:
 
 - an actor `kind: system` on the module
-- `sourcePrompt` contains a term from the platform plugin catalog (`stripe`, `cardPayment`)
+- `sourcePrompt` contains a term from the plugin catalog (`stripe`, `cardPayment`)
 - `sourcePrompt` contains a connection-catalog id (lets the step run; does not by itself require an item)
 - a sibling module is already in the organization registry
 - an ontology entity `external` cites a `connectionId` that is not a platform catalog connection and not a system a sibling declares (the step then requires that id in `externalSystems`)
@@ -47,7 +47,7 @@ not a signal and is not an integration item.
   `normalizations[]`). `effect: 'transition'` without `transitionRef` is
   `NS5_INTEGRATION_TRANSITION_REF`; a named id that does not exist is
   `NS5_INTEGRATION_TRANSITION_UNKNOWN`.
-- `pluginId` is in the platform catalog; `usedBy` is `journeyId.stepId` or `processId.taskId`.
+- `pluginId` is in the plugin catalog; `usedBy` is `journeyId.stepId` or `processId.taskId`.
 - `from` / `to` that is not a registry sibling, `organization` or `any` is a warning
   (`NS5_INTEGRATION_UNKNOWN_MODULE` / `unknownModule`), not an error (`kind: external` never warns).
 - A signal other than `connectionTerm`, with inbound, outbound, plugins and connections all empty, fails `NS5_INTEGRATION_SIGNAL_WITHOUT_ITEM`.

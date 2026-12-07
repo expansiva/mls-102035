@@ -11,11 +11,11 @@ Call the tool `submitNs5Integration` once. Do not write Markdown around the tool
 ## What an integration is
 
 A module talks to another module by publishing or receiving an event, calling a module endpoint,
-talking to an external system, or using a platform plugin. Shared master data (a person, company or
+talking to an external system, or using a plugin. Shared master data (a person, company or
 product already in the organization catalog) is not an integration.
 
 Empty `inbound`, `outbound`, `plugins`, `connections` and `externalSystems` arrays are valid only when the human prompt lists no
-structural signal (no `kind: system` actor, no platform-plugin term, no connection-catalog term, no sibling module, and no
+structural signal (no `kind: system` actor, no plugin term, no connection-catalog term, no sibling module, and no
 ontology entity whose connection this module must declare). This call does not run in that case.
 
 The payload of an event is not declared here. `outbound.on` is the entity record at that transition
@@ -112,10 +112,7 @@ An entity that lives outside this module is not written by an arrival.
 
 ## Plugins
 
-A plugin is a platform adapter, not a new module. `pluginId` must be one of the platform plugin ids
-listed in the human prompt. `usedBy` is `journeyId.stepId` or `processId.taskId` that uses the
-plugin. Do not invent a plugin. Do not emit an entity for card numbers, tokens or other plugin-owned
-data.
+A plugin is an outside feature, such as card payment, that a module of the project offers. It is not part of the platform. When a sibling already declares the system that offers it (`## External systems the sibling modules already declare`), use that system in `connections` and send no plugin for it. When no sibling declares it, register the request in `plugins`: `pluginId` must be one of the plugin ids listed in the human prompt, and `usedBy` is `journeyId.stepId` or `processId.taskId` that uses the plugin. Do not invent a plugin. Do not emit an entity for card numbers, tokens or other plugin-owned data.
 
 ## Language
 
