@@ -442,12 +442,14 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
   private renderFitRow(row: IntegrationFitRowView) {
     const primary = row.state === 'remap' ? 'remap' : row.state === 'needsAdjust' && 'action' in row ? 'adjust' : '';
     const t = this.t;
+    const statusParams: Record<string, string> = row.state === 'fixedValue' ? { value: row.value }
+      : { target: row.state === 'targetBusy' ? row.target : row.producer };
     return html`
       <li>
         <div><strong>${t('integration.fit.field')}</strong> <code>${row.field}</code></div>
         <div><strong>${t('integration.from')}</strong> <code>${row.from || t('integration.fit.emptyFrom')}</code></div>
         <div>
-          ${t(`integration.fit.${row.state}`, { target: row.state === 'targetBusy' ? row.target : row.producer })}
+          ${t(`integration.fit.${row.state}`, statusParams)}
           ${'reason' in row ? html`<small>${t(`integration.fit.reason.${row.reason}`)}</small>` : nothing}
         </div>
         ${primary ? html`<button type="button" ?disabled=${this.fitActionsDisabled} @click=${() => void this.runFitAction(row)}>${t(`integration.fit.action.${primary}`)}</button>` : nothing}
@@ -467,7 +469,7 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
         ${this.fitReadError ? html`<p role="alert">${t('integration.fit.readError')}</p>` : nothing}
         ${this.fitWriteError ? html`<p role="alert">${t('integration.fit.writeError')}</p>` : nothing}
         ${groups.map(group => {
-          const [row] = group;
+          const row = group.find(item => item.state !== 'fixedValue') ?? group[0];
           const decision = row.state === 'declined' ? 'open'
             : group.some(item => item.state === 'remap' || (item.state === 'needsAdjust' && 'action' in item)) ? 'declined' : null;
           return html`

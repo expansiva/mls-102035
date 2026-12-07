@@ -42,6 +42,16 @@ test('shows unresolved fields grouped by event and flags needsAdjust and remap',
   assert.equal(integrationFitNeedsAttention([remap]), true);
 });
 
+test('groups fixed values with their event and flags only the remaining adjustments', () => {
+  const { action: _action, ...field } = pendingField;
+  const resolved = { ...field, state: 'ok' } as const;
+  const fixed = { ...field, id: 'orders.paid|Invoice.origin', field: 'Invoice.origin', state: 'fixedValue', value: 'order' } as const;
+  assert.deepEqual(groupIntegrationAdjustments([resolved, fixed]), [[fixed]]);
+  assert.equal(integrationFitNeedsAttention([resolved, fixed]), false);
+  assert.deepEqual(groupIntegrationAdjustments([fixed, pendingField]), [[fixed, pendingField]]);
+  assert.equal(integrationFitNeedsAttention([fixed, pendingField]), true);
+});
+
 type FitFile = { project: number; level: number; folder: string; shortName: string; extension: string };
 
 function mockFitStorage(t: TestContext) {
@@ -110,14 +120,15 @@ test('continues without adjustment and undoes it for every field of the event in
 });
 
 test('translates the adjustment actions and states in both supported languages', async () => {
-  for (const [locale, actions] of [
-    ['en', ['Make adjustment', 'Update the mapping here', 'Continue without adjustment', 'Undo']],
-    ['pt-BR', ['Fazer ajuste', 'Atualizar o mapeamento aqui', 'Seguir sem ajuste', 'Desfazer']],
+  for (const [locale, actions, fixedValue] of [
+    ['en', ['Make adjustment', 'Update the mapping here', 'Continue without adjustment', 'Undo'], 'Fixed value: order'],
+    ['pt-BR', ['Fazer ajuste', 'Atualizar o mapeamento aqui', 'Seguir sem ajuste', 'Desfazer'], 'Valor fixo: order'],
   ] as const) {
     const t = createNewReleaseTranslator(await loadNewReleaseMessages(102048, locale));
     assert.deepEqual(['adjust', 'remap', 'declined', 'open'].map(action => t(`integration.fit.action.${action}`)), actions);
     assert.match(t('integration.fit.targetBusy', { target: 'orders' }), /orders/);
     assert.match(t('integration.fit.remap', { target: 'orders' }), /orders/);
+    assert.equal(t('integration.fit.fixedValue', { value: 'order' }), fixedValue);
   }
 });
 
