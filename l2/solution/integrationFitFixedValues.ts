@@ -3,9 +3,9 @@
 /**
  * l4_p4_320 s2: the one reader of fixed values the L1 already resolved.
  * It reads `arrivalValues` at the top of `l1/<module>/pipeline/agentDefsL1/report.json`
- * and returns them by `consumes` and by field. It never writes, and it never throws:
- * a module with no L1, a missing report, a report with no `arrivalValues`, or a report
- * that cannot be parsed is no values, and the miss is logged.
+ * and returns them by `consumes` and by field. It never writes, and it never throws.
+ * A missing report and a report with no `arrivalValues` are the normal state: empty, and nothing is logged.
+ * A report that exists and cannot be read, or an `arrivalValues` that is not a list, is a defect and is logged.
  */
 
 import { indexedFile, normalizeModuleName, readJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
@@ -26,8 +26,9 @@ export function l1DefsReportFile(moduleName: string): Ns5FileInfo {
 }
 
 /**
- * `arrivalValues` of one report, by `consumes` and by field. `null` when the key is absent or not a list
- * (the caller logs). A row that is not `{ consumes, field, value }` text is skipped. The last row wins.
+ * `arrivalValues` of one report, by `consumes` and by field. `null` when the key is absent or not a list.
+ * The caller logs only the second: a missing key is the normal state. A row that is not
+ * `{ consumes, field, value }` text is skipped. The last row wins.
  */
 export function fixedValuesByConsumes(report: unknown): Record<string, Record<string, string>> | null {
   if (!report || typeof report !== 'object' || !Object.prototype.hasOwnProperty.call(report, 'arrivalValues')) return null;
@@ -46,23 +47,21 @@ export function fixedValuesByConsumes(report: unknown): Record<string, Record<st
   return out;
 }
 
-/** The fixed values of one module. Empty, and logged, when the report cannot supply them. Never throws. */
+/** The fixed values of one module. Empty when the report cannot supply them. Never throws. */
 export async function readArrivalFixedValues(moduleName: string): Promise<Record<string, Record<string, string>>> {
   try {
     const file = l1DefsReportFile(moduleName);
     const indexed = indexedFile(file);
-    if (!indexed || indexed.status === 'deleted') {
-      console.error(`[integrationFit] the L1 report of ${moduleName} is absent`);
-      return {};
-    }
+    if (!indexed || indexed.status === 'deleted') return {};
     const report = await readJson<unknown>(file);
     if (!report || typeof report !== 'object') {
       console.error(`[integrationFit] the L1 report of ${moduleName} could not be read`);
       return {};
     }
+    if (!Object.prototype.hasOwnProperty.call(report, 'arrivalValues')) return {};
     const values = fixedValuesByConsumes(report);
     if (!values) {
-      console.error(`[integrationFit] the L1 report of ${moduleName} has no arrivalValues`);
+      console.error(`[integrationFit] the L1 report of ${moduleName} has arrivalValues that is not a list`);
       return {};
     }
     return values;

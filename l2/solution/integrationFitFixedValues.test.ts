@@ -144,31 +144,50 @@ void test('arrivalValues become values by consumes and by field', () => {
   assert.deepEqual(fixedValuesByConsumes({ arrivalValues: [] }), {});
 });
 
-void test('a missing report, a report without the key, or an unreadable report is empty and logged, and never throws', async () => {
-  const disk = installDisk([], [BUYER]);
+void test('a missing report or a missing key is empty and silent; an unreadable report or a non-list is empty and logged', async () => {
+  const absent = installDisk([], [BUYER]);
   try {
     const lines = await logged(async () => {
       assert.deepEqual(await readArrivalFixedValues(BUYER), {});
       assert.deepEqual(await readArrivalFixedValues('absent'), {});
     });
-    assert.ok(lines.some(line => line.includes(`${BUYER}`) && line.includes('absent')));
-    disk.restore();
-    const withKey = installDisk([
-      { info: reportFile(BUYER), content: JSON.stringify({ outcome: 'complete' }) },
-    ], [BUYER]);
-    const missingKey = await logged(async () => {
-      assert.deepEqual(await readArrivalFixedValues(BUYER), {});
-    });
-    assert.ok(missingKey.some(line => line.includes('has no arrivalValues')));
-    withKey.restore();
-    const broken = installDisk([{ info: reportFile(BUYER), content: '{' }], [BUYER]);
-    const unreadable = await logged(async () => {
-      assert.deepEqual(await readArrivalFixedValues(BUYER), {});
-    });
-    assert.ok(unreadable.some(line => line.includes('could not be read')));
-    broken.restore();
+    assert.deepEqual(lines, []);
   } finally {
-    disk.restore();
+    absent.restore();
+  }
+
+  const noKey = installDisk([
+    { info: reportFile(BUYER), content: JSON.stringify({ outcome: 'complete' }) },
+  ], [BUYER]);
+  try {
+    const lines = await logged(async () => {
+      assert.deepEqual(await readArrivalFixedValues(BUYER), {});
+    });
+    assert.deepEqual(lines, []);
+  } finally {
+    noKey.restore();
+  }
+
+  const broken = installDisk([{ info: reportFile(BUYER), content: '{' }], [BUYER]);
+  try {
+    const lines = await logged(async () => {
+      assert.deepEqual(await readArrivalFixedValues(BUYER), {});
+    });
+    assert.ok(lines.some(line => line.includes('could not be read')));
+  } finally {
+    broken.restore();
+  }
+
+  const notAList = installDisk([
+    { info: reportFile(BUYER), content: JSON.stringify({ arrivalValues: 'no' }) },
+  ], [BUYER]);
+  try {
+    const lines = await logged(async () => {
+      assert.deepEqual(await readArrivalFixedValues(BUYER), {});
+    });
+    assert.ok(lines.some(line => line.includes('not a list')));
+  } finally {
+    notAList.restore();
   }
 });
 
@@ -219,8 +238,7 @@ void test('readIntegrationFitFixedValues keeps only modules that resolved a valu
         [BUYER]: { [CONSUMES]: { [FILLED]: 'set' } },
       });
     });
-    assert.equal(lines.some(line => line.includes(SELLER) && line.includes('absent')), true);
-    assert.equal(lines.some(line => line.includes(BUYER)), false);
+    assert.deepEqual(lines, []);
   } finally {
     disk.restore();
   }
