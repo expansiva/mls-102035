@@ -351,6 +351,14 @@ function validateOutbound(
   },
 ): void {
   validateCommon(item, path, ctx);
+  if (item.writes !== undefined) {
+    error(
+      ctx.issues,
+      'NS5_INTEGRATION_OUTBOUND_WRITES',
+      'An outbound row records nothing: writes belongs to an inbound row. What the event publishes is the entity of on, named in entityRefs; new data to publish is a field of that entity, in the ontology. Remove writes from this row and put no other key in its place. Only when the row is in fact an arrival does it go to inbound, with entityEffects.',
+      `${path}.writes`,
+    );
+  }
   if (!item.to) {
     error(ctx.issues, 'NS5_INTEGRATION_TO', 'Outbound items name to.', `${path}.to`);
   } else {
