@@ -376,10 +376,6 @@ function producerRows(input: IntegrationFitInput): IntegrationFitProducerRow[] {
   return rows.sort((a, b) => byText(a.outboundId, b.outboundId));
 }
 
-/**
- * The integration fit of `input.moduleName`. Deterministic: no clock, rows by `key` / `outboundId`, needs by `field`.
- * `previous` keeps a `confirmed` or `declined` state by `key` while the set of pending needs is the same.
- */
 function pluginRows(
   declared: readonly Ns5IntegrationPlugin[] | undefined,
   implemented: (pluginId: string) => boolean,
@@ -401,6 +397,10 @@ function pluginRows(
     .sort((a, b) => byText(a.pluginId, b.pluginId));
 }
 
+/**
+ * The integration fit of `input.moduleName`. Deterministic: no clock, rows by `key` / `outboundId`, needs by `field`.
+ * `previous` keeps a `confirmed` or `declined` state by `key` while the set of pending needs is the same.
+ */
 export function checkIntegrationFit(input: IntegrationFitInput): IntegrationFitReport {
   const previous = new Map((input.previous || []).map(row => [row.key, row] as const));
   const asConsumer = [...consumerRows(input, previous), ...noSystemRows(input, previous)]
