@@ -178,10 +178,11 @@ void test('the edit of the other kinds never shows the lists', async () => {
 void test('a module with no arrival from a sibling of interest gets the prompt of before, byte for byte, and reads no sibling', async () => {
   installDisk('comandaRestaurante');
   const hook = await editPrompt('comandaRestaurante', 'integration');
-  const before = buildNrpEditHumanPrompt(REQUEST, triageOf(['integration']), 'integration', [{ id: 'integration', artifact: load('comandaRestaurante').integration }]);
+  const files = [{ id: 'integration', artifact: load('comandaRestaurante').integration }];
+  const before = buildNrpEditHumanPrompt(REQUEST, triageOf(['integration']), 'integration', files, [], [], [], null, null, '', 'en');
   assert.equal(hook, before);
   assert.equal(hook.includes(SECTION), false);
-  assert.equal(buildNrpEditHumanPrompt(REQUEST, triageOf(['integration']), 'integration', [{ id: 'integration', artifact: load('comandaRestaurante').integration }], [], [], [], null, null, ''), before);
+  assert.equal(buildNrpEditHumanPrompt(REQUEST, triageOf(['integration']), 'integration', files, [], [], [], null, null, '', 'en'), before);
   const read = await readNrpIntegrationMaps('comandaRestaurante', REQUEST, [{ integration: load('comandaRestaurante').integration, entities: load('comandaRestaurante').entities } as unknown as NrpModuleArtifacts]);
   assert.deepEqual(read.siblings, {});
   assert.equal(read.registry.includes('financeiro') && !read.registry.includes('comandaRestaurante'), true);

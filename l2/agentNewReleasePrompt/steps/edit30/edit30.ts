@@ -136,6 +136,13 @@ export interface NrpFileScope {
   files: NrpEditFile[];
 }
 
+/** One line after `Request:`. Empty when the module has no language, so existing prompts stay byte-identical. */
+export function nrpModuleLanguageLine(userLanguage?: string | null): string {
+  const language = (userLanguage ?? '').trim();
+  if (!language) return '';
+  return `Module language: ${language}. Write every human-facing value (title, goal, description, statement, evidence) in that language, whatever the language of the request. Ids stay lowerCamel. Entities stay UpperCamel.`;
+}
+
 export function buildNrpEditHumanPrompt(
   request: string,
   triage: NrpTriage,
@@ -147,6 +154,7 @@ export function buildNrpEditHumanPrompt(
   reference: NrpEditFile | null = null,
   occupied: readonly NrpEditFile[] | null = null,
   mapsSection = '',
+  userLanguage?: string | null,
 ): string {
   const marked = textMarks.filter(mark => mark.kind === kind);
   const lines = [
@@ -156,6 +164,8 @@ export function buildNrpEditHumanPrompt(
     `Creates:\n${nrpJsonValueBlock(creates)}`,
     `Request:\n${request}`,
   ];
+  const languageLine = nrpModuleLanguageLine(userLanguage);
+  if (languageLine) lines.push(languageLine);
   if (triage.newIds?.length) {
     lines.push(`New ids (use exactly these ids; do not invent another for the same thing):\n${triage.newIds.map(item => `${item.id} — ${item.kind}, declared in ${item.owner}`).join('\n')}`);
   }
@@ -1178,6 +1188,7 @@ export async function beforeNrpEditStep(
       systemPrompt: NRP_EDIT_SYSTEM_PROMPT,
       humanPrompt: buildNrpEditHumanPrompt(
         parsed.request, parsed.order.triage, kind, scope.files, edited.textMarks, scope.creates, parsed.order.editErrors || [], reference, occupied, mapsSection,
+        edited.artifacts.module.userLanguage,
       ),
       tools: [tool],
       toolChoice: { type: 'function', function: { name: tool.function.name } },

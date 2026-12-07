@@ -429,6 +429,7 @@ export function repairHumanPrompt(
     nrpRepairReferenceLines(merged, issues, decision.kind, cursor.triage.newIds ?? []),
     decision.kind === 'integration' ? nrpIntegrationMapsSection(merged, cursor.request, maps) : '',
     nrpNewObjectBlock(decision.kind, cursor.triage.newIds, baseArtifacts.journeys.map(journey => journey.journeyId)),
+    merged.module.userLanguage,
   );
 }
 

@@ -11,7 +11,7 @@ import {
 import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { promptHoldSummary, promptTwinSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
-import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_RULES, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
+import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_RULES, nrpModuleLanguageLine, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
 import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import type { Ns5OracleIssue } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
@@ -408,12 +408,15 @@ export function buildNrpRepairHumanPrompt(
   references: readonly string[] = [],
   mapsSection = '',
   newObjects = '',
+  userLanguage?: string | null,
 ): string {
   const lines = nrpRepairIssueLines(issues, kind, catalog);
   const files = nrpRepairPromptFiles(kind, issues, catalog);
+  const languageLine = nrpModuleLanguageLine(userLanguage);
   const parts = [
     `Kind: ${kind}`,
     `Request:\n${request}`,
+    ...(languageLine ? [languageLine] : []),
     `Verification:\n${lines.join('\n')}`,
     'A pointer is inside the named file. It is not a path through the whole kind.',
   ];
