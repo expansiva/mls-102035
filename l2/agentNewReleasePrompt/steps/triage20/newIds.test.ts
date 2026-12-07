@@ -18,6 +18,7 @@ import {
   type NrpTriage,
 } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
 import {
+  NRP_JOURNEY_EVIDENCE,
   buildNrpEditHumanPrompt,
   createEdit30Step,
   encodeNrpEditPrompt,
@@ -95,7 +96,7 @@ void test('proof (d) of l4_p4_275 after the JSON blocks: without the two fence l
   assert.equal(Object.keys(before).length, 2 * NRP_ARTIFACT_KINDS.length);
   for (const key of Object.keys(before)) {
     assert.notEqual(actual[key], before[key], `${key} now has its blocks`);
-    assert.equal(stripNrpFences(actual[key]), before[key], key);
+    assert.equal(stripNrpFences(actual[key].replaceAll(`\n\n${NRP_JOURNEY_EVIDENCE}`, '')), before[key], key);
   }
 });
 

@@ -66,6 +66,8 @@ export const NRP_JOURNEY_SHAPE = 'The new file has the same shape as the sibling
 export const NRP_ONTOLOGY_SHAPE = 'The new file has the same shape as the sibling (schemaVersion, moduleName, entityId, and the same sections the sibling uses).';
 /** Step kinds the journey gate accepts, and the twin rule it enforces. The gate constant is not exported. */
 export const NRP_JOURNEY_RULES = 'A journey step kind is locate, inspect, act, decide, handoff, or explain. explain: the step only explains something to the person; it reads and writes nothing. Its entity is what the explanation is about, and its description is the intention (what the person needs to understand at that point), not the final text. Use it only when the request asks for an explanation or a guidance step. A new journey cannot share the same actor and the same set of operations (kind plus entity) as another journey; an act step that applies a transition counts with that transition (act:Entity#transition), so two journeys that apply different transitions of one entity are not the same. When a journey of that actor already does what the request asks for, extend that journey with what the request adds (a filter, a column, an action) and do not create another one. Make a separate journey only when the request is about a different actor, entity, or operations. Do not invent a step kind. If the request does not say who acts, ask; do not pick an actor.';
+/** Outcome evidence, the same sentence in the edit that creates a journey and in the repair of NS5_JOURNEY_EVIDENCE. */
+export const NRP_JOURNEY_EVIDENCE = 'Every journey has an outcome with a statement and observable evidence. evidence is a list of one or more short texts: never empty, never objects. For a journey made only of explain steps, the evidence is what the person can say or do after reading.';
 /** Arrival shape for an integration edit. The model sees the current file, which may still use the old pair. */
 export const NRP_INTEGRATION_SHAPE = 'An arrival is an inbound row or a connections row with direction serve. It says what it does to each entity in entityEffects: a list of { entityId, effects }, one entry per entity, an entity may have several effects (inbound: create, update, transition; serve: list, read, create, update, remove). When the request changes what an arrival does, write entityEffects and remove the old writes and effect (inbound) or entityRefs and effect (serve) of that row. An arrival that only informs and writes nothing has entityEffects []. An entity that lives outside the module is not written by an arrival. call rows keep entityRefs and effect. An inbound event from a sibling module may carry maps: a list of { field, from } rows, one for each required field of an entity the arrival creates; field is <Entity>.<path> of this module, from is <ProducerEntity>.<path> in the record the producer publishes, and from is an empty string when the producer has no such data.';
 /** Introduces the shared lifecycle text. The text itself is `NS5_LIFECYCLE_FORM`, the one the ontology30 prompt uses. */
@@ -175,6 +177,7 @@ export function buildNrpEditHumanPrompt(
   lines.push(`Allowed files:\n${files.map(file => `${file.id} — ${nrpFileReason(file, kind, marked, creates)}`).join('\n')}`);
   if (kind === 'journeys' && creates.length) {
     lines.push(NRP_JOURNEY_RULES);
+    lines.push(NRP_JOURNEY_EVIDENCE);
     lines.push(nrpOccupiedSignatureBlock(occupied ?? files));
   }
   if (kind === 'integration') lines.push(NRP_INTEGRATION_SHAPE);
@@ -197,6 +200,7 @@ export function buildNrpEditHumanPrompt(
       ? `\nSibling ${reference.id} (reference only; do not edit it unless it is an allowed file):\n${nrpJsonValueBlock(reference.artifact)}`
       : '';
     lines.push(`${NRP_JOURNEY_SHAPE}${sibling}`);
+    lines.push(NRP_JOURNEY_EVIDENCE);
   }
   if (editErrors.length) {
     lines.push(`Previous operations were refused:\n${editErrors.join('\n')}\nSubmit a corrected list. The request is unchanged.`);

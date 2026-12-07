@@ -23,6 +23,8 @@ index — named by triage
 
 A journey step kind is locate, inspect, act, decide, handoff, or explain. explain: the step only explains something to the person; it reads and writes nothing. Its entity is what the explanation is about, and its description is the intention (what the person needs to understand at that point), not the final text. Use it only when the request asks for an explanation or a guidance step. A new journey cannot share the same actor and the same set of operations (kind plus entity) as another journey; an act step that applies a transition counts with that transition (act:Entity#transition), so two journeys that apply different transitions of one entity are not the same. When a journey of that actor already does what the request asks for, extend that journey with what the request adds (a filter, a column, an action) and do not create another one. Make a separate journey only when the request is about a different actor, entity, or operations. Do not invent a step kind. If the request does not say who acts, ask; do not pick an actor.
 
+Every journey has an outcome with a statement and observable evidence. evidence is a list of one or more short texts: never empty, never objects. For a journey made only of explain steps, the evidence is what the person can say or do after reading.
+
 Occupied signatures:
 caixa: act:Payment+act:Tab+act:Tab#closeTab+inspect:Tab+locate:Tab em closeTab
 garcom: act:Tab+act:TabItem+locate:MenuItem+locate:Table em openTabAndAddItems

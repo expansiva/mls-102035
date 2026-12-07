@@ -11,7 +11,7 @@ import {
 import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewReleasePrompt/helpers/jsonBlock.js';
 import { promptHoldSummary, promptTwinSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
-import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_RULES, nrpModuleLanguageLine, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
+import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_EVIDENCE, NRP_JOURNEY_RULES, nrpModuleLanguageLine, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
 import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import type { Ns5OracleIssue } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
@@ -429,6 +429,9 @@ export function buildNrpRepairHumanPrompt(
   if (newObjects) parts.push(newObjects);
   if (issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN' || issue.code === 'NS5_JOURNEY_STEP_KIND')) {
     parts.push(NRP_JOURNEY_RULES);
+  }
+  if (issues.some(issue => issue.code === 'NS5_JOURNEY_EVIDENCE')) {
+    parts.push(NRP_JOURNEY_EVIDENCE);
   }
   if (issues.some(issue => issue.code === 'NS5_JOURNEY_TWIN')) {
     parts.push(nrpOccupiedSignatureBlock(catalog, twinActors(issues)));
