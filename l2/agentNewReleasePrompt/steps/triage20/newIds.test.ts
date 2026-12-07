@@ -118,6 +118,13 @@ void test('the triage tool asks for newIds, every entry with id, kind and owner 
   assert.match(NRP_TRIAGE_SYSTEM_PROMPT, /newIds lists every id the change creates that another edit will need to cite/);
 });
 
+void test('every id the triage creates is written in English, whatever the language of the request', () => {
+  assert.match(
+    NRP_TRIAGE_SYSTEM_PROMPT,
+    /Every id the change creates \(in targets and in newIds\) is written in English, whatever the language of the request: lowerCamel, UpperCamel for an entity\./u,
+  );
+});
+
 void test('the triage keeps the new ids it was given, in order', () => {
   const triage = normalizeNrpTriage({ ...(payloads.rulesAndOntology as object), newIds: created });
   assert.deepEqual(triage.newIds, created);
