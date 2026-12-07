@@ -118,11 +118,12 @@ void test('the triage tool asks for newIds, every entry with id, kind and owner 
   assert.match(NRP_TRIAGE_SYSTEM_PROMPT, /newIds lists every id the change creates that another edit will need to cite/);
 });
 
-void test('every id the triage creates is written in English, whatever the language of the request', () => {
+void test('every id the triage creates follows the ids of the same kind in the index, whatever the language of the request', () => {
   assert.match(
     NRP_TRIAGE_SYSTEM_PROMPT,
-    /Every id the change creates \(in targets and in newIds\) is written in English, whatever the language of the request: lowerCamel, UpperCamel for an entity\./u,
+    /Every id the change creates \(in targets and in newIds\) is named the way the ids of the same kind in the index are named, in their language, whatever the language of the request: lowerCamel, UpperCamel for an entity\. When the index has no id of that kind, follow the other ids of the index\./u,
   );
+  assert.equal(/written in English/u.test(NRP_TRIAGE_SYSTEM_PROMPT), false);
 });
 
 void test('the triage keeps the new ids it was given, in order', () => {
