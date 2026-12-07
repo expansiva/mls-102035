@@ -12,7 +12,7 @@ import {
   type IntegrationFitConsumer, type IntegrationFitModule, type IntegrationFitNeed, type IntegrationFitReport,
 } from '/_102035_/l2/solution/integrationFit.js';
 import { readIntegrationFitFixedValues } from '/_102035_/l2/solution/integrationFitFixedValues.js';
-import { readIntegrationFitPrevious } from '/_102035_/l2/solution/integrationFitRun.js';
+import { integrationFitPreviousInput } from '/_102035_/l2/solution/integrationFitRun.js';
 import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import type { Ns5IntegrationArtifact, Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
 import { siblingsFromRegistry } from '/_102035_/l2/newRelease/integrationRequests.js';
@@ -156,14 +156,14 @@ export async function readIntegrationFitView(input: {
 
   const [siblings, previous, stored] = await Promise.all([
     readPromotedSiblings(project, moduleName),
-    readIntegrationFitPrevious([canonicalIntegrationFitFileForProject(project, moduleName)]),
+    readJson<Partial<IntegrationFitReport>>(canonicalIntegrationFitFileForProject(project, moduleName)),
     readJson<IntegrationFitUiRecord>(integrationFitUiFileForProject(project, moduleName)),
   ]);
   const record = stored?.schemaVersion === INTEGRATION_FIT_UI_SCHEMA_VERSION && stored.rows ? stored : null;
   const entities = sources.entities.flatMap(item => item.value ? [item.value] : []);
   const fixedValues = await readIntegrationFitFixedValues([moduleName, ...Object.keys(siblings)], project);
   const report = checkIntegrationFit({
-    moduleName, module: { integration, entities }, siblings, previous: previous ?? undefined, fixedValues,
+    moduleName, module: { integration, entities }, siblings, ...integrationFitPreviousInput(previous), fixedValues,
     catalogConnectionIds: ns5ConnectionCatalogs().map(catalog => catalog.connectionId),
   });
 

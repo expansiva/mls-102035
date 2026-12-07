@@ -213,6 +213,30 @@ test('the reader combines the visible consumer, promoted producer, click record 
   assert.doesNotMatch(source, /\b(?:writeJson|prepareL4Change|readNs5Overlay)\b/);
 });
 
+test('the view reports unavailable plugins and preserves a canonical decline when reread', async t => {
+  const { store } = withStorage(t);
+  const { integration } = fitModule('controleEstoque');
+  const plugin = { pluginId: 'stripe', description: 'Handles payments.', usedBy: ['checkout.pay'] };
+  const sources: Pick<NewReleaseOverlaySources, 'integration' | 'entities'> = {
+    integration: { path: 'integration.defs.ts', source: 'asis', value: { ...integration, plugins: [plugin] } },
+    entities: [],
+  };
+  const read = () => readIntegrationFitView({ project, moduleName: 'controleEstoque', sources });
+  const initial = await read();
+  assert.ok(initial);
+  const row = { pluginId: plugin.pluginId, usedBy: plugin.usedBy, status: 'unavailable', state: 'open' };
+  assert.deepEqual(initial.report.plugins, [row]);
+
+  const declined = { ...row, state: 'declined' };
+  store('controleEstoque/pipeline/integrationFit.json', { ...initial.report, plugins: [declined] });
+  assert.deepEqual((await read())?.report.plugins, [declined]);
+
+  sources.integration.value = { ...integration, plugins: [] };
+  const withoutPlugin = await read();
+  assert.ok(withoutPlugin);
+  assert.equal(withoutPlugin.report.plugins, undefined);
+});
+
 test('the selected project supplies the registry, promoted L4, canonical state, click record and draft', async t => {
   const { store, reads } = withStorage(t);
   const selected = project + 1;
