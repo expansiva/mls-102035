@@ -30,6 +30,15 @@ export function integrationFitWarnings(fit: IntegrationFitReport): Ns5OracleIssu
       });
     }
   }
+  for (const plugin of fit.plugins || []) {
+    if (plugin.status !== 'unavailable' || plugin.state === 'declined') continue;
+    warnings.push({
+      checkId: 'I11',
+      code: NS5_FINALIZE_INTEGRATION_FIT,
+      path: `integration.plugins.${plugin.pluginId}`,
+      message: `${plugin.pluginId}: unavailable.`,
+    });
+  }
   return warnings;
 }
 
@@ -50,5 +59,5 @@ export function withIntegrationFitWarnings(report: Ns5FinalizeReport, fit: Integ
  */
 export function shouldWriteIntegrationFit(fit: IntegrationFitReport, previous: readonly IntegrationFitPrevious[] | null): boolean {
   if (previous) return true;
-  return fit.asConsumer.length > 0 || fit.asProducer.some(row => row.consumers.length > 0);
+  return fit.asConsumer.length > 0 || fit.asProducer.some(row => row.consumers.length > 0) || (fit.plugins?.length ?? 0) > 0;
 }

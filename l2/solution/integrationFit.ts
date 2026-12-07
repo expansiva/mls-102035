@@ -17,11 +17,13 @@
 import {
   ns5ArrivalEffects,
 } from '/_102035_/l2/solution/arrivalEffects.js';
+import { isNs5PluginImplemented } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import { resolvableFieldPaths } from '/_102035_/l2/solution/ontologyPaths.js';
 import {
   isNs5OntologyEntityV3,
   type Ns5IntegrationArtifact,
   type Ns5IntegrationItem,
+  type Ns5IntegrationPlugin,
   type Ns5OntologyAnyEntity,
   type Ns5OntologyFieldsV3,
 } from '/_102035_/l2/solution/types.js';
@@ -72,11 +74,25 @@ export interface IntegrationFitProducerRow {
   consumers: Array<{ moduleName: string; inboundId: string; unmet: string[] }>;
 }
 
+/** `ok`: the platform implements the plugin. `unavailable`: the module asks for one it does not. */
+export type IntegrationFitPluginStatus = 'ok' | 'unavailable';
+
+/** One plugin the module declares. Absent from the report when the module declares none. */
+export interface IntegrationFitPlugin {
+  pluginId: string;
+  usedBy: string[];
+  status: IntegrationFitPluginStatus;
+  /** `ok` when the platform has it. `declined` is "continue without it", kept like an arrival. Otherwise `open`. */
+  state: IntegrationFitState;
+}
+
 export interface IntegrationFitReport {
   schemaVersion: typeof INTEGRATION_FIT_SCHEMA_VERSION;
   moduleName: string;
   asConsumer: IntegrationFitConsumer[];
   asProducer: IntegrationFitProducerRow[];
+  /** Omitted when the module declares no plugin, so a report without one stays as it is today. */
+  plugins?: IntegrationFitPlugin[];
 }
 
 /** What the check reads of one module: its integration artifact and its ontology entities. */
@@ -101,6 +117,13 @@ export interface IntegrationFitInput {
   catalogConnectionIds?: readonly string[];
   /** `asConsumer` of the report written before, to keep `confirmed` and `declined` by `key`. */
   previous?: readonly IntegrationFitPrevious[];
+  /** `plugins` of the report written before, to keep a `declined` plugin while it stays unavailable. */
+  previousPlugins?: readonly IntegrationFitPlugin[];
+  /**
+   * Whether the platform implements a plugin. Defaults to the catalog reader.
+   * A test passes its own so one plugin can be implemented without editing the catalog.
+   */
+  isPluginImplemented?: (pluginId: string) => boolean;
   /**
    * Values the consumer already fills, by arrival id and by field, for this module and for siblings.
    * Absent: the report is the one written before this input existed.
@@ -357,14 +380,41 @@ function producerRows(input: IntegrationFitInput): IntegrationFitProducerRow[] {
  * The integration fit of `input.moduleName`. Deterministic: no clock, rows by `key` / `outboundId`, needs by `field`.
  * `previous` keeps a `confirmed` or `declined` state by `key` while the set of pending needs is the same.
  */
+function pluginRows(
+  declared: readonly Ns5IntegrationPlugin[] | undefined,
+  implemented: (pluginId: string) => boolean,
+  previous: readonly IntegrationFitPlugin[] | undefined,
+): IntegrationFitPlugin[] {
+  const before = new Map((previous || []).map(row => [row.pluginId, row] as const));
+  return (declared || [])
+    .filter(plugin => plugin.pluginId)
+    .map((plugin): IntegrationFitPlugin => {
+      const status: IntegrationFitPluginStatus = implemented(plugin.pluginId) ? 'ok' : 'unavailable';
+      const prior = before.get(plugin.pluginId);
+      const state: IntegrationFitState = status === 'ok'
+        ? 'ok'
+        : prior?.state === 'declined' && prior.status === 'unavailable'
+          ? 'declined'
+          : 'open';
+      return { pluginId: plugin.pluginId, usedBy: [...plugin.usedBy], status, state };
+    })
+    .sort((a, b) => byText(a.pluginId, b.pluginId));
+}
+
 export function checkIntegrationFit(input: IntegrationFitInput): IntegrationFitReport {
   const previous = new Map((input.previous || []).map(row => [row.key, row] as const));
   const asConsumer = [...consumerRows(input, previous), ...noSystemRows(input, previous)]
     .sort((a, b) => byText(a.key, b.key));
+  const plugins = pluginRows(
+    input.module.integration.plugins,
+    input.isPluginImplemented ?? isNs5PluginImplemented,
+    input.previousPlugins,
+  );
   return {
     schemaVersion: INTEGRATION_FIT_SCHEMA_VERSION,
     moduleName: input.moduleName,
     asConsumer,
     asProducer: producerRows(input),
+    ...(plugins.length ? { plugins } : {}),
   };
 }

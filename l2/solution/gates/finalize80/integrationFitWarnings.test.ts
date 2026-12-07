@@ -78,8 +78,10 @@ void test('one warning per need that is not ok, never an error, and the status d
     const pending = own.asConsumer.flatMap(row => row.needs.filter(need => need.status !== 'ok').map(need => `${row.key} ${need.field}: ${need.status}.`));
     assert.ok(pending.length > 0, name);
     const extra = integrationFitWarnings(own);
-    assert.deepEqual(extra.map(issue => issue.message), pending);
-    assert.ok(extra.every(issue => issue.code === NS5_FINALIZE_INTEGRATION_FIT && issue.checkId === 'I11' && issue.path.startsWith('integration.inbound.')));
+    const arrivals = extra.filter(issue => issue.path.startsWith('integration.inbound.'));
+    assert.deepEqual(arrivals.map(issue => issue.message), pending);
+    assert.ok(arrivals.every(issue => issue.code === NS5_FINALIZE_INTEGRATION_FIT && issue.checkId === 'I11'));
+    assert.ok(extra.every(issue => issue.code === NS5_FINALIZE_INTEGRATION_FIT && issue.checkId === 'I11'));
 
     const merged = withIntegrationFitWarnings(report, own);
     assert.equal(merged.finalStatus, report.finalStatus);

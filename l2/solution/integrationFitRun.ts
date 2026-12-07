@@ -58,13 +58,33 @@ async function readSiblingModule(moduleName: string): Promise<IntegrationFitModu
   }
 }
 
-/** `asConsumer` of the first report that exists, to keep `confirmed` and `declined`; null when none was written before. */
-export async function readIntegrationFitPrevious(files: readonly Ns5FileInfo[]): Promise<IntegrationFitPrevious[] | null> {
+async function readStoredFit(files: readonly Ns5FileInfo[]): Promise<Partial<IntegrationFitReport> | null> {
   for (const file of files) {
     const before = await readJson<Partial<IntegrationFitReport>>(file);
-    if (before && Array.isArray(before.asConsumer)) return before.asConsumer;
+    if (before && Array.isArray(before.asConsumer)) return before;
   }
   return null;
+}
+
+/**
+ * What the next check keeps from a report already written: arrival decisions, and plugin decisions from the same file.
+ * Empty when the file is not a fit report.
+ */
+export function integrationFitPreviousInput(stored: Partial<IntegrationFitReport> | null): {
+  previous?: IntegrationFitPrevious[];
+  previousPlugins?: IntegrationFitReport['plugins'];
+} {
+  if (!stored || !Array.isArray(stored.asConsumer)) return {};
+  return {
+    previous: stored.asConsumer,
+    ...(Array.isArray(stored.plugins) && stored.plugins.length ? { previousPlugins: stored.plugins } : {}),
+  };
+}
+
+/** `asConsumer` of the first report that exists, to keep `confirmed` and `declined`; null when none was written before. */
+export async function readIntegrationFitPrevious(files: readonly Ns5FileInfo[]): Promise<IntegrationFitPrevious[] | null> {
+  const stored = await readStoredFit(files);
+  return stored?.asConsumer ?? null;
 }
 
 export interface IntegrationFitRun {
@@ -85,13 +105,15 @@ export async function runIntegrationFit(input: {
 }): Promise<IntegrationFitRun | null> {
   try {
     const siblings = await readIntegrationFitSiblings(input.siblings);
-    const previous = await readIntegrationFitPrevious(input.previousFiles);
+    const stored = await readStoredFit(input.previousFiles);
+    const carried = integrationFitPreviousInput(stored);
+    const previous = stored ? (stored.asConsumer ?? null) : null;
     const fit = checkIntegrationFit({
       moduleName: input.moduleName,
       module: input.module,
       siblings,
       catalogConnectionIds: ns5ConnectionCatalogs().map(catalog => catalog.connectionId),
-      ...(previous ? { previous } : {}),
+      ...carried,
     });
     return { fit, previous };
   } catch (error) {
