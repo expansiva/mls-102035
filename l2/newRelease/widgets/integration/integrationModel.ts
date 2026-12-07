@@ -11,7 +11,7 @@ import type {
 } from '../../../solution/types.js';
 import type { NewReleaseValidationIssue } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { canonicalIntegrationFitFileForProject, readJson, writeJson } from '/_102035_/l2/solution/fs.js';
-import type { IntegrationFitReport } from '/_102035_/l2/solution/integrationFit.js';
+import type { IntegrationFitPlugin, IntegrationFitReport } from '/_102035_/l2/solution/integrationFit.js';
 import {
   INTEGRATION_FIT_UI_SCHEMA_VERSION,
   integrationFitUiFileForProject,
@@ -19,8 +19,11 @@ import {
   type IntegrationFitUiRecord,
 } from '/_102035_/l2/newRelease/integrationFitView.js';
 
-export function integrationFitNeedsAttention(rows: readonly IntegrationFitRowView[]): boolean {
-  return rows.some(row => row.state === 'needsAdjust' || row.state === 'remap');
+export function integrationFitNeedsAttention(
+  rows: readonly IntegrationFitRowView[], plugins: readonly IntegrationFitPlugin[] = [],
+): boolean {
+  return rows.some(row => row.state === 'needsAdjust' || row.state === 'remap')
+    || plugins.some(plugin => plugin.status === 'unavailable' && plugin.state === 'open');
 }
 
 export function groupIntegrationAdjustments(rows: readonly IntegrationFitRowView[]): IntegrationFitRowView[][] {
@@ -54,6 +57,16 @@ export async function saveIntegrationFitDecision(
   const file = canonicalIntegrationFitFileForProject(project, report.moduleName);
   const asConsumer = report.asConsumer.map(row => row.key === key ? { ...row, state } : row);
   await writeJson(file, { ...report, asConsumer } satisfies IntegrationFitReport);
+}
+
+export async function saveIntegrationFitPluginDecision(
+  project: number, report: IntegrationFitReport, pluginId: string, state: 'declined' | 'open',
+): Promise<void> {
+  if (!report.plugins?.some(plugin => plugin.pluginId === pluginId && plugin.status === 'unavailable')) return;
+  const file = canonicalIntegrationFitFileForProject(project, report.moduleName);
+  const plugins = report.plugins.map(plugin => plugin.pluginId === pluginId && plugin.status === 'unavailable'
+    ? { ...plugin, state } : plugin);
+  await writeJson(file, { ...report, plugins } satisfies IntegrationFitReport);
 }
 
 export type IntegrationSchemaKind = 'v1' | 'v2' | 'unknown';

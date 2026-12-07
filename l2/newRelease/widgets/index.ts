@@ -873,7 +873,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
       <nav class="nr-index__tabs" role="tablist" aria-label=${this.t('a11y.tabs')} @keydown=${this.onTabKeydown}>
         ${TABS.map(tab => {
           const label = this.t(`tab.${tab}`);
-          const needsAttention = tab === 'integration' && integrationFitNeedsAttention(this.integrationFit?.rows ?? []);
+          const needsAttention = tab === 'integration' && integrationFitNeedsAttention(
+            this.integrationFit?.rows ?? [], this.integrationFit?.report.plugins,
+          );
           return html`
             <button
               id=${`nr-tab-${tab}`}

@@ -23,6 +23,7 @@ import {
   requestExportName,
   recordIntegrationFitClick,
   saveIntegrationFitDecision,
+  saveIntegrationFitPluginDecision,
 } from './integrationModel.js';
 
 const pendingField = {
@@ -107,6 +108,7 @@ test('continues without adjustment and undoes it for every field of the event in
       { ...event, key: 'orders.other', state: 'confirmed', needs: [...event.needs] },
     ],
     asProducer: [{ outboundId: 'settled', consumers: [] }],
+    plugins: [{ pluginId: 'stripe', usedBy: ['checkout.pay'], status: 'unavailable', state: 'declined' }],
   };
   const path = '102048:l4/billing/pipeline/integrationFit.json';
   await saveIntegrationFitDecision(102048, report, event.key, 'declined');
@@ -117,6 +119,39 @@ test('continues without adjustment and undoes it for every field of the event in
   });
   await saveIntegrationFitDecision(102048, declined, event.key, 'open');
   assert.deepEqual(JSON.parse(contents.get(path)!), report);
+});
+
+test('changes only the unavailable plugin decision in the canonical report and updates attention', async t => {
+  const contents = mockFitStorage(t);
+  const report: IntegrationFitReport = {
+    schemaVersion: INTEGRATION_FIT_SCHEMA_VERSION, moduleName: 'billing',
+    asConsumer: [{ key: 'stripe', inboundId: 'paymentReceived', from: 'orders', event: 'paid',
+      producer: 'present', state: 'declined', needs: [] }],
+    asProducer: [{ outboundId: 'settled', consumers: [] }],
+    plugins: [
+      { pluginId: 'stripe', usedBy: ['checkout.pay'], status: 'unavailable', state: 'open' },
+      { pluginId: 'mail', usedBy: ['checkout.notify'], status: 'ok', state: 'ok' },
+    ],
+  };
+  const path = '102048:l4/billing/pipeline/integrationFit.json';
+  assert.equal(integrationFitNeedsAttention([], report.plugins), true);
+  await saveIntegrationFitPluginDecision(102048, report, 'mail', 'declined');
+  await saveIntegrationFitPluginDecision(102048, report, 'missing', 'declined');
+  assert.equal(contents.size, 0);
+
+  await saveIntegrationFitPluginDecision(102048, report, 'stripe', 'declined');
+  assert.deepEqual([...contents.keys()], [path]);
+  const declined: IntegrationFitReport = JSON.parse(contents.get(path)!);
+  assert.deepEqual(declined, {
+    ...report, plugins: [{ ...report.plugins![0], state: 'declined' }, report.plugins![1]],
+  });
+  assert.equal(integrationFitNeedsAttention([], declined.plugins), false);
+  assert.equal(integrationFitNeedsAttention([pendingField], declined.plugins), true);
+
+  await saveIntegrationFitPluginDecision(102048, declined, 'stripe', 'open');
+  const reopened: IntegrationFitReport = JSON.parse(contents.get(path)!);
+  assert.deepEqual(reopened, report);
+  assert.equal(integrationFitNeedsAttention([], reopened.plugins), true);
 });
 
 test('translates the adjustment actions and states in both supported languages', async () => {
