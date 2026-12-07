@@ -11,6 +11,7 @@ import {
   checkIntegrationFit, publishedRecordOf,
   type IntegrationFitConsumer, type IntegrationFitModule, type IntegrationFitNeed, type IntegrationFitReport,
 } from '/_102035_/l2/solution/integrationFit.js';
+import { readIntegrationFitFixedValues } from '/_102035_/l2/solution/integrationFitFixedValues.js';
 import { readIntegrationFitPrevious } from '/_102035_/l2/solution/integrationFitRun.js';
 import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import type { Ns5IntegrationArtifact, Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
@@ -37,6 +38,7 @@ export type IntegrationFitRowView = {
   offerHash: string;
 } & (
   | { state: 'ok' }
+  | { state: 'fixedValue'; value: string }
   | { state: 'declined'; action: { kind: 'undo' } }
   | { state: 'targetBusy'; target: string }
   | { state: 'remap'; action: { kind: 'remap'; request: string } }
@@ -93,7 +95,8 @@ export function integrationFitRowView(
   const id = `${key}|${field}`;
   const base = { id, key, inboundId, producer, event, field, from, offerHash: facts.offerHash };
 
-  if (status === 'ok' || status === 'fixedValue') return { ...base, state: 'ok' };
+  if (status === 'ok') return { ...base, state: 'ok' };
+  if (status === 'fixedValue') return { ...base, state: 'fixedValue', value: need.value ?? '' };
   if (consumer.state === 'declined' || consumer.state === 'confirmed') {
     return { ...base, state: 'declined', action: { kind: 'undo' } };
   }
@@ -158,8 +161,9 @@ export async function readIntegrationFitView(input: {
   ]);
   const record = stored?.schemaVersion === INTEGRATION_FIT_UI_SCHEMA_VERSION && stored.rows ? stored : null;
   const entities = sources.entities.flatMap(item => item.value ? [item.value] : []);
+  const fixedValues = await readIntegrationFitFixedValues([moduleName, ...Object.keys(siblings)], project);
   const report = checkIntegrationFit({
-    moduleName, module: { integration, entities }, siblings, previous: previous ?? undefined,
+    moduleName, module: { integration, entities }, siblings, previous: previous ?? undefined, fixedValues,
     catalogConnectionIds: ns5ConnectionCatalogs().map(catalog => catalog.connectionId),
   });
 

@@ -37,6 +37,15 @@ test('ok wins over the canonical state, target draft and changed offer', () => {
   assert.equal('action' in row, false);
 });
 
+test('a fixed value wins over a producer draft and a changed offer after a click', () => {
+  const row = integrationFitRowView(consumer, { field: need.field, from: '', status: 'fixedValue', value: 'internal' }, {
+    offerHash: 'new', record: clickRecord('old'), busyTargets: new Set(['compras']), language: 'en',
+  });
+  assert.equal(row.state, 'fixedValue');
+  assert.equal(row.value, 'internal');
+  assert.equal('action' in row, false);
+});
+
 test('declined and confirmed take precedence over the target draft and changed offer', () => {
   for (const state of ['declined', 'confirmed'] as const) {
     const row = integrationFitRowView({ ...consumer, state }, need, {
@@ -123,10 +132,10 @@ function withStorage(t: TestContext) {
   const before = globals.mls;
   globals.mls = { actualProject: project, stor: { files, getKeyToFile: key, localStor: { setContent, insertFile } } };
   t.after(() => { globals.mls = before; });
-  function store(path: string, value: unknown, status = 'unchanged', fileProject = project) {
+  function store(path: string, value: unknown, status = 'unchanged', fileProject = project, level = 4) {
     const slash = path.lastIndexOf('/');
     const dot = path.indexOf('.', slash);
-    const info = { project: fileProject, level: 4, folder: path.slice(0, slash), shortName: path.slice(slash + 1, dot), extension: path.slice(dot) };
+    const info = { project: fileProject, level, folder: path.slice(0, slash), shortName: path.slice(slash + 1, dot), extension: path.slice(dot) };
     const source = typeof value === 'string' ? value : info.extension === '.json' ? JSON.stringify(value) : `export const data = ${JSON.stringify(value)};`;
     files[key(info)] = { ...info, status, getContent: async () => {
       reads.push(info);
@@ -216,6 +225,7 @@ test('the selected project supplies the registry, promoted L4, canonical state, 
   const registry = { modules: [{ moduleName: 'compras', roles: [] }] };
   const uiPath = 'controleEstoque/pipeline/integrationFitUi.json';
   const reportPath = 'controleEstoque/pipeline/integrationFit.json';
+  const l1ReportPath = 'controleEstoque/pipeline/agentDefsL1/report.json';
   for (const fileProject of [project, selected]) {
     store('organization/registry.defs.ts', registry, 'unchanged', fileProject);
     store('compras/integration.defs.ts', producer.integration, 'unchanged', fileProject);
@@ -234,6 +244,9 @@ test('the selected project supplies the registry, promoted L4, canonical state, 
     ...activeView.report, asConsumer: activeView.report.asConsumer.map(row => ({ ...row, state: 'declined' })),
   };
   store(reportPath, declinedReport);
+  store(l1ReportPath, {
+    arrivalValues: [{ consumes: consumer.key, field: need.field, value: 'other project' }],
+  }, 'unchanged', project, 1);
 
   const readSelected = async () => {
     reads.length = 0;
@@ -257,4 +270,12 @@ test('the selected project supplies the registry, promoted L4, canonical state, 
   assert.equal((await readSelected()).state, 'targetBusy');
   store(reportPath, declinedReport, 'unchanged', selected);
   assert.equal((await readSelected()).state, 'declined');
+
+  store(l1ReportPath, {
+    arrivalValues: [{ consumes: consumer.key, field: need.field, value: 'selected project' }],
+  }, 'unchanged', selected, 1);
+  const fixed = await readSelected();
+  assert.equal(fixed.state, 'fixedValue');
+  assert.equal(fixed.value, 'selected project');
+  assert.equal('action' in fixed, false);
 });

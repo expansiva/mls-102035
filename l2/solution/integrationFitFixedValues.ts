@@ -15,9 +15,9 @@ function currentProject(): number {
 }
 
 /** `l1/<module>/pipeline/agentDefsL1/report.json`. The L4 module root does not apply here. */
-export function l1DefsReportFile(moduleName: string): Ns5FileInfo {
+export function l1DefsReportFile(moduleName: string, project = currentProject()): Ns5FileInfo {
   return {
-    project: currentProject(),
+    project,
     level: 1,
     folder: `${normalizeModuleName(moduleName)}/pipeline/agentDefsL1`,
     shortName: 'report',
@@ -48,9 +48,9 @@ export function fixedValuesByConsumes(report: unknown): Record<string, Record<st
 }
 
 /** The fixed values of one module. Empty when the report cannot supply them. Never throws. */
-export async function readArrivalFixedValues(moduleName: string): Promise<Record<string, Record<string, string>>> {
+export async function readArrivalFixedValues(moduleName: string, project?: number): Promise<Record<string, Record<string, string>>> {
   try {
-    const file = l1DefsReportFile(moduleName);
+    const file = l1DefsReportFile(moduleName, project);
     const indexed = indexedFile(file);
     if (!indexed || indexed.status === 'deleted') return {};
     const report = await readJson<unknown>(file);
@@ -77,10 +77,11 @@ export async function readArrivalFixedValues(moduleName: string): Promise<Record
  */
 export async function readIntegrationFitFixedValues(
   moduleNames: readonly string[],
+  project?: number,
 ): Promise<Record<string, Record<string, Record<string, string>>>> {
   const out: Record<string, Record<string, Record<string, string>>> = {};
   for (const moduleName of moduleNames) {
-    const values = await readArrivalFixedValues(moduleName);
+    const values = await readArrivalFixedValues(moduleName, project);
     if (Object.keys(values).length > 0) out[moduleName] = values;
   }
   return out;
