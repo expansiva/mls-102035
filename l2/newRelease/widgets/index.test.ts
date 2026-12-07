@@ -122,6 +122,101 @@ test('Integration shows the localized I11 deferred note only for its coverage re
   assert.equal(templateText(integration.renderFitAdjustments()), '');
 });
 
+test('Integration expands declared plugins and saves the unavailable plugin decision', async t => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const { NS5_INTEGRATION_SCHEMA_VERSION } = await import('../../solution/types.ts');
+  const { INTEGRATION_FIT_SCHEMA_VERSION } = await import('../../solution/integrationFit.ts');
+  const { NewReleaseIntegration102035 } = await import('./integration/integration.ts');
+  const integration = new NewReleaseIntegration102035() as unknown as Record<string, any>;
+  integration.project = 102048;
+  integration.moduleName = 'billing';
+  Object.defineProperty(integration, 'isConnected', { value: true });
+  const value = {
+    schemaVersion: NS5_INTEGRATION_SCHEMA_VERSION, moduleName: 'billing', inbound: [], outbound: [],
+    plugins: [] as { pluginId: string; description: string; usedBy: string[] }[],
+  };
+  integration.data = {
+    artifacts: {
+      integration: { value },
+      journeys: [{ value: { journeyId: 'checkout', business: { steps: [{ stepId: 'pay', title: 'Pay invoice' }] } } }],
+      workflows: { value: { processes: [{ processId: 'billing', tasks: [{ taskId: 'charge', description: 'Charge saved card' }] }] } },
+    },
+    validation: { coverage: { oracle: {} } },
+  };
+  const usedBy = ['checkout.pay', 'billing.charge', 'checkout.unresolved'];
+  integration.fit = { rows: [], report: {
+    schemaVersion: INTEGRATION_FIT_SCHEMA_VERSION, moduleName: 'billing', asConsumer: [], asProducer: [],
+    plugins: [{ pluginId: 'stripe', status: 'unavailable', state: 'open', usedBy },
+      { pluginId: 'mail', status: 'ok', state: 'ok', usedBy: [] }],
+  } };
+  assert.doesNotMatch(templateText(integration.render()), /nr-integration__plugins/);
+  value.plugins.push({ pluginId: 'stripe', description: 'Collect payments', usedBy },
+    { pluginId: 'mail', description: 'Send confirmations', usedBy: [] });
+
+  function button(value: any, label: string): { click: () => unknown; disabled: boolean } | undefined {
+    if (Array.isArray(value)) {
+      for (const child of value) {
+        const result = button(child, label);
+        if (result) return result;
+      }
+    } else if (value?.strings) {
+      const { strings, values } = value;
+      const event = strings.findIndex((text: string) => text.endsWith('@click='));
+      const disable = strings.findIndex((text: string) => text.endsWith('?disabled='));
+      if (event >= 0 && values[event + 1] === label) {
+        return { click: values[event], disabled: disable >= 0 && values[disable] };
+      }
+      return button(values, label);
+    }
+  }
+
+  for (const [language, unavailable, ok, action, effect] of [
+    ['en', 'Unavailable on the platform', 'Available', 'Continue without adjustment', 'is refused and returns a reason'],
+    ['pt', 'Não disponível na plataforma', 'Disponível', 'Seguir sem ajuste', 'será recusada com um motivo'],
+  ] as const) {
+    integration.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
+    const view = integration.render();
+    assert.match(templateText(view), /nr-integration__plugins/);
+    assert.match(templateText(view), new RegExp(unavailable));
+    assert.match(templateText(view), new RegExp(ok));
+    assert.doesNotMatch(templateText(view), /Collect payments|Make adjustment|Fazer ajuste|Update the mapping|Atualizar o mapeamento/);
+    assert.ok(button(view, action));
+    button(view, 'stripe')!.click();
+    const details = integration.render();
+    assert.match(templateText(details), /Collect payments/);
+    assert.match(templateText(details), /Pay invoice/);
+    assert.match(templateText(details), /Charge saved card/);
+    assert.match(templateText(details), /checkout\.unresolved/);
+    assert.match(templateText(details), new RegExp(effect));
+    button(details, 'stripe')!.click();
+  }
+
+  const globals = globalThis as { mls?: unknown };
+  const original = globals.mls;
+  let saved: string | undefined;
+  const reportPath = '102048:l4/billing/pipeline/integrationFit.json';
+  globals.mls = { stor: {
+    files: { [reportPath]: {} },
+    getKeyToFile: (file: { project: number; level: number; folder: string; shortName: string; extension: string }) =>
+      `${file.project}:l${file.level}/${file.folder}/${file.shortName}${file.extension}`,
+    localStor: { setContent: async (_file: unknown, value: { content: string }) => { saved = value.content; } },
+  } };
+  t.after(() => { globals.mls = original; });
+  integration.refreshFit = async () => { integration.fit.report = JSON.parse(saved!); };
+  integration.implementationActive = true;
+  const blocked = button(integration.render(), 'Seguir sem ajuste')!;
+  assert.equal(blocked.disabled, true);
+  await blocked.click();
+  assert.equal(saved, undefined);
+  integration.implementationActive = false;
+  await button(integration.render(), 'Seguir sem ajuste')!.click();
+  assert.equal(integration.fit.report.plugins[0].state, 'declined');
+  assert.match(templateText(integration.render()), /Seguindo sem ajuste/);
+  await button(integration.render(), 'Desfazer')!.click();
+  assert.equal(integration.fit.report.plugins[0].state, 'open');
+  assert.match(templateText(integration.render()), /Não disponível na plataforma/);
+});
+
 test('confirmed snapshot keeps graph and text navigation but hides prompt and discard', () => {
   const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
   index.project = 102047;

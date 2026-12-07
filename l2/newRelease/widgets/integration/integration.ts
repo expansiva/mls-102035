@@ -47,6 +47,7 @@ import {
   patchServeConnectionEntityEffects,
   recordIntegrationFitClick,
   saveIntegrationFitDecision,
+  saveIntegrationFitPluginDecision,
   type IntegrationPluginView,
 } from '/_102035_/l2/newRelease/widgets/integration/integrationModel.js';
 
@@ -75,6 +76,7 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
   @property({ attribute: false }) refreshFit?: () => Promise<void>;
 
   @state() private selected = '';
+  @state() private expandedPlugin = '';
   @state() private saving = false;
   private snapshot = '';
   @state() private draft: Ns5IntegrationArtifact | null = null;
@@ -91,7 +93,7 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
   updated(changed: PropertyValues) {
     if (changed.has('project') || changed.has('moduleName')) void this.loadWorkspace();
     if (changed.has('project') || changed.has('moduleName') || changed.has('version')) this.fitWriteError = false;
-    if (changed.has('data') || changed.has('version') || changed.has('moduleName') || changed.has('project')) { this.cancelEdit(); this.selected = ''; }
+    if (changed.has('data') || changed.has('version') || changed.has('moduleName') || changed.has('project')) { this.cancelEdit(); this.selected = ''; this.expandedPlugin = ''; }
     if (changed.has('data') || changed.has('selected') || changed.has('mode') || changed.has('t')) this.present();
   }
 
@@ -262,10 +264,15 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
   }
 
   private transitionOptions() { return this.entities().flatMap(entity => ['create', ...ns5OntologyEntityView(entity).transitions.map(transition => transition.transitionId)].map(transition => `${entity.entityId}.${transition}`)); }
-  private usedByOptions() {
-    const journeys = this.journeys().flatMap(journey => journey.business.steps.map(step => `${journey.journeyId}.${step.stepId}`));
-    const processes = this.workflows()?.processes.flatMap(process => process.tasks.map(task => `${process.processId}.${task.taskId}`)) || [];
-    return [...journeys, ...processes];
+  private usedByLabels() {
+    const labels = new Map<string, string>();
+    for (const journey of this.journeys()) {
+      for (const step of journey.business.steps) labels.set(`${journey.journeyId}.${step.stepId}`, step.title);
+    }
+    for (const process of this.workflows()?.processes ?? []) {
+      for (const task of process.tasks) labels.set(`${process.processId}.${task.taskId}`, task.description);
+    }
+    return labels;
   }
 
   private siblingsForGate(): Ns5SiblingModule[] { return this.workspace.siblings; }
@@ -353,14 +360,47 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
     return html`<section class=${`nr-integration__lane lane-${lane}`}><header><span>${this.t(`integration.${lane}`)}</span><strong>${items.length}</strong></header><div>${items.map((item, index) => this.renderItem(item, lane, index))}${!items.length ? html`<p class="nr-integration__lane-empty">${this.t(`integration.${lane}Empty`)}</p>` : nothing}</div></section>`;
   }
 
+  private pluginFit(pluginId: string) { return this.fit?.report.plugins?.find(item => item.pluginId === pluginId); }
+
   private renderPlugin(plugin: IntegrationPluginView, index: number) {
     if (this.mode === 'edit' && this.draft) {
       const current = this.draft.plugins[index];
       if (!current) return nothing;
-      const options = [...new Set([...current.usedBy, ...this.usedByOptions()])];
+      const options = [...new Set([...current.usedBy, ...this.usedByLabels().keys()])];
       return html`<article class="nr-integration__plugin is-edit"><header><label>${this.t('integration.plugin')}<input readonly .value=${current.pluginId}></label></header><label>${this.t('integration.usedBy')}<select multiple @change=${(event: Event) => this.updatePlugin(index, {usedBy: [...(event.currentTarget as HTMLSelectElement).selectedOptions].map(option => option.value)})}>${options.map(value => html`<option value=${value} ?selected=${current.usedBy.includes(value)}>${value}</option>`)}</select></label><label>${this.t('integration.itemDescription')}<textarea .value=${current.description} @input=${(event: Event) => this.updatePlugin(index, {description: (event.currentTarget as HTMLTextAreaElement).value})}></textarea></label></article>`;
     }
-    return html`<article class="nr-integration__plugin"><button type="button" @click=${() => this.select(`plugins:${index}`)}>${plugin.pluginId}${changedDot(this.changedItem('plugins', plugin.pluginId), this.t)}</button><p>${plugin.description}</p>${(plugin.usedBy.length ? plugin.usedBy : plugin.legacyEntityRefs).map(value => html`<code>${value}</code>`)}</article>`;
+    const fit = this.pluginFit(plugin.pluginId);
+    const unavailable = fit?.status === 'unavailable';
+    const decision = unavailable ? (fit.state === 'declined' ? 'open' : 'declined') : null;
+    const status = fit?.state === 'declined' ? 'integration.fit.declined'
+      : fit ? `integration.fit.plugin.${fit.status}` : 'integration.notRecorded';
+    const expanded = this.expandedPlugin === plugin.pluginId;
+    return html`
+      <article class="nr-integration__plugin">
+        <button type="button" aria-expanded=${expanded} @click=${() => { this.expandedPlugin = expanded ? '' : plugin.pluginId; }}>
+          <strong>${plugin.pluginId}</strong>${changedDot(this.changedItem('plugins', plugin.pluginId), this.t)}
+          <span>${this.t(status)}</span>
+        </button>
+        ${expanded ? this.renderPluginDetails(plugin) : nothing}
+        ${decision ? html`<button type="button" ?disabled=${this.fitActionsDisabled} @click=${() => this.runPluginDecision(plugin.pluginId, decision)}>
+          ${this.t(`integration.fit.action.${decision}`)}
+        </button>` : nothing}
+      </article>
+    `;
+  }
+
+  private renderPluginDetails(plugin: IntegrationPluginView) {
+    const labels = this.usedByLabels();
+    return html`
+      <p>${plugin.description}</p>
+      ${plugin.usedBy.length ? html`
+        <section>
+          <strong>${this.t('integration.usedBy')}</strong>
+          <ul>${plugin.usedBy.map(id => html`<li>${labels.get(id) || html`<code>${id}</code>`}</li>`)}</ul>
+        </section>
+      ` : plugin.legacyEntityRefs.map(id => html`<code>${id}</code>`)}
+      ${this.pluginFit(plugin.pluginId)?.status === 'unavailable' ? html`<p>${this.t('integration.fit.plugin.unavailableEffect')}</p>` : nothing}
+    `;
   }
 
   private select(id: string) {
@@ -387,7 +427,7 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
     const presentation: NewReleaseTabPresentation = {
       detail: !!this.selected, back: () => this.back(), select: id => { if (id.includes(':')) this.select(id); },
       nodes: [
-        ...(['inbound', 'outbound', 'plugins'] as const).map(lane => ({id: lane, label: this.t(`integration.${lane}`), value: '', children: view[lane].map((item, index) => ({id: `${lane}:${index}`, label: 'pluginId' in item ? item.pluginId : item.id, value: '', searchText: `${'event' in item ? item.event || '' : ''} ${item.description}`, changed: this.changedItem(lane, 'pluginId' in item ? item.pluginId : item.id), children: []}))})),
+        ...(['inbound', 'outbound', 'plugins'] as const).filter(lane => lane !== 'plugins' || view.plugins.length).map(lane => ({id: lane, label: this.t(`integration.${lane}`), value: '', children: view[lane].map((item, index) => ({id: `${lane}:${index}`, label: 'pluginId' in item ? item.pluginId : item.id, value: '', searchText: `${'event' in item ? item.event || '' : ''} ${item.description}`, changed: this.changedItem(lane, 'pluginId' in item ? item.pluginId : item.id), children: []}))})),
         {id: 'systems', label: this.t('integration.externalSystems'), value: '', children: view.externalSystems.map(system => ({id: `system:${system.id}`, label: system.title || system.id, value: system.description, searchText: `${system.id} ${system.title} ${system.description}`, changed: this.changedSystem(system.id), children: [
           {id: `settings:${system.id}`, label: this.t('integration.settings'), value: '', children: system.settings.map(setting => ({id: `setting:${system.id}:${setting.id}`, label: setting.title || setting.id, value: '', searchText: setting.description, changed: this.changedSystem(system.id), children: []}))},
           {id: `operations:${system.id}`, label: this.t('integration.operations'), value: '', children: system.operations.map(operation => {
@@ -433,6 +473,23 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
       }
     } catch (error) {
       console.error('[newRelease] Integration adjustment could not be saved', error);
+      if (sameContext()) this.fitWriteError = true;
+    } finally {
+      this.savingFit = false;
+    }
+  }
+
+  private async runPluginDecision(pluginId: string, decision: 'declined' | 'open') {
+    if (this.fitActionsDisabled || !this.fit) return;
+    const { project, moduleName, version, fit } = this;
+    const sameContext = () => this.isConnected && this.project === project && this.moduleName === moduleName && this.version === version;
+    this.fitWriteError = false;
+    this.savingFit = true;
+    try {
+      await saveIntegrationFitPluginDecision(project, fit.report, pluginId, decision);
+      if (sameContext()) await this.refreshFit?.();
+    } catch (error) {
+      console.error('[newRelease] Integration plugin decision could not be saved', error);
       if (sameContext()) this.fitWriteError = true;
     } finally {
       this.savingFit = false;
@@ -500,9 +557,9 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
     return html`<section class="nr-integration">
       ${this.selected ? nothing : this.renderFitAdjustments()}
       ${this.selected ? html`<section class="nr-integration__detail"><header><h2>${detailSystem?.title || connection?.connectionId || plugin?.pluginId || item?.event || item?.id}</h2>${view.schema === 'v2' && this.mode === 'view' && !this.version.startsWith('release:') && (!connection || (connection.direction === 'serve' && Array.isArray(connection.entityEffects))) ? html`<button type="button" @click=${this.beginEdit}>${this.t('integration.edit')}</button>` : nothing}</header>
-        <fieldset ?disabled=${this.saving}>${item && (lane === 'inbound' || lane === 'outbound') ? (this.mode === 'edit' ? this.renderItem(item, lane, index) : this.renderItemDetail(item, lane)) : plugin ? this.renderPlugin(plugin, index) : detailSystem ? this.renderSystemDetail(detailSystem) : connection ? this.renderConnectionDetail(connection) : nothing}</fieldset>
+        <fieldset ?disabled=${this.saving}>${item && (lane === 'inbound' || lane === 'outbound') ? (this.mode === 'edit' ? this.renderItem(item, lane, index) : this.renderItemDetail(item, lane)) : plugin ? (this.mode === 'edit' ? this.renderPlugin(plugin, index) : this.renderPluginDetails(plugin)) : detailSystem ? this.renderSystemDetail(detailSystem) : connection ? this.renderConnectionDetail(connection) : nothing}</fieldset>
         ${this.mode === 'edit' ? html`<footer class="nr-integration__edit-footer"><span>${this.t(this.dirty ? 'integration.unsaved' : 'integration.noChanges')}</span><div><button type="button" ?disabled=${this.saving} @click=${() => {if (canDiscardNewReleaseDraft(this)) this.cancelEdit();}}>${this.t('integration.cancel')}</button><button class="is-primary" type="button" ?disabled=${!this.dirty || this.saving} @click=${this.saveEdit}>${this.t('integration.save')}</button></div></footer>` : nothing}
-      </section>` : html`<div class="nr-integration__lanes">${this.renderLane('inbound', view.inbound)}${this.renderLane('outbound', view.outbound)}</div><section class="nr-integration__plugins"><header><span>${this.t('integration.plugins')}</span><strong>${view.plugins.length}</strong></header><div>${view.plugins.map((plugin, index) => this.renderPlugin(plugin, index))}${!view.plugins.length ? html`<p>${this.t('integration.pluginsEmpty')}</p>` : nothing}</div></section><section class="nr-integration__systems"><header><span>${this.t('integration.externalSystems')}</span><strong>${view.externalSystems.length}</strong></header><p>${this.t('integration.externalSystemsDescription')}</p><div class="nr-integration__system-list">${view.externalSystems.map(system => this.renderSystem(system))}${!view.externalSystems.length ? html`<p>${this.t('integration.externalSystemsEmpty')}</p>` : nothing}</div></section><section class="nr-integration__connections"><h3>${this.t('integration.otherConnections')}</h3>${this.otherConnections().map(connection => this.renderConnection(connection))}${!this.otherConnections().length ? html`<p>${this.t('integration.connectionsEmpty')}</p>` : nothing}</section>${this.renderRequests()}`}
+      </section>` : html`<div class="nr-integration__lanes">${this.renderLane('inbound', view.inbound)}${this.renderLane('outbound', view.outbound)}</div>${view.plugins.length ? html`<section class="nr-integration__plugins"><header><span>${this.t('integration.plugins')}</span><strong>${view.plugins.length}</strong></header><div>${view.plugins.map((plugin, index) => this.renderPlugin(plugin, index))}</div></section>` : nothing}<section class="nr-integration__systems"><header><span>${this.t('integration.externalSystems')}</span><strong>${view.externalSystems.length}</strong></header><p>${this.t('integration.externalSystemsDescription')}</p><div class="nr-integration__system-list">${view.externalSystems.map(system => this.renderSystem(system))}${!view.externalSystems.length ? html`<p>${this.t('integration.externalSystemsEmpty')}</p>` : nothing}</div></section><section class="nr-integration__connections"><h3>${this.t('integration.otherConnections')}</h3>${this.otherConnections().map(connection => this.renderConnection(connection))}${!this.otherConnections().length ? html`<p>${this.t('integration.connectionsEmpty')}</p>` : nothing}</section>${this.renderRequests()}`}
       ${this.renderIssues()}
     </section>`;
   }
