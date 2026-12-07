@@ -12,7 +12,7 @@ export const JOURNEY_ENTRY_MODES: Ns5JourneyArtifact['business']['entry']['mode'
 ];
 
 export const JOURNEY_STEP_KINDS: Ns5JourneyArtifact['business']['steps'][number]['kind'][] = [
-  'locate', 'inspect', 'act', 'decide', 'handoff',
+  'locate', 'inspect', 'explain', 'act', 'decide', 'handoff',
 ];
 
 export function orderedJourneys(

@@ -368,6 +368,7 @@ const message_en = {
   "journeys.kind": "Step kind",
   "journeys.kind.locate": "Locate",
   "journeys.kind.inspect": "Inspect",
+  "journeys.kind.explain": "Explain",
   "journeys.kind.act": "Act",
   "journeys.kind.decide": "Decide",
   "journeys.kind.handoff": "Handoff",
@@ -1658,6 +1659,7 @@ const message_pt: MessageType = {
   "journeys.kind": "Tipo da etapa",
   "journeys.kind.locate": "Localizar",
   "journeys.kind.inspect": "Consultar",
+  "journeys.kind.explain": "Explicar",
   "journeys.kind.act": "Agir",
   "journeys.kind.decide": "Decidir",
   "journeys.kind.handoff": "Transferir",
@@ -2585,6 +2587,7 @@ const message_pt: MessageType = {
   "icons.fallbackNotice": "Itens sem um ícone Lucide conhecido usam o padrão do tipo. Você pode escolher um ícone ao editar."
 };
 const message_es: NewReleaseMessages = {
+  "journeys.kind.explain": "Explicar",
   "request.suggestedImplementationActive": "Este módulo está aplicando un cambio; el ajuste sugerido queda para después.",
   "request.suggestedHistorical": "Esta es una versión histórica; abra la versión actual para hacer el ajuste.",
   "integration.fit.i11Deferred": "El aviso de un evento no publicado por otro módulo se comprueba al publicar; la lista de ajustes anterior ya lee los otros módulos.",

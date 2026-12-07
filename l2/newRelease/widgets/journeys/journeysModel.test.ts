@@ -1,9 +1,12 @@
 /// <mls fileReference="_102035_/l2/newRelease/widgets/journeys/journeysModel.test.ts" enhancement="_blank" />
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import ts from 'typescript';
 import type { Ns5JourneyArtifact, Ns5JourneyIndexArtifact, Ns5OntologyEntityArtifact } from '../../../solution/types.js';
-import { journeyStepGroups, validNewJourneyStepId, journeyTransitions, moveJourney, moveJourneyStep, orderedJourneys, syncJourneyIndex } from './journeysModel.js';
+import { createNewReleaseTranslator, loadNewReleaseMessages } from '../../helpers/i18n.js';
+import { JOURNEY_STEP_KINDS, journeyStepGroups, validNewJourneyStepId, journeyTransitions, moveJourney, moveJourneyStep, orderedJourneys, syncJourneyIndex } from './journeysModel.js';
 
 const journey = (journeyId: string, actorRef = 'buyer'): Ns5JourneyArtifact => ({
   schemaVersion: '2026-09-10-ns5-journey-v1', journeyId,
@@ -18,6 +21,27 @@ const index: Ns5JourneyIndexArtifact = {
     { journeyId: 'one', actorRef: 'buyer', title: 'one' }, { journeyId: 'two', actorRef: 'seller', title: 'two' },
   ],
 };
+
+test('the editor offers every kind declared by Ns5JourneyStep', () => {
+  const source = ts.createSourceFile('types.ts',
+    readFileSync(new URL('../../../solution/types.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest);
+  const step = source.statements.filter(ts.isInterfaceDeclaration).find(node => node.name.text === 'Ns5JourneyStep');
+  const kind = step?.members.filter(ts.isPropertySignature).find(member =>
+    ts.isIdentifier(member.name) && member.name.text === 'kind')?.type;
+  assert.ok(kind && ts.isUnionTypeNode(kind));
+  const kinds = kind.types.map(type => {
+    assert.ok(ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal));
+    return type.literal.text;
+  });
+  assert.deepEqual([...JOURNEY_STEP_KINDS].sort(), kinds.sort());
+});
+
+test('explain uses the journey step label for the selected language', async () => {
+  for (const [language, label] of [['en', 'Explain'], ['pt', 'Explicar'], ['es', 'Explicar']]) {
+    const t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
+    assert.equal(t('journeys.kind.explain'), label, language);
+  }
+});
 
 test('journeys follow index order and reordering preserves their identity', () => {
   assert.deepEqual(orderedJourneys(index, [journey('two'), journey('one')]).map(item => item.journeyId), ['one', 'two']);
