@@ -35,8 +35,9 @@ export type IntegrationFitProducer = 'present' | 'missing' | 'noEvent';
  * `noSource`: `from` is "" or does not exist in the published record.
  * `notMapped`: the arrival has no `maps`, or `maps` has no row for the field.
  * `noSystem`: a `serve` connection of a system that only a sibling declares.
+ * `fixedValue`: the consumer fills the field itself. Only when the row would not be `ok`. No suggestion.
  */
-export type IntegrationFitStatus = 'ok' | 'noSource' | 'notMapped' | 'noSystem';
+export type IntegrationFitStatus = 'ok' | 'noSource' | 'notMapped' | 'noSystem' | 'fixedValue';
 /** `confirmed` and `declined` are written by the screen (F2); the check only keeps them. */
 export type IntegrationFitState = 'open' | 'ok' | 'confirmed' | 'declined';
 
@@ -51,6 +52,8 @@ export interface IntegrationFitNeed {
   field: string;
   from: string;
   status: IntegrationFitStatus;
+  /** Set when `status` is `fixedValue`: the value the consumer writes on its own. */
+  value?: string;
   suggestion?: IntegrationFitSuggestion;
 }
 
@@ -98,6 +101,11 @@ export interface IntegrationFitInput {
   catalogConnectionIds?: readonly string[];
   /** `asConsumer` of the report written before, to keep `confirmed` and `declined` by `key`. */
   previous?: readonly IntegrationFitPrevious[];
+  /**
+   * Values the consumer already fills, by arrival id and by field, for this module and for siblings.
+   * Absent: the report is the one written before this input existed.
+   */
+  fixedValues?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 interface OfferView {
@@ -205,20 +213,33 @@ function suggestionFor(consumer: string, producer: string, event: string, need: 
   };
 }
 
+function fixedOf(byField: Readonly<Record<string, string>> | undefined, field: string): string | undefined {
+  if (!byField || !Object.prototype.hasOwnProperty.call(byField, field)) return undefined;
+  return byField[field];
+}
+
+/** `ok` and `fixedValue` are met: no suggestion, not pending, not an unmet field of the producer. */
+function isMet(status: IntegrationFitStatus): boolean {
+  return status === 'ok' || status === 'fixedValue';
+}
+
 function judgeNeeds(
   consumer: string,
   producer: string,
   inbound: Ns5IntegrationItem,
   entities: readonly Ns5OntologyAnyEntity[],
   offer: OfferView,
+  fixedByField: Readonly<Record<string, string>> | undefined,
 ): IntegrationFitNeed[] {
   const maps = inbound.maps;
   const event = eventOf(inbound);
   return requiredNeeds(inbound, entities).map((need): IntegrationFitNeed => {
     const row = maps ? maps.find(item => item.field === need.field) : undefined;
-    if (!row) return { field: need.field, from: '', status: 'notMapped' };
-    const from = (row.from || '').trim();
+    const from = row ? (row.from || '').trim() : '';
     if (from && offer.paths.has(from)) return { field: need.field, from, status: 'ok' };
+    const value = fixedOf(fixedByField, need.field);
+    if (value !== undefined) return { field: need.field, from, status: 'fixedValue', value };
+    if (!row) return { field: need.field, from: '', status: 'notMapped' };
     const result: IntegrationFitNeed = { field: need.field, from, status: 'noSource' };
     if (offer.producer === 'present') result.suggestion = suggestionFor(consumer, producer, event, need);
     return result;
@@ -227,7 +248,7 @@ function judgeNeeds(
 
 function pendingSignature(needs: ReadonlyArray<{ field: string; status: IntegrationFitStatus }>): string {
   return needs
-    .filter(need => need.status !== 'ok')
+    .filter(need => !isMet(need.status))
     .map(need => `${need.field}:${need.status}`)
     .sort(byText)
     .join('|');
@@ -238,7 +259,7 @@ function stateOf(
   needs: readonly IntegrationFitNeed[],
   previous: ReadonlyMap<string, IntegrationFitPrevious>,
 ): IntegrationFitState {
-  if (needs.every(need => need.status === 'ok')) return 'ok';
+  if (needs.every(need => isMet(need.status))) return 'ok';
   const before = previous.get(key);
   if (
     before
@@ -297,7 +318,7 @@ function consumerRows(
     const event = eventOf(inbound);
     const sibling = input.siblings[from];
     const offer = offerOf(sibling, event);
-    const needs = judgeNeeds(input.moduleName, from, inbound, input.module.entities, offer);
+    const needs = judgeNeeds(input.moduleName, from, inbound, input.module.entities, offer, input.fixedValues?.[inbound.id]);
     const key = `${from}.${event}`;
     rows.push({ key, inboundId: inbound.id, from, event, producer: offer.producer, needs, state: stateOf(key, needs, previous) });
   }
@@ -319,11 +340,11 @@ function producerRows(input: IntegrationFitInput): IntegrationFitProducerRow[] {
         .filter(item => item.kind === 'event' && item.from === input.moduleName && eventOf(item) === event)
         .sort((a, b) => byText(a.id, b.id));
       for (const inbound of inbounds) {
-        const needs = judgeNeeds(name, input.moduleName, inbound, sibling.entities, offer);
+        const needs = judgeNeeds(name, input.moduleName, inbound, sibling.entities, offer, input.fixedValues?.[inbound.id]);
         consumers.push({
           moduleName: name,
           inboundId: inbound.id,
-          unmet: needs.filter(need => need.status !== 'ok').map(need => need.field),
+          unmet: needs.filter(need => !isMet(need.status)).map(need => need.field),
         });
       }
     }

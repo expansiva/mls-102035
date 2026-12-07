@@ -93,7 +93,7 @@ export function integrationFitRowView(
   const id = `${key}|${field}`;
   const base = { id, key, inboundId, producer, event, field, from, offerHash: facts.offerHash };
 
-  if (status === 'ok') return { ...base, state: 'ok' };
+  if (status === 'ok' || status === 'fixedValue') return { ...base, state: 'ok' };
   if (consumer.state === 'declined' || consumer.state === 'confirmed') {
     return { ...base, state: 'declined', action: { kind: 'undo' } };
   }
@@ -164,7 +164,7 @@ export async function readIntegrationFitView(input: {
   });
 
   const targets = new Set(report.asConsumer.flatMap(consumer => consumer.needs
-    .filter(need => need.status !== 'ok' && consumer.state !== 'declined' && consumer.state !== 'confirmed')
+    .filter(need => need.status !== 'ok' && need.status !== 'fixedValue' && consumer.state !== 'declined' && consumer.state !== 'confirmed')
     .map(need => need.suggestion?.moduleName ?? consumer.from)));
   const busyTargets = new Set((await Promise.all([...targets].map(async target =>
     await hasRealDraft(project, target) ? target : null,

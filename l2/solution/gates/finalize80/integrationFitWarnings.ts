@@ -21,7 +21,7 @@ export function integrationFitWarnings(fit: IntegrationFitReport): Ns5OracleIssu
   const warnings: Ns5OracleIssue[] = [];
   for (const row of fit.asConsumer) {
     for (const need of row.needs) {
-      if (need.status === 'ok') continue;
+      if (need.status === 'ok' || need.status === 'fixedValue') continue;
       warnings.push({
         checkId: 'I11',
         code: NS5_FINALIZE_INTEGRATION_FIT,
