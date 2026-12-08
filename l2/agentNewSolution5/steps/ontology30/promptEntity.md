@@ -91,6 +91,6 @@ The record lives in a connection, outside this module. This pass only says what 
 - `capabilities` is one sentence per id: what it does, how, and who uses it. Pick ids from the platform
   catalog and say what **this module** uses them for; create the module's own with the prefix
   `<moduleName>.`. A capability is never replaced by a field that fakes it. Aim for everything the
-  journeys and the request really need — a record a person maintains usually has eight or more.
+  journeys and the request really need.
 - `rules` is a list of ids only: ids of the platform catalog, plus lowerCamel ids of this module's own
   rules. The rules step writes their text and must keep these ids.

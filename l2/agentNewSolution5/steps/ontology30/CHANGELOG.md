@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-08 (l4_p4_341 s1)
+
+- `promptEntity`: removed the sentence that a record a person maintains "usually has eight or more" capabilities. The capabilities rule keeps "aim for everything the journeys and the request really need", so capabilities are declared for use, not for a count. No gate, type or tool schema changes.
+
 ## 2026-12-03 (l4_p4_268 s1)
 
 - The `id` and `version` of a role follow the platform record (`derived` or `filledBy`) instead of a hand-forced `derived: true`; the `id` and `version` of a table are unchanged.
