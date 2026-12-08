@@ -411,7 +411,7 @@ function checkI3(sources: Ns5OracleSources, error: IssueFn): void {
     }
   }
   // l4_p4_140 s2b: an actor that reads or acts on an entity in a journey needs a grant that covers it.
-  for (const issue of checkJourneyEntityGrants(sources.journeys, sources.access.grants)) error('I3', issue.path, issue.message, ENTITY_WITHOUT_GRANT);
+  for (const issue of checkJourneyEntityGrants(sources.journeys, sources.access.grants, ns5OntologyEdges(sources.ontologyIndex), sources.access.actors)) error('I3', issue.path, issue.message, ENTITY_WITHOUT_GRANT);
 }
 
 function checkI4(sources: Ns5OracleSources, error: IssueFn): void {

@@ -34,7 +34,7 @@ function gateMessages(input: Ns5AccessStatRunInput, grants: readonly Ns5AccessGr
   });
   const formatted = formatNs5AccessGate(gate.issues);
   const gateLines = formatted ? formatted.split('\n') : [];
-  const journeyLines = checkJourneyEntityGrants(input.journeys, grants)
+  const journeyLines = checkJourneyEntityGrants(input.journeys, grants, input.relationships, input.actors)
     .map(issue => `${ENTITY_WITHOUT_GRANT} ${issue.path}: ${issue.message}`);
   return [...gateLines, ...journeyLines];
 }

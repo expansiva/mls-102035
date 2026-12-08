@@ -68,7 +68,8 @@ function fileContent(files: Record<string, Stored>, info: { project?: number; le
 function fixedGrants(dropRegistrationEmail = false): Ns5AccessGrant[] {
   const draft = JSON.parse(readFixture('access60-draft.json')) as { grants: Ns5AccessGrant[] };
   return draft.grants.map(grant => {
-    if (grant.actorRef === 'publico') return { ...grant, entityRefs: [...grant.entityRefs, 'Evento'] };
+    // l4_p4_337: creating an Inscricao also needs a row-by-row read of the RegistrationEmail it requires (not the actor person).
+    if (grant.actorRef === 'publico') return { ...grant, entityRefs: [...grant.entityRefs, 'Evento', 'RegistrationEmail'] };
     if (dropRegistrationEmail && grant.grantId === 'consultarExportarInscritos') {
       return { ...grant, entityRefs: grant.entityRefs.filter(entityRef => entityRef !== 'RegistrationEmail') };
     }

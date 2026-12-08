@@ -271,7 +271,7 @@ export async function afterNs5AccessPromptStep(
       journeys,
     });
     // l4_p4_265 s1: the I3 that finalize80 keeps as a net runs here too, where the repair is.
-    const grantIssues = checkJourneyEntityGrants(journeys, grants)
+    const grantIssues = checkJourneyEntityGrants(journeys, grants, ontology.relationships, merged.actors)
       .map(issue => `${ENTITY_WITHOUT_GRANT} ${issue.path}: ${issue.message}`);
     if (!gate.ok || grantIssues.length) {
       const feedback = [...(gate.ok ? [] : [formatNs5AccessGate(gate.issues)]), ...grantIssues].join('\n');

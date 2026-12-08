@@ -1342,7 +1342,10 @@ void test('l4_p4_265 s1: the inscricaoEvento access draft of the batch schedules
   const args = JSON.parse(retry.prompt || '{}') as { repairAttempt: number; gateFeedback: string };
   assert.equal(args.repairAttempt, 1);
   assert.match(args.gateFeedback, /^ENTITY_WITHOUT_GRANT access\.grants: Actor publico works on Evento in inscreverSeEmEvento\.acessarEvento/);
-  assert.equal(args.gateFeedback.split('\n').length, 1, 'the access gate itself has nothing to say on this draft');
+  // l4_p4_337: the Inscricao the public creates requires a RegistrationEmail that is not its person (Participant): a second line.
+  const feedbackLines = args.gateFeedback.split('\n');
+  assert.equal(feedbackLines.length, 2, 'the access gate itself has nothing to say on this draft');
+  assert.match(feedbackLines[1], /^ENTITY_WITHOUT_GRANT access\.grants: Actor publico creates Inscricao in .*Inscricao requires RegistrationEmail, but no grant of publico reads RegistrationEmail row by row/);
   const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
   assert.equal(status?.status, 'completed');
   assert.match(String(status?.traceMsg), /scheduled repair 1/);
@@ -1350,7 +1353,8 @@ void test('l4_p4_265 s1: the inscricaoEvento access draft of the batch schedules
 
 void test('l4_p4_265 s1: with the missing grant added the same draft is approved, no repair', async () => {
   const draft = JSON.parse(readInscricao('access60-draft.json')) as { grants: Array<{ actorRef: string; entityRefs: string[] }> };
-  const fixed = draft.grants.map(grant => grant.actorRef === 'publico' ? { ...grant, entityRefs: [...grant.entityRefs, 'Evento'] } : grant);
+  // l4_p4_337: RegistrationEmail is added too (the Inscricao the public creates requires it), in memory only.
+  const fixed = draft.grants.map(grant => grant.actorRef === 'publico' ? { ...grant, entityRefs: [...grant.entityRefs, 'Evento', 'RegistrationEmail'] } : grant);
   const { intents, retry } = await runInscricaoAccess(fixed);
   // l4_p4_271 s2b: a green gate schedules the statistics judge before approval.
   const prompt = JSON.parse(retry?.prompt || '{}') as { statAttempt?: number };
