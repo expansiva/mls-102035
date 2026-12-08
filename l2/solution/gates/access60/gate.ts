@@ -127,12 +127,12 @@ export function validateNs5Access(
       actor
       && Object.prototype.hasOwnProperty.call(actor, 'personEntity')
       && (typeof actor.personEntity === 'string' ? actor.personEntity.trim() : '') === ''
-      && (grant.dataScope.mode === 'own' || grant.dataScope.mode === 'assigned')
+      && (grant.dataScope.mode === 'own' || grant.dataScope.mode === 'assigned' || grant.dataScope.mode === 'related')
     ) {
       error(
         issues,
         'NS5_ACCESS_OWN_WITHOUT_PERSON',
-        `${grant.dataScope.mode} grant of ${grant.actorRef} needs that actor's personEntity.`,
+        `${grant.dataScope.mode} grant of ${grant.actorRef} needs that actor's personEntity. An actor that is not a person in the module keeps personEntity "" and takes organization or custom.`,
         `${base}.actorRef`,
       );
     }
@@ -176,7 +176,7 @@ export function validateNs5Access(
         );
       } else {
         const reachable = reachablePersonIds(grant.entityRefs, personIds, context.relationships);
-        if (reachable.length && descriptionCitesActor(grant, actor)) {
+        if (reachable.length && descriptionCitesActor(grant, actor) && actorHasPerson(actor)) {
           error(
             issues,
             'NS5_ACCESS_CUSTOM_HAS_ANCHOR',
@@ -388,6 +388,11 @@ function error(issues: Ns5AccessGateIssue[], code: string, message: string, path
 
 function warning(issues: Ns5AccessGateIssue[], code: string, message: string, path?: string): void {
   issues.push({ severity: 'warning', code, message, ...(path ? { path } : {}) });
+}
+
+function actorHasPerson(actor: Ns5AccessActor | undefined): boolean {
+  if (!actor || !Object.prototype.hasOwnProperty.call(actor, 'personEntity')) return false;
+  return (typeof actor.personEntity === 'string' ? actor.personEntity.trim() : '') !== '';
 }
 
 function descriptionCitesActor(

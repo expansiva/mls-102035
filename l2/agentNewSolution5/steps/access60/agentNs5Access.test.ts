@@ -826,7 +826,7 @@ void test('custom with a reachable person that cites the actor is NS5_ACCESS_CUS
     }],
   };
   const gate = gateOf(payload, {
-    actors: actorsOf(['colaborador']),
+    actors: [{ ...actor('colaborador'), personEntity: 'Colaborador' }],
     entities: [colaborador, despesa],
     relationships: [rel('despesaOfColaborador', 'Despesa', 'Colaborador')],
     journeys: [{ journeyId: 'lancarDespesa', business: { actorRef: 'colaborador' } }],
@@ -834,6 +834,90 @@ void test('custom with a reachable person that cites the actor is NS5_ACCESS_CUS
   assert.equal(gate.ok, false);
   assert.ok(gate.issues.some(issue => issue.code === 'NS5_ACCESS_CUSTOM_HAS_ANCHOR' && /Colaborador/.test(issue.message)));
   assert.match(formatNs5AccessGate(gate.issues), /own\/assigned\/related with anchorEntity Colaborador/);
+});
+
+void test('l4_p4_336: custom that cites an actor with empty personEntity is not CUSTOM_HAS_ANCHOR', () => {
+  const pessoa = entity('PessoaRegistro', 'person', [], { idField: 'pessoaId' });
+  const item = entity('ItemSetor', 'none', ['itemId', 'pessoaId'], { idField: 'itemId' });
+  const gate = gateOf({
+    grants: [{
+      grantId: 'setorItens',
+      actorRef: 'setor',
+      title: 'Setor',
+      description: 'Setor sees the linked records.',
+      entityRefs: ['ItemSetor'],
+      dataScope: { mode: 'custom', description: 'records linked to setor' },
+      disclosure: { mode: 'fullRecord', description: 'The record.' },
+    }],
+  }, {
+    actors: [{ ...actor('setor'), personEntity: '' }],
+    entities: [pessoa, item],
+    relationships: [rel('itemOfPessoa', 'ItemSetor', 'PessoaRegistro')],
+    journeys: [{ journeyId: 'verItens', business: { actorRef: 'setor' } }],
+  });
+  assert.equal(gate.issues.some(issue => issue.code === 'NS5_ACCESS_CUSTOM_HAS_ANCHOR'), false);
+});
+
+void test('l4_p4_336: custom that cites an actor without the personEntity key is not CUSTOM_HAS_ANCHOR', () => {
+  const pessoa = entity('PessoaRegistro', 'person', [], { idField: 'pessoaId' });
+  const item = entity('ItemSetor', 'none', ['itemId', 'pessoaId'], { idField: 'itemId' });
+  const gate = gateOf({
+    grants: [{
+      grantId: 'setorItens',
+      actorRef: 'setor',
+      title: 'Setor',
+      description: 'Setor sees the linked records.',
+      entityRefs: ['ItemSetor'],
+      dataScope: { mode: 'custom', description: 'records linked to setor' },
+      disclosure: { mode: 'fullRecord', description: 'The record.' },
+    }],
+  }, {
+    actors: [actor('setor')],
+    entities: [pessoa, item],
+    relationships: [rel('itemOfPessoa', 'ItemSetor', 'PessoaRegistro')],
+    journeys: [{ journeyId: 'verItens', business: { actorRef: 'setor' } }],
+  });
+  assert.equal(gate.issues.some(issue => issue.code === 'NS5_ACCESS_CUSTOM_HAS_ANCHOR'), false);
+});
+
+void test('l4_p4_336: related without a person is OWN_WITHOUT_PERSON; with a person or without the key it is not', () => {
+  const pessoa = entity('PessoaRegistro', 'person', [], { idField: 'pessoaId' });
+  const item = entity('ItemSetor', 'none', ['itemId', 'pessoaId'], { idField: 'itemId' });
+  const grant = {
+    grantId: 'setorRelacionados',
+    actorRef: 'setor',
+    title: 'Linked',
+    description: 'Records linked to the person.',
+    entityRefs: ['ItemSetor'],
+    dataScope: { mode: 'related', anchorEntity: 'PessoaRegistro', description: 'Level-1 link.' },
+    disclosure: { mode: 'fullRecord', description: 'The record.' },
+  };
+  const base = {
+    entities: [pessoa, item],
+    relationships: [rel('itemOfPessoa', 'ItemSetor', 'PessoaRegistro')],
+    journeys: [{ journeyId: 'verItens', business: { actorRef: 'setor' } }],
+  };
+  const empty = gateOf({ grants: [grant] }, {
+    ...base,
+    actors: [{ ...actor('setor'), personEntity: '' }],
+  });
+  assert.ok(empty.issues.some(issue => issue.code === 'NS5_ACCESS_OWN_WITHOUT_PERSON'));
+  assert.match(
+    empty.issues.find(issue => issue.code === 'NS5_ACCESS_OWN_WITHOUT_PERSON')?.message || '',
+    /keeps personEntity "" and takes organization or custom/,
+  );
+
+  const withPerson = gateOf({ grants: [grant] }, {
+    ...base,
+    actors: [{ ...actor('setor'), personEntity: 'PessoaRegistro' }],
+  });
+  assert.equal(withPerson.issues.some(issue => issue.code === 'NS5_ACCESS_OWN_WITHOUT_PERSON'), false);
+
+  const missingKey = gateOf({ grants: [grant] }, {
+    ...base,
+    actors: [actor('setor')],
+  });
+  assert.equal(missingKey.issues.some(issue => issue.code === 'NS5_ACCESS_OWN_WITHOUT_PERSON'), false);
 });
 
 void test('custom without any person is NS5_ACCESS_CUSTOM_WITHOUT_PERSON warning', () => {

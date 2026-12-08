@@ -34,7 +34,7 @@ carries `actorRef`, `title`, `description`, `entityRefs`, `dataScope` (`mode` + 
   (`anchorFromActor`, `from` → `to`) before the gate. `related` keeps the other person.
   `personEntity` that is not a `party: person` entity is `NS5_ACCESS_PERSON_UNKNOWN` /
   `NS5_ACCESS_PERSON_NOT_PERSON`. An external actor with `''` is
-  `NS5_ACCESS_EXTERNAL_PERSON_REQUIRED`. `own` / `assigned` of an actor with `''` is
+  `NS5_ACCESS_EXTERNAL_PERSON_REQUIRED`. `own` / `assigned` / `related` of an actor with `''` is
   `NS5_ACCESS_OWN_WITHOUT_PERSON`. A file that omits the key is not `''` — those checks stay off.
 - `fieldsOnly` / `summaryOnly` name `allowedFields` or `deniedFields` as a proper restriction
   (non-empty and not the complete resolvable set). Unrestricted `fieldsOnly` is normalized to
@@ -44,8 +44,9 @@ carries `actorRef`, `title`, `description`, `entityRefs`, `dataScope` (`mode` + 
   `anchorEntity` on any other mode is dropped before the gate. `assigned` is a direct FK to the
   login Person; `related` is a level-1 relationship (`MemberOf`, `ReportsTo`, `Employs`…).
 - `custom` is valid when no `party: person` is reachable from the grant entities. A reachable
-  Person plus a description that cites the actor (id or title) is
-  `NS5_ACCESS_CUSTOM_HAS_ANCHOR`. No Person in the module is warning
+  Person plus a description that cites the actor (id or title), and that actor's `personEntity`
+  is non-empty, is `NS5_ACCESS_CUSTOM_HAS_ANCHOR`. An actor with `''` or without the key stays
+  `custom`. No Person in the module is warning
   `NS5_ACCESS_CUSTOM_WITHOUT_PERSON` (access60 cannot create the entity).
 - Gate repair is bounded (2). After that the pipeline step is `failed`.
 - Success emits the `access60-done` result. `integration70` still waits for `rules40-done` and

@@ -1,5 +1,9 @@
 # access60
 
+## 2026-12-08 (l4_p4_336)
+
+- Gate: `NS5_ACCESS_CUSTOM_HAS_ANCHOR` is emitted only when the actor of the grant has a non-empty `personEntity` (an actor with `''` or without the key stays `custom`). `NS5_ACCESS_OWN_WITHOUT_PERSON` now covers `own`, `assigned` and `related`, and its message adds that an actor that is not a person in the module keeps `personEntity ""` and takes `organization` or `custom`. Both changes go together: with only the second, the first would send the actor to `related` and the second would refuse it.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - A failure after the last repair records `codes` in `steps.access60` next to `error`: the gate's error codes plus `ENTITY_WITHOUT_GRANT` when the I3 found a missing grant. The message is unchanged. The compile failure records no `codes`.
