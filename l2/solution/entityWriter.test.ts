@@ -323,3 +323,31 @@ void test('I10 passes a process-only entity and still fails inbound without an a
     failing.errors.map(issue => `${issue.code} ${issue.message}`).join('\n'),
   );
 });
+
+void test('l4_p4_338: a process stage writes every entity of its entityEffects, not only the first', () => {
+  const outside = ns5WrittenOutsideJourneys({
+    workflows: {
+      processes: [{
+        processId: 'flow',
+        tasks: [
+          {
+            taskId: 'both',
+            kind: 'mechanical',
+            entityRef: 'First',
+            effect: 'update',
+            entityEffects: [
+              { entityId: 'First', effects: ['update'] },
+              { entityId: 'Second', effects: ['create'] },
+              { entityId: 'OnlyRead', effects: ['read'] },
+            ],
+          },
+          { taskId: 'shortcut', kind: 'llm', entityRef: 'Third', effect: 'transition' },
+          { taskId: 'human', kind: 'human', entityRef: 'Ignored', effect: 'create' },
+        ],
+      }],
+    },
+  });
+  assert.deepEqual([...outside.keys()].sort(), ['First', 'Second', 'Third']);
+  assert.deepEqual(outside.get('Second'), { source: 'process', ref: 'flow.both' });
+  assert.deepEqual(outside.get('Third'), { source: 'process', ref: 'flow.shortcut' });
+});

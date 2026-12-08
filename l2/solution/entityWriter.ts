@@ -9,7 +9,8 @@
  * The parent of an `external` entity still resolves `parent` (M16). Nothing here special-cases storage.
  */
 
-import { ns5ArrivalEffects } from '/_102035_/l2/solution/arrivalEffects.js';
+import { ns5ArrivalEffects, type Ns5ArrivalEntityEffects } from '/_102035_/l2/solution/arrivalEffects.js';
+import { ns5AutomaticTaskEntries } from '/_102035_/l2/solution/workflowTasks.js';
 import {
   ns5OntologyEdges,
   type Ns5OntologyAnyIndex,
@@ -60,6 +61,7 @@ export type Ns5OutsideJourneysInput = {
         kind?: string;
         entityRef?: string;
         effect?: string;
+        entityEffects?: readonly Ns5ArrivalEntityEffects[];
       }>;
     }>;
   };
@@ -112,11 +114,14 @@ export function ns5WrittenOutsideJourneys(
   for (const process of input.workflows?.processes || []) {
     for (const task of process.tasks || []) {
       if (task.kind !== 'mechanical' && task.kind !== 'llm') continue;
-      if (task.effect !== 'create' && task.effect !== 'update' && task.effect !== 'transition') continue;
-      take(task.entityRef, {
-        source: 'process',
-        ref: `${process.processId || ''}.${task.taskId || ''}`,
-      });
+      // l4_p4_338: every entry of the task writes, not only the first one (`entityRef`); same derivation as the reader.
+      for (const entry of ns5AutomaticTaskEntries(task)) {
+        if (!entry.effects.some(effect => effect === 'create' || effect === 'update' || effect === 'transition')) continue;
+        take(entry.entityId, {
+          source: 'process',
+          ref: `${process.processId || ''}.${task.taskId || ''}`,
+        });
+      }
     }
   }
   return out;
