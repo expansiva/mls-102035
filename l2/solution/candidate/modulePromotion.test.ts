@@ -243,3 +243,192 @@ test('mr_14 s3: stops on destination corruption without recording promotion', as
     assert.equal(fixture.contents.has(`${project}:4:fixture/pool/nested:receipt.json`), false);
   } finally { fixture.restore(); }
 });
+
+const SELLER = 'sellerMod';
+const ARRIVAL = 'arrival';
+const KEPT = 'Item.kept';
+const FILLED = 'Item.filled';
+const OPEN = 'Item.open';
+const OFFER = 'Record.name';
+const fitKey = `${project}:4:${moduleName}/pipeline:integrationFit.json`;
+
+function defs(value: unknown) {
+  return `export const fixture = ${JSON.stringify(value)} as const;\n`;
+}
+
+function arrivalEntity(owner: string, entityId: string, fieldIds: readonly string[]) {
+  const fields: Record<string, { type: 'string'; required: true }> = {};
+  for (const id of fieldIds) fields[id] = { type: 'string', required: true };
+  return {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1',
+    moduleName: owner,
+    entityId,
+    kind: 'entity',
+    class: 'event',
+    title: entityId,
+    description: '',
+    displayField: fieldIds[0],
+    record: { fields },
+    relationships: {},
+    capabilities: {},
+    rules: [],
+    storage: { target: 'moduleDatabase', table: entityId },
+  };
+}
+
+function armArrival(fixture: ReturnType<typeof installStorFixture>, maps: Array<{ field: string; from: string }>) {
+  const set = (path: Ns5TobeArtifactPath, value: unknown) => {
+    const source = defs(value);
+    const found = fixture.sources.find(item => item.path === path);
+    if (found) found.source = source;
+    else fixture.sources.push({ path, source });
+  };
+  set('integration.defs.ts', {
+    schemaVersion: '2026-11-20-ns5-integration-v5',
+    moduleName,
+    inbound: [{
+      id: ARRIVAL,
+      kind: 'event',
+      from: SELLER,
+      event: 'published',
+      description: '',
+      entityRefs: [],
+      entityEffects: [{ entityId: 'Item', effects: ['create'] }],
+      maps,
+    }],
+    outbound: [],
+  });
+  set('ontology/index.defs.ts', { schemaVersion: 'fixture', entities: ['Item'] });
+  set('ontology/Item.defs.ts', arrivalEntity(moduleName, 'Item', ['kept', 'filled', 'open']));
+}
+
+function installSeller(fixture: ReturnType<typeof installStorFixture>) {
+  const put = (folder: string, shortName: string, value: unknown) => fixture.add(
+    { project, level: 4, folder, shortName, extension: '.defs.ts' },
+    defs(value),
+  );
+  put(SELLER, 'integration', {
+    schemaVersion: '2026-11-20-ns5-integration-v5',
+    moduleName: SELLER,
+    inbound: [],
+    outbound: [{ id: 'out', kind: 'event', event: 'published', on: 'Record.create', description: '', entityRefs: ['Record'] }],
+  });
+  put(`${SELLER}/ontology`, 'index', { schemaVersion: 'fixture', entities: ['Record'] });
+  put(`${SELLER}/ontology`, 'Record', arrivalEntity(SELLER, 'Record', ['name']));
+  put('organization', 'registry', {
+    schemaVersion: 'fixture',
+    modules: [
+      { moduleName, roles: [], entities: [], events: [] },
+      { moduleName: SELLER, roles: [], entities: [], events: [] },
+    ],
+  });
+}
+
+const SAME_MAPS = [
+  { field: KEPT, from: OFFER },
+  { field: FILLED, from: '' },
+];
+
+test('l4_p4_340: promotion rewrites the canonical fit from the promoted arrival', async () => {
+  const fixture = installStorFixture();
+  try {
+    armArrival(fixture, SAME_MAPS);
+    await ready(fixture);
+    await sealModuleLayers(project, moduleName, 'base1');
+    installSeller(fixture);
+    const promoted = await promoteL4Revision(project, moduleName, 'change1', 'rev2');
+    assert.equal(promoted.promotedRevisionId, 'rev2');
+    const report = JSON.parse(fixture.contents.get(fitKey)!);
+    assert.equal(report.moduleName, moduleName);
+    assert.equal(report.asConsumer.length, 1);
+    assert.equal(report.asConsumer[0].key, `${SELLER}.published`);
+    assert.equal(report.asConsumer[0].state, 'open');
+    assert.deepEqual(
+      report.asConsumer[0].needs.map((need: { field: string; status: string }) => `${need.field}:${need.status}`).sort(),
+      [`${FILLED}:noSource`, `${KEPT}:ok`, `${OPEN}:notMapped`],
+    );
+  } finally { fixture.restore(); }
+});
+
+test('l4_p4_340: a declined row with the same pending needs stays declined', async () => {
+  const fixture = installStorFixture();
+  try {
+    armArrival(fixture, SAME_MAPS);
+    await ready(fixture);
+    await sealModuleLayers(project, moduleName, 'base1');
+    installSeller(fixture);
+    fixture.json('pipeline', 'integrationFit', {
+      schemaVersion: '2026-12-05-integration-fit-v1',
+      moduleName,
+      asConsumer: [{
+        key: `${SELLER}.published`,
+        state: 'declined',
+        needs: [
+          { field: KEPT, status: 'ok' },
+          { field: FILLED, status: 'noSource' },
+          { field: OPEN, status: 'notMapped' },
+        ],
+      }],
+    });
+    await promoteL4Revision(project, moduleName, 'change1', 'rev2');
+    const report = JSON.parse(fixture.contents.get(fitKey)!);
+    assert.equal(report.asConsumer[0].state, 'declined');
+  } finally { fixture.restore(); }
+});
+
+test('l4_p4_340: a declined row returns to open when the pending needs change', async () => {
+  const fixture = installStorFixture();
+  try {
+    armArrival(fixture, SAME_MAPS);
+    await ready(fixture);
+    await sealModuleLayers(project, moduleName, 'base1');
+    installSeller(fixture);
+    fixture.json('pipeline', 'integrationFit', {
+      schemaVersion: '2026-12-05-integration-fit-v1',
+      moduleName,
+      asConsumer: [{
+        key: `${SELLER}.published`,
+        state: 'declined',
+        needs: [{ field: OPEN, status: 'notMapped' }],
+      }],
+    });
+    await promoteL4Revision(project, moduleName, 'change1', 'rev2');
+    const report = JSON.parse(fixture.contents.get(fitKey)!);
+    assert.equal(report.asConsumer[0].state, 'open');
+  } finally { fixture.restore(); }
+});
+
+test('l4_p4_340: a module with no sibling relation and no previous file writes nothing', async () => {
+  const fixture = installStorFixture();
+  try {
+    await ready(fixture);
+    await sealModuleLayers(project, moduleName, 'base1');
+    await promoteL4Revision(project, moduleName, 'change1', 'rev2');
+    assert.equal(fixture.contents.has(fitKey), false);
+  } finally { fixture.restore(); }
+});
+
+test('l4_p4_340: a fit that throws still finishes the promotion and logs the module', async () => {
+  const fixture = installStorFixture();
+  const seen: unknown[][] = [];
+  const prior = console.error;
+  console.error = (...args: unknown[]) => { seen.push(args); };
+  try {
+    await ready(fixture);
+    await sealModuleLayers(project, moduleName, 'base1');
+    const registry = fixture.add(
+      { project, level: 4, folder: 'organization', shortName: 'registry', extension: '.defs.ts' },
+      defs({ schemaVersion: 'fixture', modules: [] }),
+    );
+    delete registry.getValueInfo;
+    registry.getContent = async () => { throw new Error('registry unreadable'); };
+    const promoted = await promoteL4Revision(project, moduleName, 'change1', 'rev2');
+    assert.equal(promoted.promotedRevisionId, 'rev2');
+    assert.equal(fixture.contents.has(fitKey), false);
+    assert.ok(seen.some(args => args.map(part => part instanceof Error ? part.message : String(part)).join(' ').includes(moduleName)
+      && args.map(part => part instanceof Error ? part.message : String(part)).join(' ').includes('registry unreadable')));
+  } finally {
+    console.error = prior;
+    fixture.restore();
+  }
+});

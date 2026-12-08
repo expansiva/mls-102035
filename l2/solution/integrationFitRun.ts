@@ -8,14 +8,17 @@
  */
 
 import {
+  canonicalIntegrationFitFileForProject,
   indexedFile,
   integrationFile,
   ontologyEntityFile,
   ontologyIndexFile,
   readDefsJson,
   readJson,
+  writeJson,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
+import { shouldWriteIntegrationFit } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
 import { ns5ConnectionCatalogs } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import {
   checkIntegrationFit,
@@ -24,7 +27,7 @@ import {
   type IntegrationFitReport,
 } from '/_102035_/l2/solution/integrationFit.js';
 import { readIntegrationFitFixedValues } from '/_102035_/l2/solution/integrationFitFixedValues.js';
-import type { Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
+import { readNs5Siblings, type Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import type { Ns5IntegrationArtifact, Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
 
@@ -125,5 +128,29 @@ export async function runIntegrationFit(input: {
   } catch (error) {
     console.error(`[integrationFit] the fit of ${input.moduleName} could not be run`, error);
     return null;
+  }
+}
+
+/**
+ * l4_p4_340: rewrite the canonical `pipeline/integrationFit.json` from the L4 on disk (this module and its siblings).
+ * `previous` is that same file, so a `declined` or `confirmed` decision stays while the pending needs are the same.
+ * A fit that cannot be run is logged with the module name and the reason, and does not fail the caller.
+ */
+export async function refreshCanonicalIntegrationFit(project: number, moduleName: string): Promise<void> {
+  try {
+    const module = await readSiblingModule(moduleName);
+    if (!module) return;
+    const file = canonicalIntegrationFitFileForProject(project, moduleName);
+    const fitRun = await runIntegrationFit({
+      moduleName,
+      module,
+      siblings: await readNs5Siblings(moduleName),
+      previousFiles: [file],
+    });
+    if (fitRun && shouldWriteIntegrationFit(fitRun.fit, fitRun.previous)) {
+      await writeJson(file, fitRun.fit);
+    }
+  } catch (error) {
+    console.error(`[integrationFit] the fit of ${moduleName} could not be run`, error);
   }
 }

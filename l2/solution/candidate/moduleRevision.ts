@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/moduleRevision.ts" enhancement="_blank" />
 
 import { fileExists, readDefsJson, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import { refreshCanonicalIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
 import type { Ns5ModuleArtifact, Ns5JourneyIndexArtifact, Ns5OntologyIndexArtifact, Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
 import { ns5OntologyEntityIds, normalizeTobeArtifactPath, tobeArtifactFileInfo, type Ns5TobeArtifactPath, type Ns5TobeManifest } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -860,6 +861,7 @@ export async function promoteL4Revision(project: number, moduleName: string, cha
     const promotedAt = new Date().toISOString();
     const promoted = { ...change, promotedRevisionId: revisionId, promotedAt, updatedAt: promotedAt };
     await writeJson(changeInfo(project, moduleName, changeId), promoted);
+    await refreshCanonicalIntegrationFit(project, moduleName);
     return promoted;
   });
 }
