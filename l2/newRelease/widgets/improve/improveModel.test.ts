@@ -1,0 +1,173 @@
+/// <mls fileReference="_102035_/l2/newRelease/widgets/improve/improveModel.test.ts" enhancement="_blank" />
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  canDecideImprove,
+  improveDecisionIntent,
+  presentImprove,
+  toggleImproveSelection,
+  type ImproveArtifactInput,
+} from './improveModel.js';
+
+const artifact: ImproveArtifactInput = {
+  schemaVersion: 'improve-view-1',
+  moduleName: 'sampleModule',
+  reports: [
+    {
+      id: 'gap-payment',
+      classification: 'moduleGap',
+      source: [{ layer: 'l1', producer: 'plannerL1', authorId: 'planner-l1' }],
+      evidenceRefs: ['intent:pay'],
+      title: 'Payment path missing',
+    },
+    {
+      id: 'gap-receipt',
+      classification: 'moduleGap',
+      source: [{ layer: 'l2', producer: 'plannerL2', authorId: 'planner-l2' }],
+      evidenceRefs: ['intent:receipt'],
+      title: 'Receipt path missing',
+    },
+    {
+      id: 'gen-runtime',
+      classification: 'generatorDefect',
+      source: [{ layer: 'l2', producer: 'agentMaterialize', code: 'runtime' }],
+      evidenceRefs: ['log:compile'],
+      title: 'Runtime compile failed',
+    },
+  ],
+  suggestions: [
+    {
+      id: 'sug-pay',
+      reportIds: ['gap-payment'],
+      priority: 'must',
+      title: 'Add payment journey',
+      value: { gain: 'Payer completes checkout', who: 'payer', example: 'Card charge' },
+    },
+    {
+      id: 'sug-receipt',
+      reportIds: ['gap-receipt'],
+      priority: 'should',
+      title: 'Add receipt field',
+      value: 'Payer sees a receipt',
+    },
+    {
+      id: 'sug-wont',
+      reportIds: ['gap-payment'],
+      priority: 'wont',
+      title: 'Marketplace ads',
+    },
+    {
+      id: 'sug-runtime',
+      reportIds: ['gen-runtime'],
+      priority: 'must',
+      title: 'Fix generator compile',
+    },
+  ],
+  history: [
+    { suggestionId: 'sug-pay', action: 'selected', occurredAt: '2026-12-01T00:00:00Z', actorId: 'user-1' },
+  ],
+};
+
+test('missing optional artifact opens empty and yields no ids', () => {
+  const view = presentImprove(undefined);
+  assert.equal(view.empty, true);
+  assert.deepEqual(view.rows, []);
+  assert.deepEqual(view.selectedIds, []);
+  assert.deepEqual(view.calculableIds, []);
+  assert.deepEqual(presentImprove({}).selectedIds, []);
+});
+
+test('partial selection returns the exact selected ids', () => {
+  const base = presentImprove(artifact, { version: 'tobe', selectedIds: [] });
+  const afterPay = presentImprove(artifact, {
+    version: 'tobe',
+    selectedIds: toggleImproveSelection(base, 'sug-pay'),
+  });
+  const both = presentImprove(artifact, {
+    version: 'tobe',
+    selectedIds: toggleImproveSelection(afterPay, 'sug-receipt'),
+  });
+  assert.deepEqual(both.selectedIds, ['sug-pay', 'sug-receipt']);
+  assert.deepEqual(improveDecisionIntent('selected', both.selectedIds).suggestionIds, ['sug-pay', 'sug-receipt']);
+  assert.deepEqual(both.calculableIds, ['sug-pay', 'sug-receipt']);
+});
+
+test('wont priority is never calculable', () => {
+  const view = presentImprove(artifact, { version: 'tobe', selectedIds: ['sug-wont', 'sug-pay'] });
+  assert.equal(view.rows.find(row => row.id === 'sug-wont')?.selectable, false);
+  assert.ok(!view.calculableIds.includes('sug-wont'));
+  assert.deepEqual(toggleImproveSelection(view, 'sug-wont'), ['sug-pay']);
+});
+
+test('technical diagnosis is not offered as an L4 change', () => {
+  const view = presentImprove(artifact, { version: 'tobe', selectedIds: ['sug-runtime', 'sug-pay'] });
+  const runtime = view.rows.find(row => row.id === 'sug-runtime');
+  assert.equal(runtime?.classification, 'generatorDefect');
+  assert.equal(runtime?.selectable, false);
+  assert.equal(runtime?.calculable, false);
+  assert.ok(!view.calculableIds.includes('sug-runtime'));
+  assert.deepEqual(toggleImproveSelection(view, 'sug-runtime'), ['sug-pay']);
+});
+
+test('frozen version decisions win over current selection', () => {
+  const current = presentImprove(artifact, { version: 'tobe', selectedIds: ['sug-pay', 'sug-receipt'] });
+  assert.deepEqual(current.selectedIds, ['sug-pay', 'sug-receipt']);
+  const historical = presentImprove(artifact, {
+    version: 'release:b1',
+    selectedIds: ['sug-pay', 'sug-receipt'],
+    frozenDecisions: [
+      { suggestionId: 'sug-pay', origin: 'automatic', verdict: 'approved', result: 'applied' },
+      { suggestionId: 'sug-receipt', origin: 'human', verdict: 'rejected', result: 'dismissed' },
+    ],
+  });
+  assert.equal(canDecideImprove({ version: 'release:b1' }), false);
+  assert.equal(historical.canDecide, false);
+  assert.deepEqual(historical.selectedIds, ['sug-pay']);
+  assert.deepEqual(historical.calculableIds, []);
+  const pay = historical.rows.find(row => row.id === 'sug-pay');
+  const receipt = historical.rows.find(row => row.id === 'sug-receipt');
+  assert.equal(pay?.snapshotOrigin, 'automatic');
+  assert.equal(pay?.snapshotVerdict, 'approved');
+  assert.equal(pay?.snapshotResult, 'applied');
+  assert.equal(receipt?.snapshotVerdict, 'rejected');
+  assert.equal(receipt?.dismissed, true);
+  assert.equal(pay?.origin.includes('plannerL1'), true);
+  assert.deepEqual(pay?.evidence, ['intent:pay']);
+  assert.equal(pay?.history[0]?.action, 'selected');
+});
+
+test('empty historical snapshot does not show the current selection', () => {
+  const current = presentImprove(artifact, { version: 'tobe', selectedIds: ['sug-pay', 'sug-receipt'] });
+  assert.deepEqual(current.selectedIds, ['sug-pay', 'sug-receipt']);
+  const emptySnapshot = presentImprove(artifact, {
+    version: 'release:b0',
+    selectedIds: ['sug-pay', 'sug-receipt'],
+    frozenDecisions: [],
+  });
+  assert.deepEqual(emptySnapshot.selectedIds, []);
+  assert.deepEqual(emptySnapshot.calculableIds, []);
+  assert.equal(emptySnapshot.rows.every(row => !row.selected && !row.dismissed), true);
+  const withoutCapture = presentImprove(artifact, {
+    version: 'release:b0',
+    selectedIds: ['sug-pay', 'sug-receipt'],
+  });
+  assert.deepEqual(withoutCapture.selectedIds, []);
+  assert.equal(withoutCapture.rows.every(row => !row.selected), true);
+});
+
+test('explicit selectedIds can clear a persisted selected status', () => {
+  const persisted = {
+    ...artifact,
+    suggestions: artifact.suggestions.map(suggestion => suggestion.id === 'sug-pay'
+      ? { ...suggestion, status: 'selected' }
+      : suggestion),
+  };
+  const fromStatus = presentImprove(persisted, { version: 'tobe' });
+  assert.deepEqual(fromStatus.selectedIds, ['sug-pay']);
+  const cleared = presentImprove(persisted, { version: 'tobe', selectedIds: [] });
+  assert.deepEqual(cleared.selectedIds, []);
+  assert.equal(cleared.rows.find(row => row.id === 'sug-pay')?.selected, false);
+  const kept = presentImprove(persisted, { version: 'tobe', selectedIds: ['sug-pay'] });
+  assert.deepEqual(kept.selectedIds, ['sug-pay']);
+});
