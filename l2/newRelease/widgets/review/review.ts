@@ -54,9 +54,7 @@ import {
   startReviewRun,
 } from '/_102035_/l2/newRelease/helpers/reviewRunStudioWorker.js';
 import { bindImproveReviewRun, type ImproveReviewRunIdentity } from '/_102035_/l2/newRelease/widgets/improve/improveReviewBinding.js';
-import { findImproveRequestProgress, readImproveRound, readImproveRoundBinding, recordImproveRoundCalculated, type ImproveRound } from '/_102035_/l2/solution/improve/round.js';
-import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
-import type { ImproveArtifact, ImproveSuggestion } from '/_102035_/l2/solution/improve/types.js';
+import { findImproveRequestProgress, readImproveRequestBinding, readImproveRound, readImproveRoundBinding, recordImproveRoundCalculated, type ImproveRequestBinding, type ImproveRound } from '/_102035_/l2/solution/improve/round.js';
 import {
   reviewImplementationVisible,
   moduleHasGeneratedSources,
@@ -337,7 +335,7 @@ export class NewReleaseReview102035 extends StateLitElement {
   private readonly readImproveBinding = readImproveRoundBinding;
   private readonly recordImproveCalculated = recordImproveRoundCalculated;
   private readonly readImproveRoundState = readImproveRound;
-  private readonly readImproveArtifact = readImproveStore;
+  private readonly readImproveRequest = readImproveRequestBinding;
   private readonly findImproveRequests = findImproveRequestProgress;
   private readonly startReview = startReviewRun;
   private readonly observeReview = observeReviewRun;
@@ -357,7 +355,8 @@ export class NewReleaseReview102035 extends StateLitElement {
   private readonly discardModule = discardModuleInStudio;
   @state() private discardBusy = false;
   @state() private discardError = '';
-  @state() private improveLot: { id: string; title: string; proposal: string }[] | null = null;
+  @state() private improveLot: string[] | null = null;
+  @state() private improveSealedRequest = '';
   @state() private improveVerdictKey = '';
   @state() private improveLotError = '';
   /** legacy: lookup proved no receipt. pending: not classified yet. unlinked: receipt or lookup failure without a run link. manual: binding absent. bound: this run's batch. */
@@ -380,6 +379,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     if (changed.has('project') || changed.has('moduleName')) {
       this.implementationUndoFeedback = '';
       this.improveLot = null;
+      this.improveSealedRequest = '';
       this.improveVerdictKey = '';
       this.improveLotError = '';
     }
@@ -1020,59 +1020,71 @@ export class NewReleaseReview102035 extends StateLitElement {
     return true;
   }
 
-  /** Shows the frozen round only. A missing piece is an error, not the current store selection and not a manual run. */
+  /** Shows the sealed request of this round. A missing or divergent piece blocks Apply. It is not the current store and not a manual run. */
   private async projectImproveCalculatedLot(run: PlatformReviewRun, token: number): Promise<void> {
     const ref = this.improveRunIdentity(run);
     const outputRevisionId = outputRevisionIdForRun(run);
     let round: ImproveRound | null = null;
-    let artifact: ImproveArtifact | null = null;
     try {
-      [round, artifact] = await Promise.all([
-        this.readImproveRoundState(ref),
-        this.readImproveArtifact(ref.project, ref.moduleName),
-      ]);
+      round = await this.readImproveRoundState(ref);
     } catch {
       round = null;
-      artifact = null;
+    }
+    if (token !== this.loadToken || this.project !== ref.project || this.moduleName !== ref.moduleName) return;
+    const requestRevisionId = round?.binding?.requestRevisionId;
+    let requestBinding: ImproveRequestBinding | null = null;
+    let requestReadFailed = false;
+    if (round && requestRevisionId) {
+      try {
+        requestBinding = await this.readImproveRequest({
+          project: ref.project,
+          moduleName: ref.moduleName,
+          changeId: ref.changeId,
+          requestRevisionId,
+        });
+      } catch {
+        requestBinding = null;
+        requestReadFailed = true;
+      }
     }
     if (token !== this.loadToken || this.project !== ref.project || this.moduleName !== ref.moduleName) return;
     this.improveApplyClass = 'bound';
     this.improveLinked = this.improveLink(run);
-    const projected = this.improveLotProjection(round, artifact, outputRevisionId, run.binding.baseId);
+    const projected = requestReadFailed ? null : this.improveLotProjection(round, requestBinding, outputRevisionId, run.binding.baseId, ref);
     if (!projected) {
       this.improveLot = null;
+      this.improveSealedRequest = '';
       this.improveVerdictKey = '';
       this.improveLotError = 'review.improveLot.incomplete';
       return;
     }
-    this.improveLot = projected.items;
+    this.improveLot = projected.ids;
+    this.improveSealedRequest = projected.request;
     this.improveVerdictKey = projected.verdictKey;
     this.improveLotError = '';
   }
 
   private improveLotProjection(
     round: ImproveRound | null,
-    artifact: ImproveArtifact | null,
+    requestBinding: ImproveRequestBinding | null,
     outputRevisionId: string | null,
     baseId: string,
-  ): { items: { id: string; title: string; proposal: string }[]; verdictKey: string } | null {
+    scope: { project: number; moduleName: string; changeId: string },
+  ): { ids: string[]; request: string; verdictKey: string } | null {
     const binding = round?.binding;
     const calculation = round?.calculation ?? null;
     const ids = binding?.selectedIds;
-    if (!binding || !calculation || !outputRevisionId || !artifact || !Array.isArray(ids) || ids.length === 0) return null;
+    if (!binding || !calculation || !outputRevisionId || !requestBinding || !Array.isArray(ids) || ids.length === 0) return null;
     if (binding.baseRevision !== baseId || calculation.outputRevisionId !== outputRevisionId
       || calculation.baseRevision !== binding.baseRevision || calculation.requestHash !== binding.requestHash) return null;
-    const byId = new Map<string, ImproveSuggestion>();
-    for (const suggestion of artifact.suggestions) byId.set(suggestion.id, suggestion);
-    const items: { id: string; title: string; proposal: string }[] = [];
-    for (const id of ids) {
-      const suggestion = byId.get(id);
-      const title = suggestion?.title?.trim() ?? '';
-      const proposal = suggestion?.proposedChange?.trim() ?? '';
-      if (!suggestion || !title || !proposal) return null;
-      items.push({ id, title, proposal });
-    }
-    return { items, verdictKey: this.improveVerdictLabel(round) };
+    const requestRef = requestBinding.ref;
+    if (!requestRef || requestRef.project !== scope.project || requestRef.moduleName !== scope.moduleName
+      || requestRef.changeId !== scope.changeId || requestRef.requestRevisionId !== binding.requestRevisionId) return null;
+    if (requestBinding.baseRevision !== binding.baseRevision || requestBinding.requestHash !== binding.requestHash) return null;
+    if (requestBinding.baseRevision !== calculation.baseRevision || requestBinding.requestHash !== calculation.requestHash) return null;
+    if (!this.sameIdSet(requestBinding.selectedIds, ids)) return null;
+    if (typeof requestBinding.request !== 'string' || requestBinding.request.length === 0) return null;
+    return { ids: [...ids], request: requestBinding.request, verdictKey: this.improveVerdictLabel(round) };
   }
 
   private improveVerdictLabel(round: ImproveRound | null): string {
@@ -1115,6 +1127,7 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   private resetImproveForLoad(): void {
     this.improveLot = null;
+    this.improveSealedRequest = '';
     this.improveVerdictKey = '';
     this.improveLotError = '';
     this.improveLinked = null;
@@ -1126,6 +1139,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.improveApplyClass = 'pending';
     this.improveLinked = null;
     this.improveLot = null;
+    this.improveSealedRequest = '';
     this.improveVerdictKey = '';
     this.improveLotError = '';
   }
@@ -1136,6 +1150,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.improveApplyClass = 'legacy';
     this.improveLinked = null;
     this.improveLot = null;
+    this.improveSealedRequest = '';
     this.improveVerdictKey = '';
     this.improveLotError = '';
   }
@@ -1174,6 +1189,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.improveApplyClass = 'unlinked';
     this.improveLinked = null;
     this.improveLot = null;
+    this.improveSealedRequest = '';
     this.improveVerdictKey = '';
     this.improveLotError = 'review.improveLot.linkMissing';
   }
@@ -1183,6 +1199,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.improveApplyClass = 'manual';
     this.improveLinked = this.improveLink(run);
     this.improveLot = null;
+    this.improveSealedRequest = '';
     this.improveVerdictKey = '';
     this.improveLotError = '';
   }
@@ -1949,7 +1966,7 @@ export class NewReleaseReview102035 extends StateLitElement {
       <h4>${this.t('review.improveLot.title')}</h4>
       ${this.improveLotError ? html`<p role="alert">${this.t(this.improveLotError)}</p>` : nothing}
       ${this.improveVerdictKey ? html`<p>${this.t(this.improveVerdictKey)}</p>` : nothing}
-      ${this.improveLot ? html`<ul>${this.improveLot.map(item => html`<li><strong>${item.title}</strong> <span>${this.t('review.improveLot.proposal')}</span> <p>${item.proposal}</p></li>`)}</ul>` : nothing}
+      ${this.improveLot ? html`<p>${this.t('review.improveLot.ids')}</p><ul>${this.improveLot.map(id => html`<li>${id}</li>`)}</ul><p>${this.t('review.improveLot.sealedRequest')}</p><pre aria-readonly="true" style="white-space:pre-wrap">${this.improveSealedRequest}</pre>` : nothing}
     </section>`;
   }
 

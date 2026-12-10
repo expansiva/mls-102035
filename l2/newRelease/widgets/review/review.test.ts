@@ -1031,15 +1031,35 @@ test('s4b3b3 retries a failed receipt without a second adoption and replays the 
   } finally { window.dispatchEvent = previous; }
 });
 
-function lotSuggestion(id: string, title: string, proposal: string) {
-  return { id, title, proposedChange: proposal };
+const SEALED_REQUEST = 'SEALED REQUEST\nproposal frozen at calculation';
+const CURRENT_PROPOSAL = 'CURRENT STORE PROPOSAL after reanalysis';
+
+function sealedRequest(ids: string[], patch: Record<string, unknown> = {}) {
+  return {
+    ref: { project: 102035, moduleName: 'fixture', changeId: 'change1', requestRevisionId: 'rev-request' },
+    baseRevision: 'base1',
+    selectedIds: [...ids],
+    requestHash: 'sha256:req',
+    request: SEALED_REQUEST,
+    ...patch,
+  };
 }
 
 function frozenRound(ids: string[], verdict: { approvedIds: string[]; rejectedIds: string[] } | null = null, outputRevisionId = OUTPUT_REVISION) {
   return {
-    binding: { selectedIds: ids, baseRevision: 'base1', requestHash: 'sha256:req' },
+    binding: { selectedIds: ids, baseRevision: 'base1', requestHash: 'sha256:req', requestRevisionId: 'rev-request' },
     calculation: { outputRevisionId, baseRevision: 'base1', requestHash: 'sha256:req' },
     verdict,
+  };
+}
+
+function showSealed(review: Record<string, any>, ids: string[], patch: Record<string, unknown> = {}) {
+  review.readImproveRequest = async (ref: { project: number; moduleName: string; changeId: string; requestRevisionId: string }) => {
+    assert.equal(ref.project, 102035);
+    assert.equal(ref.moduleName, 'fixture');
+    assert.equal(ref.changeId, 'change1');
+    assert.equal(ref.requestRevisionId, 'rev-request');
+    return sealedRequest(ids, patch);
   };
 }
 
@@ -1060,19 +1080,16 @@ test('s4b3c1 shows the frozen calculated batch and keeps continue disabled until
   await withEmptyStor(async () => {
     const shown = calculatedHarness();
     shown.review.readImproveRoundState = async () => frozenRound(['b', 'a']);
-    shown.review.readImproveArtifact = async () => ({ suggestions: [
-      lotSuggestion('extra', 'Extra title', 'Extra proposal'),
-      lotSuggestion('b', 'Title B', 'Proposal B'),
-      lotSuggestion('a', 'Title A', 'Proposal A'),
-    ] });
+    showSealed(shown.review, ['b', 'a']);
     await shown.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', shown.review.loadToken);
-    assert.deepEqual(shown.review.improveLot.map((item: { id: string }) => item.id), ['b', 'a']);
-    assert.equal(shown.review.improveLot[0].proposal, 'Proposal B');
+    assert.deepEqual(shown.review.improveLot, ['b', 'a']);
+    assert.equal(shown.review.improveSealedRequest, SEALED_REQUEST);
     assert.equal(shown.review.improveVerdictKey, 'review.improveLot.verdict.pending');
     const pendingText = templateText(shown.review.render());
-    assert.equal(pendingText.includes('Proposal B'), true);
-    assert.equal(pendingText.includes('Proposal A'), true);
-    assert.equal(pendingText.includes('Extra'), false);
+    assert.equal(pendingText.includes(SEALED_REQUEST), true);
+    assert.equal(pendingText.includes('<li>b</li>'), true);
+    assert.equal(pendingText.includes('<li>a</li>'), true);
+    assert.equal(pendingText.includes(CURRENT_PROPOSAL), false);
     continueReady(shown.review);
     const pending = shown.review.actionPresentation(shown.review.view(), true);
     assert.equal(pending.kind, 'continue');
@@ -1081,16 +1098,14 @@ test('s4b3c1 shows the frozen calculated batch and keeps continue disabled until
 
     const missing = calculatedHarness();
     missing.review.readImproveRoundState = async () => frozenRound(['b', 'a']);
-    missing.review.readImproveArtifact = async () => ({ suggestions: [
-      lotSuggestion('a', 'Title A', 'Proposal A'),
-      lotSuggestion('extra', 'Extra title', 'Extra proposal'),
-    ] });
+    missing.review.readImproveRequest = async () => null;
     await missing.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', missing.review.loadToken);
     assert.equal(missing.review.improveLot, null);
+    assert.equal(missing.review.improveSealedRequest, '');
     assert.equal(missing.review.improveLotError, 'review.improveLot.incomplete');
     const missingText = templateText(missing.review.render());
-    assert.equal(missingText.includes('Title A'), false);
-    assert.equal(missingText.includes('Extra'), false);
+    assert.equal(missingText.includes(SEALED_REQUEST), false);
+    assert.equal(missingText.includes(CURRENT_PROPOSAL), false);
     continueReady(missing.review);
     const blocked = missing.review.actionPresentation(missing.review.view(), true);
     assert.equal(blocked.disabled, true);
@@ -1101,7 +1116,7 @@ test('s4b3c1 shows the frozen calculated batch and keeps continue disabled until
       roundReads += 1;
       return frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
     };
-    resumed.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    showSealed(resumed.review, ['a']);
     resumed.review.data = { ...resumed.review.data, revisionId: OUTPUT_REVISION, resultCurrent: true };
     await resumed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', resumed.review.loadToken);
     await resumed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', resumed.review.loadToken);
@@ -1113,10 +1128,10 @@ test('s4b3c1 shows the frozen calculated batch and keeps continue disabled until
     const moved = calculatedHarness();
     const token = moved.review.loadToken;
     moved.review.readImproveRoundState = async () => frozenRound(['a']);
-    moved.review.readImproveArtifact = async () => {
+    moved.review.readImproveRequest = async () => {
       moved.review.loadToken += 1;
       moved.review.moduleName = 'other-module';
-      return { suggestions: [lotSuggestion('a', 'Foreign title', 'Foreign proposal')] };
+      return sealedRequest(['a'], { request: 'Foreign proposal' });
     };
     await moved.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', token);
     assert.equal(moved.review.improveLot, null);
@@ -1137,54 +1152,114 @@ test('s4b3c1 shows the frozen calculated batch and keeps continue disabled until
   } finally { window.dispatchEvent = previousDispatch; }
 });
 
+test('s4b3c1a keeps the sealed request when the same id is reanalyzed and blocks a divergent binding', async () => {
+  const previousDispatch = window.dispatchEvent;
+  window.dispatchEvent = (() => true) as typeof window.dispatchEvent;
+  try {
+  await withEmptyStor(async () => {
+    const shown = calculatedHarness();
+    let reads = 0;
+    shown.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
+    shown.review.readImproveRequest = async () => {
+      reads += 1;
+      return sealedRequest(['a']);
+    };
+    shown.review.data = { ...shown.review.data, revisionId: OUTPUT_REVISION, resultCurrent: true };
+    await shown.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', shown.review.loadToken);
+    const first = shown.review.improveSealedRequest;
+    await shown.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', shown.review.loadToken);
+    assert.equal(reads, 2);
+    assert.equal(shown.review.improveSealedRequest, first);
+    assert.equal(shown.review.improveSealedRequest, SEALED_REQUEST);
+    assert.deepEqual(shown.review.improveLot, ['a']);
+    const text = templateText(shown.review.render());
+    assert.equal(text.includes(SEALED_REQUEST), true);
+    assert.equal(text.includes(CURRENT_PROPOSAL), false);
+    continueReady(shown.review);
+    assert.equal(shown.review.actionPresentation(shown.review.view(), true).disabled, false);
+
+    const cases: { label: string; request: () => Promise<unknown> | unknown }[] = [
+      { label: 'missing', request: () => null },
+      { label: 'throw', request: () => { throw new Error('improve request unreadable'); } },
+      { label: 'hash', request: () => sealedRequest(['a'], { requestHash: 'sha256:other' }) },
+      { label: 'base', request: () => sealedRequest(['a'], { baseRevision: 'base-other' }) },
+      { label: 'ids', request: () => sealedRequest(['other']) },
+      { label: 'ref', request: () => sealedRequest(['a'], { ref: { project: 102035, moduleName: 'fixture', changeId: 'change1', requestRevisionId: 'rev-other' } }) },
+      { label: 'empty', request: () => sealedRequest(['a'], { request: '' }) },
+    ];
+    for (const item of cases) {
+      const blocked = calculatedHarness();
+      blocked.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
+      blocked.review.readImproveRequest = async () => item.request();
+      await blocked.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', blocked.review.loadToken);
+      continueReady(blocked.review);
+      assert.equal(blocked.review.improveLot, null, item.label);
+      assert.equal(blocked.review.improveSealedRequest, '', item.label);
+      assert.equal(blocked.review.improveLotError, 'review.improveLot.incomplete', item.label);
+      assert.equal(templateText(blocked.review.render()).includes(CURRENT_PROPOSAL), false, item.label);
+      const action = blocked.review.actionPresentation(blocked.review.view(), true);
+      assert.equal(action.disabled, true, item.label);
+      assert.equal(action.descriptionKey, 'review.improveLot.incomplete', item.label);
+    }
+
+    const manual = calculatedHarness();
+    manual.controls.binding = null;
+    let requestReads = 0;
+    manual.review.readImproveRequest = async () => { requestReads += 1; return sealedRequest(['a']); };
+    await manual.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', manual.review.loadToken);
+    continueReady(manual.review);
+    assert.equal(requestReads, 0);
+    assert.equal(manual.review.improveApplyClass, 'manual');
+    assert.equal(manual.review.improveSealedRequest, '');
+    assert.equal(manual.review.actionPresentation(manual.review.view(), true).disabled, false);
+  });
+  } finally { window.dispatchEvent = previousDispatch; }
+});
+
 test('s4b3c1 blocks rejected and partial verdicts and keeps the previous batch off a new review', async () => {
   const previousDispatch = window.dispatchEvent;
   window.dispatchEvent = (() => true) as typeof window.dispatchEvent;
   try {
   await withEmptyStor(async () => {
-    const suggestions = [
-      lotSuggestion('a', 'Title A', 'Proposal A'),
-      lotSuggestion('b', 'Title B', 'Proposal B'),
-    ];
     const rejected = calculatedHarness();
     rejected.review.readImproveRoundState = async () => frozenRound(['a', 'b'], { approvedIds: [], rejectedIds: ['b', 'a'] });
-    rejected.review.readImproveArtifact = async () => ({ suggestions });
+    showSealed(rejected.review, ['a', 'b']);
     await rejected.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', rejected.review.loadToken);
     continueReady(rejected.review);
     assert.equal(rejected.review.improveVerdictKey, 'review.improveLot.verdict.rejected');
-    assert.equal(templateText(rejected.review.render()).includes('Proposal A'), true);
+    assert.equal(templateText(rejected.review.render()).includes(SEALED_REQUEST), true);
     const rejectedAction = rejected.review.actionPresentation(rejected.review.view(), true);
     assert.equal(rejectedAction.disabled, true);
     assert.equal(rejectedAction.descriptionKey, 'review.improveLot.notApproved');
 
     const partial = calculatedHarness();
     partial.review.readImproveRoundState = async () => frozenRound(['a', 'b'], { approvedIds: ['a'], rejectedIds: ['b'] });
-    partial.review.readImproveArtifact = async () => ({ suggestions });
+    showSealed(partial.review, ['a', 'b']);
     await partial.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', partial.review.loadToken);
     continueReady(partial.review);
     assert.equal(partial.review.improveVerdictKey, 'review.improveLot.verdict.recorded');
-    assert.equal(templateText(partial.review.render()).includes('Proposal B'), true);
+    assert.equal(templateText(partial.review.render()).includes(SEALED_REQUEST), true);
     const partialAction = partial.review.actionPresentation(partial.review.view(), true);
     assert.equal(partialAction.disabled, true);
     assert.equal(partialAction.descriptionKey, 'review.improveLot.notApproved');
 
     const subset = calculatedHarness();
     subset.review.readImproveRoundState = async () => frozenRound(['a', 'b'], { approvedIds: ['a'], rejectedIds: [] });
-    subset.review.readImproveArtifact = async () => ({ suggestions });
+    showSealed(subset.review, ['a', 'b']);
     await subset.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', subset.review.loadToken);
     continueReady(subset.review);
     assert.equal(subset.review.actionPresentation(subset.review.view(), true).disabled, true);
 
     const reloaded = calculatedHarness();
     reloaded.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
-    reloaded.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    showSealed(reloaded.review, ['a']);
     await reloaded.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', reloaded.review.loadToken);
     continueReady(reloaded.review);
     assert.equal(reloaded.review.actionPresentation(reloaded.review.view(), true).disabled, false);
     reloaded.review.data = { ...reloaded.review.data, changeId: 'change1', revisionId: 'rev2' };
     const flight = reloaded.review.load();
     assert.equal(reloaded.review.improveLot, null);
-    assert.equal(templateText(reloaded.review.render()).includes('Proposal A'), false);
+    assert.equal(templateText(reloaded.review.render()).includes(SEALED_REQUEST), false);
     continueReady(reloaded.review);
     reloaded.review.data = { ...reloaded.review.data, revisionId: 'rev2' };
     const whileLoading = reloaded.review.actionPresentation(reloaded.review.view(), true);
@@ -1202,7 +1277,7 @@ test('s4b3c1 blocks rejected and partial verdicts and keeps the previous batch o
       await readGate;
       return frozenRound(['a']);
     };
-    reading.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    showSealed(reading.review, ['a']);
     const pendingRead = reading.review.loadCandidateArtifacts(run, 'reviewer', reading.review.loadToken);
     continueReady(reading.review);
     const unknown = reading.review.actionPresentation(reading.review.view(), true);
@@ -1228,7 +1303,7 @@ test('s4b3c1 blocks rejected and partial verdicts and keeps the previous batch o
 
     const noRun = calculatedHarness();
     noRun.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
-    noRun.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    showSealed(noRun.review, ['a']);
     await noRun.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', noRun.review.loadToken);
     const nextData = { ...noRun.review.data, changeId: 'change-legacy', revisionId: 'rev-legacy', resultCurrent: true };
     noRun.review.data = nextData;
@@ -1261,9 +1336,10 @@ test('s4b3c1 blocks Apply when F5 has an improve receipt without a matching run 
     let storeReads = 0;
     let sawPending = false;
     found.review.channelRun = readyCalculatedRun();
-    found.review.improveLot = [{ id: 'a', title: 'Old title', proposal: 'Old proposal' }];
+    found.review.improveLot = ['a'];
+    found.review.improveSealedRequest = 'Old proposal';
     found.review.improveApplyClass = 'bound';
-    found.review.readImproveArtifact = async () => { storeReads += 1; return { suggestions: [] }; };
+    found.review.readImproveRequest = async () => { storeReads += 1; return sealedRequest(['a']); };
     found.review.findImproveRequests = async (scope: { changeId: string }) => {
       sawPending = found.review.improveApplyClass === 'pending' && found.review.channelRun === null && found.review.improveLot === null;
       assert.equal(scope.changeId, 'change-f5');
@@ -1300,7 +1376,7 @@ test('s4b3c1 blocks Apply when F5 has an improve receipt without a matching run 
     const mismatched = calculatedHarness();
     let mismatchedStoreReads = 0;
     mismatched.review.observeReview = async () => readyCalculatedRun();
-    mismatched.review.readImproveArtifact = async () => { mismatchedStoreReads += 1; return { suggestions: [] }; };
+    mismatched.review.readImproveRequest = async () => { mismatchedStoreReads += 1; return sealedRequest(['a']); };
     mismatched.review.channelRun = readyCalculatedRun();
     mismatched.review.findImproveRequests = async () => ({ status: 'found', candidates: [{ status: 'prepared' }] });
     await mismatched.review.loadChannelRun(contextFor(mismatched.review, 'rev-other', 'change-mismatch'), mismatched.review.loadToken);
