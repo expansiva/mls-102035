@@ -14,9 +14,11 @@ import {
   withModuleWriter,
   type L4CandidateManifest,
 } from '/_102035_/l2/solution/candidate/moduleRevision.js';
-import { candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
+import { buildCandidateSnapshot, candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
 import { outputRevisionIdForRun, readCandidateWorkerGate } from '/_102035_/l2/solution/candidate/candidateWorkerGate.js';
 import { buildImproveRequest } from '/_102035_/l2/solution/improve/request.js';
+import { improveAutomaticEligibleIds } from '/_102035_/l2/solution/improve/model.js';
+import type { Ns5ImproveCreationRef } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 import {
   IMPROVE_DECISION_ORIGINS,
@@ -1377,35 +1379,106 @@ export async function recordImproveRoundVerdict(
   ) {
     throw new Error('invalid improve round verdict');
   }
-  const info = verdictInfo(ref);
   return withModuleWriter(ref.project, ref.moduleName, async () => {
     const round = await readImproveRound(ref);
-    if (!round) throw new Error('improve round binding missing');
-    const calculation = round.calculation;
-    if (!calculation) throw new Error('improve round verdict missing calculation');
-    if (input.outputRevisionId !== calculation.outputRevisionId || input.resultId !== calculation.resultId) {
-      throw new Error('improve round verdict scope mismatch');
+    return recordVerdictInsideWriter(ref, round, input);
+  });
+}
+
+async function recordVerdictInsideWriter(
+  ref: ImproveRoundRef, round: ImproveRound | null, input: ImproveRoundVerdictInput,
+): Promise<ImproveRoundVerdict> {
+  const info = verdictInfo(ref);
+  if (!round) throw new Error('improve round binding missing');
+  const calculation = round.calculation;
+  if (!calculation) throw new Error('improve round verdict missing calculation');
+  if (input.outputRevisionId !== calculation.outputRevisionId || input.resultId !== calculation.resultId) {
+    throw new Error('improve round verdict scope mismatch');
+  }
+  const ids = partitionIds(input.approvedIds, input.rejectedIds, round.binding.selectedIds);
+  const next: ImproveRoundVerdict = {
+    ref: copyRoundRef(ref),
+    baseRevision: round.binding.baseRevision,
+    requestHash: round.binding.requestHash,
+    outputRevisionId: calculation.outputRevisionId,
+    resultId: calculation.resultId,
+    decisionId: input.decisionId,
+    occurredAt: input.occurredAt,
+    actorId: input.actorId,
+    origin: input.origin,
+    approvedIds: ids.approvedIds,
+    rejectedIds: ids.rejectedIds,
+  };
+  if (fileExists(info)) {
+    const existing = round.verdict ?? assertVerdict(await readJson<unknown>(info), ref);
+    if (!sameVerdict(existing, next)) throw new Error('improve round verdict conflict');
+    return existing;
+  }
+  return persist(info, next, value => assertVerdict(value, ref));
+}
+
+/** Apply the authorized initial policy to the exact analyzed and adopted automatic round. */
+export async function recordNs5ImproveAutomaticVerdict(
+  creation: Ns5ImproveCreationRef, ref: ImproveRoundRef,
+): Promise<ImproveRoundVerdict> {
+  if (creation.project !== ref.project || creation.moduleName !== ref.moduleName) throw new Error('automatic verdict creation scope mismatch');
+  const { project, moduleName, changeId, inputRevisionId } = ref;
+  return withModuleWriter(project, moduleName, async () => {
+    const { checkpointInfo, readNs5ImproveProgress } = await import('/_102035_/l2/solution/improve/initialCheckpoint.js');
+    const { readNs5ImproveAnalysisCompletion } = await import('/_102035_/l2/solution/improve/analysisProgress.js');
+    const progress = await readNs5ImproveProgress(creation);
+    const claim = progress?.claim;
+    const requestRef = progress?.requestRef;
+    const actorId = claim?.ns5ActorId;
+    if (claim?.status !== 'reserved' || !actorId || !requestRef || requestRef.changeId !== changeId
+      || !await readNs5ImproveAnalysisCompletion(creation)) throw new Error('automatic verdict requires the analyzed NS5 creation and actor');
+    const round = await readImproveRound(ref);
+    const calculation = round?.calculation;
+    const baseId = progress.checkpoint.evidence.baseId;
+    if (!round || !calculation || round.stops.length || round.binding.origin !== 'automatic'
+      || round.binding.baseRevision !== baseId || round.binding.requestRevisionId !== requestRef.requestRevisionId
+      || !sameIds(round.binding.selectedIds, claim.selectedIds)) throw new Error('automatic verdict calculation or lot conflicts');
+    const lookup = await findImproveRoundsByRequest(requestRef);
+    if (lookup.status !== 'found' || lookup.binding.ref.runId !== ref.runId || lookup.binding.ref.inputRevisionId !== inputRevisionId) {
+      throw new Error('automatic verdict review identity conflicts');
     }
-    const ids = partitionIds(input.approvedIds, input.rejectedIds, round.binding.selectedIds);
-    const next: ImproveRoundVerdict = {
-      ref: copyRoundRef(ref),
-      baseRevision: round.binding.baseRevision,
-      requestHash: round.binding.requestHash,
-      outputRevisionId: calculation.outputRevisionId,
-      resultId: calculation.resultId,
-      decisionId: input.decisionId,
-      occurredAt: input.occurredAt,
-      actorId: input.actorId,
-      origin: input.origin,
-      approvedIds: ids.approvedIds,
-      rejectedIds: ids.rejectedIds,
-    };
-    if (fileExists(info)) {
-      const existing = round.verdict ?? assertVerdict(await readJson<unknown>(info), ref);
-      if (!sameVerdict(existing, next)) throw new Error('improve round verdict conflict');
-      return existing;
+    const { outputRevisionId, resultId } = calculation;
+    const decisionId = 'automatic-' + (await checkpointInfo(creation)).shortName;
+    const input: ImproveRoundVerdictInput = { outputRevisionId, resultId, decisionId, actorId, origin: 'automatic',
+      occurredAt: round.verdict?.occurredAt ?? new Date().toISOString(), approvedIds: claim.selectedIds, rejectedIds: [] };
+    const r0 = await readSealedL4Candidate(project, moduleName, changeId, requestRef.requestRevisionId);
+    const r1 = await findImprovePostPromptRevision(requestRef);
+    if (r0?.manifest.initialImproveRequest?.ns5TaskPk !== creation.ns5TaskPk || r0.manifest.baseId !== baseId
+      || r0.manifest.requestHash !== calculation.requestHash || r1.status !== 'found'
+      || r1.manifest.revisionId !== inputRevisionId || r1.manifest.requestHash !== calculation.requestHash) {
+      throw new Error('automatic verdict request seals conflict');
     }
-    return persist(info, next, value => assertVerdict(value, ref));
+    const sealed = await readSealedL4Candidate(project, moduleName, changeId, inputRevisionId);
+    if (!sealed) throw new Error('automatic verdict input seal missing');
+    const { request, sources, manifest } = sealed;
+    const snapshot = await buildCandidateSnapshot({ baseId, requestRevision: manifest.requestRevision, request, sources });
+    if ('sha256:' + snapshot.hash !== calculation.inputSnapshotHash) throw new Error('automatic verdict input snapshot conflicts');
+
+    if (round.verdict) return recordVerdictInsideWriter(ref, round, input);
+
+    const active = await readActiveL4Change(project, moduleName);
+    if (active?.changeId !== changeId || active.baseId !== baseId || active.activeRevisionId !== outputRevisionId
+      || active.resultRevisionId !== outputRevisionId || await readCurrentL4ReleaseId(project, moduleName) !== baseId) {
+      throw new Error('automatic verdict requires the adopted calculated revision and current base');
+    }
+    const gate = await readCandidateWorkerGate({ binding: { project, moduleName, changeId, baseId },
+      candidateResult: { manifest: { runId: outputRevisionId.replace(/^review-/u, 'result-'),
+        outputSnapshotHash: calculation.outputSnapshotHash, traceHash: calculation.pipelineSnapshotHash.slice('sha256:'.length) } } });
+    if (!gate.pipelineComplete || gate.pipelineSnapshotHash !== calculation.pipelineSnapshotHash) throw new Error('automatic verdict gate incomplete');
+
+    const artifact = await readImproveStore(project, moduleName);
+    const eligible = new Set(improveAutomaticEligibleIds(artifact));
+    if (claim.selectedIds.some(id => !eligible.has(id) || artifact.suggestions.find(item => item.id === id)?.baseRevision !== baseId)) {
+      throw new Error('automatic verdict selected Must eligibility changed');
+    }
+    const built = buildImproveRequest({ moduleName, artifact, expectedBaseRevision: baseId, currentBaseRevision: baseId, selectedIds: claim.selectedIds });
+    if (!built.ok || built.request !== request) throw new Error('automatic verdict selected lot changed');
+    return recordVerdictInsideWriter(ref, round, input);
   });
 }
 

@@ -108,7 +108,7 @@ export async function recordNs5ImproveReady(ref: Ns5ImproveCreationRef, evidence
 }
 
 export interface Ns5ImproveTaskTerminal {
-  task: { PK?: string; status?: string; messageid_created?: string };
+  task: { PK?: string; owner?: string; status?: string; messageid_created?: string };
   results: readonly string[];
 }
 
@@ -117,6 +117,7 @@ export interface Ns5ImproveClaim {
   origin: 'automatic';
   selectedIds: string[];
   ns5MessageId: string;
+  ns5ActorId?: string;
 }
 
 export interface Ns5ImproveCheckpointProgress {
@@ -159,6 +160,8 @@ export async function readNs5ImproveProgress(ref: Ns5ImproveCreationRef): Promis
   const claim = hasClaim ? await readJson<Ns5ImproveClaim>(infos.claim) : null;
   if (hasClaim && (!claim || claim.origin !== 'automatic' || (claim.status !== 'reserved' && claim.status !== 'skipped')
       || typeof claim.ns5MessageId !== 'string' || !claim.ns5MessageId.includes('/')
+      || (claim.ns5ActorId !== undefined && (typeof claim.ns5ActorId !== 'string'
+        || !claim.ns5ActorId || claim.ns5ActorId.trim() !== claim.ns5ActorId))
       || !Array.isArray(claim.selectedIds) || claim.selectedIds.some(id => typeof id !== 'string' || !id.trim())
       || new Set(claim.selectedIds).size !== claim.selectedIds.length
       || (claim.selectedIds.length === 0) !== (claim.status === 'skipped'))) {
@@ -197,10 +200,22 @@ export async function claimNs5ImproveCheckpoint(
     const prior = await readNs5ImproveProgress(ref);
     if (!prior) throw new Error('[improve] NS5 readiness receipt is missing');
     const ns5MessageId = observedNs5Message(ref, prior.checkpoint.evidence.oracleReportPath, observed);
+    const owner = observed.task.owner;
+    const ns5ActorId = typeof owner === 'string' && owner && owner.trim() === owner ? owner : undefined;
     const { readNs5ImproveAnalysisCompletion } = await import('/_102035_/l2/solution/improve/analysisProgress.js');
     if (!await readNs5ImproveAnalysisCompletion(ref)) throw new Error('[improve] NS5 analysis completion is required');
     if (prior.claim) {
       if (prior.claim.ns5MessageId !== ns5MessageId) throw new Error('[improve] NS5 task message conflicts');
+      if (prior.claim.ns5ActorId && ns5ActorId && prior.claim.ns5ActorId !== ns5ActorId) {
+        throw new Error('[improve] NS5 task actor conflicts');
+      }
+      if (prior.claim.status === 'reserved' && !prior.claim.ns5ActorId && ns5ActorId) {
+        const claim = { ...prior.claim, ns5ActorId };
+        await writeJson(progressInfos(info).claim, claim);
+        const progress = await readNs5ImproveProgress(ref);
+        if (!progress || JSON.stringify(progress.claim) !== JSON.stringify(claim)) throw new Error('[improve] NS5 task actor write could not be verified');
+        return { claimed: false, progress };
+      }
       return { claimed: false, progress: prior };
     }
     if (await readCurrentL4ReleaseId(project, moduleName) !== prior.checkpoint.evidence.baseId) {
@@ -210,7 +225,7 @@ export async function claimNs5ImproveCheckpoint(
     const eligible = new Set(improveAutomaticEligibleIds(artifact));
     const selectedIds = artifact.suggestions.filter(suggestion => eligible.has(suggestion.id)
       && suggestion.baseRevision === prior.checkpoint.evidence.baseId).map(suggestion => suggestion.id).sort();
-    const claim: Ns5ImproveClaim = { status: selectedIds.length ? 'reserved' : 'skipped', origin: 'automatic', selectedIds, ns5MessageId };
+    const claim: Ns5ImproveClaim = { status: selectedIds.length ? 'reserved' : 'skipped', origin: 'automatic', selectedIds, ns5MessageId, ...(ns5ActorId ? { ns5ActorId } : {}) };
     await writeJson(progressInfos(info).claim, claim);
     const progress = await readNs5ImproveProgress(ref);
     if (!progress || JSON.stringify(progress.claim) !== JSON.stringify(claim)) throw new Error('[improve] NS5 reservation write could not be verified');
