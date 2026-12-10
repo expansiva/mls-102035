@@ -1446,6 +1446,7 @@ function calculationShell() {
   index.improveRequestResume = { lookup: 'missing', progress: null };
   index.improveClock = () => '2026-12-10T12:00:00.000Z';
   index.improveCalculationAttemptId = () => 'calc-1';
+  index.improveLoadedBaseRevision = 'base-real';
   index.implementationReader = async () => false;
   index.reloads = 0;
   index.loadModule = async () => { index.reloads += 1; };
@@ -1492,6 +1493,10 @@ test('Improve calculation enables one send from the click and keeps a failed cla
   index.improveRequestResume = { lookup: 'missing', progress: null };
   assert.equal(index.improveCalculateAllowed(), false);
   index.improveArtifact = calculationShell().improveArtifact;
+  assert.equal(index.improveCalculateAllowed(), true);
+  index.improveLoadedBaseRevision = '  ';
+  assert.equal(index.improveCalculateAllowed(), false);
+  index.improveLoadedBaseRevision = 'base-real';
   assert.equal(index.improveCalculateAllowed(), true);
   const enabled = templateValues(index.renderTabContent());
   assert.equal(enabled.includes(true), true);
@@ -1598,4 +1603,239 @@ test('Improve calculation enables one send from the click and keeps a failed cla
   assert.equal(portuguese('improve.calculate.failed'), 'Não foi possível enviar o cálculo de melhorias.');
   assert.equal(english('improve.calculate.running'), 'Sending the improvement calculation.');
   assert.notEqual(portuguese('improve.calculate.context'), 'improve.calculate.context');
+});
+
+test('Improve calculation compares the base shown on the tab and continues an explicit Atual click after the existing edit transition', async () => {
+  const index = calculationShell();
+  let prepares = 0;
+  let sends = 0;
+  index.improveCalculationContextReader = async () => ({
+    ok: true,
+    context: { project: 7, moduleName: 'alpha', baseRevision: 'base-b1', selectedIds: ['sug-1'] },
+  });
+  index.improveCalculationReceiptPreparer = async () => { prepares += 1; return { ok: false, reason: 'no' }; };
+  index.improveCalculationSender = async () => { sends += 1; return { ok: false, reason: 'no' }; };
+  index.improveLoadedBaseRevision = 'base-b0';
+  await index.onImproveCalculate(calculateEvent());
+  assert.equal(prepares, 0);
+  assert.equal(sends, 0);
+  assert.equal(index.improveCalculateError, 'improve.calculate.context');
+  assert.equal(index.reloads, 1);
+
+  const metadata = calculationShell();
+  const seen: string[] = [];
+  metadata.improveCalculationContextReader = async () => ({
+    ok: true,
+    context: { project: 7, moduleName: 'alpha', baseRevision: 'base-real', selectedIds: ['sug-1'] },
+  });
+  metadata.improveActiveChangeReader = async () => ({ changeId: 'chg-real', activeRevisionId: 'rev-real' });
+  metadata.improveCalculationReceiptPreparer = async (context: { baseRevision: string }) => {
+    prepares += 1;
+    seen.push(context.baseRevision);
+    return { ok: false, reason: 'stop-before-send' };
+  };
+  await metadata.onImproveCalculate(calculateEvent());
+  assert.deepEqual(seen, ['base-real']);
+  assert.equal(sends, 0);
+
+  const asis = calculationShell();
+  asis.version = 'asis';
+  assert.equal(asis.improveCalculateAllowed(), false);
+  asis.improveActiveCandidate = true;
+  assert.equal(asis.improveCalculateAllowed(), true);
+  const transitions: Array<Record<string, unknown>> = [];
+  const previousDispatch = window.dispatchEvent;
+  window.dispatchEvent = ((event: Event) => {
+    if (event.type === 'nr-tobe-updated') transitions.push((event as CustomEvent<Record<string, unknown>>).detail);
+    return true;
+  }) as typeof window.dispatchEvent;
+  asis.improveCalculationContextReader = async () => ({
+    ok: true,
+    context: { project: 7, moduleName: 'alpha', baseRevision: 'base-real', selectedIds: ['sug-1'] },
+  });
+  asis.improveCalculationReceiptPreparer = async () => { prepares += 1; throw new Error('prepare before transition'); };
+  const asisEvent = new CustomEvent('nr-improve-calculate', {
+    detail: { project: 7, moduleName: 'alpha', version: 'asis', selectedIds: ['sug-1'] },
+  });
+  Object.defineProperty(asisEvent, 'target', { value: { project: 7, moduleName: 'alpha', version: 'asis' } });
+  await asis.onImproveCalculate(asisEvent);
+  window.dispatchEvent = previousDispatch;
+  assert.deepEqual(transitions, [{ project: 7, moduleName: 'alpha' }]);
+  assert.equal(asis.improveCalculating, true);
+  assert.equal(asis.pendingImproveCalculation.displayedBase, 'base-real');
+  assert.equal(asis.pendingImproveCalculation.selectedIds[0], 'sug-1');
+  asis.clearImproveTransitionTimer();
+
+  const moved = calculationShell();
+  moved.version = 'asis';
+  moved.improveActiveCandidate = true;
+  moved.pendingImproveCalculation = asis.pendingImproveCalculation;
+  moved.improveCalculating = true;
+  moved.improveCalculateTaskId = 'task-origin';
+  moved.improveCalculationCancelKey = 'improve.calculate.context';
+  moved.improveCalculateError = 'improve.calculate.context';
+  moved.improveStoreReader = async () => moved.improveArtifact;
+  moved.improveReleaseReader = async () => 'base-beta';
+  moved.improveRequestFinder = async () => ({ status: 'missing', candidates: [] });
+  moved.onContextChange(new CustomEvent('nr-context', { detail: { project: 7, moduleName: 'beta', version: 'tobe' } }));
+  assert.equal(moved.pendingImproveCalculation, null);
+  assert.equal(moved.improveCalculating, false);
+  assert.equal(moved.improveCalculateTaskId, '');
+  assert.equal(moved.improveCalculationCancelKey, '');
+  assert.equal(moved.improveCalculateError, '');
+  await moved.refreshImprove();
+  assert.equal(moved.pendingImproveCalculation, null);
+  assert.equal(moved.improveCalculateError, '');
+  assert.equal(prepares, 1);
+
+  const refused = calculationShell();
+  refused.version = 'asis';
+  refused.improveActiveCandidate = true;
+  refused.pendingImproveCalculation = {
+    project: 7, moduleName: 'alpha', displayedBase: 'base-real', selectedIds: ['sug-1'],
+    attempt: { attemptId: 'calc-1', occurredAt: '2026-12-10T12:00:00.000Z' },
+  };
+  refused.onContextChange(new CustomEvent('nr-context', { detail: { project: 7, moduleName: 'alpha', version: 'asis' } }));
+  assert.equal(refused.pendingImproveCalculation, null);
+  assert.equal(refused.improveCalculateError, 'improve.calculate.context');
+
+  const historical = calculationShell();
+  historical.version = 'release:old';
+  historical.improveActiveCandidate = true;
+  assert.equal(historical.improveCalculateAllowed(), false);
+
+  const continued = calculationShell();
+  continued.version = 'tobe';
+  continued.activeTab = 'improve';
+  continued.data = { changeId: 'chg-kept', revisionId: 'rev-kept', module: { moduleName: 'alpha' }, diffs: [], errors: [], artifacts: { all: [] } };
+  continued.improveArtifact = calculationShell().improveArtifact;
+  continued.improveStoreReader = async () => continued.improveArtifact;
+  continued.improveReleaseReader = async () => 'base-real';
+  continued.improveRequestFinder = async () => ({ status: 'missing', candidates: [] });
+  continued.improveActiveChangeReader = async () => ({ changeId: 'chg-kept', activeRevisionId: 'rev-kept' });
+  continued.improveCalculationContextReader = async () => ({
+    ok: true,
+    context: { project: 7, moduleName: 'alpha', baseRevision: 'base-real', selectedIds: ['sug-1'] },
+  });
+  const expected: Array<{ changeId: string | null; revisionId: string | null }> = [];
+  continued.improveCalculationReceiptPreparer = async (_context: unknown, ids: { changeId: string | null; revisionId: string | null }) => {
+    prepares += 1;
+    expected.push(ids);
+    return {
+      ok: true, claimed: true, authorizeSend: true,
+      ref: { project: 7, moduleName: 'alpha', changeId: 'chg-kept', requestRevisionId: 'rev-kept' },
+      request: 'calculate',
+      progress: { status: 'attempted', attempt: { attemptId: 'calc-1' } },
+    };
+  };
+  continued.improveCalculationSender = async () => { sends += 1; return { ok: true, ref: { changeId: 'chg-kept' } }; };
+  continued.pendingImproveCalculation = {
+    project: 7, moduleName: 'alpha', displayedBase: 'base-real', selectedIds: ['sug-1'],
+    attempt: { attemptId: 'calc-1', occurredAt: '2026-12-10T12:00:00.000Z' },
+  };
+  await continued.refreshImprove();
+  assert.deepEqual(expected, [{ changeId: 'chg-kept', revisionId: 'rev-kept' }]);
+  assert.equal(sends, 1);
+  assert.equal(continued.pendingImproveCalculation, null);
+  assert.equal(continued.activeTab, 'review');
+  assert.equal(continued.improveLoadedBaseRevision, 'base-real');
+
+  window.dispatchEvent = (() => true) as typeof window.dispatchEvent;
+  const stuck = calculationShell();
+  stuck.version = 'asis';
+  stuck.improveActiveCandidate = true;
+  stuck.improveAsisTransitionTimeoutMs = 20;
+  stuck.improveCalculationReceiptPreparer = async () => { prepares += 1; throw new Error('prepare after timeout'); };
+  stuck.improveCalculationSender = async () => { sends += 1; throw new Error('send after timeout'); };
+  const stuckEvent = new CustomEvent('nr-improve-calculate', {
+    detail: { project: 7, moduleName: 'alpha', version: 'asis', selectedIds: ['sug-1'] },
+  });
+  Object.defineProperty(stuckEvent, 'target', { value: { project: 7, moduleName: 'alpha', version: 'asis' } });
+  const preparesBeforeTimeout = prepares;
+  const sendsBeforeTimeout = sends;
+  await stuck.onImproveCalculate(stuckEvent);
+  assert.equal(stuck.improveCalculating, true);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(stuck.pendingImproveCalculation, null);
+  assert.equal(stuck.improveCalculating, false);
+  assert.equal(stuck.improveCalculateError, 'improve.calculate.failed');
+  assert.equal(prepares, preparesBeforeTimeout);
+  assert.equal(sends, sendsBeforeTimeout);
+  assert.match(templateText(stuck.renderTabContent()), /improve\.calculate\.failed/);
+
+  const away = calculationShell();
+  away.version = 'asis';
+  away.improveActiveCandidate = true;
+  away.improveAsisTransitionTimeoutMs = 20;
+  away.improveCalculationReceiptPreparer = stuck.improveCalculationReceiptPreparer;
+  away.improveCalculationSender = stuck.improveCalculationSender;
+  const awayEvent = new CustomEvent('nr-improve-calculate', {
+    detail: { project: 7, moduleName: 'alpha', version: 'asis', selectedIds: ['sug-1'] },
+  });
+  Object.defineProperty(awayEvent, 'target', { value: { project: 7, moduleName: 'alpha', version: 'asis' } });
+  await away.onImproveCalculate(awayEvent);
+  away.moduleName = 'beta';
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(away.pendingImproveCalculation, null);
+  assert.equal(away.improveCalculating, false);
+  assert.equal(away.improveCalculateError, '');
+  assert.doesNotMatch(templateText(away.renderTabContent()), /improve\.calculate\.failed/);
+  assert.equal(prepares, preparesBeforeTimeout);
+  assert.equal(sends, sendsBeforeTimeout);
+
+  const announced = calculationShell();
+  announced.version = 'asis';
+  announced.improveActiveCandidate = true;
+  announced.improveAsisTransitionTimeoutMs = 40;
+  announced.data = { changeId: 'chg-kept', revisionId: 'rev-kept', module: { moduleName: 'alpha' }, diffs: [], errors: [], artifacts: { all: [] } };
+  announced.improveArtifact = calculationShell().improveArtifact;
+  announced.improveStoreReader = async () => announced.improveArtifact;
+  announced.improveReleaseReader = async () => 'base-real';
+  announced.improveRequestFinder = async () => ({ status: 'missing', candidates: [] });
+  announced.improveActiveChangeReader = async () => ({ changeId: 'chg-kept', activeRevisionId: 'rev-kept' });
+  announced.improveCalculationContextReader = async () => ({
+    ok: true,
+    context: { project: 7, moduleName: 'alpha', baseRevision: 'base-real', selectedIds: ['sug-1'] },
+  });
+  announced.improveCalculationReceiptPreparer = async () => {
+    prepares += 1;
+    return {
+      ok: true, claimed: true, authorizeSend: true,
+      ref: { project: 7, moduleName: 'alpha', changeId: 'chg-kept', requestRevisionId: 'rev-kept' },
+      request: 'calculate',
+      progress: { status: 'attempted', attempt: { attemptId: 'calc-1' } },
+    };
+  };
+  announced.improveCalculationSender = async () => { sends += 1; return { ok: true, ref: { changeId: 'chg-kept' } }; };
+  const announcedEvent = new CustomEvent('nr-improve-calculate', {
+    detail: { project: 7, moduleName: 'alpha', version: 'asis', selectedIds: ['sug-1'] },
+  });
+  Object.defineProperty(announcedEvent, 'target', { value: { project: 7, moduleName: 'alpha', version: 'asis' } });
+  await announced.onImproveCalculate(announcedEvent);
+  announced.version = 'tobe';
+  await announced.refreshImprove();
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(announced.improveCalculateError, '');
+  assert.equal(announced.pendingImproveCalculation, null);
+  assert.equal(announced.improveCalculating, false);
+  assert.equal(sends, sendsBeforeTimeout + 1);
+
+  const detached = calculationShell();
+  detached.version = 'asis';
+  detached.improveActiveCandidate = true;
+  detached.improveAsisTransitionTimeoutMs = 20;
+  const detachedEvent = new CustomEvent('nr-improve-calculate', {
+    detail: { project: 7, moduleName: 'alpha', version: 'asis', selectedIds: ['sug-1'] },
+  });
+  Object.defineProperty(detachedEvent, 'target', { value: { project: 7, moduleName: 'alpha', version: 'asis' } });
+  await detached.onImproveCalculate(detachedEvent);
+  window.removeEventListener = () => undefined;
+  detached.removeEventListener = () => undefined;
+  detached.languageObserver = { disconnect() {} };
+  detached.disconnectedCallback();
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(detached.improveCalculateError, '');
+  assert.equal(prepares, preparesBeforeTimeout + 1);
+  assert.equal(sends, sendsBeforeTimeout + 1);
+  window.dispatchEvent = previousDispatch;
 });

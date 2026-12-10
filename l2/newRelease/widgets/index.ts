@@ -103,6 +103,8 @@ type NewReleaseTab = 'general' | 'journeys' | 'ontology' | 'access' | 'rules' | 
 
 const TABS: NewReleaseTab[] = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'improve', 'review'];
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+/** Wait only for the existing asis→tobe edit announcement. No send after this. */
+const IMPROVE_ASIS_TRANSITION_TIMEOUT_MS = 4000;
 
 @customElement('new-release--widgets--index-102035')
 export class NewReleaseIndex102035 extends StateLitElement {
@@ -201,6 +203,18 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private improveActiveChangeReader = readActiveL4Change;
   private improveCalculationRunner: ImproveCalculationRunner | undefined = undefined;
   private improveCalculationAttemptId = (): string => `calc-${crypto.randomUUID()}`;
+  private improveLoadedBaseRevision = '';
+  private improveActiveCandidate = false;
+  private improveCalculationCancelKey = '';
+  private improveAsisTransitionTimeoutMs = IMPROVE_ASIS_TRANSITION_TIMEOUT_MS;
+  private improveTransitionTimer?: number;
+  private pendingImproveCalculation: {
+    project: number;
+    moduleName: string;
+    displayedBase: string;
+    selectedIds: string[];
+    attempt: { attemptId: string; occurredAt: string };
+  } | null = null;
   private pendingEdit?: { project: number; moduleName: string; tab: NewReleaseTab; id: string };
 
   createRenderRoot() { return this; }
@@ -260,6 +274,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
 
   disconnectedCallback() {
     this.languageObserver?.disconnect();
+    this.clearImproveTransitionTimer();
     if (this.validationTimer) window.clearTimeout(this.validationTimer);
     this.removeEventListener('scroll', this.closeHintsOnScroll, true);
     this.removeEventListener('nr-before-discard', this.beforeDiscard);
@@ -385,6 +400,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
         if (this.pendingEdit?.project === context.project && this.pendingEdit.moduleName === context.moduleName && context.version === 'tobe') this.pendingEdit = undefined;
         this.mutationError = this.revisionError(error);
         this.loading = false;
+        if (this.pendingImproveCalculation?.project === context.project && this.pendingImproveCalculation.moduleName === context.moduleName) {
+          this.failImproveTransition('improve.calculate.failed');
+        }
       }
       return;
     }
@@ -479,8 +497,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveLegacy = null;
       this.improveRequestResume = null;
       this.improveCalculating = false;
-      this.improveCalculateError = '';
+      if (!this.improveCalculationCancelKey) this.improveCalculateError = '';
       this.improveCalculateTaskId = '';
+      this.improveLoadedBaseRevision = '';
+      this.improveActiveCandidate = false;
       this.improveBoundKey = key;
     }
     if (!context.project || !context.moduleName) {
@@ -502,7 +522,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
           this.improveLegacy = null;
           this.improveRequestResume = null;
           this.improveReadError = '';
+          this.improveLoadedBaseRevision = '';
+          this.improveActiveCandidate = false;
           this.improveLoading = false;
+          this.noteImproveCalculationCancel();
           return;
         }
         const snapshot = await this.improveSnapshotReader(context.project, context.moduleName, revisionRef);
@@ -525,7 +548,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
         }
         this.improveRequestResume = null;
         this.improveReadError = '';
+        this.improveLoadedBaseRevision = '';
+        this.improveActiveCandidate = false;
         this.improveLoading = false;
+        this.noteImproveCalculationCancel();
         return;
       }
       const artifact = await this.improveStoreReader(context.project, context.moduleName);
@@ -543,6 +569,12 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveArtifact = artifact;
       this.improveReadError = '';
       this.improveLoading = false;
+      const shownBase = await this.readShownImproveBase(context.project, context.moduleName);
+      if (!current()) return;
+      this.improveLoadedBaseRevision = shownBase.baseRevision;
+      this.improveActiveCandidate = shownBase.activeCandidate;
+      this.noteImproveCalculationCancel();
+      if (this.pendingImproveCalculation && context.version === 'tobe') await this.resumePendingImproveCalculation();
     } catch (error) {
       console.error('[newRelease] Improve artifact could not be read', error);
       if (!current()) return;
@@ -552,9 +584,111 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveLegacy = null;
       this.improveRequestResume = null;
       this.improveReadError = error instanceof Error ? error.message : String(error);
+      this.improveLoadedBaseRevision = '';
+      this.improveActiveCandidate = false;
       this.improveLoading = false;
+      if (this.pendingImproveCalculation?.project === context.project && this.pendingImproveCalculation.moduleName === context.moduleName) {
+        this.failImproveTransition('improve.calculate.failed');
+      }
     }
   };
+
+  private async readShownImproveBase(project: number, moduleName: string): Promise<{ baseRevision: string; activeCandidate: boolean }> {
+    let baseRevision = '';
+    let activeCandidate = false;
+    try {
+      baseRevision = (await this.improveReleaseReader(project, moduleName)).trim();
+    } catch (error) {
+      console.error('[newRelease] Improve base shown on the tab could not be read', error);
+      baseRevision = '';
+    }
+    try {
+      const active = await this.improveActiveChangeReader(project, moduleName);
+      activeCandidate = !!active?.changeId?.trim();
+    } catch (error) {
+      console.error('[newRelease] Improve active candidate could not be read', error);
+      activeCandidate = false;
+    }
+    return { baseRevision, activeCandidate };
+  }
+
+  private clearImproveTransitionTimer(): void {
+    if (this.improveTransitionTimer === undefined) return;
+    window.clearTimeout(this.improveTransitionTimer);
+    this.improveTransitionTimer = undefined;
+  }
+
+  private armImproveTransitionTimeout(): void {
+    this.clearImproveTransitionTimer();
+    const waitMs = this.improveAsisTransitionTimeoutMs;
+    this.improveTransitionTimer = window.setTimeout(() => {
+      this.improveTransitionTimer = undefined;
+      const pending = this.pendingImproveCalculation;
+      if (!pending) return;
+      const sameModule = this.project === pending.project && this.moduleName === pending.moduleName;
+      if (!sameModule) {
+        console.error('[newRelease] Improve edit transition timed out after the module changed');
+        this.pendingImproveCalculation = null;
+        this.improveCalculating = false;
+        this.improveCalculateTaskId = '';
+        this.improveCalculateError = '';
+        return;
+      }
+      console.error('[newRelease] Improve edit transition was not announced');
+      this.failImproveTransition('improve.calculate.failed');
+    }, waitMs);
+  }
+
+  private noteImproveCalculationCancel(): void {
+    if (!this.improveCalculationCancelKey) return;
+    this.improveCalculating = false;
+    this.improveCalculateTaskId = '';
+    this.improveCalculateError = this.t(this.improveCalculationCancelKey as 'improve.calculate.context');
+    this.improveCalculationCancelKey = '';
+  }
+
+  private cancelImproveTransition(): void {
+    this.clearImproveTransitionTimer();
+    this.pendingImproveCalculation = null;
+    this.improveCalculating = false;
+    this.improveCalculateTaskId = '';
+    this.improveCalculationCancelKey = '';
+    this.improveCalculateError = '';
+  }
+
+  private failImproveTransition(key: 'improve.calculate.failed' | 'improve.calculate.context'): void {
+    this.clearImproveTransitionTimer();
+    this.pendingImproveCalculation = null;
+    this.improveCalculating = false;
+    this.improveCalculateTaskId = '';
+    this.improveCalculationCancelKey = key;
+    this.improveCalculateError = this.t(key);
+  }
+
+  private async resumePendingImproveCalculation(): Promise<void> {
+    this.clearImproveTransitionTimer();
+    const pending = this.pendingImproveCalculation;
+    if (!pending) return;
+    const sameModule = this.project === pending.project && this.moduleName === pending.moduleName;
+    if (!sameModule) {
+      this.cancelImproveTransition();
+      return;
+    }
+    if (this.version !== 'tobe' || !!historicalReleaseId(this.version) || this.activeTab !== 'improve') {
+      this.failImproveTransition('improve.calculate.context');
+      return;
+    }
+    this.pendingImproveCalculation = null;
+    this.improveCalculating = true;
+    this.improveCalculateError = '';
+    this.improveCalculateTaskId = '';
+    await this.finishImproveCalculation(
+      { project: pending.project, moduleName: pending.moduleName, version: 'tobe' },
+      pending.selectedIds,
+      pending.attempt,
+      pending.displayedBase,
+    );
+  }
 
   private async readImproveReceipt(
     receiptRead: Promise<ImproveRequestLookup> | null,
@@ -613,8 +747,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
   }
 
   private improveCalculateAllowed(): boolean {
+    const currentEditable = this.version === 'tobe' || (this.version === 'asis' && this.improveActiveCandidate);
     return this.activeTab === 'improve'
-      && this.version === 'tobe'
+      && currentEditable
       && !historicalReleaseId(this.version)
       && !!this.project
       && !!this.moduleName
@@ -626,6 +761,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       && !this.requestBusy
       && !this.changing
       && !this.improveReceiptBlocksCalculation()
+      && !!this.improveLoadedBaseRevision.trim()
       && improveDecisionIds(this.improveArtifact).selectedIds.length > 0;
   }
 
@@ -645,19 +781,38 @@ export class NewReleaseIndex102035 extends StateLitElement {
     if (!detail || !host || host.project !== this.project || host.moduleName !== this.moduleName || host.version !== this.version) return;
     if (detail.project !== this.project || detail.moduleName !== this.moduleName || detail.version !== this.version) return;
     if (!Array.isArray(detail.selectedIds) || !this.improveCalculateAllowed()) return;
+    const displayedBase = this.improveLoadedBaseRevision.trim();
     const origin = { project: this.project, moduleName: this.moduleName, version: this.version };
     const selectedIds = [...detail.selectedIds];
     const attempt = { attemptId: this.improveCalculationAttemptId(), occurredAt: this.improveClock() };
     this.improveCalculating = true;
     this.improveCalculateError = '';
     this.improveCalculateTaskId = '';
-    return this.finishImproveCalculation(origin, selectedIds, attempt);
+    if (!displayedBase) {
+      return this.finishImproveCalculation(origin, selectedIds, attempt, displayedBase);
+    }
+    if (this.version === 'asis') {
+      this.pendingImproveCalculation = {
+        project: origin.project,
+        moduleName: origin.moduleName,
+        displayedBase,
+        selectedIds,
+        attempt,
+      };
+      window.dispatchEvent(new CustomEvent(NEW_RELEASE_TOBE_UPDATED_EVENT, {
+        detail: { project: origin.project, moduleName: origin.moduleName },
+      }));
+      this.armImproveTransitionTimeout();
+      return;
+    }
+    return this.finishImproveCalculation(origin, selectedIds, attempt, displayedBase);
   };
 
   private async finishImproveCalculation(
     origin: { project: number; moduleName: string; version: NewReleaseVersion },
     selectedIds: readonly string[],
     attempt: { attemptId: string; occurredAt: string },
+    displayedBase: string,
   ): Promise<void> {
     const visible = () => contextStillCurrent(origin, this);
     const stop = async (key: 'improve.calculate.failed' | 'improve.calculate.unchanged' | 'improve.calculate.context') => {
@@ -676,7 +831,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       await stop('improve.calculate.failed');
       return;
     }
-    if (!captured.ok || !this.sameSuggestionIds(captured.context.selectedIds, selectedIds)) {
+    if (!displayedBase || !captured.ok || captured.context.baseRevision !== displayedBase || !this.sameSuggestionIds(captured.context.selectedIds, selectedIds)) {
       await stop('improve.calculate.context');
       return;
     }
@@ -914,6 +1069,12 @@ export class NewReleaseIndex102035 extends StateLitElement {
     const context = (event as CustomEvent<NewReleaseContext>).detail;
     if (!context?.project || !context.moduleName) return;
     if (this.pendingEdit && (context.project !== this.pendingEdit.project || context.moduleName !== this.pendingEdit.moduleName || context.version !== 'tobe')) this.pendingEdit = undefined;
+    if (this.pendingImproveCalculation) {
+      const pending = this.pendingImproveCalculation;
+      const sameModule = context.project === pending.project && context.moduleName === pending.moduleName;
+      if (!sameModule) this.cancelImproveTransition();
+      else if (context.version !== 'tobe') this.failImproveTransition('improve.calculate.context');
+    }
     const projectChanged = context.project !== this.project;
     this.project = context.project;
     this.moduleName = context.moduleName;
@@ -1118,7 +1279,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     }
     // The context owner will announce the selected version after refreshing its choices.
     if (detail.version === 'tobe' && this.version === 'asis') return;
-    if (this.pendingEdit && this.version === 'asis') return;
+    if ((this.pendingEdit || this.pendingImproveCalculation) && this.version === 'asis') return;
     this.scheduleOverlayReload();
   };
 
