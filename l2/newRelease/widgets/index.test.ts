@@ -489,6 +489,8 @@ test('Improve opens before Review as its own empty panel and keeps artifact text
   index.loading = false;
   index.data = { module: { moduleName: 'legacy' }, diffs: [], errors: [], artifacts: { all: [] } };
   index.activeEditor = () => null;
+  index.improveStoreReader = async () => ({ schemaVersion: '1', moduleName: 'legacy', reports: [], suggestions: [], history: [] });
+  index.improveSnapshotReader = async () => null;
   await index.activateTab('improve');
   assert.equal(index.activeTab, 'improve');
   const tabs = templateText(index.renderTabs());
@@ -500,7 +502,7 @@ test('Improve opens before Review as its own empty panel and keeps artifact text
     index.presentation = presentation;
     const view = templateText(index.render());
     assert.match(view, /new-release--widgets--improve-102035/);
-    assert.doesNotMatch(view, /nr-common__text|id="nr-change-request"|\.artifact=/);
+    assert.doesNotMatch(view, /nr-common__text|id="nr-change-request"/);
   }
   const panel = new NewReleaseImprove102035() as unknown as Record<string, any>;
   panel.t = index.t;
@@ -524,6 +526,139 @@ test('Improve opens before Review as its own empty panel and keeps artifact text
   assert.equal(english('improve.origin.automatic'), 'Automatic');
   assert.equal(english('improve.verdict.approved'), 'Approved');
   assert.equal(english('improve.history.calculated'), 'Calculated');
+});
+
+function templateValues(value: any, out: any[] = []): any[] {
+  if (value && typeof value === 'object' && 'strings' in value && 'values' in value) {
+    for (const item of Array.from(value.values as ArrayLike<any>)) templateValues(item, out);
+    return out;
+  }
+  out.push(value);
+  return out;
+}
+
+function improveArtifact(moduleName: string, status: string) {
+  return {
+    schemaVersion: '1',
+    moduleName,
+    reports: [],
+    suggestions: [{
+      id: 'sug-1', status, title: 'Keep the invoice rule', priority: 'must', reportIds: [],
+      motivation: '', proposedChange: '', baseRevision: 'base',
+    }],
+    history: [],
+  };
+}
+
+test('Improve read keeps a stale module out, shows a present read error, and freezes an empty snapshot', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  index.project = 7;
+  index.moduleName = 'alpha';
+  index.version = 'tobe';
+  index.activeTab = 'improve';
+  index.t = (key: string) => key;
+  index.data = { revisionId: 'live-rev', module: { moduleName: 'alpha' }, diffs: [], errors: [], artifacts: { all: [] } };
+  let releaseAlpha: (value: ReturnType<typeof improveArtifact>) => void = () => undefined;
+  const alpha = new Promise<ReturnType<typeof improveArtifact>>(resolve => { releaseAlpha = resolve; });
+  index.improveStoreReader = (project: number, moduleName: string) => {
+    assert.equal(project, 7);
+    return moduleName === 'alpha' ? alpha : Promise.resolve(improveArtifact('beta', 'dismissed'));
+  };
+  index.improveSnapshotReader = async () => { throw new Error('current view must not read a snapshot'); };
+  const first = index.refreshImprove();
+  index.moduleName = 'beta';
+  await index.refreshImprove();
+  releaseAlpha(improveArtifact('alpha', 'selected'));
+  await first;
+  assert.equal(index.improveArtifact.moduleName, 'beta');
+  assert.equal(index.improveFrozen, null);
+  const liveValues = templateValues(index.renderTabContent());
+  assert.ok(liveValues.some((value: any) => Array.isArray(value) && value.length === 1 && value[0] === 'sug-1'));
+  assert.ok(liveValues.some((value: any) => Array.isArray(value) && value.length === 0));
+
+  index.improveArtifact = improveArtifact('beta', 'selected');
+  index.improveStoreReader = async () => { throw new Error('[improve] stored artifact is unreadable'); };
+  await index.refreshImprove();
+  assert.match(index.improveReadError, /unreadable/);
+  assert.equal(index.improveArtifact, null);
+  assert.equal(index.improveLoading, false);
+  assert.match(templateText(index.renderTabContent()), /unreadable/);
+  assert.doesNotMatch(templateText(index.renderTabContent()), /new-release--widgets--improve-102035/);
+
+  index.improveArtifact = null;
+  index.improveBoundKey = '';
+  await index.refreshImprove();
+  assert.equal(index.improveArtifact, null);
+  assert.match(templateText(index.renderTabContent()), /unreadable/);
+  assert.doesNotMatch(templateText(index.renderTabContent()), /new-release--widgets--improve-102035/);
+
+  const seen: string[] = [];
+  index.moduleName = 'alpha';
+  index.version = 'release:old';
+  index.data = {
+    revisionId: 'other-rev',
+    confirmedRound: { changeId: 'c', revisionId: 'round-rev', sourceBaseId: 'b', confirmedAt: '', confirmedBy: '' },
+    module: { moduleName: 'alpha' }, diffs: [], errors: [], artifacts: { all: [] },
+  };
+  index.improveStoreReader = async () => improveArtifact('alpha', 'selected');
+  index.improveSnapshotReader = async (_project: number, _moduleName: string, revisionRef: string) => {
+    seen.push(revisionRef);
+    return null;
+  };
+  await index.refreshImprove();
+  assert.deepEqual(seen, ['round-rev']);
+  assert.deepEqual(index.improveFrozen, []);
+  const hidden = templateValues(index.renderTabContent());
+  assert.ok(hidden.includes(index.improveFrozen));
+  assert.ok(hidden.some((value: any) => Array.isArray(value) && value.length === 0));
+
+  index.data = { ...index.data, confirmedRound: undefined, revisionId: 'plain-rev' };
+  index.improveSnapshotReader = async (_project: number, _moduleName: string, revisionRef: string) => {
+    seen.push(revisionRef);
+    return {
+      outcome: {
+        origin: 'automatic', result: 'rejected', approvedIds: ['sug-1'], rejectedIds: ['sug-2'], baseRevision: 'base',
+      },
+      decisions: [{ suggestionId: 'sug-1', origin: 'human', result: 'selected' }],
+    };
+  };
+  await index.refreshImprove();
+  assert.deepEqual(seen, ['round-rev', 'plain-rev']);
+  assert.deepEqual(index.improveFrozen, [
+    { suggestionId: 'sug-1', origin: 'human', verdict: 'approved', result: 'rejected' },
+    { suggestionId: 'sug-2', origin: 'automatic', verdict: 'rejected', result: 'rejected' },
+  ]);
+});
+
+test('Improve hides an implemented selection, shows loading, and drops the previous panel on error', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  index.project = 7;
+  index.moduleName = 'alpha';
+  index.version = 'tobe';
+  index.activeTab = 'improve';
+  index.t = (key: string) => key;
+  const artifact = improveArtifact('alpha', 'implemented');
+  artifact.history = [
+    { id: 'h1', suggestionId: 'sug-1', action: 'selected', occurredAt: '1', actorId: 'a' },
+    { id: 'h2', suggestionId: 'sug-1', action: 'implemented', occurredAt: '2', actorId: 'a', implementationReceipt: 'done' },
+  ];
+  let releaseRead: (value: typeof artifact) => void = () => undefined;
+  index.improveStoreReader = () => new Promise(resolve => { releaseRead = resolve; });
+  const pending = index.refreshImprove();
+  assert.equal(index.improveLoading, true);
+  assert.match(templateText(index.renderTabContent()), /state\.loading/);
+  assert.doesNotMatch(templateText(index.renderTabContent()), /new-release--widgets--improve-102035/);
+  releaseRead(artifact);
+  await pending;
+  const values = templateValues(index.renderTabContent());
+  assert.ok(values.some((value: any) => Array.isArray(value) && value.length === 0));
+  assert.equal(values.filter((value: any) => Array.isArray(value) && value.includes('sug-1')).length, 0);
+
+  index.improveStoreReader = async () => { throw new Error('snapshot failed after a good read'); };
+  await index.refreshImprove();
+  assert.match(index.improveReadError, /snapshot failed/);
+  assert.equal(index.improveArtifact, null);
+  assert.doesNotMatch(templateText(index.renderTabContent()), /new-release--widgets--improve-102035/);
 });
 
 test('review shows its empty state only once', () => {

@@ -34,6 +34,15 @@ import {
 import { changedDot } from '/_102035_/l2/newRelease/helpers/changedDot.js';
 import { readIntegrationFitView } from '/_102035_/l2/newRelease/integrationFitView.js';
 import { integrationFitNeedsAttention } from '/_102035_/l2/newRelease/widgets/integration/integrationModel.js';
+import type { ImproveFrozenDecisionInput } from '/_102035_/l2/newRelease/widgets/improve/improveModel.js';
+import {
+  readImproveRevisionSnapshot,
+  readImproveStore,
+  type ImproveRevisionDecisionRecord,
+  type ImproveRevisionOutcome,
+} from '/_102035_/l2/solution/improve/store.js';
+import { improveSelectedIds } from '/_102035_/l2/solution/improve/model.js';
+import type { ImproveArtifact } from '/_102035_/l2/solution/improve/types.js';
 import { sealL4Revision, readChangeRequest, readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readL4Implementation } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { bindStructuredEditsRequest, ChangeRequestDrafts, contextStillCurrent, reuseHistoricalRelease, saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
@@ -60,6 +69,13 @@ import '/_102035_/l2/newRelease/widgets/integration/integration.js';
 import '/_102035_/l2/newRelease/widgets/improve/improve.js';
 import '/_102035_/l2/newRelease/widgets/review/review.js';
 
+function improveDecisionIds(artifact: ImproveArtifact | null): { selectedIds: string[]; dismissedIds: string[] } {
+  return {
+    selectedIds: artifact ? improveSelectedIds(artifact) : [],
+    dismissedIds: (artifact?.suggestions ?? []).filter(item => item.status === 'dismissed').map(item => item.id),
+  };
+}
+
 type NewReleaseTab = 'general' | 'journeys' | 'ontology' | 'access' | 'rules' | 'workflows' | 'integration' | 'improve' | 'review';
 
 const TABS: NewReleaseTab[] = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'improve', 'review'];
@@ -79,6 +95,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
   @state() private integrationFit: Awaited<ReturnType<typeof readIntegrationFitView>> = null;
   @state() private integrationFitReadError = false;
   @state() private integrationFitLoading = false;
+  @state() private improveArtifact: ImproveArtifact | null = null;
+  @state() private improveLoading = false;
+  @state() private improveReadError = '';
+  @state() private improveFrozen: ImproveFrozenDecisionInput[] | null = null;
   @state() private mutationError = '';
   @state() private languagePending = false;
   @state() private requestText = '';
@@ -115,6 +135,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private languageObserver?: MutationObserver;
   private loadToken = 0;
   private integrationFitToken = 0;
+  private improveToken = 0;
+  private improveBoundKey = '';
   private implementationLockToken = 0;
   private languageToken = 0;
   private validationTimer?: number;
@@ -127,6 +149,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private requestDrafts = new ChangeRequestDrafts();
   private requestKey: string | null = null;
   private implementationReader = readL4Implementation;
+  private improveStoreReader = readImproveStore;
+  private improveSnapshotReader = readImproveRevisionSnapshot;
   private pendingEdit?: { project: number; moduleName: string; tab: NewReleaseTab; id: string };
 
   createRenderRoot() { return this; }
@@ -268,6 +292,12 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.integrationFit = null;
     this.integrationFitReadError = false;
     this.integrationFitLoading = false;
+    this.improveToken += 1;
+    this.improveArtifact = null;
+    this.improveLoading = false;
+    this.improveReadError = '';
+    this.improveFrozen = null;
+    this.improveBoundKey = '';
     this.requestText = '';
     this.savedRequest = '';
     this.requestError = '';
@@ -322,8 +352,85 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.requestText = this.requestKey ? this.requestDrafts.restore(this.requestKey, this.savedRequest) ?? retryText : '';
     this.loading = false;
     void this.refreshIntegrationFit();
+    void this.refreshImprove();
     if (this.pendingEdit && context.version === 'tobe') void this.resumePendingEdit(context, token);
   }
+
+  private improveRevisionRef(): string | null {
+    if (!historicalReleaseId(this.version)) return null;
+    return this.data?.confirmedRound?.revisionId || this.data?.revisionId || null;
+  }
+
+  private frozenFromOutcome(
+    outcome: ImproveRevisionOutcome,
+    decisions: readonly ImproveRevisionDecisionRecord[] = [],
+  ): ImproveFrozenDecisionInput[] {
+    const fallback = outcome.origin === 'human' || outcome.origin === 'automatic' ? outcome.origin : undefined;
+    const bySuggestion = new Map<string, ImproveFrozenDecisionInput['origin']>();
+    for (const decision of decisions) {
+      if (decision.origin === 'human' || decision.origin === 'automatic') bySuggestion.set(decision.suggestionId, decision.origin);
+    }
+    const originFor = (suggestionId: string) => bySuggestion.get(suggestionId) ?? fallback;
+    const rows: ImproveFrozenDecisionInput[] = [];
+    const seen = new Set<string>();
+    for (const suggestionId of outcome.approvedIds || []) {
+      if (!suggestionId || seen.has(suggestionId)) continue;
+      seen.add(suggestionId);
+      rows.push({ suggestionId, origin: originFor(suggestionId), verdict: 'approved', result: outcome.result });
+    }
+    for (const suggestionId of outcome.rejectedIds || []) {
+      if (!suggestionId || seen.has(suggestionId)) continue;
+      seen.add(suggestionId);
+      rows.push({ suggestionId, origin: originFor(suggestionId), verdict: 'rejected', result: outcome.result });
+    }
+    return rows;
+  }
+
+  private refreshImprove = async (): Promise<void> => {
+    const token = ++this.improveToken;
+    const context = { project: this.project, moduleName: this.moduleName, version: this.version };
+    const revisionRef = this.improveRevisionRef();
+    const historical = !!historicalReleaseId(context.version);
+    const key = `${context.project}/${context.moduleName}/${context.version}/${revisionRef ?? ''}`;
+    if (this.improveBoundKey !== key) {
+      this.improveArtifact = null;
+      this.improveReadError = '';
+      this.improveFrozen = historical ? [] : null;
+      this.improveBoundKey = key;
+    }
+    if (!context.project || !context.moduleName) {
+      this.improveLoading = false;
+      return;
+    }
+    this.improveLoading = true;
+    const current = () => token === this.improveToken
+      && contextStillCurrent(context, this) && this.improveRevisionRef() === revisionRef;
+    try {
+      const artifact = await this.improveStoreReader(context.project, context.moduleName);
+      if (!current()) return;
+      let frozen: ImproveFrozenDecisionInput[] | null = null;
+      if (historical) {
+        if (!revisionRef) frozen = [];
+        else {
+          const snapshot = await this.improveSnapshotReader(context.project, context.moduleName, revisionRef);
+          if (!current()) return;
+          frozen = snapshot ? this.frozenFromOutcome(snapshot.outcome, snapshot.decisions) : [];
+        }
+      }
+      if (!current()) return;
+      this.improveArtifact = artifact;
+      this.improveFrozen = frozen;
+      this.improveReadError = '';
+      this.improveLoading = false;
+    } catch (error) {
+      console.error('[newRelease] Improve artifact could not be read', error);
+      if (!current()) return;
+      this.improveArtifact = null;
+      this.improveFrozen = historical ? [] : null;
+      this.improveReadError = error instanceof Error ? error.message : String(error);
+      this.improveLoading = false;
+    }
+  };
 
   private async resumePendingEdit(context: NewReleaseContext, token: number) {
     const pending = this.pendingEdit;
@@ -385,6 +492,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     if (previous && tab !== this.activeTab) { previous.mode = 'view'; previous.dirty = false; }
     this.activeTab = tab;
     if (tab === 'integration') void this.refreshIntegrationFit();
+    if (tab === 'improve') void this.refreshImprove();
     this.tabDetail = false;
     this.tabPresentation = undefined;
     this.textSearch = '';
@@ -1213,12 +1321,24 @@ export class NewReleaseIndex102035 extends StateLitElement {
       `;
     }
     if (this.activeTab === 'improve') {
+      const historical = !!historicalReleaseId(this.version);
+      const artifact = this.improveArtifact;
+      const live = historical ? { selectedIds: [] as string[], dismissedIds: [] as string[] } : improveDecisionIds(artifact);
+      const selectedIds = live.selectedIds;
+      const dismissedIds = live.dismissedIds;
+      const frozen = historical ? (this.improveFrozen ?? []) : null;
+      if (this.improveLoading) return this.renderLoading();
+      if (this.improveReadError) return html`<p role="alert">${this.improveReadError}</p>`;
       return html`
         <new-release--widgets--improve-102035
           .project=${this.project}
           .moduleName=${this.moduleName}
           .version=${contentVersion}
           .t=${this.t}
+          .artifact=${artifact}
+          .frozenDecisions=${frozen}
+          .selectedIds=${selectedIds}
+          .dismissedIds=${dismissedIds}
           .implementationActive=${this.implementationActive}
           .canEdit=${!this.revisionControlsDisabled}
         ></new-release--widgets--improve-102035>
