@@ -1,14 +1,16 @@
 /// <mls fileReference="_102035_/l2/agentImproveSolution/steps/write40/record.ts" enhancement="_blank" />
 
 import type { ImproveSuggestion } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
+import { IMPROVE_RUN_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/analysisRun.js';
 import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
 
-export const IMPROVE_RUN_SCHEMA_VERSION = '2026-12-03-improve-run-v1' as const;
-/** The folder of the written results, under `l4/<module>/pipeline`. */
-export const IMPROVE_RUN_FOLDER = 'pipeline/improve' as const;
-export const IMPROVE_RUN_JSON_EXTENSION = '.json' as const;
-/** One compound extension, like `.defs.ts`: the shortName is the runId and never has a dot. */
-export const IMPROVE_REQUEST_EXTENSION = '.request.txt' as const;
+export {
+  IMPROVE_REQUEST_EXTENSION,
+  IMPROVE_RUN_FOLDER,
+  IMPROVE_RUN_JSON_EXTENSION,
+  IMPROVE_RUN_SCHEMA_VERSION,
+  deriveImproveRunId,
+} from '/_102035_/l2/solution/improve/analysisRun.js';
 
 /** What `<runId>.json` holds: the analysis as it came out of the two model steps, nothing derived. */
 export interface ImproveRunRecord {
@@ -27,20 +29,6 @@ export interface ImproveRunRecord {
   };
   /** The whole list, in the order the model gave it. */
   suggestions: ImproveSuggestion[];
-}
-
-/**
- * The id of one run: the task id with only letters and digits, prefixed by `r`. One `send` is one task, so it is
- * unique per run, and the same task always gives the same id (a re-run overwrites its own two files). The message
- * `orderAt` (`yyyyMMddHHmmss.nnn`, also unique) is the fallback when there is no task. No dot can get in: the
- * runId is a shortName.
- */
-export function deriveImproveRunId(taskPk: string | undefined, messageOrderAt: string | undefined): string {
-  const fromTask = (taskPk ?? '').replace(/^task\/#?/u, '').replace(/[^A-Za-z0-9]+/gu, '');
-  const fromMessage = (messageOrderAt ?? '').replace(/[^A-Za-z0-9]+/gu, '');
-  const id = fromTask || fromMessage;
-  if (!id) throw new Error('write40 cannot name the run: the task has no id and the message has no orderAt.');
-  return `r${id}`.slice(0, 64);
 }
 
 /** A line break would split a Must into two lines. Everything else stays as the model wrote it. */

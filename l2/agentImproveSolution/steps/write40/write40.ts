@@ -4,9 +4,6 @@ import { IMPROVE_AGENT_NAME, parseImproveInvocation } from '/_102035_/l2/agentIm
 import { doneAnchorStep, errorText, intentBase, isRecord, readAnchorResult } from '/_102035_/l2/agentImproveSolution/helpers/intents.js';
 import { readImproveSuggestions } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
 import {
-  IMPROVE_REQUEST_EXTENSION,
-  IMPROVE_RUN_FOLDER,
-  IMPROVE_RUN_JSON_EXTENSION,
   IMPROVE_RUN_SCHEMA_VERSION,
   deriveImproveRunId,
   improveRunObservations,
@@ -14,8 +11,16 @@ import {
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
 import { readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { isImproveAnalysisInputs, readImproveAnalysisInputs, sameImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
+import {
+  improveRunFiles,
+  isImproveAnalysisRunIdentity,
+  sameImproveAnalysisRunIdentity,
+  type ImproveAnalysisRunIdentity,
+} from '/_102035_/l2/solution/improve/analysisRun.js';
 import { writeImproveContribution } from '/_102035_/l2/solution/improve/store.js';
-import { displayPath, fileExists, normalizeModuleName, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import { displayPath, fileExists, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+
+export { improveRunFiles } from '/_102035_/l2/solution/improve/analysisRun.js';
 
 export function createWrite40Step(prompt: string): mls.msg.AIAgentStep {
   return {
@@ -29,18 +34,6 @@ export function createWrite40Step(prompt: string): mls.msg.AIAgentStep {
     prompt,
     rags: [],
     planning: { planId: 'write40', dependsOn: ['moscow30-done'], executionMode: 'sequential', executionHost: 'client' },
-  };
-}
-
-/**
- * The two files of a run, in `l4/<module>/pipeline/improve`. The folder is the canonical one whatever root
- * `setModuleRoot` points at (the agent never writes a candidate), and the shortName is the runId.
- */
-export function improveRunFiles(project: number, moduleName: string, runId: string): { json: Ns5FileInfo; request: Ns5FileInfo } {
-  const folder = `${normalizeModuleName(moduleName)}/${IMPROVE_RUN_FOLDER}`;
-  return {
-    json: { project, level: 4, folder, shortName: runId, extension: IMPROVE_RUN_JSON_EXTENSION },
-    request: { project, level: 4, folder, shortName: runId, extension: IMPROVE_REQUEST_EXTENSION },
   };
 }
 
@@ -102,6 +95,20 @@ export async function beforeImproveWriteStep(
       capturedInputs = contextDone.analysisInputs;
     }
 
+    const reserved = invocation.analysisReservationId;
+    const identityCandidate = {
+      taskPk: context.task?.PK,
+      messageId: context.task?.messageid_created,
+      ...(reserved !== undefined ? { analysisReservationId: reserved } : {}),
+    };
+    const canonicalMessageId = context.message.threadId + '/' + context.message.orderAt;
+    const runIdentity: ImproveAnalysisRunIdentity | undefined = capturedInputs
+      && isImproveAnalysisRunIdentity(identityCandidate) && identityCandidate.messageId === canonicalMessageId
+      ? identityCandidate : undefined;
+    if (reserved !== undefined && (!capturedInputs || !runIdentity)) {
+      throw new Error('write40 reserved run needs captured analysis inputs and a canonical run identity.');
+    }
+
     const runId = deriveImproveRunId(context.task?.PK, context.message.orderAt);
     const record: ImproveRunRecord = {
       schemaVersion: IMPROVE_RUN_SCHEMA_VERSION,
@@ -124,13 +131,14 @@ export async function beforeImproveWriteStep(
         if (capturedInputs) {
           const reread = await readImproveAnalysisInputs(project, moduleName, invocation.direction);
           if (baseRevision !== capturedInputs.baseRevision || !sameImproveAnalysisInputs(reread, capturedInputs)) {
-            throw new Error("Analysis inputs changed before consolidation.");
+            throw new Error('Analysis inputs changed before consolidation.');
           }
         }
         const raw = {
           ...record,
           consolidation: { baseRevision, seenAt: context.message.orderAt },
           ...(capturedInputs ? { analysisInputs: capturedInputs } : {}),
+          ...(runIdentity ? { runIdentity } : {}),
         };
         consolidationOf(raw);
         await writeJson(files.json, raw);
@@ -144,7 +152,15 @@ export async function beforeImproveWriteStep(
       }
       if (capturedInputs && (!isImproveAnalysisInputs(raw.analysisInputs)
         || !sameImproveAnalysisInputs(raw.analysisInputs, capturedInputs))) {
-        throw new Error("The stored analysis proof differs from context10.");
+        throw new Error('The stored analysis proof differs from context10.');
+      }
+      if (Object.prototype.hasOwnProperty.call(raw, 'runIdentity') && !isImproveAnalysisRunIdentity(raw.runIdentity)) {
+        throw new Error('write40 receipt runIdentity is not valid.');
+      }
+      const storedIdentity = isImproveAnalysisRunIdentity(raw.runIdentity) ? raw.runIdentity : undefined;
+      if ((reserved !== undefined && !storedIdentity)
+        || (runIdentity && storedIdentity && !sameImproveAnalysisRunIdentity(storedIdentity, runIdentity))) {
+        throw new Error('write40 receipt runIdentity does not match this run.');
       }
       const consolidation = consolidationOf(raw);
       if (consolidation) await confirmEmptyRequest(files.request);
@@ -161,6 +177,7 @@ export async function beforeImproveWriteStep(
     const requestPath = displayPath(files.request);
     const musts = 0;
     const analysisInputs = isImproveAnalysisInputs(saved.raw.analysisInputs) ? saved.raw.analysisInputs : undefined;
+    const savedIdentity = isImproveAnalysisRunIdentity(saved.raw.runIdentity) ? saved.raw.runIdentity : undefined;
 
     return [
       {
@@ -168,6 +185,7 @@ export async function beforeImproveWriteStep(
           moduleName: invocation.moduleName, runId, files: { json: jsonPath, request: requestPath },
           suggestions, musts,
           ...(analysisInputs ? { analysisInputs } : {}),
+          ...(savedIdentity ? { completedStep: 'write40' as const, runIdentity: savedIdentity } : {}),
         }),
       },
       {
