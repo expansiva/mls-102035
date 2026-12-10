@@ -6,7 +6,7 @@
  * This helper does not write a decision, open a candidate, or call an agent.
  */
 
-import { readCurrentL4ReleaseId, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readCurrentL4ReleaseId, readSealedL4Candidate, type L4CandidateManifest } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
 import { improveCandidateIsCurrent, improveSelectedIds, type ImproveCandidateCheck } from '/_102035_/l2/solution/improve/model.js';
 import { buildImproveRequest, type BuildImproveRequestResult } from '/_102035_/l2/solution/improve/request.js';
@@ -17,6 +17,7 @@ import {
   readImproveRequestBinding,
   readImproveRequestProgress,
   recordImproveRequestTask,
+  sealImprovePostPromptRevision,
   type ImproveRequestLookup,
   type ImproveRequestProgress,
   type ImproveRequestRef,
@@ -269,6 +270,10 @@ export type ImproveCalculationSend =
   | { ok: true; ref: ImproveRequestRef; task: ImproveRequestTask; outcome: ImproveCalculationRunOutcome }
   | { ok: false; reason: string };
 
+export type ImproveCalculationSealed =
+  | { ok: true; ref: ImproveRequestRef; task: ImproveRequestTask; outcome: ImproveCalculationRunOutcome; manifest: L4CandidateManifest }
+  | { ok: false; reason: string };
+
 function sameRequestRef(left: ImproveRequestRef, right: ImproveRequestRef): boolean {
   return left.project === right.project
     && left.moduleName === right.moduleName
@@ -387,6 +392,36 @@ export async function sendImproveCalculationRequest(
       return { ok: false, reason: 'improve request outcome task diverges' };
     }
     return { ok: true, ref, task: progress.task, outcome };
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+/**
+ * Send once through the existing claim, then seal R1 only when that send succeeded.
+ * The seal receives the captured ref, attempt, selected ids and the runner outcome.
+ * A seal error leaves the claim consumed and does not send again.
+ */
+export async function sendAndSealImproveCalculationRequest(
+  receipt: ImproveCalculationReceipt,
+  options: {
+    run?: ImproveCalculationRunner;
+    onDisplayed?: (task: ImproveCalculationTaskObservation) => void | Promise<void>;
+  } = {},
+): Promise<ImproveCalculationSealed> {
+  if (!receipt.ok) return receipt;
+  if (receipt.progress.status !== 'attempted') return { ok: false, reason: 'improve request is not awaiting a task' };
+  const sent = await sendImproveCalculationRequest(receipt, options);
+  if (!sent.ok) return sent;
+  try {
+    const manifest = await sealImprovePostPromptRevision(receipt.ref, {
+      expectedChangeId: receipt.ref.changeId,
+      expectedRevisionId: receipt.ref.requestRevisionId,
+      attemptId: receipt.progress.attempt.attemptId,
+      expectedSelectedIds: receipt.progress.binding.selectedIds,
+      outcome: sent.outcome,
+    });
+    return { ok: true, ref: sent.ref, task: sent.task, outcome: sent.outcome, manifest };
   } catch (error) {
     return refusal(error);
   }

@@ -6,10 +6,10 @@ import { tobeArtifactFileInfo } from '/_102035_/l2/solution/candidate/tobePaths.
 import { readActiveL4Change, readCurrentL4ReleaseId, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
 import { improveArtifactInfo, readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { writeSourceText } from '/_102035_/l2/solution/fs.js';
+import { writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { IMPROVE_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/types.js';
-import { findImproveRequestProgress, readImproveRequestProgress } from '/_102035_/l2/solution/improve/round.js';
-import { prepareImproveCalculationReceipt, prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext, sendImproveCalculationRequest, type ImproveCalculationRunner, type ImproveCalculationTaskObservation } from './improveCalculation.ts';
+import { findImprovePostPromptRevision, findImproveRequestProgress, readImproveRequestProgress } from '/_102035_/l2/solution/improve/round.js';
+import { prepareImproveCalculationReceipt, prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext, sendAndSealImproveCalculationRequest, sendImproveCalculationRequest, type ImproveCalculationRunner, type ImproveCalculationTaskObservation } from './improveCalculation.ts';
 
 const project = 102035;
 const moduleName = 'orders';
@@ -971,6 +971,117 @@ test('send returns the runner outcome and refuses a missing or divergent final t
     if (divergentRetry.ok) return;
     assert.match(divergentRetry.reason, /already used/);
     assert.equal(divergentCalls, 1);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('send and seal keeps the original request newline and does not retry a divergent operation', async () => {
+  const stor = installStor();
+  const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  async function claimed(name: string, attemptId: string) {
+    seedModule(stor, name);
+    const written = await writeImproveContribution(project, name, [contribution(name, `${name} window`)]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, name, {
+      id: `hist-${attemptId}`, suggestionId, action: 'selected', occurredAt: '2026-12-10T12:01:00.000Z',
+      actorId: 'person', revisionRef: `rev-${attemptId}`, origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, name);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) throw new Error('context');
+    const receipt = await prepareImproveCalculationReceipt(
+      captured.context,
+      { changeId: null, revisionId: null },
+      { attemptId, occurredAt: '2026-12-10T12:00:00.000Z' },
+    );
+    assert.equal(receipt.ok, true);
+    if (!receipt.ok) throw new Error('receipt');
+    return receipt;
+  }
+  const recorded: ImproveCalculationTaskObservation = {
+    PK: 'task-seal-1', messageid_created: 'thread-seal/message-1', status: 'done',
+  };
+  try {
+    const invalid = await sendAndSealImproveCalculationRequest(
+      { ok: false, reason: 'improve request receipt is invalid' },
+      { run: async () => { throw new Error('runner'); } },
+    );
+    assert.equal(invalid.ok, false);
+    if (invalid.ok) return;
+    assert.equal(invalid.reason, 'improve request receipt is invalid');
+
+    const receipt = await claimed(moduleName, 'attempt-seal');
+    const operation = 'op-seal-1';
+    const operationPath = `l4/${moduleName}/tobe/operations/${operation}.json`;
+    const results = [JSON.stringify({
+      written: true,
+      files: [operationPath],
+      report: { written: true, request: receipt.request },
+    })];
+    let calls = 0;
+    const runner: ImproveCalculationRunner = async (_name, request, progress) => {
+      calls += 1;
+      assert.equal(request, receipt.request);
+      await progress(recorded);
+      await writeJson(
+        { project, level: 4, folder: `${moduleName}/tobe/operations`, shortName: operation, extension: '.json' },
+        { source: 'prompt', taskId: recorded.PK, request, changes: [{ file: 'module.defs.ts', jsonPath: 'title' }] },
+      );
+      return { task: recorded, results };
+    };
+    const sealed = await sendAndSealImproveCalculationRequest(receipt, { run: runner });
+    assert.equal(sealed.ok, true);
+    if (!sealed.ok) return;
+    assert.equal(calls, 1);
+    assert.equal(sealed.ref.requestRevisionId, receipt.ref.requestRevisionId);
+    assert.equal(sealed.task.taskId, recorded.PK);
+    assert.deepEqual(sealed.outcome.results, results);
+    assert.equal(sealed.manifest.improvePrompt?.requestRevisionId, receipt.ref.requestRevisionId);
+    assert.equal(sealed.manifest.improvePrompt?.attemptId, 'attempt-seal');
+    assert.equal(sealed.manifest.improvePrompt?.taskId, recorded.PK);
+    assert.notEqual(sealed.manifest.revisionId, receipt.ref.requestRevisionId);
+    const r1 = await readSealedL4Candidate(project, moduleName, receipt.ref.changeId, sealed.manifest.revisionId);
+    assert.equal(r1?.request, receipt.request);
+    assert.equal(r1?.request.endsWith('\n'), true);
+    assert.deepEqual(await findImprovePostPromptRevision(receipt.ref), {
+      status: 'found', manifest: sealed.manifest, activation: 'active',
+    });
+    const again = await sendAndSealImproveCalculationRequest(copyOf(receipt), { run: runner });
+    assert.equal(again.ok, false);
+    assert.equal(calls, 1);
+
+    const divergent = await claimed('billing', 'attempt-seal-diverge');
+    let divergentCalls = 0;
+    const mismatch: ImproveCalculationRunner = async (_name, request, progress) => {
+      divergentCalls += 1;
+      await progress(recorded);
+      await writeJson(
+        { project, level: 4, folder: 'billing/tobe/operations', shortName: 'op-seal-mismatch', extension: '.json' },
+        { source: 'prompt', taskId: recorded.PK, request: `${request}other\n`, changes: [{ file: 'module.defs.ts', jsonPath: 'title' }] },
+      );
+      return {
+        task: recorded,
+        results: [JSON.stringify({
+          written: true,
+          files: ['l4/billing/tobe/operations/op-seal-mismatch.json'],
+          report: { written: true, request },
+        })],
+      };
+    };
+    const refused = await sendAndSealImproveCalculationRequest(divergent, { run: mismatch });
+    assert.equal(refused.ok, false);
+    if (refused.ok) return;
+    assert.match(refused.reason, /operation receipt/);
+    assert.equal(divergentCalls, 1);
+    assert.deepEqual(await findImprovePostPromptRevision(divergent.ref), { status: 'missing' });
+    const retry = await sendAndSealImproveCalculationRequest(copyOf(divergent), { run: mismatch });
+    assert.equal(retry.ok, false);
+    if (retry.ok) return;
+    assert.match(retry.reason, /already used/);
+    assert.equal(divergentCalls, 1);
+    assert.deepEqual(await findImprovePostPromptRevision(divergent.ref), { status: 'missing' });
   } finally {
     stor.restore();
   }
