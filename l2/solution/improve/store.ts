@@ -9,10 +9,13 @@
  * `writeImproveContribution` and `writeImproveDecision` take `withModuleWriter`, reread
  * under that lock, and apply only the delta. A refused decision is returned and not written.
  * `readImproveRevisionDecisions` on the current artifact does not freeze a revision.
- * `captureImproveRevisionSnapshot(project, moduleName, revisionRef)` writes
- * `l4/<module>/pipeline/improve/revisions/<revision>.json`. The same decisions and outcome are idempotent.
- * A different payload for the same revision throws and keeps the previous bytes.
- * `readImproveRevisionSnapshot` returns that file or null. It never returns the current artifact.
+ * `captureImproveRevisionSnapshot(project, moduleName, revisionRef, outcome)` writes
+ * `l4/<module>/pipeline/improve/revisions/<revision>.json`. The same revision and the same
+ * normalized outcome return the original photo and do not reload the current artifact.
+ * A different outcome for that revision throws and keeps the previous bytes.
+ * The first photo freezes decisions, outcome and the current artifact in that companion.
+ * `readImproveRevisionSnapshot` returns that file or null. A legacy file without `artifact`
+ * stays without one. It never fills the field from the current artifact.
  * Paths ignore `setModuleRoot`. No CAS of base or candidate is claimed here.
  */
 
@@ -62,13 +65,18 @@ export interface ImproveRevisionOutcome {
   implementationRef?: string;
 }
 
-/** Companion snapshot for one revision. Not the current artifact and not a business entity. */
+/**
+ * Companion snapshot for one revision. Not the current artifact and not a business entity.
+ * `artifact` is the exemplar frozen at first capture. Absence means a legacy photo: decisions
+ * and outcome only, never a fill from the current store.
+ */
 export interface ImproveRevisionSnapshot {
   schemaVersion: typeof IMPROVE_SCHEMA_VERSION;
   moduleName: string;
   revisionRef: string;
   outcome: ImproveRevisionOutcome;
   decisions: ImproveRevisionDecisionRecord[];
+  artifact?: ImproveArtifact;
 }
 
 export interface ImproveWriteResult {
@@ -145,18 +153,21 @@ export async function captureImproveRevisionSnapshot(
   outcome: ImproveRevisionOutcome,
 ): Promise<ImproveSnapshotWriteResult> {
   const info = improveRevisionSnapshotInfo(project, moduleName, revisionRef);
+  const revision = revisionRef.trim();
   return withModuleWriter(project, moduleName, async () => {
-    const artifact = await loadArtifact(project, moduleName);
-    const snapshot = snapshotFromArtifact(artifact, moduleName, revisionRef.trim(), outcome);
-    const existing = await readSnapshotFile(info, moduleName, revisionRef.trim());
+    const frozenOutcome = normalizeOutcome(outcome);
+    const existing = await readSnapshotFile(info, moduleName, revision);
     if (existing) {
-      if (stableSnapshot(existing) === stableSnapshot(snapshot)) {
+      if (stableOutcome(existing.outcome) === stableOutcome(frozenOutcome)) {
         return { snapshot: existing, idempotent: true, path: display(info) };
       }
-      throw new Error('[improve] revision snapshot already exists with different decisions');
+      throw new Error('[improve] revision snapshot already exists with a different outcome');
     }
+    const artifact = await loadArtifact(project, moduleName);
+    assertSafeArtifact(artifact);
+    const snapshot = snapshotFromArtifact(artifact, moduleName, revision, frozenOutcome);
     await writeJson(info, snapshot);
-    const stored = await readSnapshotFile(info, moduleName, revisionRef.trim());
+    const stored = await readSnapshotFile(info, moduleName, revision);
     if (!stored || stableSnapshot(stored) !== stableSnapshot(snapshot)) {
       throw new Error('[improve] revision snapshot write could not be verified');
     }
@@ -342,8 +353,14 @@ function snapshotFromArtifact(
     if (implementationRef) record.implementationRef = implementationRef;
     return record;
   });
-  const frozenOutcome = normalizeOutcome(outcome);
-  return { schemaVersion: IMPROVE_SCHEMA_VERSION, moduleName, revisionRef, outcome: frozenOutcome, decisions };
+  return {
+    schemaVersion: IMPROVE_SCHEMA_VERSION,
+    moduleName,
+    revisionRef,
+    outcome,
+    decisions,
+    artifact: canonicalArtifact(artifact, moduleName),
+  };
 }
 
 function normalizeOutcome(outcome: ImproveRevisionOutcome): ImproveRevisionOutcome {
@@ -382,13 +399,29 @@ async function readSnapshotFile(
   revisionRef: string,
 ): Promise<ImproveRevisionSnapshot | null> {
   if (!fileExists(info)) return null;
-  const raw = await readJson<ImproveRevisionSnapshot>(info);
-  if (raw == null) throw new Error('[improve] revision snapshot is unreadable');
+  const raw = await readJson<Record<string, unknown>>(info);
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('[improve] revision snapshot is unreadable');
   if (raw.schemaVersion !== IMPROVE_SCHEMA_VERSION || raw.moduleName !== moduleName || raw.revisionRef !== revisionRef
-      || !Array.isArray(raw.decisions) || !raw.outcome) {
+      || !Array.isArray(raw.decisions) || !raw.outcome || typeof raw.outcome !== 'object') {
     throw new Error('[improve] revision snapshot is partial or belongs to another revision');
   }
-  return { ...raw, outcome: normalizeOutcome(raw.outcome) };
+  const snapshot: ImproveRevisionSnapshot = {
+    schemaVersion: IMPROVE_SCHEMA_VERSION,
+    moduleName,
+    revisionRef,
+    outcome: normalizeOutcome(raw.outcome as ImproveRevisionOutcome),
+    decisions: raw.decisions as ImproveRevisionDecisionRecord[],
+  };
+  if (Object.prototype.hasOwnProperty.call(raw, 'artifact')) {
+    const artifact = assertStoredArtifact(raw.artifact, moduleName);
+    assertSafeArtifact(artifact);
+    snapshot.artifact = canonicalArtifact(artifact, moduleName);
+  }
+  return snapshot;
+}
+
+function stableOutcome(outcome: ImproveRevisionOutcome): string {
+  return JSON.stringify(outcome);
 }
 
 function stableSnapshot(snapshot: ImproveRevisionSnapshot): string {

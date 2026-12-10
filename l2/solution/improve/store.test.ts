@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/improve/store.test.ts" enhancement="_blank"/>
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { setModuleRoot, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { improveOccurrenceId, improveSelectedIds, improveSuggestionIdForReport } from '/_102035_/l2/solution/improve/model.js';
 import {
   captureImproveRevisionSnapshot,
@@ -217,13 +217,16 @@ test('a revision snapshot is immutable, idempotent, and is not the current artif
     assert.deepEqual(first.snapshot.outcome.approvedIds, []);
     assert.equal(first.snapshot.decisions[1].origin, 'human');
     assert.equal(first.snapshot.decisions[1].result, 'dismissed');
+    assert.equal(first.snapshot.artifact?.suggestions.length, 2);
     const again = await captureImproveRevisionSnapshot(project, moduleName, 'rev1', outcome);
     assert.equal(again.idempotent, true);
     await writeImproveDecision(project, moduleName, {
       id: 'hist-reopen', suggestionId, action: 'reopened', occurredAt: '2026-12-10T03:04:00.000Z',
       actorId: 'person', revisionRef: 'rev1', origin: 'automatic',
     });
-    await assert.rejects(() => captureImproveRevisionSnapshot(project, moduleName, 'rev1', outcome), /different decisions/);
+    const replay = await captureImproveRevisionSnapshot(project, moduleName, 'rev1', outcome);
+    assert.equal(replay.idempotent, true);
+    assert.equal(replay.snapshot.decisions.length, 2);
     const historical = await readImproveRevisionSnapshot(project, moduleName, 'rev1');
     assert.equal(historical?.decisions.length, 2);
     assert.equal(historical?.decisions[1].id, 'hist-dismiss');
@@ -292,6 +295,131 @@ test('deselect reloads from the store without changing status or a frozen revisi
     const historical = await readImproveRevisionSnapshot(project, moduleName, 'rev-sel');
     assert.deepEqual(historical, frozen.snapshot);
     assert.equal(historical?.decisions.every(entry => entry.result === 'selected'), true);
+    assert.equal(stor.contents.get(stor.keyOf(snapshotInfo)), frozenBytes);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('a frozen revision keeps the exemplar, a replay stays idempotent, and a legacy photo is not projected', async () => {
+  const stor = installStor();
+  try {
+    const written = await writeImproveContribution(project, moduleName, [contribution('cause.one')]);
+    const suggestion = written.artifact.suggestions[0];
+    const report = written.artifact.reports[0];
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-before-calc', suggestionId: suggestion.id, action: 'selected', occurredAt: '2026-12-10T02:00:00.000Z',
+      actorId: 'person', revisionRef: 'rev-base', origin: 'human', baseRevision: 'base1',
+    });
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-rev-a', suggestionId: suggestion.id, action: 'selected', occurredAt: '2026-12-10T02:05:00.000Z',
+      actorId: 'person', revisionRef: 'rev-a', origin: 'human', baseRevision: 'base1',
+    });
+    const outcome = {
+      origin: 'human' as const,
+      result: 'approved' as const,
+      approvedIds: [suggestion.id],
+      rejectedIds: [] as string[],
+      baseRevision: 'base1',
+    };
+    await assert.rejects(() => captureImproveRevisionSnapshot(project, moduleName, 'rev-impl', {
+      origin: 'human', result: 'implemented', approvedIds: [], rejectedIds: [], baseRevision: 'base1',
+    }), /implementation reference/);
+    const photo = await captureImproveRevisionSnapshot(project, moduleName, 'rev-a', outcome);
+    const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, 'rev-a');
+    const frozenBytes = stor.contents.get(stor.keyOf(snapshotInfo));
+    assert.equal(photo.snapshot.artifact?.reports[0].title, 'Gap cause.one');
+    assert.equal(photo.snapshot.artifact?.suggestions[0].proposedChange, 'declare the window');
+    assert.equal(photo.snapshot.artifact?.suggestions[0].priority, 'must');
+    assert.equal(photo.snapshot.artifact?.reports[0].source[0].producer, 'plannerL1');
+    assert.equal(photo.snapshot.artifact?.reports[0].id, report.id);
+    assert.equal(photo.snapshot.artifact?.suggestions[0].id, suggestion.id);
+    assert.equal(photo.snapshot.outcome.origin, 'human');
+    assert.equal(photo.snapshot.outcome.result, 'approved');
+    assert.equal(photo.snapshot.decisions[0].result, 'selected');
+    assert.equal(photo.snapshot.decisions.length, 1);
+    assert.deepEqual(photo.snapshot.artifact?.history.map(entry => entry.id), ['hist-before-calc', 'hist-rev-a']);
+    await writeImproveContribution(project, moduleName, [
+      {
+        ...contribution('cause.one'),
+        seenAt: '2026-12-10T05:00:00.000Z',
+        title: 'Gap rewritten',
+        proposedChange: 'rewrite the window',
+        motivation: 'later prose',
+      },
+      contribution('cause.two'),
+    ]);
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-later', suggestionId: suggestion.id, action: 'dismissed', occurredAt: '2026-12-10T05:10:00.000Z',
+      actorId: 'person', revisionRef: 'rev-later', origin: 'human',
+    });
+    const current = await readImproveStore(project, moduleName);
+    assert.equal(current.reports.find(item => item.id === report.id)?.title, 'Gap rewritten');
+    assert.equal(current.suggestions.length, 2);
+    assert.equal(current.suggestions.find(item => item.id === suggestion.id)?.proposedChange, "rewrite the window");
+    const historical = await readImproveRevisionSnapshot(project, moduleName, 'rev-a');
+    assert.deepEqual(historical, photo.snapshot);
+    assert.equal(historical?.artifact?.reports[0].title, 'Gap cause.one');
+    assert.equal(historical?.artifact?.suggestions[0].proposedChange, 'declare the window');
+    assert.equal(historical?.artifact?.reports[0].id, report.id);
+    assert.equal(historical?.artifact?.suggestions[0].id, suggestion.id);
+    assert.equal(historical?.artifact?.reports[0].source[0].producer, 'plannerL1');
+    assert.equal(historical?.outcome.origin, 'human');
+    assert.equal(historical?.outcome.result, 'approved');
+    assert.deepEqual(historical?.artifact?.history.map(entry => entry.id), ['hist-before-calc', 'hist-rev-a']);
+    assert.equal(stor.contents.get(stor.keyOf(snapshotInfo)), frozenBytes);
+    const replay = await captureImproveRevisionSnapshot(project, moduleName, 'rev-a', {
+      ...outcome,
+      approvedIds: [suggestion.id],
+    });
+    assert.equal(replay.idempotent, true);
+    assert.equal(replay.snapshot.artifact?.reports[0].title, 'Gap cause.one');
+    assert.equal(stor.contents.get(stor.keyOf(snapshotInfo)), frozenBytes);
+    await assert.rejects(() => captureImproveRevisionSnapshot(project, moduleName, 'rev-a', {
+      ...outcome,
+      result: 'rejected',
+      approvedIds: [],
+      rejectedIds: [suggestion.id],
+    }), /different outcome/);
+    assert.equal(stor.contents.get(stor.keyOf(snapshotInfo)), frozenBytes);
+    const legacyInfo = improveRevisionSnapshotInfo(project, moduleName, 'rev-legacy');
+    const legacyBody = {
+      schemaVersion: IMPROVE_SCHEMA_VERSION,
+      moduleName,
+      revisionRef: 'rev-legacy',
+      outcome,
+      decisions: [{ id: 'hist-legacy', suggestionId: suggestion.id, origin: 'human', result: 'selected' }],
+    };
+    await writeJson(legacyInfo, legacyBody);
+    const legacy = await readImproveRevisionSnapshot(project, moduleName, 'rev-legacy');
+    assert.equal(legacy?.artifact, undefined);
+    assert.equal(Object.prototype.hasOwnProperty.call(legacy, 'artifact'), false);
+    assert.equal(legacy?.decisions[0].id, 'hist-legacy');
+    assert.equal(legacy?.outcome.result, 'approved');
+    const foreignInfo = improveRevisionSnapshotInfo(project, moduleName, 'rev-foreign');
+    const foreignBody = {
+      ...legacyBody,
+      revisionRef: 'rev-foreign',
+      artifact: { schemaVersion: IMPROVE_SCHEMA_VERSION, moduleName: 'other', reports: [], suggestions: [], history: [] },
+    };
+    await writeJson(foreignInfo, foreignBody);
+    const foreignBytes = stor.contents.get(stor.keyOf(foreignInfo));
+    await assert.rejects(() => readImproveRevisionSnapshot(project, moduleName, 'rev-foreign'), /moduleName/);
+    assert.equal(stor.contents.get(stor.keyOf(foreignInfo)), foreignBytes);
+    const brokenBody = {
+      ...legacyBody,
+      revisionRef: 'rev-broken',
+      artifact: { schemaVersion: IMPROVE_SCHEMA_VERSION, moduleName, reports: {}, suggestions: [], history: [] },
+    };
+    const brokenInfo = improveRevisionSnapshotInfo(project, moduleName, 'rev-broken');
+    await writeJson(brokenInfo, brokenBody);
+    const brokenBytes = stor.contents.get(stor.keyOf(brokenInfo));
+    await assert.rejects(() => readImproveRevisionSnapshot(project, moduleName, 'rev-broken'), /partial/);
+    assert.equal(stor.contents.get(stor.keyOf(brokenInfo)), brokenBytes);
+    await writeSourceText(improveArtifactInfo(project, moduleName), "export const improve = { broken");
+    const afterPoison = await captureImproveRevisionSnapshot(project, moduleName, 'rev-a', outcome);
+    assert.equal(afterPoison.idempotent, true);
+    assert.equal(afterPoison.snapshot.artifact?.reports[0].title, 'Gap cause.one');
     assert.equal(stor.contents.get(stor.keyOf(snapshotInfo)), frozenBytes);
   } finally {
     stor.restore();
