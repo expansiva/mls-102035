@@ -1,5 +1,11 @@
 /// <mls fileReference="_102035_/l2/solution/improve/analysisProgress.ts" enhancement="_blank" />
 
+import type { TaskData } from '/_102036_/l2/shared/interfaces.js';
+import {
+  readImproveAnalysisReceipt, verifyImproveAnalysisTask,
+  type ImproveAnalysisReceipt, type ImproveAnalysisTaskExpectation,
+} from '/_102035_/l2/solution/improve/analysisReceipt.js';
+import { sameImproveAnalysisRunIdentity } from '/_102035_/l2/solution/improve/analysisRun.js';
 import { fileExists, readJson, writeJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { buildReservedImproveAnalysisCommand, isImproveAnalysisReservationId } from '/_102035_/l2/solution/improve/analysisCommand.js';
@@ -109,6 +115,9 @@ export async function reserveNs5ImproveAnalysis(
       }
       return { claimed: false, claim: existing };
     }
+    if (fileExists({ ...info, shortName: 'completed' })) {
+      throw new Error('[improve] NS5 analysis has a completion; re-observe before dispatch');
+    }
     const ready = await readNs5ImproveCheckpoint(ref);
     if (!ready || ready.evidence.baseId !== record.inputs.baseRevision) {
       throw new Error('[improve] NS5 analysis reservation requires the ready base');
@@ -179,6 +188,88 @@ export async function bindNs5ImproveAnalysisTask(
     const stored = await readNs5ImproveAnalysisTask(ref);
     if (stored?.taskPk !== task.taskPk || stored?.messageId !== task.messageId) {
       throw new Error('[improve] NS5 analysis task write could not be verified');
+    }
+    return stored;
+  });
+}
+
+export interface ImproveAnalysisCompletion {
+  schemaVersion: 1;
+  creation: Ns5ImproveCreationRef;
+  source: 'executed' | 'reused';
+  receipt: ImproveAnalysisReceipt;
+}
+
+function sameAnalysisReceipt(left: ImproveAnalysisReceipt, right: ImproveAnalysisReceipt): boolean {
+  return left.runId === right.runId && left.jsonPath === right.jsonPath
+    && sameImproveAnalysisInputs(left.inputs, right.inputs)
+    && sameImproveAnalysisRunIdentity(left.runIdentity, right.runIdentity);
+}
+
+async function verifyAnalysisCompletionScope(
+  ref: Ns5ImproveCreationRef, source: ImproveAnalysisCompletion['source'], receipt: ImproveAnalysisReceipt,
+): Promise<void> {
+  const [ready, claim] = await Promise.all([readNs5ImproveCheckpoint(ref), readNs5ImproveAnalysisClaim(ref)]);
+  if (!ready || ready.evidence.baseId !== receipt.inputs.baseRevision) {
+    throw new Error('[improve] analysis completion is outside the ready base');
+  }
+  if (source === 'reused') {
+    if (claim) throw new Error('[improve] analysis reuse conflicts with a claimed execution');
+    return;
+  }
+  const linked = await readNs5ImproveAnalysisTask(ref);
+  const { runIdentity } = receipt;
+  if (!claim || !linked || !sameImproveAnalysisInputs(claim.inputs, receipt.inputs)
+    || runIdentity.analysisReservationId !== claim.reservation.analysisReservationId
+    || runIdentity.taskPk !== linked.taskPk || runIdentity.messageId !== linked.messageId) {
+    throw new Error('[improve] analysis completion does not match the reserved task');
+  }
+}
+
+export async function readNs5ImproveAnalysisCompletion(ref: Ns5ImproveCreationRef): Promise<ImproveAnalysisCompletion | null> {
+  const info = { ...await analysisClaimInfo(ref), shortName: 'completed' };
+  if (!fileExists(info)) return null;
+  const raw = await readJson<ImproveAnalysisCompletion>(info);
+  if (!raw || raw.schemaVersion !== 1 || (raw.source !== 'executed' && raw.source !== 'reused')
+    || raw.creation?.project !== ref.project || raw.creation.moduleName !== ref.moduleName
+    || raw.creation.ns5TaskPk !== ref.ns5TaskPk || !raw.receipt || !isImproveAnalysisInputs(raw.receipt.inputs)
+    || typeof raw.receipt.runId !== 'string' || typeof raw.receipt.jsonPath !== 'string') {
+    throw new Error('[improve] NS5 analysis completion is corrupt');
+  }
+  const receipt = await readImproveAnalysisReceipt(ref.project, ref.moduleName, raw.receipt.runId);
+  if (!receipt || !raw.receipt.runIdentity || !sameAnalysisReceipt(receipt, raw.receipt)) {
+    throw new Error('[improve] NS5 analysis completion receipt no longer matches');
+  }
+  await verifyAnalysisCompletionScope(ref, raw.source, receipt);
+  return { schemaVersion: 1, creation: { ...ref }, source: raw.source, receipt };
+}
+
+export async function recordNs5ImproveAnalysisCompletion(
+  ref: Ns5ImproveCreationRef,
+  input: ImproveAnalysisTaskExpectation & { source: ImproveAnalysisCompletion['source'] },
+  task: TaskData,
+): Promise<ImproveAnalysisCompletion> {
+  if (input.source !== 'executed' && input.source !== 'reused') throw new Error('[improve] invalid analysis completion source');
+  const info = { ...await analysisClaimInfo(ref), shortName: 'completed' };
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const receipt = await verifyImproveAnalysisTask(ref.project, ref.moduleName, task, input);
+    const existing = await readNs5ImproveAnalysisCompletion(ref);
+    if (existing) {
+      if (existing.source !== input.source || !sameAnalysisReceipt(existing.receipt, receipt)) {
+        throw new Error('[improve] NS5 analysis completion conflicts');
+      }
+      return existing;
+    }
+    await verifyAnalysisCompletionScope(ref, input.source, receipt);
+    if (input.source === 'reused') {
+      const current = await readImproveAnalysisInputs(ref.project, ref.moduleName, input.inputs.direction);
+      if (!sameImproveAnalysisInputs(current, receipt.inputs)) throw new Error('[improve] reused analysis inputs drifted');
+    }
+    const creation = { project: ref.project, moduleName: ref.moduleName, ns5TaskPk: ref.ns5TaskPk };
+    await writeJson(info, { schemaVersion: 1, creation, source: input.source, receipt } satisfies ImproveAnalysisCompletion);
+    const stored = await readNs5ImproveAnalysisCompletion(ref);
+    if (!stored || stored.source !== input.source || !sameAnalysisReceipt(stored.receipt, receipt)) {
+      throw new Error('[improve] NS5 analysis completion write could not be verified');
     }
     return stored;
   });
