@@ -5,6 +5,8 @@ import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { prepareL4Change, readCurrentL4ReleaseId, readSealedL4Candidate, sealL4InitialImproveRequest, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
 import { writeImproveContribution, writeImproveDecision, writeNs5ImproveSelection } from '/_102035_/l2/solution/improve/store.js';
+import { advanceNs5ImproveAfterFinalize, recoverNs5ImproveExecution } from '/_102035_/l2/autoImprove.js';
+import { readInitialImproveHowGate } from '/_102035_/l2/solution/improve/initialHow.js';
 import { prepareNs5ImproveRequest } from '/_102035_/l2/solution/improve/initialRequest.js';
 import { advanceNs5ImproveAnalysis, recoverNs5ImproveAnalysisState } from '/_102035_/l2/solution/improve/analysisCoordinator.js';
 import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
@@ -642,5 +644,27 @@ test('automatic R0 retains the verified selection and exact bytes through lost l
     const writes = host.writes();
     assert.deepEqual(await prepareNs5ImproveRequest({ ...ref }, analysisUserId), linked);
     assert.equal(host.writes(), writes);
+  } finally { host.restore(); }
+});
+
+
+test('Studio observes a pending NS5 checkpoint and How only opens after proven skip', async () => {
+  const host = installFixture();
+  try {
+    assert.deepEqual(await readInitialImproveHowGate(project, moduleName), { status: 'legacy' });
+    assert.deepEqual(await recoverNs5ImproveExecution(ref), { status: 'missing', ref });
+    const ready = await recordReadyForClaim(host);
+    const pending = await recoverNs5ImproveExecution(ref);
+    assert.deepEqual(pending, { status: 'pending', phase: 'analysis', ref });
+    await assert.rejects(() => readInitialImproveHowGate(project, moduleName), /initial_improve_pending/);
+    await recordReusedAnalysis();
+    assert.deepEqual(await recoverNs5ImproveExecution(ref), { status: 'pending', phase: 'quota', ref });
+    await assert.rejects(() => readInitialImproveHowGate(project, moduleName), /initial_improve_pending/);
+    const skipped = await advanceNs5ImproveAfterFinalize({ project, moduleName }, observedTask(ready));
+    assert.deepEqual(skipped, { status: 'skipped', ref, baseId: ready.baseId });
+    assert.deepEqual(await readInitialImproveHowGate(project, moduleName), { status: 'skipped', baseId: ready.baseId });
+    const before = host.writes();
+    assert.deepEqual(await recoverNs5ImproveExecution(ref), skipped);
+    assert.equal(host.writes(), before);
   } finally { host.restore(); }
 });
