@@ -74,7 +74,7 @@ async function removeUnusedParts(info: Ns5FileInfo, prefix: string, keep: readon
 }
 
 interface ApplicationFile { level: 1 | 2 | 4; path: string; content: string; }
-interface L5ModuleEntry { document: 'config' | 'project' | 'runtime.project'; existed: boolean; entry: unknown; source: string | null; }
+interface L5ModuleEntry { 'document': 'config' | 'project' | 'runtime.project'; existed: boolean; entry: unknown; source: string | null; }
 export interface ModuleApplicationSeal {
   schemaVersion: typeof MODULE_APPLICATION_SCHEMA | typeof LEGACY_APPLICATION_SCHEMA;
   project: number;
@@ -112,24 +112,24 @@ function moduleFileInfo(project: number, moduleName: string, file: Pick<Applicat
     shortName: name.slice(0, dot), extension: name.slice(dot) };
 }
 
-function l5Entry(document: L5ModuleEntry['document'], source: string, project: number, moduleName: string): unknown {
+function l5Entry(documentName: L5ModuleEntry['document'], source: string, project: number, moduleName: string): unknown {
   const parsed = JSON.parse(source) as Record<string, unknown>;
-  const modules = document === 'config'
+  const modules = documentName === 'config'
     ? ((parsed.projects as Record<string, { modules?: unknown[] }> | undefined)?.[String(project)]?.modules)
     : parsed.modules;
   if (modules === undefined) return null;
   if (!Array.isArray(modules)) throw new Error('module-application.invalid_l5');
   return modules.find(value => value && typeof value === 'object'
-    && (value as Record<string, unknown>)[document === 'config' ? 'moduleId' : 'moduleName'] === moduleName) ?? null;
+    && (value as Record<string, unknown>)[documentName === 'config' ? 'moduleId' : 'moduleName'] === moduleName) ?? null;
 }
 
 async function applicationL5(project: number, moduleName: string): Promise<L5ModuleEntry[]> {
   const result: L5ModuleEntry[] = [];
-  for (const document of ['config', 'project', 'runtime.project'] as const) {
-    const info = { project, level: 5, folder: '', shortName: document, extension: '.json' };
+  for (const documentName of ['config', 'project', 'runtime.project'] as const) {
+    const info = { project, level: 5, folder: '', shortName: documentName, extension: '.json' };
     const existed = fileExists(info);
     const source = existed ? await readSourceText(info) : null;
-    result.push({ document, existed, entry: source === null ? null : l5Entry(document, source, project, moduleName), source });
+    result.push({ 'document': documentName, existed, entry: source === null ? null : l5Entry(documentName, source, project, moduleName), source });
   }
   return result;
 }
@@ -204,16 +204,16 @@ export async function restoreModuleApplication(project: number, moduleName: stri
     }
     for (const file of seal.files) await writeSourceText(moduleFileInfo(project, moduleName, file), file.content);
     for (const saved of seal.l5) {
-      if (!['config', 'project', 'runtime.project'].includes(saved.document)) throw new Error('module-application.invalid_seal');
+      if (!['config', 'project', 'runtime.project'].includes(saved['document'])) throw new Error('module-application.invalid_seal');
       if (saved.existed !== (typeof saved.source === 'string')) throw new Error('module-application.invalid_seal');
-      const info = { project, level: 5, folder: '', shortName: saved.document, extension: '.json' };
+      const info = { project, level: 5, folder: '', shortName: saved['document'], extension: '.json' };
       if (!fileExists(info)) {
         if (saved.existed) throw new Error('module-application.missing_l5');
         continue;
       }
       const currentSource = await readSourceText(info);
       const parsed = JSON.parse(currentSource) as Record<string, unknown>;
-      const modules = saved.document === 'config'
+      const modules = saved['document'] === 'config'
         ? ((parsed.projects as Record<string, { modules?: unknown[] }> | undefined)?.[String(project)]?.modules)
         : parsed.modules;
       if (modules === undefined) {
@@ -221,9 +221,9 @@ export async function restoreModuleApplication(project: number, moduleName: stri
         throw new Error('module-application.invalid_l5');
       }
       if (!Array.isArray(modules)) throw new Error('module-application.invalid_l5');
-      const field = saved.document === 'config' ? 'moduleId' : 'moduleName';
+      const field = saved['document'] === 'config' ? 'moduleId' : 'moduleName';
       const index = modules.findIndex(value => value && typeof value === 'object' && (value as Record<string, unknown>)[field] === moduleName);
-      const untouched = saved.source !== null && sameOtherL5Content(saved.document, currentSource, saved.source, project, moduleName);
+      const untouched = saved.source !== null && sameOtherL5Content(saved['document'], currentSource, saved.source, project, moduleName);
       const indexed = mls.stor.files[mls.stor.getKeyToFile(info)];
       if (!indexed) throw new Error('module-application.missing_l5');
       if (untouched) {
@@ -233,7 +233,7 @@ export async function restoreModuleApplication(project: number, moduleName: stri
       if (saved.entry === null) { if (index >= 0) modules.splice(index, 1); }
       else if (index >= 0) modules[index] = saved.entry;
       else modules.push(saved.entry);
-      if (!saved.existed && modules.length === 0 && onlyModuleList(parsed, saved.document, project)) {
+      if (!saved.existed && modules.length === 0 && onlyModuleList(parsed, saved['document'], project)) {
         await deleteFile(indexed);
         continue;
       }
@@ -261,14 +261,14 @@ export async function restoreModuleApplication(project: number, moduleName: stri
   });
 }
 
-function sameOtherL5Content(document: L5ModuleEntry['document'], current: string, saved: string, project: number, moduleName: string): boolean {
+function sameOtherL5Content(documentName: L5ModuleEntry['document'], current: string, saved: string, project: number, moduleName: string): boolean {
   const withoutModule = (source: string): string => {
     const value = JSON.parse(source) as Record<string, unknown>;
-    const modules = document === 'config'
+    const modules = documentName === 'config'
       ? ((value.projects as Record<string, { modules?: unknown[] }> | undefined)?.[String(project)]?.modules)
       : value.modules;
     if (Array.isArray(modules)) {
-      const field = document === 'config' ? 'moduleId' : 'moduleName';
+      const field = documentName === 'config' ? 'moduleId' : 'moduleName';
       const index = modules.findIndex(item => item && typeof item === 'object' && (item as Record<string, unknown>)[field] === moduleName);
       if (index >= 0) modules.splice(index, 1);
     }
@@ -277,8 +277,8 @@ function sameOtherL5Content(document: L5ModuleEntry['document'], current: string
   return withoutModule(current) === withoutModule(saved);
 }
 
-function onlyModuleList(value: Record<string, unknown>, document: L5ModuleEntry['document'], project: number): boolean {
-  if (document !== 'config') return Object.keys(value).every(key => key === 'modules');
+function onlyModuleList(value: Record<string, unknown>, documentName: L5ModuleEntry['document'], project: number): boolean {
+  if (documentName !== 'config') return Object.keys(value).every(key => key === 'modules');
   if (Object.keys(value).some(key => key !== 'projects')) return false;
   const projects = value.projects as Record<string, Record<string, unknown>> | undefined;
   return !!projects && Object.keys(projects).every(key => key === String(project))
