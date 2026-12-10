@@ -14,7 +14,18 @@ if (!globalThis.customElements) (globalThis as unknown as { customElements: unkn
 if (!globalThis.HTMLElement) (globalThis as unknown as { HTMLElement: unknown }).HTMLElement = class extends EventTarget {};
 
 const require = createRequire(import.meta.url);
-const { IMPROVE_INTENT_EVENT, NewReleaseImprove102035 } = require('./improve.ts') as typeof import('./improve.ts');
+const loader = require('node:module') as { _load: (request: string, ...args: unknown[]) => any };
+const previousLoad = loader._load;
+loader._load = function (request, ...args) {
+  if (request === 'lit/decorators.js') return { customElement: () => () => undefined,
+    property: () => () => undefined, state: () => () => undefined, query: () => () => undefined };
+  return previousLoad.call(this, request, ...args);
+};
+let improveModule: Promise<typeof import('./improve.ts')> | undefined;
+function loadImprove() {
+  improveModule ??= import('./improve.ts').finally(() => { loader._load = previousLoad; });
+  return improveModule;
+}
 
 function templateText(value: any): string {
   if (value?.strings) return value.strings.reduce((text: string, part: string, index: number) => text + part + templateText(value.values[index]), '');
@@ -40,6 +51,7 @@ const artifact = {
 };
 
 async function panel(language: 'pt' | 'en') {
+  const { NewReleaseImprove102035 } = await loadImprove();
   const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('/_102035_/l2/newRelease/helpers/i18n.js');
   const view = new NewReleaseImprove102035();
   view.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
@@ -85,6 +97,7 @@ test('empty, selected and dismissed states use localized labels and keep artifac
 });
 
 test('select emits the exact ids and does not change the row before the parent confirms', async () => {
+  const { IMPROVE_INTENT_EVENT } = await loadImprove();
   const view = await panel('pt');
   const events: CustomEvent[] = [];
   view.addEventListener(IMPROVE_INTENT_EVENT, event => events.push(event as CustomEvent));
@@ -109,6 +122,7 @@ test('a dismissed row offers Reopen and emits reopened for that id only', async 
   assert.match(before, /Reabrir/);
   assert.doesNotMatch(before, /data-action=select|data-action="dismiss"/);
 
+  const { IMPROVE_INTENT_EVENT } = await loadImprove();
   const events: CustomEvent[] = [];
   view.addEventListener(IMPROVE_INTENT_EVENT, event => events.push(event as CustomEvent));
   (view as unknown as { onReopen(id: string): void }).onReopen('sug-pay');
