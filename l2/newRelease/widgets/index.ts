@@ -44,7 +44,7 @@ import {
   type ImproveRevisionOutcome,
 } from '/_102035_/l2/solution/improve/store.js';
 import { improveSelectedIds } from '/_102035_/l2/solution/improve/model.js';
-import type { ImproveArtifact, ImproveHistoryEntry } from '/_102035_/l2/solution/improve/types.js';
+import { type ImproveArtifact, type ImproveHistoryEntry } from '/_102035_/l2/solution/improve/types.js';
 import { sealL4Revision, readChangeRequest, readActiveL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readL4Implementation } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { bindStructuredEditsRequest, ChangeRequestDrafts, contextStillCurrent, reuseHistoricalRelease, saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
@@ -102,6 +102,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
   @state() private improveWriteError = '';
   @state() private improveWriting = false;
   @state() private improveFrozen: ImproveFrozenDecisionInput[] | null = null;
+  /** Historical release only: missing photo, or a legacy photo without captured prose. */
+  @state() private improveHistoryNote: '' | 'absent' | 'legacy' = '';
+  /** Legacy photo only. Decisions and outcome as stored; never a synthesized suggestion list. */
+  @state() private improveLegacy: { outcome: ImproveRevisionOutcome; decisions: readonly ImproveRevisionDecisionRecord[] } | null = null;
   @state() private mutationError = '';
   @state() private languagePending = false;
   @state() private requestText = '';
@@ -314,6 +318,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.improveWriting = false;
     this.improveDecisionDraft = null;
     this.improveFrozen = null;
+    this.improveHistoryNote = '';
+    this.improveLegacy = null;
     this.improveBoundKey = '';
     this.requestText = '';
     this.savedRequest = '';
@@ -403,6 +409,19 @@ export class NewReleaseIndex102035 extends StateLitElement {
     return rows;
   }
 
+  private improveShownCode(kind: 'origin' | 'outcome' | 'action', value: string): string {
+    const key = kind === 'outcome' && (value === 'approved' || value === 'rejected')
+      ? `improve.verdict.${value}`
+      : kind === 'outcome' && value === 'implemented'
+        ? 'improve.history.implemented'
+        : kind === 'outcome'
+          ? `improve.outcome.${value}`
+          : kind === 'action'
+            ? `improve.history.${value}`
+            : `improve.origin.${value}`;
+    return this.t(key);
+  }
+
   private refreshImprove = async (): Promise<void> => {
     const token = ++this.improveToken;
     const context = { project: this.project, moduleName: this.moduleName, version: this.version };
@@ -417,6 +436,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveWriting = false;
       this.improveDecisionDraft = null;
       this.improveFrozen = historical ? [] : null;
+      this.improveHistoryNote = '';
+      this.improveLegacy = null;
       this.improveBoundKey = key;
     }
     if (!context.project || !context.moduleName) {
@@ -427,20 +448,45 @@ export class NewReleaseIndex102035 extends StateLitElement {
     const current = () => token === this.improveToken
       && contextStillCurrent(context, this) && this.improveRevisionRef() === revisionRef;
     try {
+      if (historical) {
+        if (!revisionRef) {
+          if (!current()) return;
+          this.improveArtifact = null;
+          this.improveFrozen = [];
+          this.improveHistoryNote = 'absent';
+          this.improveLegacy = null;
+          this.improveReadError = '';
+          this.improveLoading = false;
+          return;
+        }
+        const snapshot = await this.improveSnapshotReader(context.project, context.moduleName, revisionRef);
+        if (!current()) return;
+        if (!snapshot) {
+          this.improveArtifact = null;
+          this.improveFrozen = [];
+          this.improveHistoryNote = 'absent';
+          this.improveLegacy = null;
+        } else if (!snapshot.artifact) {
+          this.improveArtifact = null;
+          this.improveLegacy = { outcome: snapshot.outcome, decisions: snapshot.decisions };
+          this.improveFrozen = this.frozenFromOutcome(snapshot.outcome, snapshot.decisions);
+          this.improveHistoryNote = 'legacy';
+        } else {
+          this.improveArtifact = snapshot.artifact;
+          this.improveLegacy = null;
+          this.improveFrozen = this.frozenFromOutcome(snapshot.outcome, snapshot.decisions);
+          this.improveHistoryNote = '';
+        }
+        this.improveReadError = '';
+        this.improveLoading = false;
+        return;
+      }
       const artifact = await this.improveStoreReader(context.project, context.moduleName);
       if (!current()) return;
-      let frozen: ImproveFrozenDecisionInput[] | null = null;
-      if (historical) {
-        if (!revisionRef) frozen = [];
-        else {
-          const snapshot = await this.improveSnapshotReader(context.project, context.moduleName, revisionRef);
-          if (!current()) return;
-          frozen = snapshot ? this.frozenFromOutcome(snapshot.outcome, snapshot.decisions) : [];
-        }
-      }
-      if (!current()) return;
       this.improveArtifact = artifact;
-      this.improveFrozen = frozen;
+      this.improveFrozen = null;
+      this.improveHistoryNote = '';
+      this.improveLegacy = null;
       this.improveReadError = '';
       this.improveLoading = false;
     } catch (error) {
@@ -448,6 +494,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
       if (!current()) return;
       this.improveArtifact = null;
       this.improveFrozen = historical ? [] : null;
+      this.improveHistoryNote = '';
+      this.improveLegacy = null;
       this.improveReadError = error instanceof Error ? error.message : String(error);
       this.improveLoading = false;
     }
@@ -1511,6 +1559,28 @@ export class NewReleaseIndex102035 extends StateLitElement {
       const frozen = historical ? (this.improveFrozen ?? []) : null;
       if (this.improveLoading) return this.renderLoading();
       if (this.improveReadError) return html`<p role="alert">${this.improveReadError}</p>`;
+      if (historical && this.improveHistoryNote === 'absent') {
+        return html`<p role="status">${this.t('improve.history.absent')}</p>`;
+      }
+      if (historical && this.improveHistoryNote === 'legacy' && this.improveLegacy) {
+        const photo = this.improveLegacy;
+        const verdicts = [
+          ...(photo.outcome.approvedIds || []).map(id => ({ id, verdict: 'approved' })),
+          ...(photo.outcome.rejectedIds || []).map(id => ({ id, verdict: 'rejected' })),
+        ];
+        return html`
+          <section aria-readonly="true">
+            <p role="status">${this.t('improve.history.legacy')}</p>
+            <p>${this.t('improve.legacy.origin')} ${this.improveShownCode('origin', photo.outcome.origin)} · ${this.t('improve.legacy.result')} ${this.improveShownCode('outcome', photo.outcome.result)}</p>
+            <ul>
+              ${verdicts.map(row => html`<li>${row.id} · ${this.improveShownCode('outcome', row.verdict)}</li>`)}
+            </ul>
+            <ul>
+              ${photo.decisions.map(row => html`<li>${row.suggestionId} · ${this.improveShownCode('action', row.result)} · ${this.improveShownCode('origin', row.origin)}</li>`)}
+            </ul>
+          </section>
+        `;
+      }
       return html`
         ${this.improveWriteError ? html`<p role="alert">${this.improveWriteError}</p>` : nothing}
         <new-release--widgets--improve-102035

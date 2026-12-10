@@ -605,12 +605,15 @@ test('Improve read keeps a stale module out, shows a present read error, and fre
     seen.push(revisionRef);
     return null;
   };
+  let storeReads = 0;
+  index.improveStoreReader = async () => { storeReads += 1; return improveArtifact('alpha', 'selected'); };
   await index.refreshImprove();
+  assert.equal(storeReads, 0);
   assert.deepEqual(seen, ['round-rev']);
-  assert.deepEqual(index.improveFrozen, []);
-  const hidden = templateValues(index.renderTabContent());
-  assert.ok(hidden.includes(index.improveFrozen));
-  assert.ok(hidden.some((value: any) => Array.isArray(value) && value.length === 0));
+  assert.equal(index.improveArtifact, null);
+  assert.equal(index.improveHistoryNote, 'absent');
+  assert.match(templateText(index.renderTabContent()), /improve\.history\.absent/);
+  assert.doesNotMatch(templateText(index.renderTabContent()), /new-release--widgets--improve-102035/);
 
   index.data = { ...index.data, confirmedRound: undefined, revisionId: 'plain-rev' };
   index.improveSnapshotReader = async (_project: number, _moduleName: string, revisionRef: string) => {
@@ -628,6 +631,75 @@ test('Improve read keeps a stale module out, shows a present read error, and fre
     { suggestionId: 'sug-1', origin: 'human', verdict: 'approved', result: 'rejected' },
     { suggestionId: 'sug-2', origin: 'automatic', verdict: 'rejected', result: 'rejected' },
   ]);
+  assert.equal(index.improveHistoryNote, 'legacy');
+  assert.equal(index.improveArtifact, null);
+  assert.equal(index.improveLegacy.outcome.result, 'rejected');
+  assert.deepEqual(index.improveLegacy.decisions.map((item: { suggestionId: string }) => item.suggestionId), ['sug-1']);
+  assert.equal(storeReads, 0);
+  const legacyView = templateText(index.renderTabContent());
+  assert.match(legacyView, /improve\.history\.legacy/);
+  assert.match(legacyView, /sug-1/);
+  assert.match(legacyView, /sug-2/);
+  assert.match(legacyView, /improve\.verdict\.approved/);
+  assert.match(legacyView, /improve\.verdict\.rejected/);
+  assert.match(legacyView, /improve\.origin\.human/);
+  assert.match(legacyView, /improve\.history\.selected/);
+  assert.doesNotMatch(legacyView, /improve\.priority/);
+  assert.doesNotMatch(legacyView, /could/);
+  assert.doesNotMatch(legacyView, /proposed/);
+  assert.doesNotMatch(legacyView, /Keep the invoice rule/);
+  assert.doesNotMatch(legacyView, /new-release--widgets--improve-102035/);
+});
+
+test('Improve historical view uses the frozen artifact and ignores a later current store', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  index.project = 7;
+  index.moduleName = 'alpha';
+  index.version = 'release:a';
+  index.activeTab = 'improve';
+  index.t = (key: string) => key;
+  index.data = { revisionId: 'rev-a', module: { moduleName: 'alpha' }, diffs: [], errors: [], artifacts: { all: [] } };
+  const captured = improveArtifact('alpha', 'proposed');
+  captured.suggestions[0].title = 'Frozen invoice rule';
+  captured.suggestions[0].motivation = 'Captured prose';
+  const current = improveArtifact('alpha', 'proposed');
+  current.suggestions[0].title = 'Mutated current title';
+  current.suggestions.push({ ...current.suggestions[0], id: 'sug-new', title: 'Brand new item' });
+  let storeReads = 0;
+  index.improveStoreReader = async () => { storeReads += 1; return current; };
+  index.improveSnapshotReader = async () => ({
+    moduleName: 'alpha',
+    revisionRef: 'rev-a',
+    artifact: captured,
+    outcome: { origin: 'human', result: 'approved', approvedIds: ['sug-1'], rejectedIds: [], baseRevision: 'base' },
+    decisions: [{ suggestionId: 'sug-1', origin: 'human', result: 'selected' }],
+  });
+  await index.refreshImprove();
+  assert.equal(storeReads, 0);
+  assert.equal(index.improveArtifact.suggestions[0].title, 'Frozen invoice rule');
+  assert.equal(index.improveArtifact.suggestions.length, 1);
+  const shown = templateValues(index.renderTabContent());
+  assert.ok(shown.includes(captured));
+  assert.ok(!shown.includes(current));
+  assert.equal(index.improveFrozen[0].verdict, 'approved');
+
+  let releaseStale: (value: unknown) => void = () => undefined;
+  index.improveSnapshotReader = () => new Promise(resolve => { releaseStale = resolve; });
+  const stale = index.refreshImprove();
+  index.moduleName = 'beta';
+  index.data = { ...index.data, revisionId: 'rev-b' };
+  index.improveSnapshotReader = async () => null;
+  await index.refreshImprove();
+  releaseStale({
+    artifact: improveArtifact('alpha', 'proposed'),
+    outcome: { origin: 'automatic', result: 'approved', approvedIds: ['sug-1'], rejectedIds: [], baseRevision: 'base' },
+    decisions: [],
+  });
+  await stale;
+  assert.equal(index.moduleName, 'beta');
+  assert.equal(index.improveHistoryNote, 'absent');
+  assert.equal(index.improveArtifact, null);
+  assert.match(templateText(index.renderTabContent()), /improve\.history\.absent/);
 });
 
 test('Improve hides an implemented selection, shows loading, and drops the previous panel on error', async () => {
