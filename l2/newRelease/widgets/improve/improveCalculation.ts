@@ -261,20 +261,28 @@ async function defaultImproveCalculationRunner(
   return runner.runNewReleaseRequest(moduleName, request, progress, { project: dependencies.project });
 }
 
-/** One in-memory use of a claimed receipt. A second call on the same object does not send. */
-const consumedSendReceipts = new WeakSet<object>();
+/**
+ * One in-memory use of a logical claim. A copy of the same project, module, change,
+ * request revision and attempt is the same authorization and is not released after failure.
+ */
+const consumedSendClaims = new Set<string>();
 
-function takeSendClaim(receipt: object): boolean {
-  if (consumedSendReceipts.has(receipt)) return false;
-  consumedSendReceipts.add(receipt);
+function sendClaimKey(ref: ImproveRequestRef, attemptId: string): string {
+  return `${ref.project}\0${ref.moduleName}\0${ref.changeId}\0${ref.requestRevisionId}\0${attemptId}`;
+}
+
+function takeSendClaim(ref: ImproveRequestRef, attemptId: string): boolean {
+  const key = sendClaimKey(ref, attemptId);
+  if (consumedSendClaims.has(key)) return false;
+  consumedSendClaims.add(key);
   return true;
 }
 
 /**
  * Send only a first claim whose progress is still `attempted` for that ref.
- * The claim is consumed once on the receipt object, then progress is read again before the runner.
+ * The logical claim is reserved synchronously before the first await, then progress is read again before the runner.
  * The awaited callback records PK, thread and message on the captured ref before the next poll.
- * A false claim, a task already stored, or a missing identity does not execute again and does not retry.
+ * A false claim, a copied receipt, a task already stored, or a missing identity does not execute again and does not retry.
  */
 export async function sendImproveCalculationRequest(
   receipt: ImproveCalculationReceipt,
@@ -295,7 +303,7 @@ export async function sendImproveCalculationRequest(
   if (!sameRequestRef(receipt.progress.binding.ref, ref) || receipt.progress.binding.request !== receipt.request) {
     return { ok: false, reason: 'improve request receipt does not match the captured ref' };
   }
-  if (!takeSendClaim(receipt)) {
+  if (!takeSendClaim(ref, attemptId)) {
     return { ok: false, reason: 'improve request claim was already used' };
   }
   const run = options.run ?? defaultImproveCalculationRunner;

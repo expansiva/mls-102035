@@ -610,3 +610,109 @@ test('the same claimed receipt sends once, including two calls before the task i
     stor.restore();
   }
 });
+
+test('a copied receipt is the same claim, including a concurrent copy and a runner error', async () => {
+  const stor = installStor();
+  const seen: ImproveCalculationTaskObservation = {
+    PK: 'task/#copy', messageid_created: 'thread-copy/20261210080000', status: 'in progress',
+  };
+  const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  async function claimed(name: string, attemptId: string) {
+    seedModule(stor, name);
+    const written = await writeImproveContribution(project, name, [contribution(name, `${name} window`)]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, name, {
+      id: `hist-${attemptId}`, suggestionId, action: 'selected', occurredAt: '2026-12-10T08:01:00.000Z',
+      actorId: 'person', revisionRef: `rev-${attemptId}`, origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, name);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) throw new Error('context');
+    const receipt = await prepareImproveCalculationReceipt(
+      captured.context,
+      { changeId: null, revisionId: null },
+      { attemptId, occurredAt: '2026-12-10T08:00:00.000Z' },
+    );
+    assert.equal(receipt.ok, true);
+    if (!receipt.ok) throw new Error('receipt');
+    return receipt;
+  }
+  try {
+    const receipt = await claimed(moduleName, 'attempt-copy');
+    let calls = 0;
+    let release: () => void = () => {};
+    let entered: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const slow: ImproveCalculationRunner = async (_name, request, progress) => {
+      calls += 1;
+      assert.equal(request, receipt.request);
+      entered();
+      await gate;
+      await progress(seen);
+    };
+    const first = sendImproveCalculationRequest(receipt, { run: slow });
+    await started;
+    const clone = copyOf(receipt);
+    assert.notEqual(clone, receipt);
+    const second = await sendImproveCalculationRequest(clone, { run: slow });
+    assert.equal(second.ok, false);
+    if (second.ok) return;
+    assert.match(second.reason, /already used/);
+    assert.equal(calls, 1);
+    assert.equal((await readImproveRequestProgress(receipt.ref))?.status, 'attempted');
+    release();
+    const finished = await first;
+    assert.equal(finished.ok, true);
+    assert.equal(calls, 1);
+    const after = await sendImproveCalculationRequest(copyOf(receipt), { run: slow });
+    assert.equal(after.ok, false);
+    if (after.ok) return;
+    assert.match(after.reason, /already used/);
+    assert.equal(calls, 1);
+    assert.equal((await readImproveRequestProgress(receipt.ref))?.status, 'task');
+
+    const raced = await claimed('billing', 'attempt-copy-race');
+    let racedCalls = 0;
+    const parallel: ImproveCalculationRunner = async (_name, request, progress) => {
+      racedCalls += 1;
+      assert.equal(request, raced.request);
+      await progress({ ...seen, PK: 'task/#copy-race', messageid_created: 'thread-copy-race/20261210080001' });
+    };
+    const left = copyOf(raced);
+    const right = copyOf(raced);
+    const [won, lost] = await Promise.all([
+      sendImproveCalculationRequest(left, { run: parallel }),
+      sendImproveCalculationRequest(right, { run: parallel }),
+    ]);
+    assert.equal(racedCalls, 1);
+    const oks = [won.ok, lost.ok].filter(Boolean);
+    assert.equal(oks.length, 1);
+    const refused = won.ok ? lost : won;
+    assert.equal(refused.ok, false);
+    if (refused.ok) return;
+    assert.match(refused.reason, /already used/);
+    assert.equal((await readImproveRequestProgress(raced.ref))?.status, 'task');
+
+    const broken = await claimed('catalog', 'attempt-copy-fail');
+    let failedCalls = 0;
+    const failing: ImproveCalculationRunner = async () => {
+      failedCalls += 1;
+      throw new Error('runner failed before a task');
+    };
+    const failed = await sendImproveCalculationRequest(broken, { run: failing });
+    assert.equal(failed.ok, false);
+    if (failed.ok) return;
+    assert.match(failed.reason, /runner failed/);
+    assert.equal((await readImproveRequestProgress(broken.ref))?.status, 'attempted');
+    const retry = await sendImproveCalculationRequest(copyOf(broken), { run: failing });
+    assert.equal(retry.ok, false);
+    if (retry.ok) return;
+    assert.match(retry.reason, /already used/);
+    assert.equal(failedCalls, 1);
+    assert.equal((await readImproveRequestProgress(broken.ref))?.status, 'attempted');
+  } finally {
+    stor.restore();
+  }
+});
