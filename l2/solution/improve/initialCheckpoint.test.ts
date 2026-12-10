@@ -8,7 +8,9 @@ import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/sol
 import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
 import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 import { bindNs5ImproveAnalysisTask, readNs5ImproveAnalysisClaim, readNs5ImproveAnalysisTask, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
+import { recoverReservedNs5ImproveAnalysis, startReservedNs5ImproveAnalysis } from '/_102035_/l2/solution/improve/analysisTransport.js';
 import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady, recordNs5ImproveReadyFromTask } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
+import type { ExecutionContext, Message, TaskData } from '/_102036_/l2/shared/interfaces.js';
 
 const project = 102035;
 const moduleName = 'orders';
@@ -271,5 +273,193 @@ test('NS5 analysis binds the real task once and recovers it without any write', 
     await assert.rejects(() => bindNs5ImproveAnalysisTask(ref, id, { ...observed, PK: 'other' }), /receipt conflicts/);
     await assert.rejects(() => bindNs5ImproveAnalysisTask(ref, id, { ...observed, messageid_created: 'other/message' }), /identity is invalid/);
     assert.equal(host.writes(), before + 2);
+  } finally { host.restore(); }
+});
+
+const analysisUserId = 'planner';
+const analysisThreadId = 'thread-1';
+const analysisCreateAt = '20261210120000.2002';
+const analysisOrderAt = '20261210120001.3003';
+const analysisTaskPk = 'task/#20261210123000.1001';
+
+function analysisTask(messageId: string): TaskData {
+  return {
+    PK: analysisTaskPk,
+    SK: 'metadata',
+    title: 'NS5 analysis',
+    owner: analysisUserId,
+    team: null,
+    status: 'in progress',
+    last_updated: 0,
+    last_update_log: null,
+    messageid_created: messageId,
+  };
+}
+
+test('lost NS5 analysis response keeps the claim and recovers the original message without a second execute', async () => {
+  const host = installFixture();
+  try {
+    await recordReadyForClaim(host);
+    const inputs = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
+    const taskId = analysisTaskPk.replace(/^task(?:\/#?|#)/u, '');
+    const messageId = `${analysisThreadId}/${analysisOrderAt}`;
+    const observed = analysisTask(messageId);
+    let executions = 0;
+    let accepted: Message | undefined;
+    let opened: ExecutionContext | undefined;
+    let afterCalls = 0;
+    let messageCalls = 0;
+    const userId = () => analysisUserId;
+    const moduleThread = async () => ({ threadId: analysisThreadId });
+    const context = (threadId: string, senderId: string, prompt: string): ExecutionContext => {
+      opened = {
+        message: { threadId, senderId, content: prompt, createAt: analysisCreateAt, orderAt: '' },
+        task: undefined,
+        isTest: true,
+      };
+      return opened;
+    };
+    const execute = async () => {
+      executions++;
+      const current = opened;
+      if (!current) throw new Error('missing context');
+      accepted = { ...current.message, orderAt: analysisOrderAt, taskId: observed.PK };
+      throw new Error('lost response');
+    };
+    const task = async (user: string, id: string, linkedMessageId: string) => {
+      assert.equal(user, analysisUserId);
+      assert.equal(id, taskId);
+      assert.equal(linkedMessageId, messageId);
+      return observed;
+    };
+    const message = async (user: string, threadId: string, id: string) => {
+      messageCalls++;
+      assert.equal(user, analysisUserId);
+      assert.equal(threadId, analysisThreadId);
+      assert.equal(id, messageId);
+      if (!accepted) throw new Error('missing accepted message');
+      return accepted;
+    };
+    const lost = { userId, moduleThread, context, execute, task, message, reservationId: () => crypto.randomUUID(), now: () => finalizedAt };
+    await assert.rejects(
+      () => startReservedNs5ImproveAnalysis(ref, inputs, {
+        ...lost,
+        messagesAfter: async (user, threadId, cursor) => {
+          afterCalls++;
+          assert.equal(user, analysisUserId);
+          assert.equal(threadId, analysisThreadId);
+          assert.equal(cursor, analysisCreateAt.slice(0, 14));
+          return [];
+        },
+      }),
+      /lost response/,
+    );
+    assert.equal(executions, 1);
+    assert.equal(afterCalls, 1);
+    const claim = await readNs5ImproveAnalysisClaim(ref);
+    assert.ok(claim);
+    assert.ok(opened);
+    assert.equal(claim.reservation.command, opened.message.content);
+    assert.equal(claim.reservation.createAt, opened.message.createAt);
+    assert.match(opened.message.content, /[0-9a-f-]{36}/u);
+    assert.equal(await readNs5ImproveAnalysisTask(ref), null);
+    const stillPending = await recoverReservedNs5ImproveAnalysis(ref, {
+      ...lost,
+      messagesAfter: async () => [],
+    });
+    assert.equal(stillPending.status, 'pending');
+    if (stillPending.status === 'pending') assert.equal(stillPending.claim.reservation.createAt, opened.message.createAt);
+    assert.equal(executions, 1);
+
+    const saved = accepted;
+    if (!saved) throw new Error('missing accepted message');
+    const sameUuid = (orderAt: string): Message => ({ ...saved, orderAt });
+    await assert.rejects(
+      () => recoverReservedNs5ImproveAnalysis(ref, {
+        ...lost,
+        messagesAfter: async () => [sameUuid('20261210120001.4004'), sameUuid('20261210120001.4005')],
+      }),
+      /ambiguous/,
+    );
+    assert.equal(executions, 1);
+    assert.equal(messageCalls, 0);
+    assert.equal(await readNs5ImproveAnalysisTask(ref), null);
+
+    const wrongAuthor: Message = { ...saved, senderId: 'other-author', orderAt: '20261210120001.1111' };
+    const withoutUuid: Message = { ...saved, content: 'room text without a reservation', orderAt: '20261210120001.2222' };
+    const recovered = await recoverReservedNs5ImproveAnalysis(ref, {
+      ...lost,
+      messagesAfter: async (user, threadId, cursor) => {
+        afterCalls++;
+        assert.equal(user, analysisUserId);
+        assert.equal(threadId, analysisThreadId);
+        assert.equal(cursor, analysisCreateAt.slice(0, 14));
+        return [wrongAuthor, withoutUuid, saved];
+      },
+    });
+    assert.equal(recovered.status, 'observed');
+    if (recovered.status === 'observed') {
+      assert.equal(recovered.task.status, 'in progress');
+      assert.equal(recovered.task.PK, observed.PK);
+      assert.equal(recovered.task.messageid_created, messageId);
+    }
+    assert.equal(messageCalls, 1);
+    assert.deepEqual(await readNs5ImproveAnalysisTask(ref), { taskPk: observed.PK, messageId });
+    assert.notEqual(saved.orderAt, saved.createAt);
+    assert.equal(executions, 1);
+
+    const replay = await startReservedNs5ImproveAnalysis(ref, inputs, {
+      ...lost,
+      messagesAfter: async () => { throw new Error('replay must read the bound task'); },
+      message: async () => { throw new Error('replay must read the bound task'); },
+      execute: async () => { executions++; },
+    });
+    assert.equal(replay.status, 'observed');
+    if (replay.status === 'observed') assert.equal(replay.task.status, 'in progress');
+    assert.equal(executions, 1);
+    assert.deepEqual(replay, recovered);
+  } finally { host.restore(); }
+});
+
+test('NS5 analysis refuses two canonical matches before any bind and does not execute', async () => {
+  const host = installFixture();
+  try {
+    await recordReadyForClaim(host);
+    const inputs = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
+    const id = crypto.randomUUID();
+    const reservation = analysisReservation(inputs, id);
+    await reserveNs5ImproveAnalysis(ref, inputs, reservation);
+    let executions = 0;
+    const listed = (orderAt: string): Message => ({
+      threadId: reservation.threadId,
+      orderAt,
+      createAt: analysisCreateAt,
+      senderId: reservation.userId,
+      content: reservation.command,
+      taskId: analysisTaskPk,
+    });
+    await assert.rejects(
+      () => startReservedNs5ImproveAnalysis(ref, inputs, {
+        userId: () => analysisUserId,
+        execute: async () => { executions++; },
+        messagesAfter: async (user, threadId, cursor) => {
+          assert.equal(user, analysisUserId);
+          assert.equal(threadId, reservation.threadId);
+          assert.equal(cursor, reservation.createAt.slice(0, 14));
+          return [listed('20261210120001.5005'), listed('20261210120001.5006')];
+        },
+        message: async () => { throw new Error('ambiguous list must not load one message'); },
+        task: async () => { throw new Error('ambiguous list must not load a task'); },
+      }),
+      /ambiguous/,
+    );
+    assert.equal(executions, 0);
+    assert.equal(await readNs5ImproveAnalysisTask(ref), null);
+    const pending = await recoverReservedNs5ImproveAnalysis(ref, {
+      userId: () => analysisUserId,
+      messagesAfter: async () => [],
+    });
+    assert.equal(pending.status, 'pending');
+    assert.equal(executions, 0);
   } finally { host.restore(); }
 });
