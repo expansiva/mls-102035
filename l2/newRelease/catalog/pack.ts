@@ -49,6 +49,7 @@ export function packCatalogModule(input: CatalogPackInput): CatalogPackResult {
   for (const file of input.files) {
     const relative = file.relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
     if (!relative || relative.split('/').includes('..') || EXCLUDED_DIR.test(relative)) continue;
+    if (relative === 'improve.defs.ts') continue;
     entries.push({
       path: markProject(`l4/${moduleName}/${relative}`, input.projectId),
       content: markProject(file.content, input.projectId),

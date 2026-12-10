@@ -81,6 +81,40 @@ test('only the origin project becomes the marker', () => {
   assert.equal(decoded[0].path.includes('_102034_'), false);
 });
 
+test('a pack that includes improve keeps business definitions and drops decisions, authors and evidence', () => {
+  const packed = packCatalogModule({
+    projectId: 102099,
+    moduleName: 'sample',
+    files: [
+      ...FILES,
+      {
+        relativePath: 'improve.defs.ts',
+        content: [
+          'status: "selected"',
+          'actorId: "ada"',
+          'evidenceRefs: ["pipeline/run-1"]',
+          'action: "dismissed"',
+        ].join('\n'),
+      },
+    ],
+    generationChangeOpen: false,
+  });
+  const decoded = decodeStoredZip(packed.bytes);
+  const paths = decoded.map(file => file.path).sort();
+  const text = decoded.map(file => new TextDecoder().decode(file.content)).join('\n');
+  assert.deepEqual(paths, [
+    'l4/sample/module.defs.ts',
+    'l4/sample/notes/pipeline.txt',
+    'l4/sample/rules/keep.defs.ts',
+  ]);
+  assert.equal(text.includes('export {}'), true);
+  assert.equal(text.includes('kept'), true);
+  assert.equal(text.includes('actorId'), false);
+  assert.equal(text.includes('evidenceRefs'), false);
+  assert.equal(text.includes('dismissed'), false);
+  assert.equal(text.includes('selected'), false);
+});
+
 test('an open generation change is refused with its own code', () => {
   assert.throws(
     () => packCatalogModule({

@@ -245,8 +245,10 @@ async function loadCatalogModule(project: number, moduleName: string): Promise<C
       if (file.folder !== moduleName && !file.folder.startsWith(`${moduleName}/`)) continue;
       const nested = file.folder === moduleName ? '' : `${file.folder.slice(moduleName.length + 1)}/`;
       if (nested.split('/').some(folder => folder === 'pipeline' || folder === 'pool' || folder === 'tobe')) continue;
+      const relativePath = `${nested}${file.shortName}${file.extension}`;
+      if (relativePath === 'improve.defs.ts') continue;
       files.push({
-        relativePath: `${nested}${file.shortName}${file.extension}`,
+        relativePath,
         content: await readSourceText(file),
       });
     }
