@@ -1,4 +1,5 @@
 /// <mls fileReference="_102035_/l2/solution/improve/round.test.ts" enhancement="_blank"/>
+import { finishInitialImproveDelivery } from '/_102035_/l2/solution/improve/initialDelivery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -575,6 +576,9 @@ test('calculation receipt requires the actual complete pipeline and adopted cand
     assert.equal(calculation.resultId,candidate.result.resultId);
     assert.equal(calculation.taskId,'task-123');
     assert.deepEqual(await readImproveRoundCalculation(ref),calculation);
+    const beforeDecision = host.writes();
+    assert.deepEqual(await finishInitialImproveDelivery(ref, true), { status: 'awaiting-verdict' });
+    assert.equal(host.writes(), beforeDecision);
     await deactivateL4Change(project,moduleName);
     const writes=host.writes();
     assert.deepEqual(await recordImproveRoundCalculated(ref,run),calculation);
@@ -644,6 +648,9 @@ test('verdict records an explicit partial batch and stop stays readable after de
     }), /ids/);
     assert.equal(host.writes(), beforeVerdict);
     const verdict = await recordImproveRoundVerdict(ref, verdictInput);
+    const beforeDelivery = host.writes();
+    assert.deepEqual(await finishInitialImproveDelivery(ref, true), { status: 'refused' });
+    assert.equal(host.writes(), beforeDelivery);
     assert.deepEqual(verdict.approvedIds, [ids[0]].sort());
     assert.deepEqual(verdict.rejectedIds, [ids[1]].sort());
     assert.equal(verdict.approvedIds.includes(ids[2]), false);
