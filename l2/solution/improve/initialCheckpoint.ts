@@ -25,7 +25,7 @@ function scopeFolder(scope: Pick<Ns5ImproveCreationRef, 'project' | 'moduleName'
   return `${scope.moduleName}/pipeline/improve/creation`;
 }
 
-async function checkpointInfo(ref: Ns5ImproveCreationRef): Promise<Ns5FileInfo> {
+export async function checkpointInfo(ref: Ns5ImproveCreationRef): Promise<Ns5FileInfo> {
   const folder = scopeFolder(ref);
   if (typeof ref.ns5TaskPk !== 'string' || !ref.ns5TaskPk || ref.ns5TaskPk.trim() !== ref.ns5TaskPk) {
     throw new Error('[improve] invalid NS5 task PK');

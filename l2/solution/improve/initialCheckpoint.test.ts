@@ -5,6 +5,9 @@ import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { prepareL4Change, readCurrentL4ReleaseId, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
+import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
+import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
+import { readNs5ImproveAnalysisClaim, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
 import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady, recordNs5ImproveReadyFromTask } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 
 const project = 102035;
@@ -182,6 +185,65 @@ test('skipped NS5 creation keeps its quota closed on a later retry', async () =>
     assert.equal(skipped.progress.claim?.status, 'skipped');
     const writes = host.writes();
     assert.deepEqual(await claimNs5ImproveCheckpoint(ref, observed), skipped);
+    assert.equal(host.writes(), writes);
+  } finally { host.restore(); }
+});
+
+function analysisReservation(inputs: ImproveAnalysisInputs, analysisReservationId: string, command?: string): ImproveAnalysisReservation {
+  return {
+    analysisReservationId,
+    threadId: 'thread-1',
+    userId: 'planner',
+    createAt: '20261210120000.2002',
+    savedAt: finalizedAt,
+    command: command ?? buildReservedImproveAnalysisCommand({
+      moduleName, direction: inputs.direction, analysisReservationId,
+    }),
+  };
+}
+
+test('NS5 analysis reservation claims once against the ready inputs and keeps the winner', async () => {
+  const host = installFixture();
+  try {
+    const direction = 'make the module complete';
+    const inputs = await readImproveAnalysisInputs(project, moduleName, direction);
+    const before = host.writes();
+    await assert.rejects(
+      () => reserveNs5ImproveAnalysis(ref, inputs, analysisReservation(inputs, crypto.randomUUID())),
+      /ready base/,
+    );
+    assert.equal(await readNs5ImproveAnalysisClaim(ref), null);
+    assert.equal(host.writes(), before);
+
+    await recordReadyForClaim(host);
+    const fresh = await readImproveAnalysisInputs(project, moduleName, direction);
+    const leftId = crypto.randomUUID();
+    const rightId = crypto.randomUUID();
+    const raced = await Promise.all([
+      reserveNs5ImproveAnalysis(ref, fresh, analysisReservation(fresh, leftId)),
+      reserveNs5ImproveAnalysis(ref, fresh, analysisReservation(fresh, rightId)),
+    ]);
+    assert.equal(raced.filter(item => item.claimed).length, 1);
+    assert.deepEqual(raced[0].claim, raced[1].claim);
+    const winnerId = raced[0].claim.reservation.analysisReservationId;
+    assert.equal(winnerId === leftId || winnerId === rightId, true);
+
+    const writes = host.writes();
+    assert.deepEqual(await readNs5ImproveAnalysisClaim(ref), raced[0].claim);
+    const replay = await reserveNs5ImproveAnalysis(ref, fresh, analysisReservation(fresh, crypto.randomUUID()));
+    assert.equal(replay.claimed, false);
+    assert.deepEqual(replay.claim.reservation, raced[0].claim.reservation);
+    assert.equal(host.writes(), writes);
+
+    const divergent = { ...fresh, fingerprint: `${fresh.fingerprint.slice(0, -1)}${fresh.fingerprint.endsWith('0') ? '1' : '0'}` };
+    await assert.rejects(
+      () => reserveNs5ImproveAnalysis(ref, divergent, analysisReservation(divergent, crypto.randomUUID())),
+      /fingerprint conflicts/,
+    );
+    await assert.rejects(
+      () => reserveNs5ImproveAnalysis(ref, fresh, analysisReservation(fresh, crypto.randomUUID(), '@@agentImproveSolution {"moduleName":"orders"}')),
+      /command is incompatible/,
+    );
     assert.equal(host.writes(), writes);
   } finally { host.restore(); }
 });
