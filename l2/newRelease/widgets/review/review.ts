@@ -54,6 +54,7 @@ import {
   startReviewRun,
 } from '/_102035_/l2/newRelease/helpers/reviewRunStudioWorker.js';
 import { bindImproveReviewRun, type ImproveReviewRunIdentity } from '/_102035_/l2/newRelease/widgets/improve/improveReviewBinding.js';
+import { readImproveRoundBinding, recordImproveRoundCalculated } from '/_102035_/l2/solution/improve/round.js';
 import {
   reviewImplementationVisible,
   moduleHasGeneratedSources,
@@ -322,10 +323,17 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   private loadToken = 0;
   private readonly adoptedRuns = new Set<string>();
+  private readonly adoptingRuns = new Set<string>();
+  private readonly adoptionSkipped = new Set<string>();
+  private readonly pendingAnnouncement = new Set<string>();
   private readonly reviewRunStore = new IndexedDbReviewRunStore();
   private readonly workerTransport = createReviewWorkerTransport();
   private readonly workerHost = createReviewStudioHost();
   private readonly bindImproveReview = bindImproveReviewRun;
+  private readonly readReviewGate = readCandidateWorkerGate;
+  private readonly adoptReviewResult = adoptL4ReviewResult;
+  private readonly readImproveBinding = readImproveRoundBinding;
+  private readonly recordImproveCalculated = recordImproveRoundCalculated;
   private readonly startReview = startReviewRun;
   private readonly observeReview = observeReviewRun;
   private workerTimer?: number;
@@ -933,24 +941,50 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.changeEffortRead = changeEffort.read;
     this.pool = [];
     this.saveOutputAlias(run, userId);
-    if (run.status !== 'ready' || this.adoptedRuns.has(run.runId)
-      || (this.data?.revisionId === revisionId && this.data.resultCurrent)) return;
-    const gate = await readCandidateWorkerGate(run);
-    if (token !== this.loadToken || !gate.pipelineComplete || this.adoptedRuns.has(run.runId)) return;
-    this.adoptedRuns.add(run.runId);
-    try {
-      await adoptL4ReviewResult(run.binding.project, run.binding.moduleName, {
-        inputRevisionId: run.binding.inputRevisionId,
-        outputRevisionId: revisionId,
-      });
-    } catch (error) {
-      if (error instanceof Error && error.message === 'l4.result_stale') return;
-      this.adoptedRuns.delete(run.runId);
-      throw error;
+    if (token !== this.loadToken || run.status !== 'ready' || this.adoptionSkipped.has(run.runId)) return;
+    if (this.adoptingRuns.has(run.runId)) return;
+    const resumed = this.data?.revisionId === revisionId && !!this.data.resultCurrent;
+    const knownAdopted = resumed || this.adoptedRuns.has(run.runId);
+    if (!knownAdopted) {
+      const gate = await this.readReviewGate(run);
+      if (token !== this.loadToken || !gate.pipelineComplete || this.adoptedRuns.has(run.runId)) return;
+      this.adoptingRuns.add(run.runId);
+      this.adoptedRuns.add(run.runId);
+      try {
+        await this.adoptReviewResult(run.binding.project, run.binding.moduleName, {
+          inputRevisionId: run.binding.inputRevisionId,
+          outputRevisionId: revisionId,
+        });
+        this.pendingAnnouncement.add(run.runId);
+      } catch (error) {
+        if (error instanceof Error && error.message === 'l4.result_stale') {
+          this.adoptionSkipped.add(run.runId);
+          return;
+        }
+        this.adoptedRuns.delete(run.runId);
+        throw error;
+      } finally {
+        this.adoptingRuns.delete(run.runId);
+      }
+    } else {
+      const gate = await this.readReviewGate(run);
+      if (token !== this.loadToken || !gate.pipelineComplete) return;
     }
+    if (token !== this.loadToken) return;
+    await this.writeImproveCalculatedReceipt(run);
+    if (token !== this.loadToken || !this.pendingAnnouncement.has(run.runId)) return;
+    this.pendingAnnouncement.delete(run.runId);
     window.dispatchEvent(new CustomEvent(NEW_RELEASE_TOBE_UPDATED_EVENT, {
       detail: { project: run.binding.project, moduleName: run.binding.moduleName },
     }));
+  }
+
+  /** Manual runs have no improve binding and write nothing. Receipt failure skips the success event. */
+  private async writeImproveCalculatedReceipt(run: PlatformReviewRun): Promise<void> {
+    const ref = this.improveRunIdentity(run);
+    const binding = await this.readImproveBinding(ref);
+    if (!binding) return;
+    await this.recordImproveCalculated(ref, run);
   }
 
   private async readCandidateChangeEffort(project: number, moduleName: string, root: string): Promise<{ read: ReviewArtifactRead; hash: string }> {

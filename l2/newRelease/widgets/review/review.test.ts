@@ -909,3 +909,124 @@ test('s4b3b2 reload binds before resume or result, replays, and ignores a stale 
   assert.equal(stale.channelRun, null);
   assert.equal(stale.reviewRunLoadError, '');
 });
+
+const OUTPUT_HEX = 'a'.repeat(32);
+const OUTPUT_REVISION = `review-${OUTPUT_HEX}`;
+
+function readyCalculatedRun() {
+  const run = reviewRunFixture('ready', 'run-ready');
+  run.candidateResult = { manifest: { runId: `result-${OUTPUT_HEX}`, status: 'completed' } };
+  return run;
+}
+
+function withEmptyStor(run: () => Promise<void>): Promise<void> {
+  const stor = (globalThis as { mls: { stor: { files?: Record<string, unknown>; getKeyToFile?: (file: unknown) => string } } }).mls.stor;
+  const previousFiles = stor.files;
+  const previousKey = stor.getKeyToFile;
+  stor.files = {};
+  stor.getKeyToFile = () => 'missing';
+  return run().finally(() => {
+    stor.files = previousFiles;
+    stor.getKeyToFile = previousKey;
+  });
+}
+
+function calculatedHarness() {
+  const review = calculateReview();
+  const order: string[] = [];
+  const receipts: unknown[] = [];
+  const receipt = { outputRevisionId: OUTPUT_REVISION, resultId: 'result-1' };
+  const controls: { binding: unknown; gate: boolean; adoptError: Error | null; recordError: Error | null } = {
+    binding: { requestRevisionId: 'rev0' }, gate: true, adoptError: null, recordError: null,
+  };
+  review.readReviewGate = async () => { order.push('gate'); return { pipelineComplete: controls.gate }; };
+  review.adoptReviewResult = async () => {
+    order.push('adopt');
+    if (controls.adoptError) throw controls.adoptError;
+  };
+  review.readImproveBinding = async () => { order.push('binding'); return controls.binding; };
+  review.recordImproveCalculated = async (ref: { runId: string }, run: { runId: string }) => {
+    order.push('calculated');
+    assert.equal(ref.runId, run.runId);
+    assert.equal(ref.inputRevisionId, 'rev1');
+    if (controls.recordError) throw controls.recordError;
+    receipts.push(receipt);
+    return receipt;
+  };
+  return { review, order, receipts, controls, receipt };
+}
+
+test('s4b3b3 records calculated after the gate and adoption, and skips a manual run', async () => {
+  const events: string[] = [];
+  const previous = window.dispatchEvent;
+  window.dispatchEvent = ((event: Event) => { events.push(event.type); return true; }) as typeof window.dispatchEvent;
+  try {
+    await withEmptyStor(async () => {
+    const fresh = calculatedHarness();
+    await fresh.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', fresh.review.loadToken);
+    assert.deepEqual(fresh.order, ['gate', 'adopt', 'binding', 'calculated']);
+    assert.deepEqual(events, ['nr-tobe-updated']);
+    assert.equal(fresh.receipts[0], fresh.receipt);
+
+    events.length = 0;
+    const manual = calculatedHarness();
+    manual.controls.binding = null;
+    await manual.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', manual.review.loadToken);
+    assert.deepEqual(manual.order, ['gate', 'adopt', 'binding']);
+    assert.deepEqual(events, ['nr-tobe-updated']);
+
+    events.length = 0;
+    const blocked = calculatedHarness();
+    blocked.controls.gate = false;
+    await blocked.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', blocked.review.loadToken);
+    assert.deepEqual(blocked.order, ['gate']);
+    assert.deepEqual(events, []);
+
+    const failedAdopt = calculatedHarness();
+    failedAdopt.controls.adoptError = new Error('l4.adopt_failed');
+    await assert.rejects(
+      failedAdopt.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', failedAdopt.review.loadToken),
+      /l4\.adopt_failed/,
+    );
+    assert.deepEqual(failedAdopt.order, ['gate', 'adopt']);
+
+    const stale = calculatedHarness();
+    stale.controls.adoptError = new Error('l4.result_stale');
+    await stale.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', stale.review.loadToken);
+    assert.deepEqual(stale.order, ['gate', 'adopt']);
+    await stale.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', stale.review.loadToken);
+    assert.deepEqual(stale.order, ['gate', 'adopt']);
+    });
+  } finally { window.dispatchEvent = previous; }
+});
+
+test('s4b3b3 retries a failed receipt without a second adoption and replays the adopted result', async () => {
+  const events: string[] = [];
+  const previous = window.dispatchEvent;
+  window.dispatchEvent = ((event: Event) => { events.push(event.type); return true; }) as typeof window.dispatchEvent;
+  try {
+    await withEmptyStor(async () => {
+    const failed = calculatedHarness();
+    failed.controls.recordError = new Error('improve round calculation conflict');
+    await assert.rejects(
+      failed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', failed.review.loadToken),
+      /calculation conflict/,
+    );
+    assert.deepEqual(events, []);
+    assert.deepEqual(failed.order, ['gate', 'adopt', 'binding', 'calculated']);
+    failed.controls.recordError = null;
+    await failed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', failed.review.loadToken);
+    assert.deepEqual(failed.order, ['gate', 'adopt', 'binding', 'calculated', 'gate', 'binding', 'calculated']);
+    assert.deepEqual(events, ['nr-tobe-updated']);
+
+    events.length = 0;
+    const resumed = calculatedHarness();
+    resumed.review.data = { ...resumed.review.data, revisionId: OUTPUT_REVISION, resultCurrent: true };
+    await resumed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', resumed.review.loadToken);
+    await resumed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', resumed.review.loadToken);
+    assert.deepEqual(resumed.order, ['gate', 'binding', 'calculated', 'gate', 'binding', 'calculated']);
+    assert.equal(resumed.receipts[0], resumed.receipts[1]);
+    assert.deepEqual(events, []);
+    });
+  } finally { window.dispatchEvent = previous; }
+});
