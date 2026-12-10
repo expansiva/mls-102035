@@ -1047,6 +1047,236 @@ test('Improve actions stay inactive while a decision is writing', async () => {
   assert.equal(fired, 0);
 });
 
+test('Improve decisions use the real store and the current base, and a frozen revision ignores later text', async () => {
+  const project = 102035;
+  const moduleName = 'orders';
+  const previous = (globalThis as { mls?: unknown }).mls;
+  const files: Record<string, {
+    project: number; level: number; folder: string; shortName: string; extension: string;
+    status: string; versionRef: string;
+    getContent: () => Promise<string>;
+    getValueInfo: () => Promise<{ content: string }>;
+  }> = {};
+  const contents = new Map<string, string>();
+  const keyOf = (info: { project: number; level: number; folder?: string; shortName: string; extension: string }) =>
+    `${info.project}:${info.level}:${info.folder || ''}:${info.shortName}${info.extension}`;
+  const add = (info: { project: number; level: number; folder?: string; shortName: string; extension: string }, content: string) => {
+    const key = keyOf(info);
+    contents.set(key, content);
+    files[key] = {
+      project: info.project, level: info.level, folder: info.folder || '', shortName: info.shortName, extension: info.extension,
+      status: 'unchanged', versionRef: '1',
+      getContent: async () => contents.get(key) || '',
+      getValueInfo: async () => ({ content: contents.get(key) || '' }),
+    };
+    return files[key];
+  };
+  (globalThis as { mls?: unknown }).mls = {
+    actualProject: project,
+    stor: {
+      files,
+      getKeyToFile: keyOf,
+      addOrUpdateFile: async (info: { project: number; level: number; folder?: string; shortName: string; extension: string }) =>
+        add(info, contents.get(keyOf(info)) || ''),
+      localStor: {
+        setContent: async (file: { project: number; level: number; folder?: string; shortName: string; extension: string }, value: { content: string }) => {
+          contents.set(keyOf(file), value.content);
+          return true;
+        },
+      },
+    },
+  };
+  try {
+    const { tobeArtifactFileInfo } = await import('/_102035_/l2/solution/candidate/tobePaths.js');
+    const { readActiveL4Change, readCurrentL4ReleaseId } = await import('/_102035_/l2/solution/candidate/moduleRevision.js');
+    const {
+      captureImproveRevisionSnapshot,
+      readImproveStore,
+      writeImproveContribution,
+    } = await import('/_102035_/l2/solution/improve/store.js');
+    const { improveCandidateIsCurrent, improveSelectedIds } = await import('/_102035_/l2/solution/improve/model.js');
+    const values: Array<[string, object]> = [
+      ['module.defs.ts', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName }],
+      ['journeys/index.defs.ts', { schemaVersion: 'fixture', journeys: [] }],
+      ['ontology/index.defs.ts', { schemaVersion: 'fixture', entities: [] }],
+      ['rules.defs.ts', { schemaVersion: 'fixture' }],
+      ['workflows.defs.ts', { schemaVersion: 'fixture' }],
+      ['access.defs.ts', { schemaVersion: 'fixture' }],
+      ['integration.defs.ts', { schemaVersion: 'fixture' }],
+    ];
+    for (const [path, value] of values) {
+      add(tobeArtifactFileInfo(project, moduleName, path as never, 'asis'), `export const fixture = ${JSON.stringify(value)} as const;\n`);
+    }
+    const base = await readCurrentL4ReleaseId(project, moduleName);
+    assert.match(base, /^base-[0-9a-f]{16}$/);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+
+    const written = await writeImproveContribution(project, moduleName, [{
+      moduleName,
+      seenAt: '2026-12-10T03:00:00.000Z',
+      baseRevision: base,
+      requirement: 'req.ship.window',
+      target: 'field.deliveryDate',
+      cause: 'definition.omits.ship.window',
+      source: { producer: 'plannerL1', layer: 'L1', code: 'definition.omits.ship.window', authorId: 'plannerL1', evidenceRefs: ['evidence:window'] },
+      title: 'Gap before the decision',
+      motivation: 'definition omits the window',
+      priority: 'must',
+      proposedChange: 'declare the window',
+      verificationStatus: 'verified',
+      classification: 'moduleGap',
+    }]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), base);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+
+    const openShell = () => {
+      const shell = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+      shell.project = project;
+      shell.moduleName = moduleName;
+      shell.version = 'tobe';
+      shell.activeTab = 'improve';
+      shell.implementationActive = false;
+      shell.t = (key: string) => key;
+      return shell;
+    };
+    const decide = async (shell: Record<string, any>, detail: { action: string; suggestionIds: string[] }) => {
+      const event = new CustomEvent('nr-improve-intent', { detail });
+      Object.defineProperty(event, 'target', { value: { project, moduleName, version: 'tobe' } });
+      shell.onImproveIntent(event);
+      await shell.improveDecisionFlight;
+      assert.equal(shell.improveWriteError, '');
+      const stored = await readImproveStore(project, moduleName);
+      const entry = stored.history.find(item => item.id === shell.improveDecisionDraft?.id)
+        || stored.history.find(item => item.action === (detail.action === 'selected' && detail.suggestionIds.length === 0 ? 'deselected' : detail.action) && item.suggestionId === suggestionId);
+      assert.ok(entry);
+      assert.equal(entry.suggestionId, suggestionId);
+      assert.equal(entry.revisionRef, base);
+      assert.equal(entry.actorId, shell.improveActorReader());
+      assert.equal(shell.improveArtifact.history.some((item: { id: string }) => item.id === entry.id), true);
+      return entry;
+    };
+
+    const shell = openShell();
+    await shell.refreshImprove();
+    assert.equal(shell.improveArtifact.suggestions[0].id, suggestionId);
+    const selected = await decide(shell, { action: 'selected', suggestionIds: [suggestionId] });
+    const candidateBase = base;
+    const candidateSelectedIds = improveSelectedIds(await readImproveStore(project, moduleName));
+    assert.deepEqual(candidateSelectedIds, [suggestionId]);
+    const deselected = await decide(shell, { action: 'selected', suggestionIds: [] });
+    const selectionRefused = improveCandidateIsCurrent({
+      candidateBaseRevision: candidateBase,
+      currentBaseRevision: await readCurrentL4ReleaseId(project, moduleName),
+      candidateSelectedIds,
+      currentSelectedIds: improveSelectedIds(await readImproveStore(project, moduleName)),
+    });
+    assert.equal(selectionRefused.ok, false);
+    assert.match(selectionRefused.reason ?? '', /selected set/);
+    const dismissed = await decide(shell, { action: 'dismissed', suggestionIds: [suggestionId] });
+    const reopened = await decide(shell, { action: 'reopened', suggestionIds: [suggestionId] });
+    assert.deepEqual(
+      [selected, deselected, dismissed, reopened].map(entry => entry?.action),
+      ['selected', 'deselected', 'dismissed', 'reopened'],
+    );
+    assert.equal(new Set([selected, deselected, dismissed, reopened].map(entry => entry?.id)).size, 4);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    assert.equal(Object.values(files).some(file => String(file.folder).includes('pipeline/changes')), false);
+
+    const reloaded = openShell();
+    await reloaded.refreshImprove();
+    assert.equal(reloaded.improveArtifact.history.length, 4);
+    assert.equal(reloaded.improveArtifact.history.some((item: { id: string }) => item.id === selected?.id), true);
+
+    const beforeMetadata = await readImproveStore(project, moduleName);
+    const metadataCandidateIds = improveSelectedIds(beforeMetadata);
+    await writeImproveContribution(project, moduleName, [{
+      moduleName,
+      seenAt: '2026-12-10T04:00:00.000Z',
+      baseRevision: base,
+      requirement: 'req.ship.window',
+      target: 'field.deliveryDate',
+      cause: 'definition.omits.ship.window',
+      source: { producer: 'plannerL1', layer: 'L1', code: 'definition.omits.ship.window', authorId: 'plannerL1', evidenceRefs: ['evidence:window'] },
+      title: 'Gap after metadata',
+      motivation: 'definition omits the window',
+      priority: 'must',
+      proposedChange: 'declare the window',
+      verificationStatus: 'verified',
+      classification: 'moduleGap',
+    }]);
+    const afterMetadata = await readImproveStore(project, moduleName);
+    assert.equal(afterMetadata.suggestions[0]?.title, 'Gap after metadata');
+    const metadataBase = await readCurrentL4ReleaseId(project, moduleName);
+    assert.equal(metadataBase, base);
+    const metadataHolds = improveCandidateIsCurrent({
+      candidateBaseRevision: candidateBase,
+      currentBaseRevision: metadataBase,
+      candidateSelectedIds: metadataCandidateIds,
+      currentSelectedIds: improveSelectedIds(afterMetadata),
+    });
+    assert.equal(metadataHolds.ok, true);
+    const heldIds = improveSelectedIds(afterMetadata);
+
+    const rules = tobeArtifactFileInfo(project, moduleName, 'rules.defs.ts', 'asis');
+    contents.set(keyOf(rules), `${contents.get(keyOf(rules))}export const changed = true;\n`);
+    const changedBase = await readCurrentL4ReleaseId(project, moduleName);
+    assert.notEqual(changedBase, base);
+    const baseRefused = improveCandidateIsCurrent({
+      candidateBaseRevision: candidateBase,
+      currentBaseRevision: changedBase,
+      candidateSelectedIds: heldIds,
+      currentSelectedIds: improveSelectedIds(await readImproveStore(project, moduleName)),
+    });
+    assert.equal(baseRefused.ok, false);
+    assert.match(baseRefused.reason ?? '', /base/);
+    contents.set(keyOf(rules), contents.get(keyOf(rules))!.replace('export const changed = true;\n', ''));
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), base);
+
+    const captured = await captureImproveRevisionSnapshot(project, moduleName, 'revA', {
+      origin: 'human', result: 'skipped', approvedIds: [], rejectedIds: [], baseRevision: base,
+    });
+    const frozenTitle = captured.snapshot.artifact?.suggestions[0]?.title;
+    assert.equal(frozenTitle, 'Gap after metadata');
+    await writeImproveContribution(project, moduleName, [{
+      moduleName,
+      seenAt: '2026-12-10T05:00:00.000Z',
+      baseRevision: base,
+      requirement: 'req.ship.window',
+      target: 'field.deliveryDate',
+      cause: 'definition.omits.ship.window',
+      source: { producer: 'plannerL2', layer: 'L2', code: 'definition.omits.ship.window', authorId: 'plannerL2', evidenceRefs: ['evidence:later'] },
+      title: 'Gap rewritten in the current artifact',
+      motivation: 'later wording',
+      priority: 'must',
+      proposedChange: 'declare the window later',
+      verificationStatus: 'verified',
+      classification: 'moduleGap',
+    }]);
+    const current = await readImproveStore(project, moduleName);
+    assert.equal(current.suggestions[0]?.title, 'Gap rewritten in the current artifact');
+    assert.ok(current.suggestions.length >= 1);
+
+    const historical = openShell();
+    historical.version = `release:${base}`;
+    historical.data = { confirmedRound: { revisionId: 'revA' } };
+    let currentReads = 0;
+    const realStore = historical.improveStoreReader;
+    historical.improveStoreReader = async (...args: unknown[]) => {
+      currentReads += 1;
+      return realStore(...args);
+    };
+    await historical.refreshImprove();
+    assert.equal(currentReads, 0);
+    assert.equal(historical.improveArtifact.suggestions[0].title, frozenTitle);
+    assert.equal(historical.improveHistoryNote, '');
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+  } finally {
+    (globalThis as { mls?: unknown }).mls = previous;
+  }
+});
+
 test('review shows its empty state only once', () => {
   const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
   index.activeTab = 'review';
