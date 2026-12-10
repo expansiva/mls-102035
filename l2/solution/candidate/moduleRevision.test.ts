@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { buildCatalogCard, catalogCardInputFromL4, renderCatalogDefinition } from '../../newRelease/catalog/card.js';
 import { catalogExport, loadCatalogCard, saveCatalogCard } from '../../newRelease/catalog/client.js';
-import { adoptL4ReviewResult, L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, readActiveSealedL4Candidate, readCurrentL4ReleaseId, readL4Revision, sealL4Revision, writeL4OutputRevision } from './moduleRevision.js';
+import { adoptL4ReviewResult, L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, promoteL4Revision, readActiveL4Change, readActiveSealedL4Candidate, readCurrentL4ReleaseId, readL4Revision, sealL4Revision, writeL4OutputRevision } from './moduleRevision.js';
+import { effortMatchesCurrent } from './effortFreshness.js';
+import { restoreModuleFromSeals, sealModuleLayers } from './moduleLayers.js';
 import type { Ns5FileInfo } from '../fs.js';
 import type { Ns5TobeArtifactPath } from './tobePaths.js';
 import { tobeArtifactFileInfo } from './tobePaths.js';
@@ -103,11 +106,50 @@ test('the current L4 identity is stable, read-only, and matches the base capture
     const catalogKey = `${project}:4:${moduleName}:catalog.defs.ts`;
     assert.deepEqual([...fixture.contents].filter(([key]) => key !== catalogKey), before);
 
+    const improveInfo = { project, level: 4, folder: moduleName, shortName: 'improve', extension: '.defs.ts' };
+    const improveKey = `${project}:4:${moduleName}:improve.defs.ts`;
+    const improve = 'export const improve = { history: [] } as const;\n';
+    const beforeImproveRead = fixture.writes();
+    fixture.add(improveInfo, improve);
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), first);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    assert.equal(fixture.writes(), beforeImproveRead);
+    fixture.add(improveInfo, `${improve}// later metadata\n`);
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), first);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    assert.equal(fixture.writes(), beforeImproveRead);
+
     const { path, source } = fixture.sources[0]!;
     fixture.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), `${source}// current edit\n`);
     const changed = await readCurrentL4ReleaseId(project, moduleName);
     assert.notEqual(changed, first);
-    assert.equal((await prepareL4Change(project, moduleName)).release.baseId, changed);
+    const plan = `${moduleName}/tobe/plan`;
+    const staleImprove = 'export const stale = true as const;\n';
+    fixture.add({ ...improveInfo, folder: plan }, staleImprove);
+    const prepared = await prepareL4Change(project, moduleName);
+    assert.equal(prepared.release.baseId, changed);
+    assert.equal(Object.hasOwn(prepared.release.files, 'improve.defs.ts'), false);
+    assert.equal(fixture.contents.get(`${project}:4:${plan}:improve.defs.ts`), staleImprove);
+    const sealed = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId);
+    assert.equal(Object.hasOwn(sealed.files, 'improve.defs.ts'), false);
+    const effort = JSON.parse(readFileSync(new URL(
+      '../../newRelease/widgets/fixtures/changeEffort-agendaClinica-regra-anotacao.json', import.meta.url,
+    ), 'utf8'));
+    effort.module = moduleName;
+    effort.base = {
+      baseId: sealed.baseId,
+      revisionId: sealed.revisionId,
+      candidateRoot: `${moduleName}/pipeline/changes/${sealed.changeId}/revisions/${sealed.revisionId}/l4`,
+    };
+    assert.equal(await effortMatchesCurrent(project, moduleName, effort), true);
+
+    const latestImprove = 'export const improve = { history: [{ action: \'dismissed\' }] } as const;\n';
+    fixture.add(improveInfo, latestImprove);
+    await sealModuleLayers(project, moduleName, prepared.release.baseId);
+    await promoteL4Revision(project, moduleName, prepared.change.changeId, sealed.revisionId);
+    assert.equal(fixture.contents.get(improveKey), latestImprove);
+    await restoreModuleFromSeals(project, moduleName, prepared.release.baseId);
+    assert.equal(fixture.contents.get(improveKey), latestImprove);
   } finally { fixture.restore(); }
 });
 
