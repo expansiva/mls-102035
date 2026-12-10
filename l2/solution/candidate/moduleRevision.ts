@@ -45,6 +45,19 @@ export interface L4ChangeRecord {
   updatedAt: string;
 }
 
+export interface L4ImprovePromptSource {
+  requestRevisionId: string;
+  attemptId: string;
+  taskId: string;
+}
+
+export interface L4ImprovePromptSealInput {
+  expectedChangeId: string;
+  expectedRevisionId: string;
+  source: L4ImprovePromptSource;
+  existingRevisionId?: string;
+}
+
 export interface L4CandidateManifest {
   schemaVersion: typeof L4_REVISION_SCHEMA;
   project: number;
@@ -60,6 +73,8 @@ export interface L4CandidateManifest {
   requestRevision: number;
   /** Absent only on legacy manifests, which remain readable but cannot cross the migration boundary. */
   requestHash?: string;
+  /** Durable improve-prompt evidence. Absent on manual seals and on legacy manifests. */
+  improvePrompt?: L4ImprovePromptSource;
 }
 
 export interface L4SealedCandidateSnapshot {
@@ -521,8 +536,66 @@ async function assertCandidateIndex(project: number, moduleName: string, candida
   }
 }
 
+function validImprovePromptSource(source: unknown): source is L4ImprovePromptSource {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return false;
+  const record = source as Record<string, unknown>;
+  const { requestRevisionId, attemptId, taskId } = record;
+  return typeof requestRevisionId === 'string' && /^[a-zA-Z0-9-]+$/u.test(requestRevisionId)
+    && typeof attemptId === 'string' && /^[a-zA-Z0-9_-]+$/u.test(attemptId)
+    && typeof taskId === 'string' && taskId.length > 0 && taskId.trim() === taskId
+    && Object.keys(record).every(key => key === 'requestRevisionId' || key === 'attemptId' || key === 'taskId');
+}
+
+function sameImprovePromptSource(left: L4ImprovePromptSource | undefined, right: L4ImprovePromptSource | undefined): boolean {
+  return !!left && !!right
+    && left.requestRevisionId === right.requestRevisionId
+    && left.attemptId === right.attemptId
+    && left.taskId === right.taskId;
+}
+
 export async function sealL4Revision(project: number, moduleName: string, expectedRevisionId: string | null, request?: string): Promise<L4CandidateManifest> {
   return withModuleWriter(project, moduleName, () => sealL4RevisionInsideWriter(project, moduleName, expectedRevisionId, request));
+}
+
+/** The resolver validates durable prompt evidence under this writer and must only read storage. */
+export async function sealL4ImprovePromptRevision(
+  project: number, moduleName: string, resolve: () => Promise<L4ImprovePromptSealInput>,
+): Promise<L4CandidateManifest> {
+  return withModuleWriter(project, moduleName, async () => {
+    const { expectedChangeId, expectedRevisionId, source, existingRevisionId } = await resolve();
+    if (!validImprovePromptSource(source) || source.requestRevisionId !== expectedRevisionId) {
+      throw new Error('improve prompt source is invalid');
+    }
+    const origin = await readSealedL4Candidate(project, moduleName, expectedChangeId, expectedRevisionId);
+    if (!origin || origin.manifest.improvePrompt) throw new Error('improve prompt origin is invalid');
+    const active = await readActiveL4Change(project, moduleName);
+    const canActivate = active?.changeId === expectedChangeId && active.activeRevisionId === expectedRevisionId
+      && active.baseId === origin.manifest.baseId && active.requestRevision === origin.manifest.requestRevision;
+    if (existingRevisionId !== undefined) {
+      const existing = await readSealedL4Candidate(project, moduleName, expectedChangeId, existingRevisionId);
+      if (!existing || existingRevisionId === expectedRevisionId || existing.manifest.baseId !== origin.manifest.baseId
+          || existing.manifest.requestRevision !== origin.manifest.requestRevision || existing.request !== origin.request
+          || !sameImprovePromptSource(existing.manifest.improvePrompt, source)) {
+        throw new Error('improve prompt sealed revision conflicts');
+      }
+      if (canActivate) {
+        const { assertNewReleaseEditable } = await import('/_102035_/l2/solution/candidate/moduleImplementation.js');
+        await assertNewReleaseEditable(project, moduleName);
+        await writeJson(changeInfo(project, moduleName, expectedChangeId), {
+          ...active, activeRevisionId: existingRevisionId, resultRevisionId: null, updatedAt: existing.manifest.createdAt,
+        } satisfies L4ChangeRecord);
+        if ((await readActiveL4Change(project, moduleName))?.activeRevisionId !== existingRevisionId) {
+          throw new Error('improve prompt revision activation could not be verified');
+        }
+      }
+      return existing.manifest;
+    }
+    if (!canActivate) throw new Error('improve prompt active revision conflicts');
+    const { assertNewReleaseEditable } = await import('/_102035_/l2/solution/candidate/moduleImplementation.js');
+    await assertNewReleaseEditable(project, moduleName);
+    const provenance = { requestRevisionId: source.requestRevisionId, attemptId: source.attemptId, taskId: source.taskId };
+    return sealL4RevisionInsideWriter(project, moduleName, expectedRevisionId, undefined, provenance);
+  });
 }
 
 export async function editL4Candidate<T>(project: number, moduleName: string, expectedRevisionId: string | null, expectedChangeId: string, edit: (change: L4ChangeRecord) => Promise<T>): Promise<{ value: T; revision: L4CandidateManifest }> {
@@ -564,7 +637,7 @@ export async function markL4Result(project: number, moduleName: string, expected
   });
 }
 
-async function sealL4RevisionInsideWriter(project: number, moduleName: string, expectedRevisionId: string | null, request?: string): Promise<L4CandidateManifest> {
+async function sealL4RevisionInsideWriter(project: number, moduleName: string, expectedRevisionId: string | null, request?: string, improvePrompt?: L4ImprovePromptSource): Promise<L4CandidateManifest> {
     const change = await readActiveL4Change(project, moduleName);
     if (!change) throw new Error('No active L4 change.');
     if (change.activeRevisionId !== expectedRevisionId) throw new Error('L4 revision conflict: reload before saving.');
@@ -630,6 +703,7 @@ async function sealL4RevisionInsideWriter(project: number, moduleName: string, e
       baseId: change.baseId, createdAt: now, files: current, changedPaths, fileStates,
       requestRevision,
       requestHash,
+      ...(improvePrompt ? { improvePrompt } : {}),
     };
     if (request !== undefined) {
       await writeJson(jsonInfo(project, moduleName, `pipeline/changes/${change.changeId}/requests`, `request-${manifest.requestRevision}`), {
@@ -637,16 +711,27 @@ async function sealL4RevisionInsideWriter(project: number, moduleName: string, e
       });
     }
     await writeJson(revisionInfo(project, moduleName, change.changeId, revisionId), manifest);
+    if (improvePrompt) {
+      const durable = await readL4Revision(project, moduleName, change.changeId, revisionId);
+      if (!durable || !sameImprovePromptSource(durable.improvePrompt, improvePrompt)) {
+        throw new Error('improve prompt provenance could not be verified');
+      }
+    }
     await writeJson(changeInfo(project, moduleName, change.changeId), {
       ...change, activeRevisionId: revisionId, requestRevision: manifest.requestRevision,
       resultRevisionId: null, updatedAt: now,
     } satisfies L4ChangeRecord);
+    if (improvePrompt && (await readActiveL4Change(project, moduleName))?.activeRevisionId !== revisionId) {
+      throw new Error('improve prompt revision activation could not be verified');
+    }
     return manifest;
 }
 
 export async function readL4Revision(project: number, moduleName: string, changeId: string, revisionId: string): Promise<L4CandidateManifest | null> {
   const manifest = await readJson<L4CandidateManifest>(revisionInfo(project, moduleName, changeId, revisionId));
   if (!manifest || manifest.project !== project || manifest.moduleName !== moduleName || manifest.changeId !== changeId || manifest.revisionId !== revisionId) return null;
+  if (manifest.improvePrompt !== undefined && (!validImprovePromptSource(manifest.improvePrompt)
+      || manifest.improvePrompt.requestRevisionId === revisionId)) return null;
   try {
     const paths = Object.keys(manifest.files).map(normalizeTobeArtifactPath);
     const base = await readL4Release(project, moduleName, manifest.baseId);

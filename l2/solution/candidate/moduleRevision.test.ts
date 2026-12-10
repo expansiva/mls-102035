@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { buildCatalogCard, catalogCardInputFromL4, renderCatalogDefinition } from '../../newRelease/catalog/card.js';
 import { catalogExport, loadCatalogCard, saveCatalogCard } from '../../newRelease/catalog/client.js';
-import { adoptL4ReviewResult, L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, promoteL4Revision, readActiveL4Change, readActiveSealedL4Candidate, readCurrentL4ReleaseId, readL4Revision, sealL4Revision, writeL4OutputRevision } from './moduleRevision.js';
+import { adoptL4ReviewResult, L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, promoteL4Revision, readActiveL4Change, readActiveSealedL4Candidate, readCurrentL4ReleaseId, readL4Revision, sealL4ImprovePromptRevision, sealL4Revision, writeL4OutputRevision } from './moduleRevision.js';
 import { effortMatchesCurrent } from './effortFreshness.js';
 import { restoreModuleFromSeals, sealModuleLayers } from './moduleLayers.js';
 import type { Ns5FileInfo } from '../fs.js';
@@ -459,5 +459,88 @@ test('p4_81 output revision records a removed journey against the immutable rele
     assert.equal(output.fileStates?.[path], 'removed');
     assert.equal(output.files[path], undefined);
     assert.deepEqual(await readL4Revision(project, moduleName, input.changeId, input.revisionId), output);
+  } finally { fixture.restore(); }
+});
+
+test('s4c-r1a repairs an improve pointer after change.json fails and replays without a second manifest', async () => {
+  const fixture = installStorFixture();
+  try {
+    const active = installActiveChange(fixture);
+    copyReleaseToTobe(fixture);
+    fixture.json('pipeline/changes/change1/requests', 'request-1', { request: 'pedido\n' });
+    const r0 = await sealL4Revision(project, moduleName, active.activeRevisionId);
+    assert.equal(r0.requestRevision, active.requestRevision);
+    assert.equal(r0.improvePrompt, undefined);
+    const requestKey = `${project}:4:${moduleName}/pipeline/changes/${active.changeId}/requests:request-${active.requestRevision}.json`;
+    const requestBytes = fixture.contents.get(requestKey);
+    const changeKey = `${project}:4:${moduleName}/pipeline/changes/${active.changeId}:change.json`;
+    const preservedChange = fixture.contents.get(changeKey);
+    const source = { requestRevisionId: r0.revisionId, attemptId: 'attempt-1', taskId: '20261210200000.1001' };
+    const manifests = () => [...fixture.contents.keys()].filter(key => key.includes('/revisions/') && key.endsWith(':manifest.json'));
+    assert.equal(manifests().length, 1);
+
+    const stor = (globalThis as any).mls.stor;
+    const originalSet = stor.localStor.setContent;
+    let failChange = true;
+    stor.localStor.setContent = async (file: Ns5FileInfo, value: { content: string }) => {
+      if (failChange && String(stor.getKeyToFile(file)).endsWith(':change.json')) throw new Error('change write failed');
+      return originalSet(file, value);
+    };
+    await assert.rejects(sealL4ImprovePromptRevision(project, moduleName, async () => ({
+      expectedChangeId: active.changeId, expectedRevisionId: r0.revisionId, source,
+    })), /change write failed/);
+    assert.equal(fixture.contents.get(changeKey), preservedChange);
+    const written = manifests();
+    assert.equal(written.length, 2);
+    const recoveredKey = written.find(key => !key.endsWith(`/${r0.revisionId}:manifest.json`))!;
+    const recovered = JSON.parse(fixture.contents.get(recoveredKey)!);
+    assert.deepEqual(recovered.improvePrompt, source);
+    assert.equal(recovered.requestRevision, r0.requestRevision);
+    assert.equal(fixture.contents.get(requestKey), requestBytes);
+
+    failChange = false;
+    const repaired = await sealL4ImprovePromptRevision(project, moduleName, async () => ({
+      expectedChangeId: active.changeId, expectedRevisionId: r0.revisionId, source, existingRevisionId: recovered.revisionId,
+    }));
+    assert.equal(manifests().length, 2);
+    assert.equal(repaired.revisionId, recovered.revisionId);
+    assert.deepEqual(repaired.improvePrompt, source);
+    assert.equal(repaired.requestRevision, r0.requestRevision);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, recovered.revisionId);
+    assert.equal(fixture.contents.get(requestKey), requestBytes);
+
+    const writes = fixture.writes();
+    const contents = new Map(fixture.contents);
+    const replay = await sealL4ImprovePromptRevision(project, moduleName, async () => ({
+      expectedChangeId: active.changeId, expectedRevisionId: r0.revisionId, source, existingRevisionId: recovered.revisionId,
+    }));
+    assert.deepEqual(replay, repaired);
+    assert.equal(fixture.writes(), writes);
+    assert.deepEqual(fixture.contents, contents);
+
+    const manual = await sealL4Revision(project, moduleName, recovered.revisionId, 'pedido seguinte');
+    assert.equal(manual.requestRevision, r0.requestRevision + 1);
+    assert.equal(manual.improvePrompt, undefined);
+    const nextRequest = fixture.contents.get(`${project}:4:${moduleName}/pipeline/changes/${active.changeId}/requests:request-${manual.requestRevision}.json`);
+    assert.equal(JSON.parse(nextRequest || '{}').request, 'pedido seguinte');
+
+    const writesAfterManual = fixture.writes();
+    const historical = await sealL4ImprovePromptRevision(project, moduleName, async () => ({
+      expectedChangeId: active.changeId, expectedRevisionId: r0.revisionId, source, existingRevisionId: recovered.revisionId,
+    }));
+    assert.deepEqual(historical, repaired);
+    assert.equal(fixture.writes(), writesAfterManual);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, manual.revisionId);
+
+    const legacy = await readL4Revision(project, moduleName, active.changeId, r0.revisionId);
+    assert.equal(legacy?.improvePrompt, undefined);
+    assert.equal(legacy?.revisionId, r0.revisionId);
+    const legacyRaw = fixture.contents.get(`${project}:4:${moduleName}/pipeline/changes/${active.changeId}/revisions/${r0.revisionId}:manifest.json`)!;
+    const malformed = JSON.parse(legacyRaw);
+    malformed.improvePrompt = { requestRevisionId: 'x', attemptId: 'a', taskId: ' ' };
+    fixture.contents.set(`${project}:4:${moduleName}/pipeline/changes/${active.changeId}/revisions/${r0.revisionId}:manifest.json`, JSON.stringify(malformed));
+    assert.equal(await readL4Revision(project, moduleName, active.changeId, r0.revisionId), null);
+    fixture.contents.set(`${project}:4:${moduleName}/pipeline/changes/${active.changeId}/revisions/${r0.revisionId}:manifest.json`, legacyRaw);
+    assert.equal((await readL4Revision(project, moduleName, active.changeId, r0.revisionId))?.revisionId, r0.revisionId);
   } finally { fixture.restore(); }
 });
