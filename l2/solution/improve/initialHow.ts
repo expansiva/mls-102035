@@ -9,6 +9,22 @@ export type InitialImproveHowGate =
   | { status: 'skipped'; baseId: string }
   | { status: 'evolved'; roundRef: ImproveRoundRef; revisionId: string };
 
+export type InitialImproveApproval =
+  | { status: 'pending' }
+  | { status: 'refused' }
+  | { status: 'approved'; revisionId: string; baseId: string };
+
+export async function readInitialImproveApproval(ref: ImproveRoundRef): Promise<InitialImproveApproval> {
+  const round = await readImproveRound(ref);
+  const verdict = round?.verdict;
+  const calculation = round?.calculation;
+  if (!round || !calculation || !verdict) return { status: 'pending' };
+  if (round.binding.origin !== 'automatic' || verdict.origin !== 'automatic'
+    || verdict.rejectedIds.length !== 0 || verdict.approvedIds.length !== round.binding.selectedIds.length
+    || round.binding.selectedIds.some(id => !verdict.approvedIds.includes(id))) return { status: 'refused' };
+  return { status: 'approved', revisionId: calculation.outputRevisionId, baseId: calculation.baseRevision };
+}
+
 /** Reads durable L4 evidence only. Never dispatches or takes a writer. */
 export async function readInitialImproveHowGate(project: number, moduleName: string): Promise<InitialImproveHowGate> {
   const lookup = await findNs5ImproveCheckpoint({ project, moduleName });
@@ -25,17 +41,15 @@ export async function readInitialImproveHowGate(project: number, moduleName: str
   if (!progress.requestRef) throw new Error('l4.initial_improve_pending');
   const rounds = await findImproveRoundsByRequest(progress.requestRef);
   if (rounds.status !== 'found') throw new Error('l4.initial_improve_review_unproved');
-  const roundRef = rounds.binding.ref;
-  const round = await readImproveRound(roundRef);
-  const calculation = round?.calculation;
-  const verdict = round?.verdict;
-  if (!round || !calculation || !verdict || verdict.origin !== 'automatic'
-    || verdict.rejectedIds.length !== 0 || verdict.approvedIds.length !== progress.claim.selectedIds.length
-    || progress.claim.selectedIds.some(id => !verdict.approvedIds.includes(id))) {
-    throw new Error('l4.initial_improve_verdict_unproved');
+  if (rounds.binding.selectedIds.length !== progress.claim.selectedIds.length
+    || progress.claim.selectedIds.some(id => !rounds.binding.selectedIds.includes(id))) {
+    throw new Error('l4.initial_improve_review_unproved');
   }
+  const roundRef = rounds.binding.ref;
+  const approval = await readInitialImproveApproval(roundRef);
+  if (approval.status !== 'approved' || approval.baseId !== baseId) throw new Error('l4.initial_improve_verdict_unproved');
   const active = await readActiveL4Change(project, moduleName);
-  const revisionId = calculation.outputRevisionId;
+  const revisionId = approval.revisionId;
   if (active?.changeId !== roundRef.changeId || active.activeRevisionId !== revisionId || active.resultRevisionId !== revisionId
     || active.promotedRevisionId !== revisionId || !active.promotedAt || !Number.isFinite(Date.parse(active.promotedAt))) {
     throw new Error('l4.initial_improve_promotion_unproved');

@@ -7,17 +7,19 @@ import {
   claimNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReadyFromTask,
   type Ns5ImproveCreationRef, type Ns5ImproveTaskTerminal,
 } from "/_102035_/l2/solution/improve/initialCheckpoint.js";
+import { finishInitialImproveDelivery } from "/_102035_/l2/solution/improve/initialDelivery.js";
 import { prepareNs5ImproveRequest } from "/_102035_/l2/solution/improve/initialRequest.js";
 import type { ImproveRequestRef, ImproveRoundRef } from "/_102035_/l2/solution/improve/round.js";
 
 export type Ns5ImproveRecovery =
   | { status: "missing"; ref: Ns5ImproveCreationRef }
-  | { status: "pending"; phase: "analysis" | "quota" | "request" | "review"; ref: Ns5ImproveCreationRef;
+  | { status: "pending"; phase: "analysis" | "quota" | "request" | "review" | "delivery"; ref: Ns5ImproveCreationRef;
       requestRef?: ImproveRequestRef; roundRef?: ImproveRoundRef }
-  | { status: "stopped"; phase: "analysis" | "request" | "review"; ref: Ns5ImproveCreationRef;
+  | { status: "stopped"; phase: "analysis" | "request" | "review" | "verdict"; ref: Ns5ImproveCreationRef;
       taskPk?: string; requestRef?: ImproveRequestRef; roundRef?: ImproveRoundRef }
   | { status: "skipped"; ref: Ns5ImproveCreationRef; baseId: string }
-  | { status: "awaiting-verdict"; ref: Ns5ImproveCreationRef; requestRef: ImproveRequestRef; roundRef: ImproveRoundRef };
+  | { status: "awaiting-verdict"; ref: Ns5ImproveCreationRef; requestRef: ImproveRequestRef; roundRef: ImproveRoundRef }
+  | { status: "evolved"; ref: Ns5ImproveCreationRef; requestRef: ImproveRequestRef; roundRef: ImproveRoundRef; revisionId: string };
 
 export type Ns5ImproveAdvanceResult = Ns5ImproveRecovery;
 
@@ -54,7 +56,12 @@ async function drive(ref: Ns5ImproveCreationRef, ns5?: Ns5ImproveTaskTerminal): 
   if (review.status === "pending") return { status: "pending", phase: "review", ref, requestRef,
     ...(review.roundRef ? { roundRef: review.roundRef } : {}) };
   if (review.status === "stopped") return { status: "stopped", phase: "review", ref, requestRef, roundRef: review.roundRef };
-  return { status: "awaiting-verdict", ref, requestRef, roundRef: review.roundRef };
+  const roundRef = review.roundRef;
+  const delivery = await finishInitialImproveDelivery(roundRef, allowSend);
+  if (delivery.status === "pending") return { status: "pending", phase: "delivery", ref, requestRef, roundRef };
+  if (delivery.status === "refused") return { status: "stopped", phase: "verdict", ref, requestRef, roundRef };
+  if (delivery.status === "evolved") return { status: "evolved", ref, requestRef, roundRef, revisionId: delivery.revisionId };
+  return { status: "awaiting-verdict", ref, requestRef, roundRef };
 }
 
 /** Current project Studio caller may advance a successful, original creation. */
