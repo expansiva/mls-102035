@@ -1,0 +1,138 @@
+/// <mls fileReference="_102035_/l2/newRelease/widgets/improve/improve.test.ts" enhancement="_blank" />
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createRequire } from 'node:module';
+
+const documentStub = globalThis.document as Document & Record<string, unknown>;
+documentStub.createTreeWalker = (() => ({ nextNode: () => null, currentNode: null })) as never;
+documentStub.createElement = ((tag: string) => ({ tagName: tag.toUpperCase(), textContent: '' })) as never;
+documentStub.createComment = (() => ({})) as never;
+documentStub.head = { querySelector: () => null, appendChild: () => undefined } as never;
+(globalThis as unknown as { window: typeof globalThis }).window = globalThis;
+if (!globalThis.customElements) (globalThis as unknown as { customElements: unknown }).customElements = { define() {}, get() {} };
+if (!globalThis.HTMLElement) (globalThis as unknown as { HTMLElement: unknown }).HTMLElement = class extends EventTarget {};
+
+const require = createRequire(import.meta.url);
+const { IMPROVE_INTENT_EVENT, NewReleaseImprove102035 } = require('./improve.ts') as typeof import('./improve.ts');
+
+function templateText(value: any): string {
+  if (value?.strings) return value.strings.reduce((text: string, part: string, index: number) => text + part + templateText(value.values[index]), '');
+  return Array.isArray(value) ? value.map(templateText).join('') : typeof value === 'string' ? value : '';
+}
+
+const artifact = {
+  suggestions: [{
+    id: 'sug-pay',
+    title: 'Keep the invoice rule',
+    motivation: 'Payment path is missing',
+    priority: 'must' as const,
+    reportIds: ['rep-pay'],
+    status: 'open',
+  }],
+  reports: [{
+    id: 'rep-pay',
+    classification: 'moduleGap' as const,
+    title: 'Invoice rule is missing',
+    source: [{ layer: 'l1', producer: 'plannerL1', authorId: 'planner-l1' }],
+  }],
+  history: [{ suggestionId: 'sug-pay', action: 'calculated', occurredAt: '2026-12-10T00:00:00Z' }],
+};
+
+async function panel(language: 'pt' | 'en') {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('/_102035_/l2/newRelease/helpers/i18n.js');
+  const view = new NewReleaseImprove102035();
+  view.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
+  view.project = 1;
+  view.moduleName = 'sampleModule';
+  view.version = 'tobe';
+  view.canEdit = true;
+  view.artifact = artifact;
+  return view;
+}
+
+test('empty, selected and dismissed states use localized labels and keep artifact prose', async () => {
+  const pt = await panel('pt');
+  pt.artifact = null;
+  const empty = templateText(pt.render());
+  assert.match(empty, /data-empty="true"/);
+  assert.match(empty, /Nenhuma sugestão de melhoria para este módulo/);
+  assert.doesNotMatch(empty, /improve\.empty/);
+
+  pt.artifact = artifact;
+  const open = templateText(pt.render());
+  assert.match(open, /Keep the invoice rule/);
+  assert.match(open, /Payment path is missing/);
+  assert.match(open, /Imprescindível/);
+  assert.match(open, /Calculada/);
+  assert.match(open, /Selecionar/);
+  assert.doesNotMatch(open, /improve\.priority\.must|calculable|>sug-pay</);
+  assert.doesNotMatch(open, /data-field="calculable"/);
+
+  pt.selectedIds = ['sug-pay'];
+  const selected = templateText(pt.render());
+  assert.match(selected, /data-state=selected/);
+  assert.match(selected, /Selecionada/);
+
+  const en = await panel('en');
+  en.selectedIds = ['sug-pay'];
+  const english = templateText(en.render());
+  assert.match(english, /Must/);
+  assert.match(english, /Calculated/);
+  assert.match(english, /Selected/);
+  assert.match(english, /Keep the invoice rule/);
+  assert.doesNotMatch(english, /Imprescindível|Selecionada/);
+});
+
+test('select emits the exact ids and does not change the row before the parent confirms', async () => {
+  const view = await panel('pt');
+  const events: CustomEvent[] = [];
+  view.addEventListener(IMPROVE_INTENT_EVENT, event => events.push(event as CustomEvent));
+  (view as unknown as { onToggle(id: string): void }).onToggle('sug-pay');
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].detail, { action: 'selected', suggestionIds: ['sug-pay'] });
+  const pending = templateText(view.render());
+  assert.match(pending, /data-state=open/);
+  assert.match(pending, /Selecionar/);
+  assert.doesNotMatch(pending, /data-state=selected/);
+});
+
+test('a dismissed row offers Reopen and emits reopened for that id only', async () => {
+  const view = await panel('pt');
+  view.artifact = {
+    ...artifact,
+    suggestions: [{ ...artifact.suggestions[0], status: 'dismissed' }],
+  };
+  const before = templateText(view.render());
+  assert.match(before, /data-state=dismissed/);
+  assert.match(before, /Dispensada/);
+  assert.match(before, /Reabrir/);
+  assert.doesNotMatch(before, /data-action=select|data-action="dismiss"/);
+
+  const events: CustomEvent[] = [];
+  view.addEventListener(IMPROVE_INTENT_EVENT, event => events.push(event as CustomEvent));
+  (view as unknown as { onReopen(id: string): void }).onReopen('sug-pay');
+  assert.deepEqual(events.map(event => event.detail), [{ action: 'reopened', suggestionIds: ['sug-pay'] }]);
+  const pending = templateText(view.render());
+  assert.match(pending, /data-state=dismissed/);
+  assert.match(pending, /Reabrir/);
+});
+
+test('a historical snapshot is read-only and translates origin and verdict without rewriting the result', async () => {
+  const view = await panel('en');
+  view.version = 'release:b1';
+  view.frozenDecisions = [{
+    suggestionId: 'sug-pay',
+    origin: 'automatic',
+    verdict: 'approved',
+    result: 'gain recorded in English',
+  }];
+  const markup = templateText(view.render());
+  assert.match(markup, /data-readonly=true/);
+  assert.match(markup, /data-state=historical/);
+  assert.match(markup, /Automatic/);
+  assert.match(markup, /Approved/);
+  assert.match(markup, /gain recorded in English/);
+  assert.match(markup, /Keep the invoice rule/);
+  assert.doesNotMatch(markup, /<button|data-action=/);
+});
