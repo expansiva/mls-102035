@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentImproveSolution/steps/write40/record.ts" enhancement="_blank" />
 
 import type { ImproveSuggestion } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
+import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
 
 export const IMPROVE_RUN_SCHEMA_VERSION = '2026-12-03-improve-run-v1' as const;
 /** The folder of the written results, under `l4/<module>/pipeline`. */
@@ -60,4 +61,38 @@ export function buildMustRequest(suggestions: readonly ImproveSuggestion[]): str
       return quote ? `- ${oneLine(item.change)} [request: "${quote}"]` : `- ${oneLine(item.change)}`;
     });
   return lines.length ? `${lines.join('\n')}\n` : '';
+}
+
+/**
+ * One observation per suggestion, in list order. The proposal and the receipt evidence the observation.
+ * They are not proof of a gap: no priority check, no quote check, no ideaKey, no selection, no write.
+ * The same record and inputs always return the same list.
+ */
+export function improveRunObservations(
+  record: ImproveRunRecord,
+  input: { baseRevision: string; receiptRef: string; seenAt: string },
+): ImproveContribution[] {
+  return record.suggestions.map((item, index) => {
+    const n = index + 1;
+    return {
+      moduleName: record.moduleName,
+      baseRevision: input.baseRevision,
+      seenAt: input.seenAt,
+      requirement: 'improve-analysis',
+      target: record.runId,
+      cause: `observation-${n}`,
+      title: item.title,
+      motivation: item.value.gain,
+      classification: 'unclassified',
+      verificationStatus: 'notMeasured',
+      source: {
+        producer: 'moscow30',
+        layer: 'L4',
+        code: `${record.runId}/${n}`,
+        authorId: 'agentImproveSolution',
+        evidenceRefs: [input.receiptRef],
+        proposedChange: item.change,
+      },
+    };
+  });
 }
