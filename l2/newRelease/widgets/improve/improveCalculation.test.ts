@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tobeArtifactFileInfo } from '/_102035_/l2/solution/candidate/tobePaths.js';
-import { readActiveL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readActiveL4Change, readCurrentL4ReleaseId, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
 import { improveArtifactInfo, readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { IMPROVE_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/types.js';
-import { readImproveRequestProgress } from '/_102035_/l2/solution/improve/round.js';
+import { findImproveRequestProgress, readImproveRequestProgress } from '/_102035_/l2/solution/improve/round.js';
 import { prepareImproveCalculationReceipt, prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext, sendImproveCalculationRequest, type ImproveCalculationRunner, type ImproveCalculationTaskObservation } from './improveCalculation.ts';
 
 const project = 102035;
@@ -343,12 +343,10 @@ test('receipt seals the exact request, binds the real revision, and claims once'
     const repeated = await prepareImproveCalculationReceipt(captured.context, {
       changeId: first.ref.changeId, revisionId: first.ref.requestRevisionId,
     }, attempt);
-    assert.equal(repeated.ok, true);
-    if (!repeated.ok) return;
-    assert.equal(repeated.claimed, false);
-    assert.equal(repeated.authorizeSend, false);
-    assert.equal(repeated.request, first.request);
-    assert.equal(repeated.ref.requestRevisionId, first.ref.requestRevisionId);
+    assert.equal(repeated.ok, false);
+    if (repeated.ok) return;
+    assert.match(repeated.reason, /still open/);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, first.ref.requestRevisionId);
     assert.equal((await readActiveL4Change(project, moduleName))?.requestRevision, 1);
     assert.equal(improveKeys().filter(key => key.endsWith(':attempt.json')).length, 1);
 
@@ -366,14 +364,25 @@ test('receipt seals the exact request, binds the real revision, and claims once'
     const exact = await prepareImproveCalculationRequest(billing.context);
     assert.equal(exact.ok, true);
     if (!exact.ok || exact.request == null) return;
-    const trimmed = await saveChangeRequest(project, 'billing', exact.request.replace(/\n$/, ''), null, null);
-    const lostNewline = await prepareImproveCalculationReceipt(billing.context, {
-      changeId: trimmed.changeId, revisionId: trimmed.revisionId,
+    const previousText = exact.request.replace(/\n$/, '');
+    const trimmed = await saveChangeRequest(project, 'billing', previousText, null, null);
+    const activeBilling = await readActiveL4Change(project, 'billing');
+    assert.equal(activeBilling?.changeId, trimmed.changeId);
+    assert.equal(activeBilling?.activeRevisionId, trimmed.revisionId);
+    const sealedNewline = await prepareImproveCalculationReceipt(billing.context, {
+      changeId: activeBilling?.changeId ?? null,
+      revisionId: activeBilling?.activeRevisionId ?? null,
     }, attempt);
-    assert.equal(lostNewline.ok, false);
-    if (lostNewline.ok) return;
-    assert.match(lostNewline.reason, /bytes/);
-    assert.equal([...stor.contents.keys()].some(key => key.includes('billing/pipeline/improve/')), false);
+    assert.equal(sealedNewline.ok, true);
+    if (!sealedNewline.ok) return;
+    assert.equal(sealedNewline.request, exact.request);
+    assert.equal(sealedNewline.request.endsWith('\n'), true);
+    assert.notEqual(sealedNewline.ref.requestRevisionId, trimmed.revisionId);
+    const previousSeal = await readSealedL4Candidate(project, 'billing', trimmed.changeId, trimmed.revisionId);
+    const nextSeal = await readSealedL4Candidate(project, 'billing', sealedNewline.ref.changeId, sealedNewline.ref.requestRevisionId);
+    assert.equal(previousSeal?.request, previousText);
+    assert.equal(nextSeal?.request, exact.request);
+    assert.equal(sealedNewline.progress.binding.request, exact.request);
     assert.equal((await readImproveStore(project, 'billing')).history.some(entry => entry.action === 'calculated'), false);
   } finally {
     stor.restore();
@@ -439,10 +448,10 @@ test('send records the task on the captured ref before the next poll and does no
     const repeated = await prepareImproveCalculationReceipt(captured.context, {
       changeId: receipt.ref.changeId, revisionId: receipt.ref.requestRevisionId,
     }, attempt);
-    assert.equal(repeated.ok, true);
-    if (!repeated.ok) return;
-    assert.equal(repeated.authorizeSend, false);
-    assert.equal(repeated.claimed, false);
+    assert.equal(repeated.ok, false);
+    if (repeated.ok) return;
+    assert.match(repeated.reason, /still open/);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, receipt.ref.requestRevisionId);
     const blocked = await sendImproveCalculationRequest(repeated, { run: runner });
     assert.equal(blocked.ok, false);
     assert.equal(calls.length, 1);
@@ -712,6 +721,135 @@ test('a copied receipt is the same claim, including a concurrent copy and a runn
     assert.match(retry.reason, /already used/);
     assert.equal(failedCalls, 1);
     assert.equal((await readImproveRequestProgress(broken.ref))?.status, 'attempted');
+  } finally {
+    stor.restore();
+  }
+});
+
+test('a new action seals another revision and keeps the previous manual request', async () => {
+  const stor = installStor();
+  const attempt = { attemptId: 'attempt-new-seal', occurredAt: '2026-12-10T09:00:00.000Z' };
+  try {
+    seedModule(stor, moduleName);
+    const written = await writeImproveContribution(project, moduleName, [contribution(moduleName, 'Ship window')]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-new-seal', suggestionId, action: 'selected', occurredAt: '2026-12-10T09:01:00.000Z',
+      actorId: 'person', revisionRef: 'rev-new-seal', origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, moduleName);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+    const built = await prepareImproveCalculationRequest(captured.context);
+    assert.equal(built.ok, true);
+    if (!built.ok || built.request == null) return;
+    const manual = await saveChangeRequest(project, moduleName, 'manual request without newline', null, null);
+    const active = await readActiveL4Change(project, moduleName);
+    assert.equal(active?.changeId, manual.changeId);
+    assert.equal(active?.activeRevisionId, manual.revisionId);
+    const keysBefore = [...stor.contents.keys()];
+
+    const created = await prepareImproveCalculationReceipt(captured.context, {
+      changeId: active?.changeId ?? null,
+      revisionId: active?.activeRevisionId ?? null,
+    }, attempt);
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+    assert.equal(created.request, built.request);
+    assert.notEqual(created.ref.requestRevisionId, manual.revisionId);
+    assert.equal(created.ref.changeId, manual.changeId);
+    const kept = await readSealedL4Candidate(project, moduleName, manual.changeId, manual.revisionId);
+    assert.equal(kept?.request, 'manual request without newline');
+    const fresh = await readSealedL4Candidate(project, moduleName, created.ref.changeId, created.ref.requestRevisionId);
+    assert.equal(fresh?.request, built.request);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, created.ref.requestRevisionId);
+    assert.equal(keysBefore.some(key => key.includes('/pipeline/improve/')), false);
+    assert.equal([...stor.contents.keys()].some(key => key.includes(`${manual.revisionId}`)), true);
+
+    const conflictKeys = new Set(stor.contents.keys());
+    const conflict = await prepareImproveCalculationReceipt(captured.context, {
+      changeId: created.ref.changeId,
+      revisionId: manual.revisionId,
+    }, { attemptId: 'attempt-conflict', occurredAt: '2026-12-10T09:02:00.000Z' });
+    assert.equal(conflict.ok, false);
+    if (conflict.ok) return;
+    assert.match(conflict.reason, /still open/);
+    assert.deepEqual(new Set(stor.contents.keys()), conflictKeys);
+
+    seedModule(stor, 'billing');
+    const billingWritten = await writeImproveContribution(project, 'billing', [contribution('billing', 'Billing window')]);
+    const billingId = billingWritten.artifact.suggestions[0]?.id;
+    assert.ok(billingId);
+    await writeImproveDecision(project, 'billing', {
+      id: 'hist-conflict', suggestionId: billingId, action: 'selected', occurredAt: '2026-12-10T09:03:00.000Z',
+      actorId: 'person', revisionRef: 'rev-conflict', origin: 'human',
+    });
+    const billing = await readImproveCalculationContext(project, 'billing');
+    assert.equal(billing.ok, true);
+    if (!billing.ok) return;
+    const bare = await saveChangeRequest(project, 'billing', 'other manual', null, null);
+    const billingKeys = new Set([...stor.contents.keys()].filter(key => key.includes('billing/')));
+    const revisionConflict = await prepareImproveCalculationReceipt(billing.context, {
+      changeId: bare.changeId,
+      revisionId: 'rev-stale',
+    }, attempt);
+    assert.equal(revisionConflict.ok, false);
+    if (revisionConflict.ok) return;
+    assert.match(revisionConflict.reason, /revision conflict/);
+    assert.deepEqual(new Set([...stor.contents.keys()].filter(key => key.includes('billing/'))), billingKeys);
+    assert.equal((await readActiveL4Change(project, 'billing'))?.activeRevisionId, bare.revisionId);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('resume reads R0 while R1 is active and does not seal or execute', async () => {
+  const stor = installStor();
+  const attempt = { attemptId: 'attempt-resume', occurredAt: '2026-12-10T10:00:00.000Z' };
+  try {
+    seedModule(stor, moduleName);
+    const written = await writeImproveContribution(project, moduleName, [contribution(moduleName, 'Ship window')]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-resume', suggestionId, action: 'selected', occurredAt: '2026-12-10T10:01:00.000Z',
+      actorId: 'person', revisionRef: 'rev-resume', origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, moduleName);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+    const receipt = await prepareImproveCalculationReceipt(captured.context, { changeId: null, revisionId: null }, attempt);
+    assert.equal(receipt.ok, true);
+    if (!receipt.ok) return;
+    const later = await saveChangeRequest(
+      project,
+      moduleName,
+      'later prompt revision\n',
+      receipt.ref.changeId,
+      receipt.ref.requestRevisionId,
+    );
+    assert.notEqual(later.revisionId, receipt.ref.requestRevisionId);
+    const active = await readActiveL4Change(project, moduleName);
+    assert.equal(active?.activeRevisionId, later.revisionId);
+    const keys = new Set(stor.contents.keys());
+
+    const lookup = await findImproveRequestProgress({
+      project,
+      moduleName,
+      changeId: receipt.ref.changeId,
+    });
+    const byRef = await readImproveRequestProgress(receipt.ref);
+    assert.equal(lookup.status, 'found');
+    if (lookup.status !== 'found') return;
+    assert.equal(lookup.candidates[0]?.binding.ref.requestRevisionId, receipt.ref.requestRevisionId);
+    assert.notEqual(lookup.candidates[0]?.binding.ref.requestRevisionId, later.revisionId);
+    assert.equal(byRef?.status, 'attempted');
+    assert.equal(byRef?.binding.ref.requestRevisionId, receipt.ref.requestRevisionId);
+    assert.equal(byRef?.binding.request, receipt.request);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, later.revisionId);
+    assert.deepEqual(new Set(stor.contents.keys()), keys);
+    assert.equal([...keys].some(key => key.endsWith(':task.json')), false);
   } finally {
     stor.restore();
   }

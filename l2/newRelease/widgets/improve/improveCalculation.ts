@@ -6,16 +6,18 @@
  * This helper does not write a decision, open a candidate, or call an agent.
  */
 
-import { readActiveL4Change, readCurrentL4ReleaseId, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readCurrentL4ReleaseId, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
 import { improveCandidateIsCurrent, improveSelectedIds, type ImproveCandidateCheck } from '/_102035_/l2/solution/improve/model.js';
 import { buildImproveRequest, type BuildImproveRequestResult } from '/_102035_/l2/solution/improve/request.js';
 import {
   bindImproveRequest,
   claimImproveRequestAttempt,
+  findImproveRequestProgress,
   readImproveRequestBinding,
   readImproveRequestProgress,
   recordImproveRequestTask,
+  type ImproveRequestLookup,
   type ImproveRequestProgress,
   type ImproveRequestRef,
   type ImproveRequestTask,
@@ -163,7 +165,32 @@ function refusal(error: unknown): { ok: false; reason: string } {
 }
 
 /**
- * Re-read through the common builder, seal that exact text, bind the real request revision, and claim once.
+ * Explicit new action. Resume does not call this function.
+ * An open receipt on the current change, including prepared, attempted, or task, blocks a new seal.
+ * Only a missing lookup allows the new seal. There is no private failure schema and no escape from an uncertain claim.
+ */
+async function openReceiptBlocksNewSeal(
+  captured: ImproveCalculationContext,
+  expected: ImproveCalculationExpectedChange,
+): Promise<string | null> {
+  if (expected.changeId == null) return null;
+  let lookup: ImproveRequestLookup;
+  try {
+    lookup = await findImproveRequestProgress({
+      project: captured.project,
+      moduleName: captured.moduleName,
+      changeId: expected.changeId,
+    });
+  } catch (error) {
+    return error instanceof Error ? error.message : 'improve request lookup failed';
+  }
+  if (lookup.status === 'missing') return null;
+  return 'improve request is still open';
+}
+
+/**
+ * Explicit new action: re-read through the common builder, always seal that exact text with the passed expected ids,
+ * bind the new request revision, and claim once. A matching active seal is not reused.
  * A false claim does not authorize a send. This helper does not call the agent or a candidate review.
  */
 export async function prepareImproveCalculationReceipt(
@@ -175,17 +202,17 @@ export async function prepareImproveCalculationReceipt(
   if (!built.ok) return built;
   if (built.request == null || built.request.trim() === '') return { ok: false, reason: 'request is empty' };
   const request = built.request;
+  const blocked = await openReceiptBlocksNewSeal(captured, expected);
+  if (blocked) return { ok: false, reason: blocked };
 
   try {
-    const active = await readActiveL4Change(captured.project, captured.moduleName);
-    const reuse = !!active
-      && expected.changeId !== null
-      && expected.revisionId !== null
-      && active.changeId === expected.changeId
-      && active.activeRevisionId === expected.revisionId;
-    const saved = reuse
-      ? { changeId: active.changeId, revisionId: active.activeRevisionId as string }
-      : await saveChangeRequest(captured.project, captured.moduleName, request, expected.changeId, expected.revisionId);
+    const saved = await saveChangeRequest(
+      captured.project,
+      captured.moduleName,
+      request,
+      expected.changeId,
+      expected.revisionId,
+    );
     const sealed = await readSealedL4Candidate(captured.project, captured.moduleName, saved.changeId, saved.revisionId);
     if (!sealed || sealed.request !== request) return { ok: false, reason: 'sealed request bytes differ' };
 
