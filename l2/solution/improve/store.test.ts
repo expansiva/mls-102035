@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
-import { improveSuggestionIdForReport, improveOccurrenceId } from '/_102035_/l2/solution/improve/model.js';
+import { improveOccurrenceId, improveSelectedIds, improveSuggestionIdForReport } from '/_102035_/l2/solution/improve/model.js';
 import {
   captureImproveRevisionSnapshot,
   improveArtifactInfo,
+  improveRevisionSnapshotInfo,
   readImproveRevisionSnapshot,
   readImproveStore,
   writeImproveContribution,
@@ -238,6 +239,60 @@ test('a revision snapshot is immutable, idempotent, and is not the current artif
       ...contribution('cause.url'),
       source: { producer: 'plannerL1', layer: 'L1', code: 'u', authorId: 'plannerL1', evidenceRefs: ['https://secret.example/token=abc'] },
     }]), /reference contains a URL or credential/);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('deselect reloads from the store without changing status or a frozen revision', async () => {
+  const stor = installStor();
+  try {
+    const written = await writeImproveContribution(project, moduleName, [
+      contribution('cause.one'),
+      contribution('cause.two'),
+      contribution('cause.held'),
+    ]);
+    const [first, second, held] = written.artifact.suggestions;
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-sel-a', suggestionId: first.id, action: 'selected', occurredAt: '2026-12-10T04:00:00.000Z',
+      actorId: 'person', revisionRef: 'rev-sel', origin: 'automatic', baseRevision: 'base1',
+    });
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-sel-b', suggestionId: second.id, action: 'selected', occurredAt: '2026-12-10T04:01:00.000Z',
+      actorId: 'person', revisionRef: 'rev-sel', origin: 'human', baseRevision: 'base1',
+    });
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-held', suggestionId: held.id, action: 'dismissed', occurredAt: '2026-12-10T04:02:00.000Z',
+      actorId: 'person', revisionRef: 'rev-dismiss', origin: 'human',
+    });
+    const outcome = {
+      origin: 'human' as const,
+      result: 'approved' as const,
+      approvedIds: [first.id, second.id].sort(),
+      rejectedIds: [] as string[],
+      baseRevision: 'base1',
+    };
+    const frozen = await captureImproveRevisionSnapshot(project, moduleName, 'rev-sel', outcome);
+    const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, 'rev-sel');
+    const frozenBytes = stor.contents.get(stor.keyOf(snapshotInfo));
+    const decided = await writeImproveDecision(project, moduleName, {
+      id: 'hist-off', suggestionId: first.id, action: 'deselected', occurredAt: '2026-12-10T04:03:00.000Z',
+      actorId: 'person', revisionRef: 'rev-off', origin: 'human', baseRevision: 'base1',
+    });
+    assert.equal(decided.applied, true);
+    const reloaded = await readImproveStore(project, moduleName);
+    assert.equal(reloaded.suggestions.find(item => item.id === first.id)?.status, 'proposed');
+    assert.equal(reloaded.suggestions.find(item => item.id === second.id)?.status, 'proposed');
+    assert.equal(reloaded.suggestions.find(item => item.id === held.id)?.status, 'dismissed');
+    assert.deepEqual(improveSelectedIds(reloaded), [second.id]);
+    assert.equal(reloaded.history.find(entry => entry.id === 'hist-off')?.action, 'deselected');
+    assert.equal(reloaded.history.find(entry => entry.id === 'hist-sel-a')?.action, 'selected');
+    const source = stor.contents.get(stor.keyOf(improveArtifactInfo(project, moduleName))) || '';
+    assert.match(source, /"action": "deselected"/);
+    const historical = await readImproveRevisionSnapshot(project, moduleName, 'rev-sel');
+    assert.deepEqual(historical, frozen.snapshot);
+    assert.equal(historical?.decisions.every(entry => entry.result === 'selected'), true);
+    assert.equal(stor.contents.get(stor.keyOf(snapshotInfo)), frozenBytes);
   } finally {
     stor.restore();
   }
