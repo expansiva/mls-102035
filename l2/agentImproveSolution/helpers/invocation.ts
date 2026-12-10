@@ -1,12 +1,18 @@
 /// <mls fileReference="_102035_/l2/agentImproveSolution/helpers/invocation.ts" enhancement="_blank" />
 
-export const IMPROVE_AGENT_NAME = 'agentImproveSolution' as const;
-export const IMPROVE_DEFAULT_DIRECTION = 'make the module complete' as const;
+import {
+  IMPROVE_AGENT_NAME,
+  IMPROVE_DEFAULT_DIRECTION,
+  isImproveAnalysisReservationId,
+  serializeImproveAnalysisCommand,
+  type ImproveAnalysisCommandInput,
+} from '/_102035_/l2/solution/improve/analysisCommand.js';
+
+export { IMPROVE_AGENT_NAME, IMPROVE_DEFAULT_DIRECTION };
 export const IMPROVE_DIRECTION_MAX = 2_000;
 
-export interface ImproveInvocation {
+export interface ImproveInvocation extends ImproveAnalysisCommandInput {
   project: number;
-  moduleName: string;
   /** The free-text direction; `IMPROVE_DEFAULT_DIRECTION` when the invocation gives none. */
   direction: string;
 }
@@ -32,7 +38,7 @@ export function parseImproveInvocation(value: string | unknown, project: number)
     }
   }
   if (!record(raw)) throw new Error('Invocation must be one JSON object.');
-  const allowed = new Set(['moduleName', 'direction']);
+  const allowed = new Set(['moduleName', 'direction', 'analysisReservationId']);
   const unexpected = Object.keys(raw).find(key => !allowed.has(key));
   if (unexpected) throw new Error(`Unexpected field: ${unexpected}.`);
   const moduleName = raw.moduleName;
@@ -43,9 +49,21 @@ export function parseImproveInvocation(value: string | unknown, project: number)
   if (direction.length > IMPROVE_DIRECTION_MAX) {
     throw new Error(`direction must be at most ${IMPROVE_DIRECTION_MAX} characters.`);
   }
-  return { project, moduleName, direction: direction || IMPROVE_DEFAULT_DIRECTION };
+  let analysisReservationId: string | undefined;
+  if (raw.analysisReservationId !== undefined) {
+    if (!isImproveAnalysisReservationId(raw.analysisReservationId)) {
+      throw new Error('analysisReservationId must be a canonical lowercase UUID v4.');
+    }
+    analysisReservationId = raw.analysisReservationId;
+  }
+  return {
+    project,
+    moduleName,
+    direction: direction || IMPROVE_DEFAULT_DIRECTION,
+    ...(analysisReservationId !== undefined ? { analysisReservationId } : {}),
+  };
 }
 
 export function serializeImproveInvocation(invocation: ImproveInvocation): string {
-  return JSON.stringify({ moduleName: invocation.moduleName, direction: invocation.direction });
+  return serializeImproveAnalysisCommand(invocation);
 }

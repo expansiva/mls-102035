@@ -2,12 +2,15 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
 import {
   IMPROVE_DEFAULT_DIRECTION,
   IMPROVE_DIRECTION_MAX,
   parseImproveInvocation,
   serializeImproveInvocation,
 } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
+
+const RESERVATION = '3f1a2b4c-5d6e-4f70-8a1b-2c3d4e5f6071';
 
 const PROJECT = 102047;
 
@@ -40,4 +43,40 @@ void test('an invalid invocation is refused before any work', () => {
   refused('{"moduleName":"stockControl","direction":3}');
   refused(JSON.stringify({ moduleName: 'stockControl', direction: 'x'.repeat(IMPROVE_DIRECTION_MAX + 1) }));
   refused('{"moduleName":"stockControl"}', 0);
+  refused('{"moduleName":"stockControl","analysisReservationId":"not-a-uuid"}');
+  refused(`{"moduleName":"stockControl","analysisReservationId":"${RESERVATION.toUpperCase()}"}`);
+  refused('{"moduleName":"stockControl","analysisReservationId":"3f1a2b4c-5d6e-1f70-8a1b-2c3d4e5f6071"}');
+});
+
+void test('the old manual format stays byte for byte without a reservation id', () => {
+  const invocation = parseImproveInvocation('{"moduleName":"stockControl","direction":"more like the market leaders"}', PROJECT);
+  assert.equal(serializeImproveInvocation(invocation), '{"moduleName":"stockControl","direction":"more like the market leaders"}');
+  assert.equal('analysisReservationId' in invocation, false);
+});
+
+void test('a reserved command round-trips through the real prefixed entry point', () => {
+  const command = buildReservedImproveAnalysisCommand({
+    moduleName: 'stockControl',
+    direction: 'more like the market leaders',
+    analysisReservationId: RESERVATION,
+  });
+  assert.equal(
+    command,
+    `@@agentImproveSolution {"moduleName":"stockControl","direction":"more like the market leaders","analysisReservationId":"${RESERVATION}"}`,
+  );
+  const invocation = parseImproveInvocation(command, PROJECT);
+  assert.equal(invocation.analysisReservationId, RESERVATION);
+  assert.equal(invocation.direction, 'more like the market leaders');
+  assert.deepEqual(parseImproveInvocation(serializeImproveInvocation(invocation), PROJECT), invocation);
+});
+
+void test('the reservation id stays out of the direction', () => {
+  const invocation = parseImproveInvocation(buildReservedImproveAnalysisCommand({
+    moduleName: 'stockControl',
+    direction: '  tighten the checkout  ',
+    analysisReservationId: RESERVATION,
+  }), PROJECT);
+  assert.equal(invocation.direction, 'tighten the checkout');
+  assert.equal(invocation.analysisReservationId, RESERVATION);
+  assert.equal(invocation.direction.includes(RESERVATION), false);
 });
