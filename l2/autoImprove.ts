@@ -3,16 +3,19 @@
 import { readCurrentL4ReleaseId } from "/_102035_/l2/solution/candidate/moduleRevision.js";
 import { advanceNs5ImproveAnalysis, recoverNs5ImproveAnalysisState } from "/_102035_/l2/solution/improve/analysisCoordinator.js";
 import {
-  claimNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReadyFromTask,
+  claimNs5ImproveCheckpoint, readNs5ImproveProducerState, readNs5ImproveProgress, recordNs5ImproveReadyFromTask,
+  recoverNs5ImproveReadyFromProducer,
   type Ns5ImproveCreationRef, type Ns5ImproveTaskTerminal,
 } from "/_102035_/l2/solution/improve/initialCheckpoint.js";
 import { finishInitialImproveDelivery } from "/_102035_/l2/solution/improve/initialDelivery.js";
 import { prepareNs5ImproveRequest } from "/_102035_/l2/solution/improve/initialRequest.js";
 import { recordNs5ImproveAutomaticVerdict, type ImproveRequestRef, type ImproveRoundRef } from "/_102035_/l2/solution/improve/round.js";
 
+export { readNs5ImproveProducerState } from "/_102035_/l2/solution/improve/initialCheckpoint.js";
+
 export type Ns5ImproveRecovery =
   | { status: "missing"; ref: Ns5ImproveCreationRef }
-  | { status: "pending"; phase: "analysis" | "quota" | "request" | "review" | "delivery"; ref: Ns5ImproveCreationRef;
+  | { status: "pending"; phase: "finalization" | "analysis" | "quota" | "request" | "review" | "delivery"; ref: Ns5ImproveCreationRef;
       requestRef?: ImproveRequestRef; roundRef?: ImproveRoundRef }
   | { status: "stopped"; phase: "analysis" | "request" | "review" | "verdict"; ref: Ns5ImproveCreationRef;
       taskPk?: string; requestRef?: ImproveRequestRef; roundRef?: ImproveRoundRef }
@@ -72,6 +75,12 @@ export async function advanceNs5ImproveAfterFinalize(
 }
 
 /** Observes original receipts/tasks and can reconcile their proofs without a new send. */
-export function recoverNs5ImproveExecution(ref: Ns5ImproveCreationRef): Promise<Ns5ImproveRecovery> {
+export async function recoverNs5ImproveExecution(ref: Ns5ImproveCreationRef): Promise<Ns5ImproveRecovery> {
+  const producer = await readNs5ImproveProducerState(ref);
+  if (producer) {
+    if (producer.creation.ns5TaskPk !== ref.ns5TaskPk) throw new Error("[improve] original NS5 creation does not match producer");
+    if (!producer.evidence) return { status: "pending", phase: "finalization", ref };
+    await recoverNs5ImproveReadyFromProducer(ref);
+  }
   return drive(ref);
 }
