@@ -54,7 +54,7 @@ import {
   startReviewRun,
 } from '/_102035_/l2/newRelease/helpers/reviewRunStudioWorker.js';
 import { bindImproveReviewRun, type ImproveReviewRunIdentity } from '/_102035_/l2/newRelease/widgets/improve/improveReviewBinding.js';
-import { findImproveRequestProgress, readImproveRequestBinding, readImproveRound, readImproveRoundBinding, recordImproveRoundCalculated, type ImproveRequestBinding, type ImproveRound } from '/_102035_/l2/solution/improve/round.js';
+import { findImproveRequestProgress, readImproveRequestBinding, readImproveRound, readImproveRoundBinding, recordImproveRoundCalculated, recordImproveRoundVerdict, type ImproveRequestBinding, type ImproveRound, type ImproveRoundRef } from '/_102035_/l2/solution/improve/round.js';
 import {
   reviewImplementationVisible,
   moduleHasGeneratedSources,
@@ -337,6 +337,12 @@ export class NewReleaseReview102035 extends StateLitElement {
   private readonly readImproveRoundState = readImproveRound;
   private readonly readImproveRequest = readImproveRequestBinding;
   private readonly findImproveRequests = findImproveRequestProgress;
+  private readonly recordImproveVerdict = recordImproveRoundVerdict;
+  private readonly matchChangeEffort = effortMatchesCurrent;
+  private readonly sealApplication = sealModuleApplication;
+  private readonly sealLayersOf = sealModuleLayers;
+  private readonly promoteRevision = promoteL4Revision;
+  private readonly acceptRecordedImplementation = acceptL4Implementation;
   private readonly startReview = startReviewRun;
   private readonly observeReview = observeReviewRun;
   private workerTimer?: number;
@@ -1091,7 +1097,9 @@ export class NewReleaseReview102035 extends StateLitElement {
     const verdict = round?.verdict;
     const selected = round?.binding?.selectedIds ?? [];
     if (!verdict) return 'review.improveLot.verdict.pending';
-    if (verdict.rejectedIds.length === 0 && this.sameIdSet(verdict.approvedIds, selected)) return 'review.improveLot.verdict.approved';
+    if (verdict.rejectedIds.length === 0 && this.sameIdSet(verdict.approvedIds, selected)) {
+      return verdict.origin === 'human' ? 'review.improveLot.verdict.approved' : 'review.improveLot.verdict.recorded';
+    }
     if (verdict.approvedIds.length === 0 && this.sameIdSet(verdict.rejectedIds, selected)) return 'review.improveLot.verdict.rejected';
     return 'review.improveLot.verdict.recorded';
   }
@@ -1107,7 +1115,31 @@ export class NewReleaseReview102035 extends StateLitElement {
     if (this.improveApplyClass === 'pending' || this.improveApplyClass === 'unlinked') return true;
     if (this.improveApplyClass !== 'bound') return false;
     if (!this.improveCorrelationCurrent()) return true;
-    return this.improveLotError !== '' || this.improveVerdictKey !== 'review.improveLot.verdict.approved';
+    if (this.improveLotError !== '') return true;
+    return this.improveVerdictKey !== 'review.improveLot.verdict.pending'
+      && this.improveVerdictKey !== 'review.improveLot.verdict.approved';
+  }
+
+  /** Pending batch keeps the existing Apply guards and says that the click approves the shown lot. */
+  private presentImproveContinue(action: ReviewPrimaryActionPresentation): ReviewPrimaryActionPresentation {
+    if (action.kind !== 'continue' || !this.improveApprovalReady()) return action;
+    return {
+      ...action,
+      labelKey: this.actionBusy ? 'review.actionBusy' : 'review.improveLot.approveAndApply',
+      descriptionKey: 'review.improveLot.approveBody',
+    };
+  }
+
+  private improveApprovalReady(): boolean {
+    return this.improveApplyClass === 'bound'
+      && this.improveVerdictKey === 'review.improveLot.verdict.pending'
+      && this.improveLotError === ''
+      && !!this.improveLot?.length
+      && this.improveCorrelationCurrent();
+  }
+
+  private improveRejectShown(): boolean {
+    return this.improveApprovalReady() && !this.loading && !this.implementationBusy && !this.implementationPending();
   }
 
   private blockImproveContinue(action: ReviewPrimaryActionPresentation): ReviewPrimaryActionPresentation {
@@ -1202,6 +1234,177 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.improveSealedRequest = '';
     this.improveVerdictKey = '';
     this.improveLotError = '';
+  }
+
+  /** Initial Improve (bound, pending, or unlinked) is not applied on this screen. Legacy and manual keep their path. */
+  private initialImproveNeedsVerdict(): boolean {
+    return this.improveApplyClass !== 'legacy' && this.improveApplyClass !== 'manual';
+  }
+
+  /** The normal Apply path records a verdict only for a calculated Improve round. Manual and legacy do not. */
+  private implementationImproveNeedsVerdict(): boolean {
+    return this.improveApplyClass === 'bound' || this.improveApplyClass === 'pending' || this.improveApplyClass === 'unlinked';
+  }
+
+  private improveSurfaceStamp(): string {
+    return `${this.loadToken}\u0000${this.project}\u0000${this.moduleName}\u0000${this.data?.changeId ?? ''}\u0000${this.data?.revisionId ?? ''}\u0000${this.version}\u0000${this.isCurrentLoad() ? '1' : '0'}`;
+  }
+
+  private sameImproveSurface(stamp: string): boolean {
+    return this.isCurrentLoad() === true && stamp === this.improveSurfaceStamp();
+  }
+
+  private displayedImproveLot(): { ids: string[]; request: string; ref: ImproveRoundRef; baseId: string; requestHash: string; outputRevisionId: string } | null {
+    const run = this.channelRun;
+    const ids = this.improveLot;
+    const outputRevisionId = this.improveLinked?.outputRevisionId ?? '';
+    if (this.improveApplyClass !== 'bound' || !this.improveCorrelationCurrent() || !run || !ids?.length || !this.improveSealedRequest || !outputRevisionId || this.improveLotError) return null;
+    return {
+      ids: [...ids],
+      request: this.improveSealedRequest,
+      ref: this.improveRunIdentity(run),
+      baseId: run.binding.baseId,
+      requestHash: run.binding.requestHash,
+      outputRevisionId,
+    };
+  }
+
+  /** Reread the round and the sealed request the person is looking at. Ready or a selection is not a verdict. */
+  private async rereadDisplayedImprove(
+    shown: NonNullable<ReturnType<NewReleaseReview102035['displayedImproveLot']>>,
+  ): Promise<ImproveRound | null> {
+    if (!this.sameImproveSurface(`${this.loadToken}\u0000${shown.ref.project}\u0000${shown.ref.moduleName}\u0000${shown.ref.changeId}\u0000${this.data?.revisionId ?? ''}\u0000${this.version}\u0000${this.isCurrentLoad() ? '1' : '0'}`)) return null;
+    let round: ImproveRound | null;
+    try {
+      round = await this.readImproveRoundState(shown.ref);
+    } catch {
+      return null;
+    }
+    const requestRevisionId = round?.binding?.requestRevisionId;
+    if (!round?.calculation || !requestRevisionId || !this.sameImproveSurface(`${this.loadToken}\u0000${shown.ref.project}\u0000${shown.ref.moduleName}\u0000${shown.ref.changeId}\u0000${this.data?.revisionId ?? ''}\u0000${this.version}\u0000${this.isCurrentLoad() ? '1' : '0'}`)) return null;
+    let requestBinding: ImproveRequestBinding | null;
+    try {
+      requestBinding = await this.readImproveRequest({
+        project: shown.ref.project,
+        moduleName: shown.ref.moduleName,
+        changeId: shown.ref.changeId,
+        requestRevisionId,
+      });
+    } catch {
+      return null;
+    }
+    if (!this.improveCorrelationCurrent()) return null;
+    const projected = this.improveLotProjection(round, requestBinding, shown.outputRevisionId, shown.baseId, shown.ref);
+    if (!projected || projected.request !== shown.request) return null;
+    if (projected.ids.length !== shown.ids.length || projected.ids.some((id, index) => id !== shown.ids[index])) return null;
+    const calculation = round.calculation;
+    if (!calculation || calculation.outputRevisionId !== shown.outputRevisionId || calculation.baseRevision !== shown.baseId || calculation.requestHash !== shown.requestHash) return null;
+    if (round.binding.baseRevision !== shown.baseId || round.binding.requestHash !== shown.requestHash) return null;
+    if (typeof calculation.resultId !== 'string' || calculation.resultId.length === 0) return null;
+    if (this.channelRun?.runId !== shown.ref.runId) return null;
+    return round;
+  }
+
+  private humanVerdictMatches(round: ImproveRound, ids: readonly string[], kind: 'approve' | 'reject'): boolean {
+    const verdict = round.verdict;
+    const calculation = round.calculation;
+    if (!verdict || !calculation) return false;
+    if (verdict.origin !== 'human') return false;
+    if (verdict.baseRevision !== round.binding.baseRevision || verdict.requestHash !== round.binding.requestHash) return false;
+    if (verdict.baseRevision !== calculation.baseRevision || verdict.requestHash !== calculation.requestHash) return false;
+    if (verdict.outputRevisionId !== calculation.outputRevisionId || verdict.resultId !== calculation.resultId) return false;
+    if (kind === 'approve') return verdict.rejectedIds.length === 0 && this.sameIdSet(verdict.approvedIds, ids);
+    return verdict.approvedIds.length === 0 && this.sameIdSet(verdict.rejectedIds, ids);
+  }
+
+  /** The readback must be this attempt's receipt, not another writer that chose the same ids. */
+  private sameHumanReceipt(round: ImproveRound, attempt: {
+    decisionId: string; occurredAt: string; actorId: string; origin: 'human';
+    outputRevisionId: string; resultId: string; approvedIds: readonly string[]; rejectedIds: readonly string[];
+  }, kind: 'approve' | 'reject'): boolean {
+    const verdict = round.verdict;
+    if (!verdict || !this.humanVerdictMatches(round, kind === 'approve' ? attempt.approvedIds : attempt.rejectedIds, kind)) return false;
+    return verdict.decisionId === attempt.decisionId
+      && verdict.occurredAt === attempt.occurredAt
+      && verdict.actorId === attempt.actorId
+      && verdict.origin === attempt.origin
+      && verdict.outputRevisionId === attempt.outputRevisionId
+      && verdict.resultId === attempt.resultId
+      && this.sameIdSet(verdict.approvedIds, attempt.approvedIds)
+      && this.sameIdSet(verdict.rejectedIds, attempt.rejectedIds);
+  }
+
+  /**
+   * Read the canonical verdict, write the shown ids only when that verdict is absent, then read it back.
+   * A human verdict already stored for this round is not rewritten. A different receipt blocks.
+   */
+  private async commitHumanImproveVerdict(kind: 'approve' | 'reject', stamp: string): Promise<void> {
+    if (!this.sameImproveSurface(stamp)) throw new Error('review.improveLot.verdictStale');
+    const shown = this.displayedImproveLot();
+    if (!shown) throw new Error('review.improveLot.verdictFailed');
+    const first = await this.rereadDisplayedImprove(shown);
+    if (!this.sameImproveSurface(stamp)) throw new Error('review.improveLot.verdictStale');
+    if (!first) throw new Error('review.improveLot.verdictFailed');
+    const ids = shown.ids;
+    if (this.humanVerdictMatches(first, ids, kind)) {
+      const prior = first.verdict;
+      if (!prior) throw new Error('review.improveLot.verdictFailed');
+      const readback = await this.rereadDisplayedImprove(shown);
+      if (!this.sameImproveSurface(stamp)) throw new Error('review.improveLot.verdictStale');
+      if (!readback || !this.sameHumanReceipt(readback, {
+        decisionId: prior.decisionId,
+        occurredAt: prior.occurredAt,
+        actorId: prior.actorId,
+        origin: 'human',
+        outputRevisionId: prior.outputRevisionId,
+        resultId: prior.resultId,
+        approvedIds: prior.approvedIds,
+        rejectedIds: prior.rejectedIds,
+      }, kind)) throw new Error('review.improveLot.verdictFailed');
+      if (kind === 'reject') this.improveVerdictKey = 'review.improveLot.verdict.rejected';
+      return;
+    }
+    if (first.verdict) throw new Error('review.improveLot.verdictFailed');
+    const actorId = getUserId();
+    const calculation = first.calculation;
+    if (!actorId || !calculation) throw new Error('review.improveLot.verdictFailed');
+    const attempt = {
+      outputRevisionId: calculation.outputRevisionId,
+      resultId: calculation.resultId,
+      decisionId: `human-${crypto.randomUUID()}`,
+      occurredAt: new Date().toISOString(),
+      actorId,
+      origin: 'human' as const,
+      approvedIds: kind === 'approve' ? ids : [],
+      rejectedIds: kind === 'reject' ? ids : [],
+    };
+    try {
+      await this.recordImproveVerdict(shown.ref, attempt);
+    } catch {
+      // The write may have landed. Only this attempt's receipt proves it.
+    }
+    if (!this.sameImproveSurface(stamp)) throw new Error('review.improveLot.verdictStale');
+    const readback = await this.rereadDisplayedImprove(shown);
+    if (!this.sameImproveSurface(stamp)) throw new Error('review.improveLot.verdictStale');
+    if (!readback || !this.sameHumanReceipt(readback, attempt, kind)) throw new Error('review.improveLot.verdictFailed');
+    if (kind === 'reject') this.improveVerdictKey = 'review.improveLot.verdict.rejected';
+    if (kind === 'approve') this.improveVerdictKey = 'review.improveLot.verdict.approved';
+  }
+
+  private async rejectImproveLot(): Promise<void> {
+    if (this.actionBusy || !this.improveRejectShown()) return;
+    const stamp = this.improveSurfaceStamp();
+    this.actionBusy = true;
+    this.actionError = '';
+    try {
+      await this.commitHumanImproveVerdict('reject', stamp);
+    } catch (error) {
+      if (this.sameImproveSurface(stamp) && !(error instanceof Error && error.message === 'review.improveLot.verdictStale')) {
+        this.actionError = 'review.improveLot.verdictFailed';
+      }
+    } finally {
+      if (this.sameImproveSurface(stamp)) this.actionBusy = false;
+    }
   }
 
   private improveLink(run: PlatformReviewRun): { token: number; changeId: string; inputRevisionId: string; runId: string; outputRevisionId: string } {
@@ -1350,6 +1553,7 @@ export class NewReleaseReview102035 extends StateLitElement {
   private async acceptInitialImplementation(): Promise<void> {
     if (this.actionBusy || !this.initialPlan || !this.isInitialGeneration() || !this.isCurrentLoad()
       || (this.version !== 'asis' && this.version !== 'tobe')) return;
+    if (this.initialImproveNeedsVerdict()) return;
     const { project, moduleName, version, data } = this;
     const token = this.loadToken;
     const current = () => this.isConnected && token === this.loadToken && this.project === project
@@ -1396,10 +1600,11 @@ export class NewReleaseReview102035 extends StateLitElement {
     const current = () => this.implementationContextCurrent(token);
     const { changeId, revisionId } = data;
     const hashes = { ...this.implementationHashes };
+    const stamp = this.improveSurfaceStamp();
     this.actionBusy = true;
     this.actionError = '';
     this.announceImplementationState(true, project, moduleName);
-    this.querySelectorAll<HTMLButtonElement>('.nr-review__primary-action button').forEach(button => {
+    this.querySelectorAll?.<HTMLButtonElement>('.nr-review__primary-action button').forEach(button => {
       button.disabled = true;
       button.setAttribute('aria-disabled', 'true');
     });
@@ -1407,22 +1612,33 @@ export class NewReleaseReview102035 extends StateLitElement {
     let phase: 'seal' | 'promote' | 'accept' | 'restore' = 'seal';
     let applicationSealed = false;
     try {
-      if (!await effortMatchesCurrent(project, moduleName, this.changeEffortRead.value)) {
-        this.effortCurrent = false;
-        this.actionError = 'review.implementation.error.conflict';
+      if (this.implementationImproveNeedsVerdict() && !this.sameImproveSurface(stamp)) return;
+      if (!await this.matchChangeEffort(project, moduleName, this.changeEffortRead.value)) {
+        if (this.sameImproveSurface(stamp)) {
+          this.effortCurrent = false;
+          this.actionError = 'review.implementation.error.conflict';
+        }
         return;
       }
-      await sealModuleApplication(project, moduleName, changeId, revisionId);
+      if (this.implementationImproveNeedsVerdict()) await this.commitHumanImproveVerdict('approve', stamp);
+      if (!this.sameImproveSurface(stamp)) return;
+      await this.sealApplication(project, moduleName, changeId, revisionId);
       applicationSealed = true;
       if (current()) this.applicationCheckpoint = true;
-      await sealModuleLayers(project, moduleName, baseId);
+      await this.sealLayersOf(project, moduleName, baseId);
       phase = 'promote';
-      await promoteL4Revision(project, moduleName, changeId, revisionId);
+      await this.promoteRevision(project, moduleName, changeId, revisionId);
       phase = 'accept';
-      const implementation = await acceptL4Implementation(project, moduleName, { revisionId, acceptedBy, hashes });
+      const implementation = await this.acceptRecordedImplementation(project, moduleName, { revisionId, acceptedBy, hashes });
       accepted = true;
       if (current()) this.implementation = implementation;
     } catch (error) {
+      if (error instanceof Error && (error.message === 'review.improveLot.verdictFailed' || error.message === 'review.improveLot.verdictStale')) {
+        if (this.sameImproveSurface(stamp) && error.message === 'review.improveLot.verdictFailed') {
+          this.actionError = 'review.improveLot.verdictFailed';
+        }
+        return;
+      }
       if (applicationSealed) {
         try {
           await restoreModuleApplication(project, moduleName, changeId, revisionId);
@@ -1896,12 +2112,15 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   private actionPresentation(view: ReviewView, current: boolean): ReviewPrimaryActionPresentation {
     if (this.isInitialGeneration() && (this.version === 'asis' || this.version === 'tobe')) {
+      const held = this.initialImproveNeedsVerdict();
       const initial = { kind: 'continue' as const, labelKey: this.actionBusy ? 'review.actionBusy' : 'review.implementation.accept',
-        descriptionKey: 'review.panels.fullGenerationBody', availabilityKey: getUserId() ? '' : 'request.userUnavailable',
+        descriptionKey: held ? 'review.improveLot.initialHeld' : 'review.panels.fullGenerationBody',
+        availabilityKey: getUserId() ? '' : 'request.userUnavailable',
         disabled: !current || this.loading || this.actionBusy || !this.initialPlan || !!this.implementation || !getUserId()
-          || this.data?.pipeline?.status !== 'complete' || this.data?.validation.ok !== true,
+          || this.data?.pipeline?.status !== 'complete' || this.data?.validation.ok !== true || held,
         busy: this.actionBusy, error: this.actionError ? [this.tStoredReviewError(this.actionError), this.initialErrorDetail].filter(Boolean).join(': ') : '' };
-      return this.blockImproveContinue(initial);
+      if (held) return initial;
+      return this.presentImproveContinue(this.blockImproveContinue(initial));
     }
     const backend = buildBackendReview(this.backendRead, view.kind === 'pending', this.moduleName);
     const effort = parseEffortSummary(this.effortRead, this.moduleName);
@@ -1938,26 +2157,26 @@ export class NewReleaseReview102035 extends StateLitElement {
       const reason = changeEffort.kind !== 'ready' ? 'review.effort.invalid'
         : changeEffort.status === 'blocked' ? 'review.effort.status.blocked'
           : 'review.implementation.body';
-      return this.blockImproveContinue({ ...action, kind: 'continue',
+      return this.presentImproveContinue(this.blockImproveContinue({ ...action, kind: 'continue',
         labelKey: this.actionBusy ? 'review.actionBusy' : accepted ? 'review.implementation.accepted' : 'review.implementation.accept',
         descriptionKey: accepted ? this.implementationComplete() ? 'review.implementation.completedBody' : 'review.implementation.runningBody' : reason,
         availabilityKey: '', disabled: this.actionBusy || this.loading || accepted || !getUserId() || !this.canImplement(),
-      });
+      }));
     }
     if (this.version === 'tobe' && current && accepted) {
-      return this.blockImproveContinue({ ...action, kind: 'continue',
+      return this.presentImproveContinue(this.blockImproveContinue({ ...action, kind: 'continue',
         labelKey: this.actionBusy ? 'review.actionBusy' : accepted ? 'review.implementation.accepted' : 'review.implementation.accept',
         descriptionKey: accepted ? this.implementationComplete() ? 'review.implementation.completedBody' : 'review.implementation.runningBody' : 'review.implementation.body',
         availabilityKey: '',
         disabled: this.actionBusy || this.loading || accepted || !getUserId() || !this.canImplement(),
-      });
+      }));
     }
     if (this.version === 'tobe' && current && !this.effortCurrent && !active && !retry) return {
       ...action, kind: 'calculate', labelKey: this.actionBusy ? 'review.actionBusy' : 'review.calculate',
       descriptionKey: 'review.actionCalculateBody', availabilityKey: getUserId() ? '' : 'request.userUnavailable',
       disabled: this.actionBusy || this.loading || !getUserId() || !this.data?.sealedRevision,
     };
-    return this.blockImproveContinue(action);
+    return this.presentImproveContinue(this.blockImproveContinue(action));
   }
 
   private renderImproveLot() {
@@ -1967,6 +2186,10 @@ export class NewReleaseReview102035 extends StateLitElement {
       ${this.improveLotError ? html`<p role="alert">${this.t(this.improveLotError)}</p>` : nothing}
       ${this.improveVerdictKey ? html`<p>${this.t(this.improveVerdictKey)}</p>` : nothing}
       ${this.improveLot ? html`<p>${this.t('review.improveLot.ids')}</p><ul>${this.improveLot.map(id => html`<li>${id}</li>`)}</ul><p>${this.t('review.improveLot.sealedRequest')}</p><pre aria-readonly="true" style="white-space:pre-wrap">${this.improveSealedRequest}</pre>` : nothing}
+      ${this.improveRejectShown() ? html`<button type="button"
+        ?disabled=${this.actionBusy}
+        aria-disabled=${this.actionBusy ? 'true' : 'false'}
+        @click=${() => void this.rejectImproveLot()}>${this.t('review.improveLot.reject')}</button>` : nothing}
     </section>`;
   }
 

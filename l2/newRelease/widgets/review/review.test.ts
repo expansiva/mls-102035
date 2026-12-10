@@ -1045,11 +1045,15 @@ function sealedRequest(ids: string[], patch: Record<string, unknown> = {}) {
   };
 }
 
-function frozenRound(ids: string[], verdict: { approvedIds: string[]; rejectedIds: string[] } | null = null, outputRevisionId = OUTPUT_REVISION) {
+function frozenRound(ids: string[], verdict: Record<string, unknown> | null = null, outputRevisionId = OUTPUT_REVISION) {
   return {
     binding: { selectedIds: ids, baseRevision: 'base1', requestHash: 'sha256:req', requestRevisionId: 'rev-request' },
-    calculation: { outputRevisionId, baseRevision: 'base1', requestHash: 'sha256:req' },
-    verdict,
+    calculation: { outputRevisionId, baseRevision: 'base1', requestHash: 'sha256:req', resultId: 'result-1' },
+    verdict: verdict && {
+      baseRevision: 'base1', requestHash: 'sha256:req', outputRevisionId, resultId: 'result-1',
+      decisionId: 'prior-decision', occurredAt: '2026-01-01T00:00:00.000Z', actorId: 'prior-actor', origin: 'human',
+      ...verdict,
+    },
   };
 }
 
@@ -1093,8 +1097,9 @@ test('s4b3c1 shows the frozen calculated batch and keeps continue disabled until
     continueReady(shown.review);
     const pending = shown.review.actionPresentation(shown.review.view(), true);
     assert.equal(pending.kind, 'continue');
-    assert.equal(pending.disabled, true);
-    assert.equal(pending.descriptionKey, 'review.improveLot.pendingBody');
+    assert.equal(pending.disabled, false);
+    assert.equal(pending.labelKey, 'review.improveLot.approveAndApply');
+    assert.equal(templateText(shown.review.render()).includes('review.improveLot.reject'), true);
 
     const missing = calculatedHarness();
     missing.review.readImproveRoundState = async () => frozenRound(['b', 'a']);
@@ -1412,4 +1417,355 @@ test('s4b3c1 blocks Apply when F5 has an improve receipt without a matching run 
     localStorage.removeItem(`collab-new-release-review-link-v1/${linkIdentity.project}/${linkIdentity.moduleName}/${linkIdentity.changeId}/${linkIdentity.inputRevisionId}`);
     localStorage.removeItem(`collab-new-release-review-link-v1/${linkIdentity.project}/${linkIdentity.moduleName}/${linkIdentity.changeId}`);
   }
+});
+
+test('s4b3c2 records the human verdict after fresh effort and before any seal', async () => {
+  const previousDispatch = window.dispatchEvent;
+  window.dispatchEvent = (() => true) as typeof window.dispatchEvent;
+  try {
+  await withEmptyStor(async () => {
+    const arm = (review: Record<string, any>) => {
+      continueReady(review);
+      review.data = { ...review.data, sealedRevision: { manifest: { revisionId: OUTPUT_REVISION, baseId: 'base1' } } };
+      review.loadedFor = { project: review.project, moduleName: review.moduleName, version: review.version, data: review.data };
+      const order: string[] = [];
+      review.matchChangeEffort = async () => { order.push('effort'); return true; };
+      review.sealApplication = async () => { order.push('seal'); };
+      review.sealLayersOf = async () => { order.push('layers'); };
+      review.promoteRevision = async () => { order.push('promote'); };
+      review.acceptRecordedImplementation = async () => { order.push('accept'); return { changeId: 'change1', revisionId: OUTPUT_REVISION, phases: [] }; };
+      return order;
+    };
+
+    const approved = calculatedHarness();
+    let stored: Record<string, unknown> | null = null;
+    const writes: Record<string, unknown>[] = [];
+    approved.review.readImproveRoundState = async () => frozenRound(['b', 'a'], stored);
+    showSealed(approved.review, ['b', 'a']);
+    await approved.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', approved.review.loadToken);
+    const order = arm(approved.review);
+    approved.review.readImproveRoundState = async () => {
+      if (stored) order.push('readback');
+      return frozenRound(['b', 'a'], stored);
+    };
+    approved.review.recordImproveVerdict = async (_ref: unknown, input: Record<string, unknown>) => {
+      order.push('writer');
+      writes.push(input);
+      stored = input;
+      return input;
+    };
+    assert.equal(approved.review.actionPresentation(approved.review.view(), true).labelKey, 'review.improveLot.approveAndApply');
+    const flight = approved.review.acceptImplementation();
+    assert.equal(approved.review.actionBusy, true);
+    assert.equal(templateText(approved.review.renderImproveLot()).includes('review.improveLot.reject'), true);
+    let rejectedDuring = 0;
+    approved.review.recordImproveVerdict = async (_ref: unknown, input: Record<string, unknown>) => {
+      if ((input.rejectedIds as string[]).length) rejectedDuring += 1;
+      order.push('writer');
+      writes.push(input);
+      stored = input;
+      return input;
+    };
+    await approved.review.rejectImproveLot();
+    await flight;
+    assert.equal(rejectedDuring, 0);
+    assert.deepEqual(order, ['effort', 'writer', 'readback', 'seal', 'layers', 'promote', 'accept']);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].approvedIds, ['b', 'a']);
+    assert.deepEqual(writes[0].rejectedIds, []);
+    assert.equal(writes[0].origin, 'human');
+    assert.equal(writes[0].actorId, 'reviewer');
+    assert.equal(writes[0].outputRevisionId, OUTPUT_REVISION);
+    assert.equal(writes[0].resultId, 'result-1');
+    assert.match(String(writes[0].decisionId), /^human-[0-9a-f-]{36}$/u);
+    assert.equal(approved.review.actionError, '');
+
+    const retry = calculatedHarness();
+    let retryWrites = 0;
+    retry.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
+    showSealed(retry.review, ['a']);
+    retry.review.recordImproveVerdict = async () => { retryWrites += 1; throw new Error('should not write'); };
+    await retry.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', retry.review.loadToken);
+    const retryOrder = arm(retry.review);
+    await retry.review.acceptImplementation();
+    assert.equal(retryWrites, 0);
+    assert.equal(retryOrder[0], 'effort');
+    assert.equal(retryOrder.includes('seal'), true);
+
+    const uncertain = calculatedHarness();
+    let landed = false;
+    let uncertainWrites = 0;
+    let uncertainAttempt: Record<string, unknown> | null = null;
+    uncertain.review.readImproveRoundState = async () => frozenRound(['a'], landed ? uncertainAttempt : null);
+    showSealed(uncertain.review, ['a']);
+    uncertain.review.recordImproveVerdict = async (_ref: unknown, input: Record<string, unknown>) => {
+      uncertainWrites += 1;
+      uncertainAttempt = input;
+      landed = true;
+      throw new Error('improve round verdict conflict');
+    };
+    await uncertain.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', uncertain.review.loadToken);
+    const uncertainOrder = arm(uncertain.review);
+    await uncertain.review.acceptImplementation();
+    assert.equal(uncertainWrites, 1);
+    assert.equal(uncertainOrder[0], 'effort');
+    assert.equal(uncertainOrder.includes('seal'), true);
+
+    const manual = calculatedHarness();
+    manual.controls.binding = null;
+    let manualWrites = 0;
+    manual.review.recordImproveVerdict = async () => { manualWrites += 1; };
+    await manual.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', manual.review.loadToken);
+    const manualOrder = arm(manual.review);
+    await manual.review.acceptImplementation();
+    assert.equal(manualWrites, 0);
+    assert.equal(manual.review.improveApplyClass, 'manual');
+    assert.deepEqual(manualOrder, ['effort', 'seal', 'layers', 'promote', 'accept']);
+
+    const rejected = calculatedHarness();
+    let rejectWrites = 0;
+    let rejectStored: Record<string, unknown> | null = null;
+    rejected.review.readImproveRoundState = async () => frozenRound(['b', 'a'], rejectStored);
+    showSealed(rejected.review, ['b', 'a']);
+    rejected.review.recordImproveVerdict = async (_ref: unknown, input: Record<string, unknown>) => {
+      rejectWrites += 1;
+      assert.deepEqual(input.approvedIds, []);
+      assert.deepEqual(input.rejectedIds, ['b', 'a']);
+      assert.equal(input.origin, 'human');
+      rejectStored = input;
+      return input;
+    };
+    rejected.review.sealApplication = async () => { throw new Error('seal after rejection'); };
+    rejected.review.promoteRevision = async () => { throw new Error('promote after rejection'); };
+    await rejected.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', rejected.review.loadToken);
+    continueReady(rejected.review);
+    await rejected.review.rejectImproveLot();
+    assert.equal(rejectWrites, 1);
+    assert.equal(rejected.review.improveVerdictKey, 'review.improveLot.verdict.rejected');
+    assert.equal(rejected.review.actionError, '');
+    assert.equal(rejected.review.actionPresentation(rejected.review.view(), true).disabled, true);
+    await rejected.review.rejectImproveLot();
+    assert.equal(rejectWrites, 1);
+
+    const alreadyRejected = calculatedHarness();
+    let alreadyWrites = 0;
+    alreadyRejected.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: [], rejectedIds: ['a'] });
+    showSealed(alreadyRejected.review, ['a']);
+    alreadyRejected.review.recordImproveVerdict = async () => { alreadyWrites += 1; };
+    await alreadyRejected.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', alreadyRejected.review.loadToken);
+    continueReady(alreadyRejected.review);
+    alreadyRejected.review.improveVerdictKey = 'review.improveLot.verdict.pending';
+    await alreadyRejected.review.rejectImproveLot();
+    assert.equal(alreadyWrites, 0);
+    assert.equal(alreadyRejected.review.improveVerdictKey, 'review.improveLot.verdict.rejected');
+
+    const blocks: { label: string; prepare: (review: Record<string, any>) => void }[] = [
+      { label: 'partial', prepare: review => { review.readImproveRoundState = async () => frozenRound(['a', 'b'], { approvedIds: ['a'], rejectedIds: ['b'] }); } },
+      { label: 'automatic', prepare: review => { review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [], origin: 'automatic', actorId: 'planner', decisionId: 'auto-1' }); } },
+      { label: 'rejected', prepare: review => { review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: [], rejectedIds: ['a'] }); } },
+      { label: 'request', prepare: review => { review.readImproveRequest = async () => sealedRequest(['a'], { request: 'OTHER REQUEST' }); } },
+      { label: 'conflict', prepare: review => { review.recordImproveVerdict = async () => { throw new Error('improve round verdict conflict'); }; } },
+      { label: 'read', prepare: review => { review.readImproveRoundState = async () => { throw new Error('improve round state=corrupt: verdict'); }; } },
+    ];
+    for (const item of blocks) {
+      const blocked = calculatedHarness();
+      let seals = 0;
+      blocked.review.readImproveRoundState = async () => frozenRound(['a']);
+      showSealed(blocked.review, ['a']);
+      blocked.review.recordImproveVerdict = async () => { throw new Error('unexpected write'); };
+      await blocked.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', blocked.review.loadToken);
+      item.prepare(blocked.review);
+      const blockedOrder = arm(blocked.review);
+      blocked.review.sealApplication = async () => { seals += 1; blockedOrder.push('seal'); };
+      await blocked.review.acceptImplementation();
+      assert.equal(seals, 0, item.label);
+      assert.equal(blocked.review.actionError, 'review.improveLot.verdictFailed', item.label);
+      assert.equal(blocked.review.implementation, null, item.label);
+    }
+
+    const staleEffort = calculatedHarness();
+    let effortWrites = 0;
+    staleEffort.review.readImproveRoundState = async () => frozenRound(['a']);
+    showSealed(staleEffort.review, ['a']);
+    staleEffort.review.recordImproveVerdict = async () => { effortWrites += 1; };
+    await staleEffort.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', staleEffort.review.loadToken);
+    const staleOrder = arm(staleEffort.review);
+    staleEffort.review.matchChangeEffort = async () => false;
+    await staleEffort.review.acceptImplementation();
+    assert.equal(effortWrites, 0);
+    assert.equal(staleOrder.includes('seal'), false);
+    assert.equal(staleEffort.review.actionError, 'review.implementation.error.conflict');
+
+    const raced = calculatedHarness();
+    raced.review.readImproveRoundState = async () => frozenRound(['a']);
+    showSealed(raced.review, ['a']);
+    await raced.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', raced.review.loadToken);
+    const raceOrder = arm(raced.review);
+    let raceWrote = false;
+    raced.review.recordImproveVerdict = async () => {
+      raceWrote = true;
+      raceOrder.push('writer');
+      throw new Error('improve round verdict conflict');
+    };
+    raced.review.readImproveRoundState = async () => {
+      if (!raceWrote) return frozenRound(['a']);
+      raceOrder.push('readback');
+      return frozenRound(['a'], {
+        approvedIds: ['a'], rejectedIds: [], decisionId: 'other-decision', actorId: 'other-actor', origin: 'automatic', occurredAt: '2026-02-02T00:00:00.000Z',
+      });
+    };
+    raced.review.sealApplication = async () => { raceOrder.push('seal'); };
+    raced.review.promoteRevision = async () => { raceOrder.push('promote'); };
+    await raced.review.acceptImplementation();
+    assert.equal(raceWrote, true);
+    assert.deepEqual(raceOrder, ['effort', 'writer', 'readback']);
+    assert.equal(raced.review.actionError, 'review.improveLot.verdictFailed');
+    assert.equal(raced.review.implementation, null);
+
+    const moved = calculatedHarness();
+    let movedSeals = 0;
+    moved.review.readImproveRoundState = async () => frozenRound(['a']);
+    showSealed(moved.review, ['a']);
+    await moved.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', moved.review.loadToken);
+    arm(moved.review);
+    moved.review.readImproveRoundState = async () => {
+      moved.review.moduleName = 'other-module';
+      moved.review.loadToken += 1;
+      return frozenRound(['a']);
+    };
+    moved.review.sealApplication = async () => { movedSeals += 1; };
+    await moved.review.acceptImplementation();
+    assert.equal(movedSeals, 0);
+    assert.equal(moved.review.actionError, '');
+
+    const automaticShown = calculatedHarness();
+    automaticShown.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [], origin: 'automatic', actorId: 'planner', decisionId: 'auto-1' });
+    showSealed(automaticShown.review, ['a']);
+    await automaticShown.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', automaticShown.review.loadToken);
+    continueReady(automaticShown.review);
+    assert.equal(automaticShown.review.improveVerdictKey, 'review.improveLot.verdict.recorded');
+    const automaticAction = automaticShown.review.actionPresentation(automaticShown.review.view(), true);
+    assert.equal(automaticAction.disabled, true);
+    assert.notEqual(automaticAction.labelKey, 'review.improveLot.approveAndApply');
+
+    const versionSwap = calculatedHarness();
+    let versionStored: Record<string, unknown> | null = null;
+    let versionSeals = 0;
+    versionSwap.review.readImproveRoundState = async () => frozenRound(['a'], versionStored);
+    showSealed(versionSwap.review, ['a']);
+    await versionSwap.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', versionSwap.review.loadToken);
+    arm(versionSwap.review);
+    versionSwap.review.recordImproveVerdict = async (_ref: unknown, input: Record<string, unknown>) => { versionStored = input; return input; };
+    versionSwap.review.readImproveRoundState = async () => {
+      if (versionStored) versionSwap.review.version = 'asis';
+      return frozenRound(['a'], versionStored);
+    };
+    versionSwap.review.sealApplication = async () => { versionSeals += 1; };
+    await versionSwap.review.acceptImplementation();
+    assert.equal(versionSeals, 0);
+    assert.equal(versionSwap.review.implementation, null);
+    assert.equal(versionSwap.review.actionError, '');
+
+    const replacedData = calculatedHarness();
+    let replacedStored: Record<string, unknown> | null = null;
+    let replacedSeals = 0;
+    replacedData.review.readImproveRoundState = async () => frozenRound(['a'], replacedStored);
+    showSealed(replacedData.review, ['a']);
+    await replacedData.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', replacedData.review.loadToken);
+    arm(replacedData.review);
+    replacedData.review.recordImproveVerdict = async (_ref: unknown, input: Record<string, unknown>) => { replacedStored = input; return input; };
+    replacedData.review.readImproveRoundState = async () => {
+      if (replacedStored) replacedData.review.data = { ...replacedData.review.data, changeId: 'change1', revisionId: OUTPUT_REVISION };
+      return frozenRound(['a'], replacedStored);
+    };
+    replacedData.review.sealApplication = async () => { replacedSeals += 1; };
+    await replacedData.review.acceptImplementation();
+    assert.equal(replacedSeals, 0);
+    assert.equal(replacedData.review.implementation, null);
+    assert.equal(replacedData.review.actionError, '');
+
+    const staleLoad = calculatedHarness();
+    let staleWrites = 0;
+    let staleSeals = 0;
+    staleLoad.review.readImproveRoundState = async () => frozenRound(['a']);
+    showSealed(staleLoad.review, ['a']);
+    await staleLoad.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', staleLoad.review.loadToken);
+    arm(staleLoad.review);
+    staleLoad.review.recordImproveVerdict = async () => { staleWrites += 1; };
+    staleLoad.review.sealApplication = async () => { staleSeals += 1; };
+    const shownData = staleLoad.review.data;
+    staleLoad.review.loadedFor = {
+      project: staleLoad.review.project,
+      moduleName: staleLoad.review.moduleName,
+      version: staleLoad.review.version,
+      data: { ...shownData },
+    };
+    assert.equal(staleLoad.review.loadedFor.data.changeId, shownData.changeId);
+    assert.equal(staleLoad.review.loadedFor.data.revisionId, shownData.revisionId);
+    assert.equal(staleLoad.review.improveApplyClass, 'bound');
+    await staleLoad.review.acceptImplementation();
+    assert.equal(staleWrites, 0);
+    assert.equal(staleSeals, 0);
+    assert.equal(staleLoad.review.implementation, null);
+
+    const initial = calculatedHarness();
+    let initialWrites = 0;
+    let initialApplies = 0;
+    initial.review.readImproveRoundState = async () => frozenRound(['a']);
+    showSealed(initial.review, ['a']);
+    initial.review.recordImproveVerdict = async () => { initialWrites += 1; };
+    await initial.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', initial.review.loadToken);
+    initial.review.channelRun = readyCalculatedRun();
+    initial.review.hasRelease = false;
+    initial.review.initialPlan = { project: 102035, moduleName: 'fixture' };
+    initial.review.data = { ...initial.review.data, resultCurrent: false, revisionId: OUTPUT_REVISION };
+    initial.review.changeEffortRead = { status: 'missing' };
+    initial.review.loadedFor = { project: initial.review.project, moduleName: initial.review.moduleName, version: initial.review.version, data: initial.review.data };
+    initial.review.initialApply = async () => { initialApplies += 1; return { changeId: 'change1', revisionId: 'rev1', phases: [] }; };
+    for (const applyClass of ['bound', 'pending', 'unlinked'] as const) {
+      initial.review.improveApplyClass = applyClass;
+      const held = initial.review.actionPresentation(initial.review.view(), true);
+      assert.equal(held.disabled, true, applyClass);
+      assert.equal(held.descriptionKey, 'review.improveLot.initialHeld', applyClass);
+    }
+    initial.review.improveApplyClass = 'bound';
+    await initial.review.acceptInitialImplementation();
+    assert.equal(initialWrites, 0);
+    assert.equal(initialApplies, 0);
+
+    const initialBlocked = calculatedHarness();
+    let initialBlockedApplies = 0;
+    initialBlocked.review.readImproveRoundState = async () => null;
+    showSealed(initialBlocked.review, ['a']);
+    await initialBlocked.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', initialBlocked.review.loadToken);
+    initialBlocked.review.readImproveRoundState = async () => null;
+    initialBlocked.review.channelRun = readyCalculatedRun();
+    initialBlocked.review.hasRelease = false;
+    initialBlocked.review.initialPlan = { project: 102035, moduleName: 'fixture' };
+    initialBlocked.review.data = { ...initialBlocked.review.data, resultCurrent: false, revisionId: OUTPUT_REVISION };
+    initialBlocked.review.changeEffortRead = { status: 'missing' };
+    initialBlocked.review.loadedFor = { project: initialBlocked.review.project, moduleName: initialBlocked.review.moduleName, version: initialBlocked.review.version, data: initialBlocked.review.data };
+    initialBlocked.review.initialApply = async () => { initialBlockedApplies += 1; return { phases: [] }; };
+    let initialBlockedWrites = 0;
+    initialBlocked.review.recordImproveVerdict = async () => { initialBlockedWrites += 1; };
+    await initialBlocked.review.acceptInitialImplementation();
+    assert.equal(initialBlockedWrites, 0);
+    assert.equal(initialBlockedApplies, 0);
+    assert.equal(initialBlocked.review.actionError, '');
+
+    const legacy = calculateReview();
+    let legacyWrites = 0;
+    let legacyApplies = 0;
+    legacy.hasRelease = false;
+    legacy.initialPlan = { project: 102035, moduleName: 'fixture' };
+    legacy.data = { ...legacy.data, resultCurrent: false };
+    legacy.changeEffortRead = { status: 'missing' };
+    legacy.loadedFor = { project: legacy.project, moduleName: legacy.moduleName, version: legacy.version, data: legacy.data };
+    legacy.recordImproveVerdict = async () => { legacyWrites += 1; };
+    legacy.initialApply = async () => { legacyApplies += 1; return { changeId: 'change1', revisionId: 'rev1', phases: [] }; };
+    await legacy.acceptInitialImplementation();
+    assert.equal(legacyWrites, 0);
+    assert.equal(legacyApplies, 1);
+  });
+  } finally { window.dispatchEvent = previousDispatch; }
 });
