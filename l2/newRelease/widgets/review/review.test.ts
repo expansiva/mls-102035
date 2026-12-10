@@ -49,6 +49,7 @@ function setup(edited = false, fresh = true) {
     createdAt: '', files: plan.l4Hashes, schemas: {}, provenance: { status: 'unverified', label: '' } };
   let accepted: L4ImplementationRecord | undefined;
   const dependencies: InitialReviewDependencies = {
+    improveGate: async () => ({ status: 'legacy' }),
     plan: async () => { calls.push('plan'); return plan; },
     prepare: async () => { calls.push('prepare'); return { change, release, created: !edited }; },
     seal: async (_project, _module, expected) => { calls.push('seal'); assert.equal(expected, change.activeRevisionId); return manifest; },
@@ -1768,4 +1769,21 @@ test('s4b3c2 records the human verdict after fresh effort and before any seal', 
     assert.equal(legacyApplies, 1);
   });
   } finally { window.dispatchEvent = previousDispatch; }
+});
+
+test('initial Apply cannot prepare or review a candidate while its NS5 checkpoint is pending', async () => {
+  const f = setup();
+  f.dependencies.improveGate = async () => { throw new Error('l4.initial_improve_pending'); };
+  await assert.rejects(applyInitialReview(f.input, f.dependencies), /initial_improve_pending/);
+  assert.deepEqual(f.calls, []);
+});
+
+test('initial Apply reuses the exact promoted automatic revision', async () => {
+  const f = setup();
+  const revisionId = 'review-output';
+  const roundRef = { project: f.input.project, moduleName: f.input.moduleName, changeId: f.change.changeId, inputRevisionId: 'r1', runId: 'run' };
+  f.dependencies.improveGate = async () => ({ status: 'evolved', roundRef, revisionId });
+  const record = await applyInitialReview(f.input, f.dependencies);
+  assert.equal(record.revisionId, revisionId);
+  assert.deepEqual(f.calls, ['plan', 'accept']);
 });

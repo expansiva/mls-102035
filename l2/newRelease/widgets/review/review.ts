@@ -17,6 +17,7 @@ import { IndexedDbReviewRunStore } from '/_102035_/l2/newRelease/helpers/reviewR
 import { readCandidateWorkerGate } from '/_102035_/l2/newRelease/helpers/candidateWorkerGate.js';
 import { buildCandidateSnapshot, candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
 import { adoptL4ReviewResult, originalL4FileInfo, promoteL4Revision, readSealedL4Candidate, prepareL4Change, sealL4Revision, readActiveL4Change, withModuleWriter, type L4SealedCandidateSnapshot } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readInitialImproveHowGate } from '/_102035_/l2/solution/improve/initialHow.js';
 import { executePreparedReviewStart, prepareReviewStartInput, type PreparedReviewStart } from '/_102035_/l2/newRelease/helpers/reviewStart.js';
 import { readJson, readSourceText, writeJson } from '/_102035_/l2/solution/fs.js';
 import { sealModuleLayers, sealModuleApplication, compactModuleApplication, restoreModuleApplication, restoreModuleFromSeals, diffModuleLayers, type ModuleApplicationSeal, type ModuleLayerDiff } from '/_102035_/l2/solution/candidate/moduleLayers.js';
@@ -143,6 +144,7 @@ export interface InitialReviewInput {
   project: number; moduleName: string; acceptedBy: string; changeId: string | null; revisionId: string | null;
 }
 export interface InitialReviewDependencies {
+  improveGate?: typeof readInitialImproveHowGate;
   plan?: typeof readInitialImplementationPlan;
   prepare?: typeof prepareL4Change;
   seal?: typeof sealL4Revision;
@@ -232,8 +234,17 @@ export async function applyInitialReview(input: InitialReviewInput, dependencies
   current();
   const { project, moduleName, acceptedBy } = input;
   if (!acceptedBy) throw new Error('implementation.user_unavailable');
+  const improve = await (dependencies.improveGate ?? readInitialImproveHowGate)(project, moduleName);
+  current();
   const plan = await (dependencies.plan ?? readInitialImplementationPlan)(project, moduleName);
   current();
+  if (improve.status === 'evolved') {
+    if ((input.changeId && input.changeId !== improve.roundRef.changeId)
+      || (input.revisionId && input.revisionId !== improve.revisionId)) throw new Error('l4.initial_improve_revision_conflict');
+    return (dependencies.accept ?? acceptL4Implementation)(project, moduleName, {
+      kind: 'initial', revisionId: improve.revisionId, acceptedBy, plan,
+    });
+  }
   const prepared = await (dependencies.prepare ?? prepareL4Change)(project, moduleName);
   if ((input.changeId ? prepared.change.changeId !== input.changeId : !prepared.created)
     || prepared.change.activeRevisionId !== input.revisionId) throw new Error('l4.implementation_conflict');
