@@ -4,9 +4,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, sealL4Revision, deactivateL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRoundBinding, recordImproveRequestTask } from '/_102035_/l2/solution/improve/round.js';
+import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRoundBinding, readImproveRoundCalculation, recordImproveRequestTask, recordImproveRoundCalculated } from '/_102035_/l2/solution/improve/round.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
+
+import { writeL4OutputRevision, readSealedL4Candidate, adoptL4ReviewResult } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { buildCandidateResult, buildCandidateSnapshot, candidateMarkResult, candidatePublish, candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
+import { sha256Tobe } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 
 const project = 102035;
 const moduleName = 'fixture';
@@ -358,4 +362,187 @@ test('missing round binding is null and a bad segment throws', async () => {
   } finally {
     (globalThis as { mls?: unknown }).mls = previous;
   }
+});
+
+test('calculation receipt requires a ready in-scope run and does not adopt or pass the gate on the fixture', async () => {
+  const host = installStorFixture();
+  try {
+    for (const { path, source } of host.sources) host.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+    const prepared = await prepareL4Change(project, moduleName);
+    const baseRevision = prepared.release.baseId;
+    const { artifact } = await writeImproveContribution(project, moduleName, [{
+      moduleName, requirement: 'r', target: 'field.x', cause: 'definition.omits.x',
+      source: { producer: 'plannerL2', layer: 'L2', code: 'test', authorId: 'planner', evidenceRefs: ['evidence:x'] },
+      baseRevision, seenAt: '2026-12-10T12:01:00.000Z', title: 'Gap X', motivation: 'fixture proof',
+      proposedChange: 'Add X', priority: 'must', classification: 'moduleGap', verificationStatus: 'verified',
+    }]);
+    const suggestionId = artifact.suggestions[0].id;
+    await writeImproveDecision(project, moduleName, {
+      id: 'last', suggestionId, action: 'selected', revisionRef: baseRevision, baseRevision,
+      origin: 'human', actorId: 'bob', occurredAt: '2026-12-10T12:04:00.000Z',
+    });
+    const callerText = '- Add X\n';
+    const sealed = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, callerText);
+    const requestRef = { project, moduleName, changeId: sealed.changeId, requestRevisionId: sealed.revisionId };
+    const options = { baseRevision, selectedIds: [suggestionId], origin: 'human' as const, requestRevisionId: sealed.revisionId };
+    await bindImproveRequest(requestRef, options);
+    const later = await sealL4Revision(project, moduleName, sealed.revisionId, callerText);
+    const ref = { project, moduleName, changeId: later.changeId, inputRevisionId: later.revisionId, runId: 'test-run' };
+    const bound = await bindImproveRound(ref, options);
+    const bare = 'ab'.repeat(32);
+    const outputHex = 'e'.repeat(32);
+    const run = {
+      runId: ref.runId,
+      status: 'ready',
+      binding: {
+        project, moduleName, changeId: ref.changeId, baseId: baseRevision,
+        inputRevisionId: ref.inputRevisionId, requestHash: bound.requestHash,
+        inputSnapshotHash: `sha256:${bare}`,
+      },
+      candidateResult: {
+        resultId: 'result-1',
+        resultHash: 'cd'.repeat(32),
+        resultRevisionId: ref.inputRevisionId,
+        resultSnapshotHash: bare,
+        manifest: {
+          runId: `result-${outputHex}`,
+          taskId: 'task-1',
+          status: 'completed',
+          outputSnapshotHash: 'ef'.repeat(32),
+          traceHash: 'aa'.repeat(32),
+        },
+      },
+    };
+    assert.equal(await readImproveRoundCalculation(ref), null);
+    const before = host.writes();
+    await assert.rejects(() => recordImproveRoundCalculated(ref, { ...run, status: 'pending' }), /not ready/);
+    await assert.rejects(() => recordImproveRoundCalculated(ref, { ...run, runId: 'other-run' }), /not ready/);
+    await assert.rejects(() => recordImproveRoundCalculated(ref, {
+      ...run,
+      binding: { ...run.binding, baseId: 'other-base' },
+    }), /scope/);
+    await assert.rejects(() => recordImproveRoundCalculated(ref, {
+      ...run,
+      binding: { ...run.binding, requestHash: `sha256:${'11'.repeat(32)}` },
+    }), /scope/);
+    await assert.rejects(() => recordImproveRoundCalculated(ref, run), /adoption/);
+    assert.equal(await readImproveRoundCalculation(ref), null);
+    assert.equal(host.writes(), before);
+    const calcKey = `${project}:4:${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${ref.runId}:calculation.json`;
+    assert.equal(host.contents.has(calcKey), false);
+
+    const planted = {
+      ref, baseRevision, requestHash: bound.requestHash, outputRevisionId: `review-${outputHex}`,
+      resultId: 'result-1', resultHash: 'cd'.repeat(32),
+      inputSnapshotHash: `sha256:${bare}`, outputSnapshotHash: 'ef'.repeat(32),
+      pipelineSnapshotHash: `sha256:${'aa'.repeat(32)}`, taskId: 'task-1',
+    };
+    host.contents.set(calcKey, JSON.stringify({ ...planted, outputSnapshotHash: 'zz' }));
+    host.add({
+      project, level: 4,
+      folder: `${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${ref.runId}`,
+      shortName: 'calculation', extension: '.json',
+    }, JSON.stringify({ ...planted, outputSnapshotHash: 'zz' }));
+    await assert.rejects(() => readImproveRoundCalculation(ref), /calculation/);
+    host.contents.set(calcKey, JSON.stringify(planted));
+    await deactivateL4Change(project, moduleName);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    const writesAfterPlant = host.writes();
+    assert.deepEqual(await readImproveRoundCalculation(ref), planted);
+    assert.deepEqual(await recordImproveRoundCalculated(ref, {
+      ...run,
+      binding: { ...run.binding, inputSnapshotHash: bare },
+    }), planted);
+    await assert.rejects(() => recordImproveRoundCalculated(ref, {
+      ...run,
+      candidateResult: { ...run.candidateResult, resultHash: '12'.repeat(32) },
+    }), /conflict/);
+    assert.equal(host.writes(), writesAfterPlant);
+  } finally { host.restore(); }
+});
+
+test('calculation receipt requires the actual complete pipeline and adopted candidate, then replays inactive', async () => {
+  const host = installStorFixture();
+  try {
+    for (const { path, source } of host.sources) host.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+    const prepared = await prepareL4Change(project, moduleName);
+    const baseId = prepared.release.baseId;
+    const { artifact } = await writeImproveContribution(project, moduleName, [{
+      moduleName, requirement: 'r', target: 'field.x', cause: 'definition.omits.x',
+      source: { producer: 'plannerL2', layer: 'L2', code: 'test', authorId: 'planner', evidenceRefs: ['evidence:x'] },
+      baseRevision: baseId, seenAt: '2026-12-10T12:01:00.000Z', title: 'Gap X', motivation: 'fixture proof',
+      proposedChange: 'Add X', priority: 'must', classification: 'moduleGap', verificationStatus: 'verified',
+    }]);
+    const suggestionId = artifact.suggestions[0].id;
+    await writeImproveDecision(project, moduleName, {
+      id: 'selection-1', suggestionId, action: 'selected', revisionRef: baseId,
+      origin: 'human', actorId: 'tester', occurredAt: '2026-12-10T12:02:00.000Z',
+    });
+    const request = '- Add X\n';
+    const origin = 'human' as const;
+    const early = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, request);
+    const initialRef = { project, moduleName, changeId: early.changeId, requestRevisionId: early.revisionId };
+    await bindImproveRequest(initialRef, { baseRevision: baseId, selectedIds: [suggestionId], origin });
+    const late = await sealL4Revision(project, moduleName, early.revisionId, request);
+    const ref = { project, moduleName, changeId: early.changeId, inputRevisionId:late.revisionId, runId:'review-run-1' };
+    await bindImproveRound(ref, { baseRevision:baseId, selectedIds:[suggestionId], origin, requestRevisionId:early.revisionId });
+    const inputSeal = await readSealedL4Candidate(project,moduleName,late.changeId,late.revisionId);
+    assert.ok(inputSeal);
+    assert.ok(late.requestHash);
+    const inputSnapshot = await buildCandidateSnapshot({ baseId, requestRevision:late.requestRevision, request, sources:inputSeal.sources });
+    const published = await candidatePublish({ project, moduleName, changeId:late.changeId, revisionId:late.revisionId,
+      requestId:'publish-input', expectedRevisionId:null, snapshot:inputSnapshot });
+    assert.equal(published.status,'committed');
+    if (published.status !== 'committed') throw new Error('fixture input publication failed');
+    const resultRunId = 'result-2b9774db38c20e91680bb38a671c1588';
+    const outputRevisionId = 'review-2b9774db38c20e91680bb38a671c1588';
+    const outputSources = inputSeal.sources.map((file,index)=>index===0?{...file,source:file.source+'// review output\n'}:file);
+    const output = await writeL4OutputRevision(project,moduleName,{
+      changeId:late.changeId,revisionId:outputRevisionId,baseId,requestRevision:late.requestRevision,
+      requestHash:late.requestHash,changedPaths:['module.defs.ts'],sources:outputSources,
+    });
+    const outputSnapshot = await buildCandidateSnapshot({baseId,requestRevision:late.requestRevision,request,sources:outputSources});
+    const revision = {changeId:late.changeId,revisionId:outputRevisionId,baseId,manifestHash:await sha256Tobe(output.files)};
+    const reviewSeal = {schemaVersion:'2026-09-22-agent-review-planner-seal-v1',flowId:'agentReviewSolution',moduleName,
+      revision:{...revision,manifestHash:outputSnapshot.hash}};
+    const traceHash = hash(JSON.stringify(reviewSeal)).slice(7);
+    const manifest = {runId:resultRunId,taskId:'task-123',status:'completed' as const,
+      outputSnapshotHash:outputSnapshot.hash,artifacts:outputSnapshot.files.map(({path,sha256})=>({path,sha256})),traceHash};
+    const marked = await candidateMarkResult(await buildCandidateResult({
+      project,moduleName,expectedRevisionId:late.revisionId,expectedSnapshotHash:inputSnapshot.hash,
+      expectedRevisionNumber:published.pointer.revisionNumber,resultId:'result-one',result:manifest,outputSnapshot,
+    }));
+    assert.equal(marked.status,'marked');
+    if (marked.status !== 'marked') throw new Error('fixture result marking failed');
+    const next = await candidatePublish({project,moduleName,changeId:late.changeId,revisionId:outputRevisionId,
+      expectedRevisionId:late.revisionId,requestId:'publish-output',snapshot:outputSnapshot,permit:marked.permit});
+    assert.equal(next.status,'committed');
+    const candidate = await candidateRead({project,moduleName});
+    assert.ok(candidate.pointer);
+    assert.ok(candidate.result);
+    const run = {runId:ref.runId,status:'ready',binding:{project,moduleName,changeId:late.changeId,baseId,
+      inputRevisionId:late.revisionId,requestHash:late.requestHash,inputSnapshotHash:`sha256:${inputSnapshot.hash}`},
+      candidateResult:{...candidate.result}};
+    const pipeline = {schemaVersion:'2026-09-22-agent-review-planner-pipeline-v1',flowId:'agentReviewSolution',moduleName,
+      status:'complete',revision,reviewSeal,reviewSealHash:traceHash};
+    const path = `pipeline/changes/${late.changeId}/revisions/${outputRevisionId}/l4/pipeline`;
+    host.json(path,'pipeline',pipeline);
+    await assert.rejects(()=>recordImproveRoundCalculated(ref,run));
+    assert.equal(await readImproveRoundCalculation(ref),null);
+    await adoptL4ReviewResult(project,moduleName,{inputRevisionId:late.revisionId,outputRevisionId});
+    host.json(path,'pipeline',{...pipeline,status:'running'});
+    await assert.rejects(()=>recordImproveRoundCalculated(ref,run));
+    assert.equal(await readImproveRoundCalculation(ref),null);
+    host.json(path,'pipeline',pipeline);
+    const calculation=await recordImproveRoundCalculated(ref,run);
+    assert.equal(calculation.outputRevisionId,outputRevisionId);
+    assert.equal(calculation.resultId,candidate.result.resultId);
+    assert.equal(calculation.taskId,'task-123');
+    assert.deepEqual(await readImproveRoundCalculation(ref),calculation);
+    await deactivateL4Change(project,moduleName);
+    const writes=host.writes();
+    assert.deepEqual(await recordImproveRoundCalculated(ref,run),calculation);
+    assert.equal(host.writes(),writes);
+    await assert.rejects(()=>recordImproveRoundCalculated(ref,{...run,candidateResult:{...run.candidateResult,resultId:'different'}}));
+  } finally { host.restore(); }
 });

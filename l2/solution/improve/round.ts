@@ -12,6 +12,8 @@ import {
   readSealedL4Candidate,
   withModuleWriter,
 } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
+import { outputRevisionIdForRun, readCandidateWorkerGate } from '/_102035_/l2/solution/candidate/candidateWorkerGate.js';
 import { buildImproveRequest } from '/_102035_/l2/solution/improve/request.js';
 import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 import {
@@ -92,6 +94,8 @@ interface StoredTask extends ImproveRequestTask {
 const SEGMENT = /^[A-Za-z0-9_-]+$/u;
 const LOWER_CAMEL = /^[a-z][A-Za-z0-9]{0,59}$/u;
 const REQUEST_HASH = /^sha256:[a-f0-9]{64}$/u;
+const BARE_HASH = /^[a-f0-9]{64}$/u;
+const OUTPUT_REVISION = /^review-[a-f0-9]{32}$/u;
 
 export interface BindImproveRequestInput {
   baseRevision: string;
@@ -160,6 +164,10 @@ function roundBindingInfo(ref: ImproveRoundRef): Ns5FileInfo {
     shortName: 'binding',
     extension: '.json',
   };
+}
+
+function calculationInfo(ref: ImproveRoundRef): Ns5FileInfo {
+  return { ...roundBindingInfo(ref), shortName: 'calculation' };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -728,5 +736,262 @@ export async function recordImproveRequestTask(
     };
     const written = await persist(taskInfo, stored, value => assertStoredTask(value, ref, progress.binding.requestHash, progress.attempt.attemptId));
     return taskOf(written);
+  });
+}
+
+/** Run handed to the calculation receipt. Snapshot hash may be bare or `sha256:`-prefixed. */
+export interface ImproveRoundCalculationRun {
+  runId: string;
+  status: string;
+  binding: {
+    project: number;
+    moduleName: string;
+    changeId: string;
+    baseId: string;
+    inputRevisionId: string;
+    requestHash: string;
+    inputSnapshotHash: string;
+  };
+  candidateResult: Record<string, unknown> | null;
+}
+
+export interface ImproveRoundCalculation {
+  ref: ImproveRoundRef;
+  baseRevision: string;
+  requestHash: string;
+  outputRevisionId: string;
+  resultId: string;
+  resultHash: string;
+  inputSnapshotHash: string;
+  outputSnapshotHash: string;
+  pipelineSnapshotHash: string;
+  taskId: string;
+}
+
+function copyRoundRef(ref: ImproveRoundRef): ImproveRoundRef {
+  return {
+    project: ref.project,
+    moduleName: ref.moduleName,
+    changeId: ref.changeId,
+    inputRevisionId: ref.inputRevisionId,
+    runId: ref.runId,
+  };
+}
+
+function bareHash(value: string): string | null {
+  if (BARE_HASH.test(value)) return value;
+  if (REQUEST_HASH.test(value)) return value.slice('sha256:'.length);
+  return null;
+}
+
+interface CalculationIdentity {
+  outputRevisionId: string;
+  resultId: string;
+  resultHash: string;
+  inputSnapshotHash: string;
+  outputSnapshotHash: string;
+  taskId: string;
+  manifestRunId: string;
+  pipelineSnapshotHash: string;
+}
+
+function assertCalculationRun(
+  run: ImproveRoundCalculationRun,
+  ref: ImproveRoundRef,
+  binding: ImproveRoundBinding,
+): CalculationIdentity {
+  if (!run || run.status !== 'ready' || run.runId !== ref.runId) {
+    throw new Error('improve round calculation not ready');
+  }
+  const context = run.binding;
+  if (
+    !context
+    || context.project !== ref.project
+    || context.moduleName !== ref.moduleName
+    || context.changeId !== ref.changeId
+    || context.inputRevisionId !== ref.inputRevisionId
+    || context.baseId !== binding.baseRevision
+    || context.requestHash !== binding.requestHash
+  ) {
+    throw new Error('improve round calculation scope mismatch');
+  }
+  const inputHash = typeof context.inputSnapshotHash === 'string' ? bareHash(context.inputSnapshotHash) : null;
+  if (!inputHash) throw new Error('improve round calculation snapshot');
+  const outputRevisionId = outputRevisionIdForRun(run);
+  const result = run.candidateResult;
+  if (!outputRevisionId || !OUTPUT_REVISION.test(outputRevisionId) || !isRecord(result) || !isRecord(result.manifest)) {
+    throw new Error('improve round calculation result');
+  }
+  const manifest = result.manifest;
+  if (
+    typeof result.resultId !== 'string' || !SEGMENT.test(result.resultId)
+    || typeof result.resultHash !== 'string' || !BARE_HASH.test(result.resultHash)
+    || result.resultRevisionId !== ref.inputRevisionId || result.resultSnapshotHash !== inputHash
+    || typeof manifest.traceHash !== 'string' || !BARE_HASH.test(manifest.traceHash)
+    || typeof manifest.taskId !== 'string' || !nonBlank(manifest.taskId)
+    || manifest.status !== 'completed'
+    || typeof manifest.outputSnapshotHash !== 'string' || !BARE_HASH.test(manifest.outputSnapshotHash)
+    || typeof manifest.runId !== 'string' || !nonBlank(manifest.runId)
+  ) {
+    throw new Error('improve round calculation result');
+  }
+  return {
+    outputRevisionId,
+    resultId: result.resultId,
+    resultHash: result.resultHash,
+    inputSnapshotHash: `sha256:${inputHash}`,
+    outputSnapshotHash: manifest.outputSnapshotHash,
+    taskId: manifest.taskId,
+    manifestRunId: manifest.runId,
+    pipelineSnapshotHash: `sha256:${manifest.traceHash}`,
+  };
+}
+
+function sameCalculationIdentity(
+  existing: ImproveRoundCalculation,
+  binding: ImproveRoundBinding,
+  identity: CalculationIdentity,
+): boolean {
+  return existing.baseRevision === binding.baseRevision
+    && existing.requestHash === binding.requestHash
+    && existing.outputRevisionId === identity.outputRevisionId
+    && existing.resultId === identity.resultId
+    && existing.resultHash === identity.resultHash
+    && existing.inputSnapshotHash === identity.inputSnapshotHash
+    && existing.outputSnapshotHash === identity.outputSnapshotHash
+    && existing.pipelineSnapshotHash === identity.pipelineSnapshotHash
+    && existing.taskId === identity.taskId;
+}
+
+function assertCalculation(value: unknown, ref: ImproveRoundRef): ImproveRoundCalculation {
+  if (!isRecord(value) || !isRecord(value.ref)) throw new Error('invalid improve round calculation');
+  const stored = value.ref;
+  if (
+    stored.project !== ref.project
+    || stored.moduleName !== ref.moduleName
+    || stored.changeId !== ref.changeId
+    || stored.inputRevisionId !== ref.inputRevisionId
+    || stored.runId !== ref.runId
+  ) {
+    throw new Error('improve round calculation scope mismatch');
+  }
+  const {
+    baseRevision, requestHash, outputRevisionId, resultId, resultHash,
+    inputSnapshotHash, outputSnapshotHash, pipelineSnapshotHash, taskId,
+  } = value;
+  if (
+    typeof baseRevision !== 'string' || !SEGMENT.test(baseRevision)
+    || typeof requestHash !== 'string' || !REQUEST_HASH.test(requestHash)
+    || typeof outputRevisionId !== 'string' || !OUTPUT_REVISION.test(outputRevisionId)
+    || typeof resultId !== 'string' || !SEGMENT.test(resultId)
+    || typeof resultHash !== 'string' || !BARE_HASH.test(resultHash)
+    || typeof inputSnapshotHash !== 'string' || !REQUEST_HASH.test(inputSnapshotHash)
+    || typeof outputSnapshotHash !== 'string' || !BARE_HASH.test(outputSnapshotHash)
+    || typeof pipelineSnapshotHash !== 'string' || !REQUEST_HASH.test(pipelineSnapshotHash)
+    || typeof taskId !== 'string' || !nonBlank(taskId)
+  ) {
+    throw new Error('invalid improve round calculation');
+  }
+  return {
+    ref: copyRoundRef(ref),
+    baseRevision,
+    requestHash,
+    outputRevisionId,
+    resultId,
+    resultHash,
+    inputSnapshotHash,
+    outputSnapshotHash,
+    pipelineSnapshotHash,
+    taskId,
+  };
+}
+
+/** Null only when calculation.json is absent. A present file with a bad object, scope or hash throws. */
+export async function readImproveRoundCalculation(ref: ImproveRoundRef): Promise<ImproveRoundCalculation | null> {
+  const info = calculationInfo(ref);
+  if (!fileExists(info)) return null;
+  return assertCalculation(await readJson<unknown>(info), ref);
+}
+
+/**
+ * Durable calculation receipt for one improve round.
+ * The same run identity is returned without consulting the active change.
+ * A different identity conflicts. A first write requires the adopted output and a complete worker gate.
+ */
+export async function recordImproveRoundCalculated(
+  ref: ImproveRoundRef,
+  run: ImproveRoundCalculationRun,
+): Promise<ImproveRoundCalculation> {
+  const info = calculationInfo(ref);
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const binding = await readImproveRoundBinding(ref);
+    if (!binding) throw new Error('improve round binding missing');
+    const identity = assertCalculationRun(run, ref, binding);
+    if (fileExists(info)) {
+      const existing = assertCalculation(await readJson<unknown>(info), ref);
+      if (!sameCalculationIdentity(existing, binding, identity)) {
+        throw new Error('improve round calculation conflict');
+      }
+      return existing;
+    }
+
+    const active = await readActiveL4Change(ref.project, ref.moduleName);
+    if (
+      !active
+      || active.changeId !== ref.changeId
+      || active.baseId !== binding.baseRevision
+      || active.activeRevisionId !== identity.outputRevisionId
+      || active.resultRevisionId !== identity.outputRevisionId
+    ) {
+      throw new Error('improve round calculation adoption mismatch');
+    }
+
+    const loaded = await candidateRead({ project: ref.project, moduleName: ref.moduleName });
+    const pointer = loaded.pointer;
+    const result = 'result' in loaded ? loaded.result : undefined;
+    const source = pointer?.source;
+    const inputBare = bareHash(identity.inputSnapshotHash);
+    if (
+      !pointer || !result || !source
+      || pointer.changeId !== ref.changeId
+      || pointer.revisionId !== identity.outputRevisionId
+      || pointer.snapshotHash !== identity.outputSnapshotHash
+      || source.revisionId !== ref.inputRevisionId
+      || source.snapshotHash !== inputBare
+      || source.resultId !== identity.resultId
+      || source.resultHash !== identity.resultHash
+      || result.resultId !== identity.resultId
+      || result.resultHash !== identity.resultHash
+      || result.resultRevisionId !== ref.inputRevisionId
+      || result.resultSnapshotHash !== inputBare
+      || result.manifest.status !== 'completed'
+      || result.manifest.outputSnapshotHash !== identity.outputSnapshotHash
+      || result.manifest.taskId !== identity.taskId
+      || result.manifest.runId !== identity.manifestRunId
+    ) {
+      throw new Error('improve round calculation adoption mismatch');
+    }
+
+    const gate = await readCandidateWorkerGate({
+      binding: run.binding,
+      candidateResult: { ...result },
+    });
+    if (!gate.pipelineComplete || gate.pipelineSnapshotHash !== identity.pipelineSnapshotHash) {
+      throw new Error('improve round calculation gate incomplete');
+    }
+
+    const receipt: ImproveRoundCalculation = {
+      ref: copyRoundRef(ref),
+      baseRevision: binding.baseRevision,
+      requestHash: binding.requestHash,
+      outputRevisionId: identity.outputRevisionId,
+      resultId: identity.resultId,
+      resultHash: identity.resultHash,
+      inputSnapshotHash: identity.inputSnapshotHash,
+      outputSnapshotHash: identity.outputSnapshotHash,
+      pipelineSnapshotHash: gate.pipelineSnapshotHash,
+      taskId: identity.taskId,
+    };
+    return persist(info, receipt, value => assertCalculation(value, ref));
   });
 }
