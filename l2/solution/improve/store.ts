@@ -15,7 +15,9 @@
  * A different outcome for that revision throws and keeps the previous bytes.
  * The first photo freezes decisions, outcome and the current artifact in that companion.
  * `readImproveRevisionSnapshot` returns that file or null. A legacy file without `artifact`
- * stays without one. It never fills the field from the current artifact.
+ * stays without one. It never fills the field from the current artifact. A legacy file
+ * without `verdict` stays without one.
+ * `buildImproveClosureSnapshot` projects approved ids onto a copy. It does not write.
  * Paths ignore `setModuleRoot`. No CAS of base or candidate is claimed here.
  */
 
@@ -67,6 +69,9 @@ export interface ImproveRevisionDecisionRecord {
   baseRevision?: string;
   candidateRef?: string;
   implementationRef?: string;
+  actorId?: string;
+  occurredAt?: string;
+  revisionRef?: string;
 }
 
 const REVISION_RESULTS = ['approved', 'rejected', 'failed', 'skipped', 'implemented'] as const;
@@ -94,6 +99,7 @@ export interface ImproveRevisionSnapshot {
   outcome: ImproveRevisionOutcome;
   decisions: ImproveRevisionDecisionRecord[];
   artifact?: ImproveArtifact;
+  verdict?: Pick<ImproveRoundVerdict, 'decisionId' | 'actorId' | 'occurredAt' | 'origin' | 'approvedIds' | 'rejectedIds'>;
 }
 
 export interface ImproveWriteResult {
@@ -189,6 +195,65 @@ export async function verifyImproveRoundConfirmation(
     round: { ...round, calculation, verdict }, releaseId: input.releaseId,
     confirmedAt: marker.confirmedAt, confirmedBy: marker.confirmedBy, acceptedBy: record.acceptedBy,
   };
+}
+
+/** Pure closure photo. The input artifact is not mutated and nothing is written. */
+export function buildImproveClosureSnapshot(
+  proof: ImproveConfirmedRoundProof,
+  artifact: ImproveArtifact,
+): { events: ImproveHistoryEntry[]; snapshot: ImproveRevisionSnapshot } {
+  const { binding, calculation, verdict } = proof.round;
+  if (artifact.moduleName !== binding.ref.moduleName) {
+    throw new Error('[improve] closure artifact belongs to another module');
+  }
+  const outputRevisionId = calculation.outputRevisionId;
+  const outcome = normalizeOutcome({
+    origin: verdict.origin,
+    result: 'implemented',
+    approvedIds: verdict.approvedIds,
+    rejectedIds: verdict.rejectedIds,
+    baseRevision: binding.baseRevision,
+    candidateRef: outputRevisionId,
+    implementationRef: proof.releaseId,
+  });
+  const events: ImproveHistoryEntry[] = outcome.approvedIds.map(suggestionId => ({
+    id: `implemented:${outputRevisionId}:${suggestionId}`,
+    suggestionId,
+    action: 'implemented',
+    occurredAt: proof.confirmedAt,
+    actorId: proof.confirmedBy || proof.acceptedBy,
+    revisionRef: outputRevisionId,
+    origin: verdict.origin,
+    baseRevision: binding.baseRevision,
+    candidateRef: outputRevisionId,
+    releaseRef: proof.releaseId,
+    implementationReceipt: proof.releaseId,
+  }));
+  const merged = mergeImproveContributions(artifact, [], events);
+  if (merged.reasons.length > 0) {
+    throw new Error(`[improve] ${merged.reasons[0]}`);
+  }
+  assertSafeArtifact(merged.artifact);
+  const snapshot = snapshotFromArtifact(merged.artifact, artifact.moduleName, outputRevisionId, outcome);
+  const decisions = new Map(snapshot.decisions.map(record => [record.id, record]));
+  for (const entry of binding.selection) {
+    const bound = revisionDecision(entry);
+    const current = decisions.get(bound.id);
+    if (current && JSON.stringify(current) !== JSON.stringify(bound)) {
+      throw new Error('[improve] bound selection conflicts with revision history');
+    }
+    decisions.set(bound.id, bound);
+  }
+  snapshot.decisions = [...decisions.values()];
+  snapshot.verdict = readVerdict({
+    decisionId: verdict.decisionId,
+    actorId: verdict.actorId,
+    occurredAt: verdict.occurredAt,
+    origin: verdict.origin,
+    approvedIds: outcome.approvedIds,
+    rejectedIds: outcome.rejectedIds,
+  }, outcome);
+  return { events, snapshot };
 }
 
 export function improveArtifactInfo(project: number, moduleName: string): Ns5FileInfo {
@@ -427,25 +492,30 @@ function renderImproveSource(fileInfo: Ns5FileInfo, value: ImproveArtifact): str
     + `export default improve;\n`;
 }
 
+function revisionDecision(entry: ImproveHistoryEntry): ImproveRevisionDecisionRecord {
+  const record: ImproveRevisionDecisionRecord = {
+    id: entry.id,
+    suggestionId: entry.suggestionId,
+    origin: entry.origin,
+    result: entry.action,
+  };
+  if (entry.baseRevision) record.baseRevision = entry.baseRevision;
+  if (entry.candidateRef) record.candidateRef = entry.candidateRef;
+  const implementationRef = entry.implementationReceipt || entry.releaseRef;
+  if (implementationRef) record.implementationRef = implementationRef;
+  if (entry.actorId) record.actorId = entry.actorId;
+  if (entry.occurredAt) record.occurredAt = entry.occurredAt;
+  if (entry.revisionRef) record.revisionRef = entry.revisionRef;
+  return record;
+}
+
 function snapshotFromArtifact(
   artifact: ImproveArtifact,
   moduleName: string,
   revisionRef: string,
   outcome: ImproveRevisionOutcome,
 ): ImproveRevisionSnapshot {
-  const decisions = artifact.history.filter(entry => entry.revisionRef === revisionRef).map(entry => {
-    const record: ImproveRevisionDecisionRecord = {
-      id: entry.id,
-      suggestionId: entry.suggestionId,
-      origin: entry.origin,
-      result: entry.action,
-    };
-    if (entry.baseRevision) record.baseRevision = entry.baseRevision;
-    if (entry.candidateRef) record.candidateRef = entry.candidateRef;
-    const implementationRef = entry.implementationReceipt || entry.releaseRef;
-    if (implementationRef) record.implementationRef = implementationRef;
-    return record;
-  });
+  const decisions = artifact.history.filter(entry => entry.revisionRef === revisionRef).map(entry => revisionDecision(entry));
   return {
     schemaVersion: IMPROVE_SCHEMA_VERSION,
     moduleName,
@@ -486,6 +556,40 @@ function isIdList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(id => typeof id === 'string' && id.trim() !== '');
 }
 
+function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const sorted = [...right].sort();
+  return [...left].sort().every((id, index) => id === sorted[index]);
+}
+
+function readVerdict(
+  value: unknown,
+  outcome: ImproveRevisionOutcome,
+): NonNullable<ImproveRevisionSnapshot['verdict']> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('[improve] revision snapshot verdict is partial');
+  }
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.decisionId !== 'string' || !raw.decisionId.trim()
+      || typeof raw.actorId !== 'string' || !raw.actorId.trim()
+      || typeof raw.occurredAt !== 'string' || !Number.isFinite(Date.parse(raw.occurredAt))
+      || (raw.origin !== 'human' && raw.origin !== 'automatic')
+      || raw.origin !== outcome.origin
+      || !isIdList(raw.approvedIds) || !isIdList(raw.rejectedIds)
+      || !sameIdSet(raw.approvedIds, outcome.approvedIds)
+      || !sameIdSet(raw.rejectedIds, outcome.rejectedIds)) {
+    throw new Error('[improve] revision snapshot verdict is partial');
+  }
+  return {
+    decisionId: raw.decisionId,
+    actorId: raw.actorId,
+    occurredAt: raw.occurredAt,
+    origin: raw.origin,
+    approvedIds: [...raw.approvedIds],
+    rejectedIds: [...raw.rejectedIds],
+  };
+}
+
 async function readSnapshotFile(
   info: Ns5FileInfo,
   moduleName: string,
@@ -509,6 +613,9 @@ async function readSnapshotFile(
     const artifact = assertStoredArtifact(raw.artifact, moduleName);
     assertSafeArtifact(artifact);
     snapshot.artifact = canonicalArtifact(artifact, moduleName);
+  }
+  if (Object.prototype.hasOwnProperty.call(raw, 'verdict')) {
+    snapshot.verdict = readVerdict(raw.verdict, snapshot.outcome);
   }
   return snapshot;
 }

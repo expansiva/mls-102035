@@ -8,6 +8,7 @@ import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/sol
 import { setModuleRoot, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { improveOccurrenceId, improveSelectedIds, improveSuggestionIdForReport } from '/_102035_/l2/solution/improve/model.js';
 import {
+  buildImproveClosureSnapshot,
   captureImproveRevisionSnapshot,
   improveArtifactInfo,
   improveRevisionSnapshotInfo,
@@ -399,6 +400,7 @@ test('a frozen revision keeps the exemplar, a replay stays idempotent, and a leg
     const legacy = await readImproveRevisionSnapshot(project, moduleName, 'rev-legacy');
     assert.equal(legacy?.artifact, undefined);
     assert.equal(Object.prototype.hasOwnProperty.call(legacy, 'artifact'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(legacy, 'verdict'), false);
     assert.equal(legacy?.decisions[0].id, 'hist-legacy');
     assert.equal(legacy?.outcome.result, 'approved');
     const foreignInfo = improveRevisionSnapshotInfo(project, moduleName, 'rev-foreign');
@@ -528,5 +530,80 @@ test('confirmation proof requires real matching release, marker and completed im
     assert.equal(proof.confirmedBy, setup.marker.confirmedBy);
     assert.deepEqual(proof.round.verdict.approvedIds, [setup.suggestionId]);
     assert.deepEqual([...host.contents], before);
+  } finally { host.restore(); }
+});
+
+test('closure snapshot projects only approved ids and keeps the pre-calculation selection', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    await setup.putMarker();
+    await setup.putRecord();
+    await deactivateL4Change(project, moduleName);
+    const proof = await verifyImproveRoundConfirmation(setup.ref, setup.input);
+    // Extend the verified fixture to exercise the pure projection with three recorded choices.
+    const { artifact } = await writeImproveContribution(project, moduleName, [contribution('rejected'), contribution('omitted')]);
+    const [rejectedId, omittedId] = artifact.suggestions.map(item => item.id).filter(id => id !== setup.suggestionId);
+    const projected = structuredClone(proof);
+    for (const suggestionId of [rejectedId, omittedId]) {
+      projected.round.binding.selectedIds.push(suggestionId);
+      projected.round.binding.selection.push({ ...setup.selection, id: `choice:${suggestionId}`, suggestionId });
+    }
+    projected.round.verdict.rejectedIds = [rejectedId];
+    const history = artifact.history;
+    const first = buildImproveClosureSnapshot(projected, artifact);
+    const again = buildImproveClosureSnapshot(projected, artifact);
+    assert.deepEqual(again, first);
+    assert.equal(artifact.history, history);
+    assert.equal(first.events.length, 1);
+    assert.equal(first.events.some(entry => entry.suggestionId === rejectedId), false);
+    const outputRevisionId = proof.round.calculation.outputRevisionId;
+    const event = first.events[0];
+    assert.equal(event.id, `implemented:${outputRevisionId}:${setup.suggestionId}`);
+    assert.equal(event.action, 'implemented');
+    assert.equal(event.origin, 'human');
+    assert.equal(event.actorId, proof.confirmedBy);
+    assert.equal(event.occurredAt, proof.confirmedAt);
+    assert.equal(event.revisionRef, outputRevisionId);
+    assert.equal(event.baseRevision, proof.round.binding.baseRevision);
+    assert.equal(event.candidateRef, outputRevisionId);
+    assert.equal(event.implementationReceipt, proof.releaseId);
+    assert.equal(event.releaseRef, proof.releaseId);
+    const selected = first.snapshot.decisions.find(record => record.id === setup.selection.id);
+    assert.equal(selected?.actorId, setup.selection.actorId);
+    assert.equal(selected?.occurredAt, setup.selection.occurredAt);
+    assert.equal(selected?.revisionRef, setup.selection.revisionRef);
+    assert.equal(selected?.result, 'selected');
+    const implemented = first.snapshot.decisions.find(record => record.id === event.id);
+    assert.equal(implemented?.actorId, proof.confirmedBy);
+    assert.equal(implemented?.revisionRef, outputRevisionId);
+    assert.equal(first.snapshot.verdict?.decisionId, proof.round.verdict.decisionId);
+    assert.equal(first.snapshot.verdict?.actorId, proof.round.verdict.actorId);
+    assert.equal(first.snapshot.verdict?.occurredAt, proof.round.verdict.occurredAt);
+    assert.deepEqual(first.snapshot.verdict?.approvedIds, [setup.suggestionId]);
+    assert.deepEqual(first.snapshot.verdict?.rejectedIds, [rejectedId]);
+    assert.equal(first.snapshot.verdict?.approvedIds.includes(omittedId), false);
+    assert.equal(first.snapshot.verdict?.rejectedIds.includes(omittedId), false);
+    assert.throws(() => buildImproveClosureSnapshot(projected, { ...artifact, moduleName: 'foreign' }), /another module/);
+    assert.deepEqual(buildImproveClosureSnapshot(projected, first.snapshot.artifact!), first);
+    assert.throws(() => buildImproveClosureSnapshot(projected, {
+      ...artifact, history: [...artifact.history, { ...event, actorId: 'conflict' }],
+    }), /earlier entry was kept/);
+    const automatic = structuredClone(projected);
+    automatic.confirmedBy = '';
+    automatic.round.verdict.origin = 'automatic';
+    const autoProjection = buildImproveClosureSnapshot(automatic, artifact);
+    assert.equal(autoProjection.events[0].actorId, projected.acceptedBy);
+    assert.equal(autoProjection.events[0].origin, 'automatic');
+    assert.equal(autoProjection.snapshot.verdict?.origin, 'automatic');
+    assert.equal(autoProjection.snapshot.verdict?.actorId, projected.round.verdict.actorId);
+
+    assert.equal(first.snapshot.artifact?.suggestions[0].status, 'implemented');
+    const info = improveRevisionSnapshotInfo(project, moduleName, outputRevisionId);
+    await writeJson(info, first.snapshot);
+    assert.deepEqual(await readImproveRevisionSnapshot(project, moduleName, outputRevisionId), first.snapshot);
+    await writeJson(info, { ...first.snapshot, verdict: { ...first.snapshot.verdict, rejectedIds: [omittedId] } });
+    await assert.rejects(() => readImproveRevisionSnapshot(project, moduleName, outputRevisionId), /snapshot verdict is partial/);
+
   } finally { host.restore(); }
 });
