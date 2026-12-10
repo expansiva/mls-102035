@@ -83,6 +83,11 @@ export type ImproveRequestLookup =
   | { status: 'found'; candidates: [ImproveRequestProgress] }
   | { status: 'ambiguous'; candidates: ImproveRequestProgress[] };
 
+export type ImproveRoundLookup =
+  | { status: 'missing'; candidates: [] }
+  | { status: 'found'; binding: ImproveRoundBinding }
+  | { status: 'ambiguous'; candidates: ImproveRoundBinding[] };
+
 interface StoredAttempt extends ImproveRequestAttempt {
   ref: ImproveRequestRef;
   requestHash: string;
@@ -667,6 +672,38 @@ export async function findImproveRequestProgress(
   if (candidates.length === 0) return { status: 'missing', candidates: [] };
   if (candidates.length === 1) return { status: 'found', candidates: [candidates[0]] };
   return { status: 'ambiguous', candidates };
+}
+
+/** Recover durable round bindings from the original request, independently of the active revision. */
+export async function findImproveRoundsByRequest(ref: ImproveRequestRef): Promise<ImproveRoundLookup> {
+  assertRequestRef(ref);
+  const { project, moduleName, changeId, requestRevisionId } = ref;
+  if (typeof mls === 'undefined' || !mls.stor?.files) throw new Error('improve round storage unavailable');
+  const prefix = `${moduleName}/pipeline/improve/rounds/${changeId}/`;
+  const folders = new Set<string>();
+  for (const file of Object.values(mls.stor.files)) {
+    if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted'
+        || file.shortName !== 'binding' || file.extension !== '.json' || typeof file.folder !== 'string'
+        || !file.folder.startsWith(prefix)) continue;
+    folders.add(file.folder.slice(prefix.length));
+  }
+  const candidates: ImproveRoundBinding[] = [];
+  for (const folder of [...folders].sort()) {
+    const parts = folder.split('/');
+    if (parts.length !== 2 || !parts.every(part => SEGMENT.test(part))) throw new Error('improve round binding folder is corrupt');
+    const [inputRevisionId, runId] = parts;
+    const binding = await readImproveRoundBinding({ project, moduleName, changeId, inputRevisionId, runId });
+    if (!binding) throw new Error('improve round binding is corrupt');
+    if (binding.requestRevisionId === requestRevisionId) candidates.push(binding);
+  }
+  if (!candidates.length) return { status: 'missing', candidates: [] };
+  const initial = await readImproveRequestBinding(ref);
+  if (!initial || candidates.some(binding => !sameRequestInput(initial, binding)
+      || binding.requestHash !== initial.requestHash
+      || JSON.stringify(binding.selection) !== JSON.stringify(initial.selection))) {
+    throw new Error('improve round binding does not match the original request');
+  }
+  return candidates.length === 1 ? { status: 'found', binding: candidates[0] } : { status: 'ambiguous', candidates };
 }
 
 /**

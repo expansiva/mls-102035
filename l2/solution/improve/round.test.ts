@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, sealL4Revision, deactivateL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImprovePostPromptRevision, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRound, readImproveRoundBinding, readImproveRoundCalculation, recordImproveRequestTask, recordImproveRoundCalculated, recordImproveRoundStop, recordImproveRoundVerdict, sealImprovePostPromptRevision } from '/_102035_/l2/solution/improve/round.js';
+import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImprovePostPromptRevision, findImproveRequestProgress, findImproveRoundsByRequest, readImproveRequestBinding, readImproveRequestProgress, readImproveRound, readImproveRoundBinding, readImproveRoundCalculation, recordImproveRequestTask, recordImproveRoundCalculated, recordImproveRoundStop, recordImproveRoundVerdict, sealImprovePostPromptRevision } from '/_102035_/l2/solution/improve/round.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -163,11 +163,47 @@ test('binding uses the exact effective decision and survives deactivation', asyn
       attemptId: 'stale', occurredAt: '2026-12-10T12:07:00.000Z',
     }), /active change mismatch/);
     assert.deepEqual(await readImproveRoundBinding(ref), bound);
+    const key = `${project}:4:${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${ref.runId}:binding.json`;
+    const writesBeforeRoundLookup = host.writes();
+    const locatedRound = await findImproveRoundsByRequest(requestRef);
+    assert.equal(host.writes(), writesBeforeRoundLookup);
+    assert.equal(locatedRound.status, 'found');
+    if (locatedRound.status !== 'found') return;
+    assert.deepEqual(locatedRound.binding, bound);
+    assert.equal(locatedRound.binding.ref.runId, ref.runId);
+    assert.equal(locatedRound.binding.ref.inputRevisionId, ref.inputRevisionId);
+    assert.deepEqual(await findImproveRoundsByRequest(laterRef), { status: 'missing', candidates: [] });
+    assert.deepEqual(await findImproveRoundsByRequest({ ...requestRef, project: project + 1 }), { status: 'missing', candidates: [] });
+    const otherRun = { ...ref, runId: 'other-run' };
+    const otherStored = { ...bound, ref: otherRun };
+    host.add({
+      project, level: 4,
+      folder: `${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${otherRun.runId}`,
+      shortName: 'binding', extension: '.json',
+    }, JSON.stringify(otherStored));
+    const ambiguous = await findImproveRoundsByRequest(requestRef);
+    assert.equal(ambiguous.status, 'ambiguous');
+    if (ambiguous.status !== 'ambiguous') return;
+    assert.deepEqual(ambiguous.candidates.map(item => item.ref.runId).sort(), [ref.runId, otherRun.runId].sort());
+    const otherKey = `${project}:4:${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${otherRun.runId}:binding.json`;
+    delete (globalThis as { mls: { stor: { files: Record<string, unknown> } } }).mls.stor.files[otherKey];
+    host.add({
+      project, level: 4,
+      folder: `${moduleName}/pipeline/improve/rounds/${ref.changeId}/not a segment`,
+      shortName: 'binding', extension: '.json',
+    }, '{}');
+    await assert.rejects(() => findImproveRoundsByRequest(requestRef), /corrupt/);
+    const badKey = `${project}:4:${moduleName}/pipeline/improve/rounds/${ref.changeId}/not a segment:binding.json`;
+    delete (globalThis as { mls: { stor: { files: Record<string, unknown> } } }).mls.stor.files[badKey];
+    host.contents.set(key, JSON.stringify({ ...bound, requestHash: `sha256:${'cd'.repeat(32)}` }));
+    await assert.rejects(() => findImproveRoundsByRequest(requestRef), /does not match the original request/);
+    host.contents.set(key, JSON.stringify(bound));
+    assert.equal((await findImproveRoundsByRequest(requestRef)).status, 'found');
+    assert.equal(host.writes(), writesBeforeRoundLookup);
     assert.deepEqual(await bindImproveRound(ref, options), bound);
     await assert.rejects(() => bindImproveRound(ref, { ...options, origin: 'automatic' }));
     await assert.rejects(() => bindImproveRound(ref, { ...options, requestRevisionId: later.revisionId }));
     assert.equal(host.writes(), before);
-    const key = `${project}:4:${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${ref.runId}:binding.json`;
     const invalid = { ...bound, selection: [{ ...chosen, suggestionId: 'sug:other' }] };
     host.contents.set(key, JSON.stringify(invalid));
     await assert.rejects(() => readImproveRoundBinding(ref), /selection/);
