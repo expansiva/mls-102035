@@ -18,6 +18,8 @@ import { IMPROVE_DEFAULT_DIRECTION } from '/_102035_/l2/agentImproveSolution/hel
 import type { ImproveContextResult } from '/_102035_/l2/agentImproveSolution/steps/context10/context10.js';
 import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import type { ImproveArtifact } from '/_102035_/l2/solution/improve/types.js';
+import type { ImproveRevisionSnapshot } from '/_102035_/l2/solution/improve/store.js';
 
 const PROJECT = 102047;
 const MODULE = 'compras';
@@ -236,4 +238,200 @@ void test('context10 fails, planting nothing, when the module has an incomplete 
   const last = intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus;
   assert.equal(last.status, 'failed');
   assert.match(String(last.traceMsg), /Incomplete L4/u);
+});
+
+const SCHEMA = '2026-12-10-improve-artifact-v1' as const;
+
+void test('legacy artifacts omit improve and baseRevision; a store projects reports, suggestions, history and confirmed intent', async () => {
+  installHost();
+  const artifacts = await loadImproveArtifacts(MODULE);
+  const legacy = { ...artifacts };
+  delete legacy.improveArtifact;
+  delete legacy.baseRevision;
+  delete legacy.confirmedIntent;
+  const bare = buildImproveContext(legacy, { direction: 'closer' });
+  assert.equal(bare.context.sourcePrompt, artifacts.module.sourcePrompt);
+  assert.equal(bare.context.direction, 'closer');
+  assert.equal(Object.hasOwn(bare.context, 'improve'), false);
+  assert.equal(Object.hasOwn(bare.context, 'baseRevision'), false);
+  assert.deepEqual(JSON.parse(bare.text), bare.context);
+
+  const improveArtifact: ImproveArtifact = {
+    schemaVersion: SCHEMA,
+    moduleName: MODULE,
+    reports: [
+      {
+        id: 'gap-1',
+        moduleName: MODULE,
+        requirement: 'req-approval',
+        target: 'PurchaseOrder',
+        cause: 'missing-approval',
+        source: [
+          {
+            producer: 'plannerL1', layer: 'L1', code: 'GAP-A', authorId: 'person-a',
+            evidenceRefs: ['ev-1'], intentRef: 'intent-1', impact: 'blocks close', proposedChange: 'add approval',
+          },
+          {
+            producer: 'plannerL2', layer: 'L2', code: 'GAP-B', authorId: 'person-b', evidenceRefs: ['ev-2'],
+          },
+        ],
+        title: 'Missing approval',
+        motivation: 'buyers cannot approve',
+        firstSeenAt: 't1',
+        lastSeenAt: 't2',
+        baseRevision: 'rev-report',
+        evidenceRefs: ['ev-1', 'ev-2'],
+        verificationStatus: 'verified',
+        classification: 'moduleGap',
+      },
+      {
+        id: 'def-1',
+        moduleName: MODULE,
+        requirement: 'req-generator',
+        target: 'OrderLine',
+        cause: 'generator-stopped',
+        source: [{ producer: 'plannerL2', layer: 'L2', code: 'DEF-1', authorId: 'person-c', evidenceRefs: ['ev-3'] }],
+        title: 'defect title',
+        motivation: 'generator stopped',
+        firstSeenAt: 't1',
+        lastSeenAt: 't2',
+        baseRevision: 'rev-def',
+        evidenceRefs: ['ev-3'],
+        verificationStatus: 'blocked',
+        classification: 'generatorDefect',
+        owner: 'generator',
+      },
+      {
+        id: 'unc-1',
+        moduleName: MODULE,
+        requirement: 'req-open',
+        target: 'Vendor',
+        cause: 'unmeasured',
+        source: [{ producer: 'plannerL1', layer: 'L1', code: 'UNC-1', authorId: 'person-d', evidenceRefs: [] }],
+        title: 'open title',
+        motivation: 'not measured yet',
+        firstSeenAt: 't1',
+        lastSeenAt: 't2',
+        baseRevision: 'rev-unc',
+        evidenceRefs: [],
+        verificationStatus: 'notMeasured',
+        classification: 'unclassified',
+      },
+    ],
+    suggestions: [
+      {
+        id: 'sug-d', reportIds: ['gap-1'], priority: 'should', title: 'dismiss me', motivation: 'no',
+        proposedChange: 'drop the extra field', status: 'dismissed', baseRevision: 'b1',
+      },
+      {
+        id: 'sug-i', reportIds: ['def-1'], priority: 'must', title: 'ship me', motivation: 'yes',
+        proposedChange: 'fix the generator', status: 'implemented', baseRevision: 'b2',
+      },
+    ],
+    history: [
+      {
+        id: 'h1', suggestionId: 'sug-d', action: 'dismissed', occurredAt: 't3', actorId: 'actor-1',
+        revisionRef: 'rev-h1', origin: 'human',
+      },
+      {
+        id: 'h2', suggestionId: 'sug-i', action: 'implemented', occurredAt: 't4', actorId: 'actor-2',
+        revisionRef: 'rev-h2', origin: 'automatic', baseRevision: 'base-x', candidateRef: 'cand-1',
+        releaseRef: 'rel-1', implementationReceipt: 'rcpt-1',
+      },
+    ],
+  };
+  const snapshot: ImproveRevisionSnapshot = {
+    schemaVersion: SCHEMA,
+    moduleName: MODULE,
+    revisionRef: 'rev-confirm',
+    outcome: {
+      origin: 'human',
+      result: 'approved',
+      approvedIds: ['sug-i'],
+      rejectedIds: ['sug-d'],
+      baseRevision: 'base-outcome',
+      candidateRef: 'cand-out',
+    },
+    decisions: [
+      { id: 'd1', suggestionId: 'sug-d', origin: 'human', result: 'dismissed', baseRevision: 'base-d' },
+      { id: 'd2', suggestionId: 'sug-i', origin: 'automatic', result: 'implemented', candidateRef: 'cand-d', implementationRef: 'impl-d' },
+    ],
+    artifact: improveArtifact,
+  };
+  const loaded = {
+    ...artifacts,
+    baseRevision: 'rel-current',
+    improveArtifact,
+    confirmedIntent: { revisionRef: 'rev-confirm', request: 'keep the source prompt', snapshot },
+  };
+  const built = buildImproveContext(loaded, { direction: 'market leaders' });
+  assert.equal(built.context.sourcePrompt, artifacts.module.sourcePrompt);
+  assert.equal(built.context.direction, 'market leaders');
+  assert.notEqual(built.context.sourcePrompt, built.context.direction);
+  assert.equal(built.context.baseRevision, 'rel-current');
+  assert.deepEqual(JSON.parse(built.text), built.context);
+
+  const improve = built.context.improve;
+  assert.ok(improve);
+  assert.deepEqual(improve.reports.map(report => report.id), ['gap-1', 'def-1', 'unc-1']);
+  const gap = improve.reports[0];
+  assert.equal(gap.requirement, 'req-approval');
+  assert.equal(gap.target, 'PurchaseOrder');
+  assert.equal(gap.cause, 'missing-approval');
+  assert.equal(gap.classification, 'moduleGap');
+  assert.equal(gap.verificationStatus, 'verified');
+  assert.equal(gap.motivation, 'buyers cannot approve');
+  assert.deepEqual(gap.evidenceRefs, ['ev-1', 'ev-2']);
+  assert.equal(Object.hasOwn(gap, 'owner'), false);
+  assert.deepEqual(gap.source, [
+    {
+      producer: 'plannerL1', layer: 'L1', code: 'GAP-A', evidenceRefs: ['ev-1'],
+      intentRef: 'intent-1', impact: 'blocks close', proposedChange: 'add approval',
+    },
+    { producer: 'plannerL2', layer: 'L2', code: 'GAP-B', evidenceRefs: ['ev-2'] },
+  ]);
+  const defect = improve.reports[1];
+  assert.equal(defect.classification, 'generatorDefect');
+  assert.equal(defect.verificationStatus, 'blocked');
+  assert.equal(defect.owner, 'generator');
+  const open = improve.reports[2];
+  assert.equal(open.classification, 'unclassified');
+  assert.equal(open.verificationStatus, 'notMeasured');
+  assert.deepEqual(improve.suggestions, [
+    { id: 'sug-d', reportIds: ['gap-1'], status: 'dismissed', priority: 'should', title: 'dismiss me', motivation: 'no', proposedChange: 'drop the extra field' },
+    { id: 'sug-i', reportIds: ['def-1'], status: 'implemented', priority: 'must', title: 'ship me', motivation: 'yes', proposedChange: 'fix the generator' },
+  ]);
+  assert.equal(improve.history[0].decision, 'dismissed');
+  assert.equal(improve.history[0].origin, 'human');
+  assert.equal(improve.history[0].revisionRef, 'rev-h1');
+  assert.equal(Object.hasOwn(improve.history[0], 'actorId'), false);
+  assert.equal(improve.history[1].decision, 'implemented');
+  assert.equal(improve.history[1].origin, 'automatic');
+  assert.equal(improve.history[1].revisionRef, 'rev-h2');
+  assert.notEqual(improve.history[0].origin, improve.history[1].origin);
+  assert.notEqual(improve.history[0].revisionRef, improve.history[1].revisionRef);
+  assert.notEqual(improve.history[0].decision, improve.history[1].decision);
+  const intent = improve.confirmedIntent;
+  assert.ok(intent);
+  assert.equal(intent.revisionRef, 'rev-confirm');
+  assert.equal(intent.request, 'keep the source prompt');
+  assert.equal(intent.outcome?.result, 'approved');
+  assert.equal(intent.outcome?.origin, 'human');
+  assert.deepEqual(intent.decisions?.map(item => item.result), ['dismissed', 'implemented']);
+  assert.equal(Object.hasOwn(intent, 'artifact'), false);
+  assert.equal(built.text.includes('person-a'), false);
+  assert.equal(built.text.includes('person-b'), false);
+  assert.equal(built.text.includes('actor-1'), false);
+  assert.equal(built.text.includes('actor-2'), false);
+  assert.equal(gap.title, 'Missing approval');
+
+  const withoutSnapshot = buildImproveContext({
+    ...loaded,
+    confirmedIntent: { revisionRef: 'rev-legacy', request: 'legacy request', snapshot: null },
+  }, { direction: 'market leaders' });
+  const legacyIntent = withoutSnapshot.context.improve?.confirmedIntent;
+  assert.deepEqual(legacyIntent, { revisionRef: 'rev-legacy', request: 'legacy request' });
+  assert.equal(Object.hasOwn(legacyIntent ?? {}, 'outcome'), false);
+  assert.equal(Object.hasOwn(legacyIntent ?? {}, 'decisions'), false);
+  assert.deepEqual(JSON.parse(withoutSnapshot.text), withoutSnapshot.context);
 });

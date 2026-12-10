@@ -11,6 +11,13 @@ import type {
 } from '/_102035_/l2/solution/types.js';
 import type { Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import type { ImproveArtifacts } from '/_102035_/l2/agentImproveSolution/helpers/artifacts.js';
+import type {
+  ImproveHistoryEntry,
+  ImproveReport,
+  ImproveSource,
+  ImproveSuggestion,
+} from '/_102035_/l2/solution/improve/types.js';
+import type { ImproveRevisionDecisionRecord, ImproveRevisionOutcome } from '/_102035_/l2/solution/improve/store.js';
 
 /** Above this many characters the entities go in as a summary. */
 export const IMPROVE_CONTEXT_MAX_CHARS = 600_000;
@@ -33,6 +40,37 @@ export interface ImproveEntitySummary {
   fields: string[];
 }
 
+type ImproveContextSource = Pick<ImproveSource,
+  'producer' | 'layer' | 'code' | 'evidenceRefs' | 'intentRef' | 'impact' | 'proposedChange'>;
+
+type ImproveContextReport = Pick<ImproveReport,
+  'id' | 'requirement' | 'target' | 'cause' | 'classification' | 'verificationStatus'
+  | 'title' | 'motivation' | 'evidenceRefs' | 'owner'> & { source: ImproveContextSource[] };
+
+type ImproveContextSuggestion = Pick<ImproveSuggestion,
+  'id' | 'reportIds' | 'status' | 'priority' | 'title' | 'motivation' | 'proposedChange'>;
+
+/** The recorded action remains separate from the revision outcome. */
+type ImproveContextHistory = Pick<ImproveHistoryEntry,
+  'id' | 'suggestionId' | 'origin' | 'occurredAt' | 'revisionRef'
+  | 'baseRevision' | 'candidateRef' | 'releaseRef' | 'implementationReceipt'>
+  & { decision: ImproveHistoryEntry['action'] };
+
+/** Confirmed round. Outcome and decisions come only from the snapshot, never its frozen artifact. */
+export interface ImproveContextConfirmedIntent {
+  revisionRef: string;
+  request: string;
+  outcome?: ImproveRevisionOutcome;
+  decisions?: ImproveRevisionDecisionRecord[];
+}
+
+export interface ImproveContextImprove {
+  reports: ImproveContextReport[];
+  suggestions: ImproveContextSuggestion[];
+  history: ImproveContextHistory[];
+  confirmedIntent?: ImproveContextConfirmedIntent;
+}
+
 export interface ImproveContext {
   moduleName: string;
   userLanguage: string;
@@ -50,6 +88,10 @@ export interface ImproveContext {
   workflows: Ns5WorkflowsArtifact;
   integration: Ns5IntegrationArtifact;
   journeys: ImproveJourneySummary[];
+  /** Current L4 release id, when the loader resolved one. */
+  baseRevision?: string;
+  /** Store projection. Absent when the module has no improve artifact and no confirmed intent. */
+  improve?: ImproveContextImprove;
 }
 
 export interface ImproveContextBuild {
@@ -84,7 +126,120 @@ function entitySummary(entity: Ns5OntologyAnyEntity): ImproveEntitySummary {
   return { entityId: entity.entityId, title: entity.title, fields: firstLevelFieldIds(entity) };
 }
 
+function whenDefined<T extends object>(fields: T): Partial<T> {
+  const present: Partial<T> = {};
+  for (const key of Object.keys(fields) as Array<keyof T>) {
+    if (fields[key] !== undefined) present[key] = fields[key];
+  }
+  return present;
+}
+
+function projectSource(source: ImproveSource): ImproveContextSource {
+  return {
+    producer: source.producer,
+    layer: source.layer,
+    code: source.code,
+    evidenceRefs: source.evidenceRefs,
+    ...whenDefined({ intentRef: source.intentRef, impact: source.impact, proposedChange: source.proposedChange }),
+  };
+}
+
+function projectReport(report: ImproveReport): ImproveContextReport {
+  return {
+    id: report.id,
+    requirement: report.requirement,
+    target: report.target,
+    cause: report.cause,
+    classification: report.classification,
+    verificationStatus: report.verificationStatus,
+    title: report.title,
+    motivation: report.motivation,
+    evidenceRefs: report.evidenceRefs,
+    source: report.source.map(projectSource),
+    ...whenDefined({ owner: report.owner }),
+  };
+}
+
+function projectSuggestion(suggestion: ImproveSuggestion): ImproveContextSuggestion {
+  return {
+    id: suggestion.id,
+    reportIds: suggestion.reportIds,
+    status: suggestion.status,
+    priority: suggestion.priority,
+    title: suggestion.title,
+    motivation: suggestion.motivation,
+    proposedChange: suggestion.proposedChange,
+  };
+}
+
+function projectHistory(entry: ImproveHistoryEntry): ImproveContextHistory {
+  return {
+    id: entry.id,
+    suggestionId: entry.suggestionId,
+    decision: entry.action,
+    origin: entry.origin,
+    occurredAt: entry.occurredAt,
+    revisionRef: entry.revisionRef,
+    ...whenDefined({
+      baseRevision: entry.baseRevision,
+      candidateRef: entry.candidateRef,
+      releaseRef: entry.releaseRef,
+      implementationReceipt: entry.implementationReceipt,
+    }),
+  };
+}
+
+function projectOutcome(outcome: ImproveRevisionOutcome): ImproveRevisionOutcome {
+  return {
+    origin: outcome.origin,
+    result: outcome.result,
+    approvedIds: outcome.approvedIds,
+    rejectedIds: outcome.rejectedIds,
+    baseRevision: outcome.baseRevision,
+    ...whenDefined({ candidateRef: outcome.candidateRef, implementationRef: outcome.implementationRef }),
+  };
+}
+
+function projectDecision(decision: ImproveRevisionDecisionRecord): ImproveRevisionDecisionRecord {
+  return {
+    id: decision.id,
+    suggestionId: decision.suggestionId,
+    origin: decision.origin,
+    result: decision.result,
+    ...whenDefined({
+      baseRevision: decision.baseRevision,
+      candidateRef: decision.candidateRef,
+      implementationRef: decision.implementationRef,
+    }),
+  };
+}
+
+function projectConfirmedIntent(
+  intent: NonNullable<ImproveArtifacts['confirmedIntent']>,
+): ImproveContextConfirmedIntent {
+  const snapshot = intent.snapshot;
+  return {
+    revisionRef: intent.revisionRef,
+    request: intent.request,
+    ...(snapshot
+      ? { outcome: projectOutcome(snapshot.outcome), decisions: snapshot.decisions.map(projectDecision) }
+      : {}),
+  };
+}
+
+function projectImprove(artifacts: ImproveArtifacts): ImproveContextImprove | undefined {
+  if (artifacts.improveArtifact === undefined && artifacts.confirmedIntent === undefined) return undefined;
+  const artifact = artifacts.improveArtifact;
+  return {
+    reports: (artifact?.reports ?? []).map(projectReport),
+    suggestions: (artifact?.suggestions ?? []).map(projectSuggestion),
+    history: (artifact?.history ?? []).map(projectHistory),
+    ...(artifacts.confirmedIntent ? { confirmedIntent: projectConfirmedIntent(artifacts.confirmedIntent) } : {}),
+  };
+}
+
 function assemble(artifacts: ImproveArtifacts, direction: string, summarized: boolean): ImproveContextBuild {
+  const improve = projectImprove(artifacts);
   const context: ImproveContext = {
     moduleName: artifacts.module.moduleName,
     userLanguage: artifacts.module.userLanguage,
@@ -100,6 +255,8 @@ function assemble(artifacts: ImproveArtifacts, direction: string, summarized: bo
     workflows: artifacts.workflows,
     integration: artifacts.integration,
     journeys: artifacts.journeys.map(journeySummary),
+    ...(artifacts.baseRevision !== undefined ? { baseRevision: artifacts.baseRevision } : {}),
+    ...(improve ? { improve } : {}),
   };
   const text = JSON.stringify(context);
   return { context, text, chars: text.length };
