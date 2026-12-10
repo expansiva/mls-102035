@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-import { prepareL4Change, readCurrentL4ReleaseId, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { prepareL4Change, readCurrentL4ReleaseId, readSealedL4Candidate, sealL4InitialImproveRequest, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
-import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
+import { writeImproveContribution, writeImproveDecision, writeNs5ImproveSelection } from '/_102035_/l2/solution/improve/store.js';
+import { prepareNs5ImproveRequest } from '/_102035_/l2/solution/improve/initialRequest.js';
 import { advanceNs5ImproveAnalysis, recoverNs5ImproveAnalysisState } from '/_102035_/l2/solution/improve/analysisCoordinator.js';
 import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
 import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
@@ -602,5 +603,44 @@ test('NS5 advance reserves and drives the first analysis exactly once', async ()
     assert.equal(skipped.progress.claim?.status, 'skipped');
     assert.deepEqual(await advanceNs5ImproveAnalysis({ ...ref }, dependencies), started);
     assert.equal(executions, 1);
+  } finally { host.restore(); }
+});
+
+
+test('automatic R0 retains the verified selection and exact bytes through lost linkage', async () => {
+  const host = installFixture();
+  try {
+    const ready = await recordReadyForClaim(host);
+    const { artifact } = await writeImproveContribution(project, moduleName, [{
+      moduleName, requirement: 'r', target: 'field.x', motivation: 'proof', proposedChange: 'Add X',
+      priority: 'must', classification: 'moduleGap', verificationStatus: 'verified', seenAt: finalizedAt,
+      title: 'Current', cause: 'missing.x', baseRevision: ready.baseId,
+      source: { producer: 'plannerL2', layer: 'L2', code: 'case', authorId: 'planner', evidenceRefs: ['proof:x'] },
+    }]);
+    await recordReusedAnalysis();
+    const checkpoint = await claimNs5ImproveCheckpoint(ref, observedTask(ready));
+    assert.deepEqual(checkpoint.progress.claim?.selectedIds, [artifact.suggestions[0].id]);
+    await writeNs5ImproveSelection(ref, analysisUserId);
+    const source = { ns5TaskPk: ref.ns5TaskPk, baseId: ready.baseId };
+    const { change } = await prepareL4Change(project, moduleName, null, source);
+    const request = '- Add X\n';
+    const before = await sealL4InitialImproveRequest(project, moduleName, change.changeId, source, request);
+    assert.equal((await readNs5ImproveProgress(ref))?.requestRef, null);
+    await assert.rejects(
+      () => prepareL4Change(project, moduleName, null, { ...source, ns5TaskPk: 'other' }), /belongs to another request/,
+    );
+    await assert.rejects(
+      () => sealL4InitialImproveRequest(project, moduleName, change.changeId, source, request.trim()), /conflicts/,
+    );
+    const linked = await prepareNs5ImproveRequest(ref, analysisUserId);
+    assert.equal(linked.status, 'prepared');
+    assert.equal(linked.binding.request, request);
+    assert.equal(linked.binding.ref.requestRevisionId, before.revisionId);
+    assert.equal(linked.binding.origin, 'automatic');
+    assert.equal(linked.binding.selection[0].actorId, analysisUserId);
+    assert.deepEqual((await readSealedL4Candidate(project, moduleName, change.changeId, before.revisionId))?.manifest.initialImproveRequest, source);
+    const writes = host.writes();
+    assert.deepEqual(await prepareNs5ImproveRequest({ ...ref }, analysisUserId), linked);
+    assert.equal(host.writes(), writes);
   } finally { host.restore(); }
 });
