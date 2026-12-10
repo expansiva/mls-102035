@@ -300,6 +300,112 @@ test('a candidate from another base or another selected set is refused, and a re
   assert.equal(readImproveRevisionDecisions(dismissed, 'rev-b2').decisions[0].action, 'dismissed');
 });
 
+test('deselect removes only that suggestion id and leaves status, dismissal and origin', () => {
+  const other = gap({
+    cause: 'definition.omits.priority',
+    target: 'field.priority',
+    source: source({ producer: 'plannerL1', code: 'l1-priority' }),
+  });
+  const held = gap({
+    cause: 'definition.omits.note',
+    target: 'field.note',
+    source: source({ producer: 'plannerL2', code: 'l2-note', layer: 'L2' }),
+  });
+  const merged = mergeImproveContributions(undefined, [
+    gap({ source: source({ producer: 'plannerL1', code: 'l1-ship' }) }),
+    other,
+    held,
+  ]).artifact;
+  const suggestionId = merged.suggestions.find(item => item.reportIds.some(id => merged.reports.find(report => report.id === id)?.cause === CAUSE))!.id;
+  const otherId = merged.suggestions.find(item => item.reportIds.some(id => merged.reports.find(report => report.id === id)?.cause === 'definition.omits.priority'))!.id;
+  const heldId = merged.suggestions.find(item => item.reportIds.some(id => merged.reports.find(report => report.id === id)?.cause === 'definition.omits.note'))!.id;
+  const selectedBoth = applyImproveDecision(applyImproveDecision(merged, decision({
+    id: 'h-sel-a',
+    suggestionId,
+    action: 'selected',
+    origin: 'automatic',
+    occurredAt: '2026-12-10T14:00:00.000Z',
+    revisionRef: 'rev-sel',
+    baseRevision: 'B0',
+  })).artifact, decision({
+    id: 'h-sel-b',
+    suggestionId: otherId,
+    action: 'selected',
+    occurredAt: '2026-12-10T14:01:00.000Z',
+    revisionRef: 'rev-sel',
+  })).artifact;
+  const dismissed = applyImproveDecision(selectedBoth, decision({
+    id: 'h-dismiss-held',
+    suggestionId: heldId,
+    action: 'dismissed',
+    origin: 'human',
+    occurredAt: '2026-12-10T14:02:00.000Z',
+    revisionRef: 'rev-dismiss',
+  })).artifact;
+  assert.equal(dismissed.suggestions.find(item => item.id === heldId)?.status, 'dismissed');
+  const off = applyImproveDecision(dismissed, decision({
+    id: 'h-off',
+    suggestionId,
+    action: 'deselected',
+    origin: 'human',
+    occurredAt: '2026-12-10T14:03:00.000Z',
+    revisionRef: 'rev-off',
+  }));
+  assert.equal(off.applied, true);
+  assert.deepEqual(improveSelectedIds(off.artifact), [otherId]);
+  assert.equal(off.artifact.suggestions.find(item => item.id === suggestionId)?.status, 'proposed');
+  assert.equal(off.artifact.suggestions.find(item => item.id === suggestionId)?.priority, 'must');
+  assert.equal(off.artifact.suggestions.find(item => item.id === heldId)?.status, 'dismissed');
+  assert.equal(off.artifact.history.find(entry => entry.id === 'h-dismiss-held')?.origin, 'human');
+  assert.equal(off.artifact.history.find(entry => entry.id === 'h-sel-a')?.origin, 'automatic');
+  assert.deepEqual(off.artifact.reports, dismissed.reports);
+  const snapshot = readImproveRevisionDecisions(off.artifact, 'rev-sel');
+  assert.equal(snapshot.decisions.every(entry => entry.action === 'selected'), true);
+  assert.equal(readImproveRevisionDecisions(off.artifact, 'rev-off').decisions[0].action, 'deselected');
+  const duplicate = applyImproveDecision(off.artifact, decision({
+    id: 'h-off',
+    suggestionId,
+    action: 'deselected',
+    occurredAt: '2026-12-10T14:04:00.000Z',
+  }));
+  assert.equal(duplicate.applied, false);
+  assert.equal(duplicate.artifact.history.filter(entry => entry.id === 'h-off').length, 1);
+  assert.deepEqual(improveSelectedIds(duplicate.artifact), [otherId]);
+  const reread = readImproveArtifact(JSON.parse(JSON.stringify(off.artifact)));
+  assert.equal(reread.reasons.length, 0);
+  assert.equal(reread.artifact.schemaVersion, off.artifact.schemaVersion);
+  assert.equal(reread.artifact.history.find(entry => entry.id === 'h-off')?.action, 'deselected');
+  assert.deepEqual(improveSelectedIds(reread.artifact), [otherId]);
+  const reanalyzed = mergeImproveContributions(off.artifact, [gap({
+    seenAt: '2026-12-10T15:00:00.000Z',
+    title: 'Ship window still missing after another pass',
+    source: source({ producer: 'plannerL2', code: 'l2-ship', layer: 'L2' }),
+  })]).artifact;
+  assert.equal(reanalyzed.suggestions.find(item => item.id === suggestionId)?.status, 'proposed');
+  assert.equal(reanalyzed.suggestions.find(item => item.id === heldId)?.status, 'dismissed');
+  assert.deepEqual(improveSelectedIds(reanalyzed), [otherId]);
+  assert.equal(reanalyzed.history.some(entry => entry.id === 'h-off' && entry.action === 'deselected'), true);
+  const diverged = improveCandidateIsCurrent({
+    candidateBaseRevision: 'B0',
+    currentBaseRevision: 'B0',
+    candidateSelectedIds: [suggestionId, otherId],
+    currentSelectedIds: improveSelectedIds(reanalyzed),
+  });
+  assert.equal(diverged.ok, false);
+  assert.match(diverged.reason ?? '', /selected set/);
+  const again = applyImproveDecision(reanalyzed, decision({
+    id: 'h-sel-again',
+    suggestionId,
+    action: 'selected',
+    occurredAt: '2026-12-10T16:00:00.000Z',
+    revisionRef: 'rev-again',
+  }));
+  assert.equal(again.applied, true);
+  assert.deepEqual(improveSelectedIds(again.artifact), [otherId, suggestionId].sort());
+  assert.equal(again.artifact.suggestions.find(item => item.id === suggestionId)?.status, 'proposed');
+  assert.equal(again.artifact.suggestions.find(item => item.id === heldId)?.status, 'dismissed');
+});
+
 test('another module is refused on both merge paths and the current artifact stays', () => {
   const rowA = gap({ source: source({ producer: 'plannerL1', code: 'l1-ship' }) });
   const rowB = gap({

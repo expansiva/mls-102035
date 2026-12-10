@@ -590,12 +590,12 @@ export function applyImproveDecision(artifact: ImproveArtifact, entry: ImproveHi
   return { artifact: project(next), applied: true };
 }
 
-/** Ids currently selected. Dismissal removes the id; calculated does not; implemented is no longer a pending selection. */
+/** Ids currently selected. Deselection, dismissal and implementation remove only that id; calculated does not. */
 export function improveSelectedIds(artifact: ImproveArtifact): string[] {
   const selected = new Set<string>();
   for (const entry of artifact.history) {
     if (entry.action === 'selected') selected.add(entry.suggestionId);
-    if (entry.action === 'dismissed' || entry.action === 'implemented') selected.delete(entry.suggestionId);
+    if (entry.action === 'deselected' || entry.action === 'dismissed' || entry.action === 'implemented') selected.delete(entry.suggestionId);
   }
   return [...selected].sort();
 }

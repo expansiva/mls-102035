@@ -23,7 +23,7 @@ export type ImproveVerificationStatus = (typeof IMPROVE_VERIFICATION_STATUSES)[n
 export const IMPROVE_PRIORITIES = ['must', 'should', 'could', 'wont'] as const;
 export type ImprovePriority = (typeof IMPROVE_PRIORITIES)[number];
 
-export const IMPROVE_HISTORY_ACTIONS = ['selected', 'dismissed', 'reopened', 'calculated', 'implemented'] as const;
+export const IMPROVE_HISTORY_ACTIONS = ['selected', 'deselected', 'dismissed', 'reopened', 'calculated', 'implemented'] as const;
 export type ImproveHistoryAction = (typeof IMPROVE_HISTORY_ACTIONS)[number];
 
 /** Who closed a decision recorded on a revision. `automatic` is the single eligible first round. */
