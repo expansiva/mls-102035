@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tobeArtifactFileInfo } from '/_102035_/l2/solution/candidate/tobePaths.js';
-import { readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readActiveL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { improveArtifactInfo, readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { IMPROVE_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/types.js';
-import { readImproveCalculationContext, revalidateImproveCalculationContext } from './improveCalculation.ts';
+import { prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext } from './improveCalculation.ts';
 
 const project = 102035;
 const moduleName = 'orders';
@@ -172,6 +172,82 @@ test('a module without an L4 base is refused before any handoff', async () => {
   try {
     const missing = await readImproveCalculationContext(project, 'bare');
     assert.deepEqual(missing, { ok: false, reason: 'missing-base' });
+  } finally {
+    stor.restore();
+  }
+});
+
+test('prepare request re-reads the store and delegates refusal to the builder', async () => {
+  const stor = installStor();
+  try {
+    seedModule(stor, moduleName);
+    const baseOnly = (await readCurrentL4ReleaseId(project, moduleName)).trim();
+    const absent = await prepareImproveCalculationRequest({
+      project, moduleName, baseRevision: baseOnly, selectedIds: [],
+    });
+    assert.deepEqual(absent, { ok: true, baseRevision: baseOnly, selectedIds: [], request: null });
+
+    const written = await writeImproveContribution(project, moduleName, [contribution(moduleName, 'Ship window')]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-calc', suggestionId, action: 'selected', occurredAt: '2026-12-10T04:00:00.000Z',
+      actorId: 'person', revisionRef: 'rev-calc', origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, moduleName);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+
+    const ready = await prepareImproveCalculationRequest(captured.context);
+    assert.equal(ready.ok, true);
+    if (!ready.ok) return;
+    assert.equal(ready.baseRevision, captured.context.baseRevision);
+    assert.deepEqual(ready.selectedIds, [suggestionId]);
+    assert.equal(ready.request, '- declare the window\n');
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    assert.equal((await readImproveStore(project, moduleName)).history.some(entry => entry.action === 'calculated'), false);
+
+    const rules = tobeArtifactFileInfo(project, moduleName, 'rules.defs.ts', 'asis');
+    const rulesKey = stor.keyOf(rules);
+    const rulesBefore = stor.contents.get(rulesKey) || '';
+    stor.contents.set(rulesKey, `${rulesBefore}export const changed = true;\n`);
+    const baseChanged = await prepareImproveCalculationRequest(captured.context);
+    assert.equal(baseChanged.ok, false);
+    if (baseChanged.ok) return;
+    assert.match(baseChanged.reason, /base/);
+    assert.equal('request' in baseChanged, false);
+    stor.contents.set(rulesKey, rulesBefore);
+
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-calc-off', suggestionId, action: 'deselected', occurredAt: '2026-12-10T04:01:00.000Z',
+      actorId: 'person', revisionRef: 'rev-calc-off', origin: 'human',
+    });
+    const idsChanged = await prepareImproveCalculationRequest(captured.context);
+    assert.equal(idsChanged.ok, false);
+    if (idsChanged.ok) return;
+    assert.match(idsChanged.reason, /selected set/);
+
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-calc-on', suggestionId, action: 'selected', occurredAt: '2026-12-10T04:02:00.000Z',
+      actorId: 'person', revisionRef: 'rev-calc-on', origin: 'human',
+    });
+    const info = improveArtifactInfo(project, moduleName);
+    const key = stor.keyOf(info);
+    const source = stor.contents.get(key) || '';
+    assert.match(source, /"priority": "must"/);
+    stor.contents.set(key, source.replace('"priority": "must"', '"priority": "wont"'));
+    const ineligible = await prepareImproveCalculationRequest({
+      ...captured.context,
+      baseRevision: (await readImproveCalculationContext(project, moduleName) as { context: { baseRevision: string } }).context.baseRevision,
+    });
+    assert.equal(ineligible.ok, false);
+    if (ineligible.ok) return;
+    assert.match(ineligible.reason, /wont/);
+
+    stor.contents.set(key, 'export const improve = { broken: true };\n');
+    const unreadable = await prepareImproveCalculationRequest(captured.context);
+    assert.deepEqual(unreadable, { ok: false, reason: 'artifact is missing' });
+    assert.equal(await readActiveL4Change(project, moduleName), null);
   } finally {
     stor.restore();
   }

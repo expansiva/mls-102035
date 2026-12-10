@@ -8,6 +8,7 @@
 
 import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { improveCandidateIsCurrent, improveSelectedIds, type ImproveCandidateCheck } from '/_102035_/l2/solution/improve/model.js';
+import { buildImproveRequest, type BuildImproveRequestResult } from '/_102035_/l2/solution/improve/request.js';
 import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 
 export interface ImproveCalculationContext {
@@ -91,5 +92,34 @@ export async function revalidateImproveCalculationContext(
     currentBaseRevision: loaded.identity.baseRevision,
     candidateSelectedIds: captured.selectedIds,
     currentSelectedIds: loaded.identity.selectedIds,
+  });
+}
+
+/**
+ * Re-read the canonical artifact and base, then ask the common builder for the request text.
+ * Expected ids and base come from the captured context. Eligibility stays inside the builder.
+ * This adapter does not write, open a candidate, or call an agent.
+ */
+export async function prepareImproveCalculationRequest(
+  captured: ImproveCalculationContext,
+): Promise<BuildImproveRequestResult> {
+  let artifact;
+  try {
+    artifact = await readImproveStore(captured.project, captured.moduleName);
+  } catch {
+    return { ok: false, reason: 'artifact is missing' };
+  }
+  let currentBaseRevision = '';
+  try {
+    currentBaseRevision = (await readCurrentL4ReleaseId(captured.project, captured.moduleName)).trim();
+  } catch {
+    currentBaseRevision = '';
+  }
+  return buildImproveRequest({
+    moduleName: captured.moduleName,
+    artifact,
+    expectedBaseRevision: captured.baseRevision,
+    currentBaseRevision,
+    selectedIds: captured.selectedIds,
   });
 }
