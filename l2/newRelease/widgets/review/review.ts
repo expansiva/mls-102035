@@ -54,7 +54,9 @@ import {
   startReviewRun,
 } from '/_102035_/l2/newRelease/helpers/reviewRunStudioWorker.js';
 import { bindImproveReviewRun, type ImproveReviewRunIdentity } from '/_102035_/l2/newRelease/widgets/improve/improveReviewBinding.js';
-import { readImproveRoundBinding, recordImproveRoundCalculated } from '/_102035_/l2/solution/improve/round.js';
+import { findImproveRequestProgress, readImproveRound, readImproveRoundBinding, recordImproveRoundCalculated, type ImproveRound } from '/_102035_/l2/solution/improve/round.js';
+import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
+import type { ImproveArtifact, ImproveSuggestion } from '/_102035_/l2/solution/improve/types.js';
 import {
   reviewImplementationVisible,
   moduleHasGeneratedSources,
@@ -334,6 +336,9 @@ export class NewReleaseReview102035 extends StateLitElement {
   private readonly adoptReviewResult = adoptL4ReviewResult;
   private readonly readImproveBinding = readImproveRoundBinding;
   private readonly recordImproveCalculated = recordImproveRoundCalculated;
+  private readonly readImproveRoundState = readImproveRound;
+  private readonly readImproveArtifact = readImproveStore;
+  private readonly findImproveRequests = findImproveRequestProgress;
   private readonly startReview = startReviewRun;
   private readonly observeReview = observeReviewRun;
   private workerTimer?: number;
@@ -352,6 +357,12 @@ export class NewReleaseReview102035 extends StateLitElement {
   private readonly discardModule = discardModuleInStudio;
   @state() private discardBusy = false;
   @state() private discardError = '';
+  @state() private improveLot: { id: string; title: string; proposal: string }[] | null = null;
+  @state() private improveVerdictKey = '';
+  @state() private improveLotError = '';
+  /** legacy: lookup proved no receipt. pending: not classified yet. unlinked: receipt or lookup failure without a run link. manual: binding absent. bound: this run's batch. */
+  @state() private improveApplyClass: 'legacy' | 'pending' | 'manual' | 'bound' | 'unlinked' = 'legacy';
+  private improveLinked: { token: number; changeId: string; inputRevisionId: string; runId: string; outputRevisionId: string } | null = null;
 
   private loadedFor: { project: number; moduleName: string; version: NewReleaseVersion; data: NewReleaseModuleData | null } | null = null;
 
@@ -366,7 +377,12 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   updated(changed: PropertyValues) {
     const previousData = changed.get('data') as NewReleaseModuleData | null | undefined;
-    if (changed.has('project') || changed.has('moduleName')) this.implementationUndoFeedback = '';
+    if (changed.has('project') || changed.has('moduleName')) {
+      this.implementationUndoFeedback = '';
+      this.improveLot = null;
+      this.improveVerdictKey = '';
+      this.improveLotError = '';
+    }
     if (changed.has('project') || changed.has('moduleName')
       || (changed.has('data') && (previousData?.changeId !== this.data?.changeId
         || previousData?.revisionId !== this.data?.revisionId))) this.supersededRevisionId = '';
@@ -419,6 +435,8 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   private async load() {
     const token = ++this.loadToken;
+    this.channelRun = null;
+    this.resetImproveForLoad();
     this.discardError = '';
     this.changeEffortRead = EMPTY_ARTIFACT;
     this.effortCurrent = false;
@@ -449,6 +467,7 @@ export class NewReleaseReview102035 extends StateLitElement {
       this.pool = [];
       this.reviewRun = null;
       this.reviewRunLoadError = '';
+      this.finishImproveLegacy(token);
       this.loadedFor = context;
       this.loading = false;
       return;
@@ -818,14 +837,20 @@ export class NewReleaseReview102035 extends StateLitElement {
     context: { project: number; moduleName: string; version: NewReleaseVersion; data: NewReleaseModuleData | null },
     token: number,
   ): Promise<void> {
-    if (context.version !== 'tobe' || !context.data?.changeId || !context.data.revisionId) return;
+    if (context.version !== 'tobe' || !context.data?.changeId || !context.data.revisionId) {
+      this.finishImproveLegacy(token);
+      return;
+    }
     const link = readReviewRunLink({
       project: context.project,
       moduleName: context.moduleName,
       changeId: context.data.changeId,
       inputRevisionId: context.data.revisionId,
     });
-    if (!link) return;
+    if (!link) {
+      await this.classifyImproveWithoutRunLink(context, token);
+      return;
+    }
     try {
       const run = await this.observeReview(link);
       if (token !== this.loadToken) return;
@@ -835,7 +860,10 @@ export class NewReleaseReview102035 extends StateLitElement {
         if (token !== this.loadToken) return;
         revisionMatches = publishedCandidateMatchesRunRevision(run, context.data.revisionId, published);
       }
-      if (!revisionMatches) return;
+      if (!revisionMatches) {
+        await this.classifyImproveWithoutRunLink(context, token);
+        return;
+      }
       await this.bindImproveReview(this.improveRunIdentity(run));
       if (token !== this.loadToken) return;
       this.channelRun = run;
@@ -922,6 +950,7 @@ export class NewReleaseReview102035 extends StateLitElement {
   private async loadCandidateArtifacts(run: PlatformReviewRun, userId: string, token = this.loadToken): Promise<void> {
     const revisionId = outputRevisionIdForRun(run);
     if (!revisionId) throw new Error('review-run.candidate_binding_mismatch');
+    if (token === this.loadToken) this.holdImproveUntilClassified();
     const root = `${run.binding.moduleName}/pipeline/changes/${run.binding.changeId}/revisions/${revisionId}/l4`;
     const [menu, backend, effort, changeEffort] = await Promise.all([
       readModuleMenu(run.binding.project, run.binding.moduleName, { generated: this.hasRelease, root }),
@@ -971,7 +1000,10 @@ export class NewReleaseReview102035 extends StateLitElement {
       if (token !== this.loadToken || !gate.pipelineComplete) return;
     }
     if (token !== this.loadToken) return;
-    await this.writeImproveCalculatedReceipt(run);
+    const improveRound = await this.writeImproveCalculatedReceipt(run);
+    if (token !== this.loadToken) return;
+    if (improveRound) await this.projectImproveCalculatedLot(run, token);
+    else this.classifyImproveManual(run, token);
     if (token !== this.loadToken || !this.pendingAnnouncement.has(run.runId)) return;
     this.pendingAnnouncement.delete(run.runId);
     window.dispatchEvent(new CustomEvent(NEW_RELEASE_TOBE_UPDATED_EVENT, {
@@ -980,11 +1012,200 @@ export class NewReleaseReview102035 extends StateLitElement {
   }
 
   /** Manual runs have no improve binding and write nothing. Receipt failure skips the success event. */
-  private async writeImproveCalculatedReceipt(run: PlatformReviewRun): Promise<void> {
+  private async writeImproveCalculatedReceipt(run: PlatformReviewRun): Promise<boolean> {
     const ref = this.improveRunIdentity(run);
     const binding = await this.readImproveBinding(ref);
-    if (!binding) return;
+    if (!binding) return false;
     await this.recordImproveCalculated(ref, run);
+    return true;
+  }
+
+  /** Shows the frozen round only. A missing piece is an error, not the current store selection and not a manual run. */
+  private async projectImproveCalculatedLot(run: PlatformReviewRun, token: number): Promise<void> {
+    const ref = this.improveRunIdentity(run);
+    const outputRevisionId = outputRevisionIdForRun(run);
+    let round: ImproveRound | null = null;
+    let artifact: ImproveArtifact | null = null;
+    try {
+      [round, artifact] = await Promise.all([
+        this.readImproveRoundState(ref),
+        this.readImproveArtifact(ref.project, ref.moduleName),
+      ]);
+    } catch {
+      round = null;
+      artifact = null;
+    }
+    if (token !== this.loadToken || this.project !== ref.project || this.moduleName !== ref.moduleName) return;
+    this.improveApplyClass = 'bound';
+    this.improveLinked = this.improveLink(run);
+    const projected = this.improveLotProjection(round, artifact, outputRevisionId, run.binding.baseId);
+    if (!projected) {
+      this.improveLot = null;
+      this.improveVerdictKey = '';
+      this.improveLotError = 'review.improveLot.incomplete';
+      return;
+    }
+    this.improveLot = projected.items;
+    this.improveVerdictKey = projected.verdictKey;
+    this.improveLotError = '';
+  }
+
+  private improveLotProjection(
+    round: ImproveRound | null,
+    artifact: ImproveArtifact | null,
+    outputRevisionId: string | null,
+    baseId: string,
+  ): { items: { id: string; title: string; proposal: string }[]; verdictKey: string } | null {
+    const binding = round?.binding;
+    const calculation = round?.calculation ?? null;
+    const ids = binding?.selectedIds;
+    if (!binding || !calculation || !outputRevisionId || !artifact || !Array.isArray(ids) || ids.length === 0) return null;
+    if (binding.baseRevision !== baseId || calculation.outputRevisionId !== outputRevisionId
+      || calculation.baseRevision !== binding.baseRevision || calculation.requestHash !== binding.requestHash) return null;
+    const byId = new Map<string, ImproveSuggestion>();
+    for (const suggestion of artifact.suggestions) byId.set(suggestion.id, suggestion);
+    const items: { id: string; title: string; proposal: string }[] = [];
+    for (const id of ids) {
+      const suggestion = byId.get(id);
+      const title = suggestion?.title?.trim() ?? '';
+      const proposal = suggestion?.proposedChange?.trim() ?? '';
+      if (!suggestion || !title || !proposal) return null;
+      items.push({ id, title, proposal });
+    }
+    return { items, verdictKey: this.improveVerdictLabel(round) };
+  }
+
+  private improveVerdictLabel(round: ImproveRound | null): string {
+    const verdict = round?.verdict;
+    const selected = round?.binding?.selectedIds ?? [];
+    if (!verdict) return 'review.improveLot.verdict.pending';
+    if (verdict.rejectedIds.length === 0 && this.sameIdSet(verdict.approvedIds, selected)) return 'review.improveLot.verdict.approved';
+    if (verdict.approvedIds.length === 0 && this.sameIdSet(verdict.rejectedIds, selected)) return 'review.improveLot.verdict.rejected';
+    return 'review.improveLot.verdict.recorded';
+  }
+
+  private sameIdSet(left: readonly string[], right: readonly string[]): boolean {
+    if (left.length !== right.length) return false;
+    const rightIds = new Set(right);
+    return rightIds.size === right.length && left.every(id => rightIds.has(id));
+  }
+
+  /** Apply stays blocked until this load's run is classified, and only an exact approval of that run can release it. */
+  private improveContinueBlocked(): boolean {
+    if (this.improveApplyClass === 'pending' || this.improveApplyClass === 'unlinked') return true;
+    if (this.improveApplyClass !== 'bound') return false;
+    if (!this.improveCorrelationCurrent()) return true;
+    return this.improveLotError !== '' || this.improveVerdictKey !== 'review.improveLot.verdict.approved';
+  }
+
+  private blockImproveContinue(action: ReviewPrimaryActionPresentation): ReviewPrimaryActionPresentation {
+    if (action.kind !== 'continue' || !this.improveContinueBlocked()) return action;
+    const descriptionKey = this.improveApplyClass === 'unlinked' ? 'review.improveLot.linkMissing'
+      : this.improveApplyClass === 'pending' ? 'review.improveLot.unresolved'
+      : this.improveLotError ? 'review.improveLot.incomplete'
+        : this.improveVerdictKey === 'review.improveLot.verdict.pending' ? 'review.improveLot.pendingBody'
+          : 'review.improveLot.notApproved';
+    return {
+      ...action,
+      disabled: true,
+      descriptionKey,
+      error: this.improveLotError ? this.t(this.improveLotError) : action.error,
+    };
+  }
+
+  private resetImproveForLoad(): void {
+    this.improveLot = null;
+    this.improveVerdictKey = '';
+    this.improveLotError = '';
+    this.improveLinked = null;
+    const data = this.data;
+    this.improveApplyClass = this.version === 'tobe' && data?.changeId && data.revisionId ? 'pending' : 'legacy';
+  }
+
+  private holdImproveUntilClassified(): void {
+    this.improveApplyClass = 'pending';
+    this.improveLinked = null;
+    this.improveLot = null;
+    this.improveVerdictKey = '';
+    this.improveLotError = '';
+  }
+
+  private finishImproveLegacy(token: number): void {
+    if (token !== this.loadToken) return;
+    this.channelRun = null;
+    this.improveApplyClass = 'legacy';
+    this.improveLinked = null;
+    this.improveLot = null;
+    this.improveVerdictKey = '';
+    this.improveLotError = '';
+  }
+
+  /** A missing link is legacy only when the change has no improve receipt. found, ambiguous and lookup errors stay blocked. */
+  private async classifyImproveWithoutRunLink(
+    context: { project: number; moduleName: string; data: NewReleaseModuleData | null },
+    token: number,
+  ): Promise<void> {
+    if (token !== this.loadToken) return;
+    this.channelRun = null;
+    this.holdImproveUntilClassified();
+    const changeId = context.data?.changeId;
+    if (!changeId) {
+      this.finishImproveLegacy(token);
+      return;
+    }
+    try {
+      const lookup = await this.findImproveRequests({
+        project: context.project,
+        moduleName: context.moduleName,
+        changeId,
+      });
+      if (token !== this.loadToken) return;
+      if (lookup.status === 'missing') this.finishImproveLegacy(token);
+      else this.finishImproveUnlinked(token);
+    } catch {
+      if (token !== this.loadToken) return;
+      this.finishImproveUnlinked(token);
+    }
+  }
+
+  private finishImproveUnlinked(token: number): void {
+    if (token !== this.loadToken) return;
+    this.channelRun = null;
+    this.improveApplyClass = 'unlinked';
+    this.improveLinked = null;
+    this.improveLot = null;
+    this.improveVerdictKey = '';
+    this.improveLotError = 'review.improveLot.linkMissing';
+  }
+
+  private classifyImproveManual(run: PlatformReviewRun, token: number): void {
+    if (token !== this.loadToken || this.project !== run.binding.project || this.moduleName !== run.binding.moduleName) return;
+    this.improveApplyClass = 'manual';
+    this.improveLinked = this.improveLink(run);
+    this.improveLot = null;
+    this.improveVerdictKey = '';
+    this.improveLotError = '';
+  }
+
+  private improveLink(run: PlatformReviewRun): { token: number; changeId: string; inputRevisionId: string; runId: string; outputRevisionId: string } {
+    return {
+      token: this.loadToken,
+      changeId: run.binding.changeId,
+      inputRevisionId: run.binding.inputRevisionId,
+      runId: run.runId,
+      outputRevisionId: outputRevisionIdForRun(run) ?? '',
+    };
+  }
+
+  private improveCorrelationCurrent(): boolean {
+    const link = this.improveLinked;
+    const data = this.data;
+    const run = this.channelRun;
+    if (!link || !data || !run || link.token !== this.loadToken) return false;
+    if (data.changeId !== link.changeId) return false;
+    if (data.revisionId !== link.inputRevisionId && data.revisionId !== link.outputRevisionId) return false;
+    if (run.runId !== link.runId || run.binding.changeId !== link.changeId || run.binding.inputRevisionId !== link.inputRevisionId) return false;
+    return (outputRevisionIdForRun(run) ?? '') === link.outputRevisionId;
   }
 
   private async readCandidateChangeEffort(project: number, moduleName: string, root: string): Promise<{ read: ReviewArtifactRead; hash: string }> {
@@ -1658,11 +1879,12 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   private actionPresentation(view: ReviewView, current: boolean): ReviewPrimaryActionPresentation {
     if (this.isInitialGeneration() && (this.version === 'asis' || this.version === 'tobe')) {
-      return { kind: 'continue', labelKey: this.actionBusy ? 'review.actionBusy' : 'review.implementation.accept',
+      const initial = { kind: 'continue' as const, labelKey: this.actionBusy ? 'review.actionBusy' : 'review.implementation.accept',
         descriptionKey: 'review.panels.fullGenerationBody', availabilityKey: getUserId() ? '' : 'request.userUnavailable',
         disabled: !current || this.loading || this.actionBusy || !this.initialPlan || !!this.implementation || !getUserId()
           || this.data?.pipeline?.status !== 'complete' || this.data?.validation.ok !== true,
         busy: this.actionBusy, error: this.actionError ? [this.tStoredReviewError(this.actionError), this.initialErrorDetail].filter(Boolean).join(': ') : '' };
+      return this.blockImproveContinue(initial);
     }
     const backend = buildBackendReview(this.backendRead, view.kind === 'pending', this.moduleName);
     const effort = parseEffortSummary(this.effortRead, this.moduleName);
@@ -1699,26 +1921,36 @@ export class NewReleaseReview102035 extends StateLitElement {
       const reason = changeEffort.kind !== 'ready' ? 'review.effort.invalid'
         : changeEffort.status === 'blocked' ? 'review.effort.status.blocked'
           : 'review.implementation.body';
-      return { ...action, kind: 'continue',
+      return this.blockImproveContinue({ ...action, kind: 'continue',
         labelKey: this.actionBusy ? 'review.actionBusy' : accepted ? 'review.implementation.accepted' : 'review.implementation.accept',
         descriptionKey: accepted ? this.implementationComplete() ? 'review.implementation.completedBody' : 'review.implementation.runningBody' : reason,
         availabilityKey: '', disabled: this.actionBusy || this.loading || accepted || !getUserId() || !this.canImplement(),
-      };
+      });
     }
     if (this.version === 'tobe' && current && accepted) {
-      return { ...action, kind: 'continue',
+      return this.blockImproveContinue({ ...action, kind: 'continue',
         labelKey: this.actionBusy ? 'review.actionBusy' : accepted ? 'review.implementation.accepted' : 'review.implementation.accept',
         descriptionKey: accepted ? this.implementationComplete() ? 'review.implementation.completedBody' : 'review.implementation.runningBody' : 'review.implementation.body',
         availabilityKey: '',
         disabled: this.actionBusy || this.loading || accepted || !getUserId() || !this.canImplement(),
-      };
+      });
     }
     if (this.version === 'tobe' && current && !this.effortCurrent && !active && !retry) return {
       ...action, kind: 'calculate', labelKey: this.actionBusy ? 'review.actionBusy' : 'review.calculate',
       descriptionKey: 'review.actionCalculateBody', availabilityKey: getUserId() ? '' : 'request.userUnavailable',
       disabled: this.actionBusy || this.loading || !getUserId() || !this.data?.sealedRevision,
     };
-    return action;
+    return this.blockImproveContinue(action);
+  }
+
+  private renderImproveLot() {
+    if (!this.improveLot && !this.improveLotError) return nothing;
+    return html`<section aria-label=${this.t('review.improveLot.title')}>
+      <h4>${this.t('review.improveLot.title')}</h4>
+      ${this.improveLotError ? html`<p role="alert">${this.t(this.improveLotError)}</p>` : nothing}
+      ${this.improveVerdictKey ? html`<p>${this.t(this.improveVerdictKey)}</p>` : nothing}
+      ${this.improveLot ? html`<ul>${this.improveLot.map(item => html`<li><strong>${item.title}</strong> <span>${this.t('review.improveLot.proposal')}</span> <p>${item.proposal}</p></li>`)}</ul>` : nothing}
+    </section>`;
   }
 
   private reviewRunErrorKey(code: string | null): string {
@@ -2278,6 +2510,7 @@ export class NewReleaseReview102035 extends StateLitElement {
         ${this.renderEffortPanel(view, changeEffort, resultVisible, calculate)}
         <section class="nr-review__panel nr-review__apply" aria-label=${this.t('review.panels.apply')}>
           <h3>${this.t('review.panels.apply')}</h3>
+          ${this.renderImproveLot()}
           ${apply.map(block => this.renderPrimaryAction(block, true))}
           ${this.implementationUndoFeedback ? html`<p class="nr-review__undo-feedback" role="status">${this.implementationUndoFeedback}</p>` : nothing}
           ${this.hasImplementation() ? this.renderImplementation('top') : this.renderPlannedImplementation(changeEffort)}

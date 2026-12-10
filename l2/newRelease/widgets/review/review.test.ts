@@ -1030,3 +1030,310 @@ test('s4b3b3 retries a failed receipt without a second adoption and replays the 
     });
   } finally { window.dispatchEvent = previous; }
 });
+
+function lotSuggestion(id: string, title: string, proposal: string) {
+  return { id, title, proposedChange: proposal };
+}
+
+function frozenRound(ids: string[], verdict: { approvedIds: string[]; rejectedIds: string[] } | null = null, outputRevisionId = OUTPUT_REVISION) {
+  return {
+    binding: { selectedIds: ids, baseRevision: 'base1', requestHash: 'sha256:req' },
+    calculation: { outputRevisionId, baseRevision: 'base1', requestHash: 'sha256:req' },
+    verdict,
+  };
+}
+
+function continueReady(review: Record<string, any>) {
+  review.version = 'tobe';
+  review.effortCurrent = true;
+  review.changeEffortRead = { status: 'ok', path: 'x', value: {} };
+  review.canImplement = () => true;
+  review.channelRun = readyCalculatedRun();
+  review.data = { ...review.data, revisionId: OUTPUT_REVISION, resultCurrent: true };
+  review.loadedFor = { project: review.project, moduleName: review.moduleName, version: review.version, data: review.data };
+}
+
+test('s4b3c1 shows the frozen calculated batch and keeps continue disabled until a verdict exists', async () => {
+  const previousDispatch = window.dispatchEvent;
+  window.dispatchEvent = (() => true) as typeof window.dispatchEvent;
+  try {
+  await withEmptyStor(async () => {
+    const shown = calculatedHarness();
+    shown.review.readImproveRoundState = async () => frozenRound(['b', 'a']);
+    shown.review.readImproveArtifact = async () => ({ suggestions: [
+      lotSuggestion('extra', 'Extra title', 'Extra proposal'),
+      lotSuggestion('b', 'Title B', 'Proposal B'),
+      lotSuggestion('a', 'Title A', 'Proposal A'),
+    ] });
+    await shown.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', shown.review.loadToken);
+    assert.deepEqual(shown.review.improveLot.map((item: { id: string }) => item.id), ['b', 'a']);
+    assert.equal(shown.review.improveLot[0].proposal, 'Proposal B');
+    assert.equal(shown.review.improveVerdictKey, 'review.improveLot.verdict.pending');
+    const pendingText = templateText(shown.review.render());
+    assert.equal(pendingText.includes('Proposal B'), true);
+    assert.equal(pendingText.includes('Proposal A'), true);
+    assert.equal(pendingText.includes('Extra'), false);
+    continueReady(shown.review);
+    const pending = shown.review.actionPresentation(shown.review.view(), true);
+    assert.equal(pending.kind, 'continue');
+    assert.equal(pending.disabled, true);
+    assert.equal(pending.descriptionKey, 'review.improveLot.pendingBody');
+
+    const missing = calculatedHarness();
+    missing.review.readImproveRoundState = async () => frozenRound(['b', 'a']);
+    missing.review.readImproveArtifact = async () => ({ suggestions: [
+      lotSuggestion('a', 'Title A', 'Proposal A'),
+      lotSuggestion('extra', 'Extra title', 'Extra proposal'),
+    ] });
+    await missing.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', missing.review.loadToken);
+    assert.equal(missing.review.improveLot, null);
+    assert.equal(missing.review.improveLotError, 'review.improveLot.incomplete');
+    const missingText = templateText(missing.review.render());
+    assert.equal(missingText.includes('Title A'), false);
+    assert.equal(missingText.includes('Extra'), false);
+    continueReady(missing.review);
+    const blocked = missing.review.actionPresentation(missing.review.view(), true);
+    assert.equal(blocked.disabled, true);
+
+    const resumed = calculatedHarness();
+    let roundReads = 0;
+    resumed.review.readImproveRoundState = async () => {
+      roundReads += 1;
+      return frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
+    };
+    resumed.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    resumed.review.data = { ...resumed.review.data, revisionId: OUTPUT_REVISION, resultCurrent: true };
+    await resumed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', resumed.review.loadToken);
+    await resumed.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', resumed.review.loadToken);
+    assert.equal(roundReads, 2);
+    assert.equal(resumed.review.improveVerdictKey, 'review.improveLot.verdict.approved');
+    continueReady(resumed.review);
+    assert.equal(resumed.review.actionPresentation(resumed.review.view(), true).disabled, false);
+
+    const moved = calculatedHarness();
+    const token = moved.review.loadToken;
+    moved.review.readImproveRoundState = async () => frozenRound(['a']);
+    moved.review.readImproveArtifact = async () => {
+      moved.review.loadToken += 1;
+      moved.review.moduleName = 'other-module';
+      return { suggestions: [lotSuggestion('a', 'Foreign title', 'Foreign proposal')] };
+    };
+    await moved.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', token);
+    assert.equal(moved.review.improveLot, null);
+    assert.equal(moved.review.improveLotError, '');
+    assert.equal(templateText(moved.review.render()).includes('Foreign'), false);
+
+    const manual = calculatedHarness();
+    manual.controls.binding = null;
+    let roundReadsOnManual = 0;
+    manual.review.readImproveRoundState = async () => { roundReadsOnManual += 1; return frozenRound(['a']); };
+    await manual.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', manual.review.loadToken);
+    continueReady(manual.review);
+    assert.equal(roundReadsOnManual, 0);
+    assert.equal(manual.review.improveLot, null);
+    assert.equal(manual.review.improveLotError, '');
+    assert.equal(manual.review.actionPresentation(manual.review.view(), true).disabled, false);
+  });
+  } finally { window.dispatchEvent = previousDispatch; }
+});
+
+test('s4b3c1 blocks rejected and partial verdicts and keeps the previous batch off a new review', async () => {
+  const previousDispatch = window.dispatchEvent;
+  window.dispatchEvent = (() => true) as typeof window.dispatchEvent;
+  try {
+  await withEmptyStor(async () => {
+    const suggestions = [
+      lotSuggestion('a', 'Title A', 'Proposal A'),
+      lotSuggestion('b', 'Title B', 'Proposal B'),
+    ];
+    const rejected = calculatedHarness();
+    rejected.review.readImproveRoundState = async () => frozenRound(['a', 'b'], { approvedIds: [], rejectedIds: ['b', 'a'] });
+    rejected.review.readImproveArtifact = async () => ({ suggestions });
+    await rejected.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', rejected.review.loadToken);
+    continueReady(rejected.review);
+    assert.equal(rejected.review.improveVerdictKey, 'review.improveLot.verdict.rejected');
+    assert.equal(templateText(rejected.review.render()).includes('Proposal A'), true);
+    const rejectedAction = rejected.review.actionPresentation(rejected.review.view(), true);
+    assert.equal(rejectedAction.disabled, true);
+    assert.equal(rejectedAction.descriptionKey, 'review.improveLot.notApproved');
+
+    const partial = calculatedHarness();
+    partial.review.readImproveRoundState = async () => frozenRound(['a', 'b'], { approvedIds: ['a'], rejectedIds: ['b'] });
+    partial.review.readImproveArtifact = async () => ({ suggestions });
+    await partial.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', partial.review.loadToken);
+    continueReady(partial.review);
+    assert.equal(partial.review.improveVerdictKey, 'review.improveLot.verdict.recorded');
+    assert.equal(templateText(partial.review.render()).includes('Proposal B'), true);
+    const partialAction = partial.review.actionPresentation(partial.review.view(), true);
+    assert.equal(partialAction.disabled, true);
+    assert.equal(partialAction.descriptionKey, 'review.improveLot.notApproved');
+
+    const subset = calculatedHarness();
+    subset.review.readImproveRoundState = async () => frozenRound(['a', 'b'], { approvedIds: ['a'], rejectedIds: [] });
+    subset.review.readImproveArtifact = async () => ({ suggestions });
+    await subset.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', subset.review.loadToken);
+    continueReady(subset.review);
+    assert.equal(subset.review.actionPresentation(subset.review.view(), true).disabled, true);
+
+    const reloaded = calculatedHarness();
+    reloaded.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
+    reloaded.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    await reloaded.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', reloaded.review.loadToken);
+    continueReady(reloaded.review);
+    assert.equal(reloaded.review.actionPresentation(reloaded.review.view(), true).disabled, false);
+    reloaded.review.data = { ...reloaded.review.data, changeId: 'change1', revisionId: 'rev2' };
+    const flight = reloaded.review.load();
+    assert.equal(reloaded.review.improveLot, null);
+    assert.equal(templateText(reloaded.review.render()).includes('Proposal A'), false);
+    continueReady(reloaded.review);
+    reloaded.review.data = { ...reloaded.review.data, revisionId: 'rev2' };
+    const whileLoading = reloaded.review.actionPresentation(reloaded.review.view(), true);
+    assert.equal(whileLoading.disabled, true);
+    assert.equal(whileLoading.descriptionKey, 'review.improveLot.unresolved');
+    await flight;
+    assert.equal(reloaded.review.improveLot, null);
+    assert.equal(reloaded.review.improveLotError, '');
+
+    let releaseRead: () => void = () => {};
+    const readGate = new Promise<void>(resolve => { releaseRead = resolve; });
+    const reading = calculatedHarness();
+    const run = readyCalculatedRun();
+    reading.review.readImproveRoundState = async () => {
+      await readGate;
+      return frozenRound(['a']);
+    };
+    reading.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    const pendingRead = reading.review.loadCandidateArtifacts(run, 'reviewer', reading.review.loadToken);
+    continueReady(reading.review);
+    const unknown = reading.review.actionPresentation(reading.review.view(), true);
+    assert.equal(unknown.disabled, true);
+    assert.equal(unknown.descriptionKey, 'review.improveLot.unresolved');
+    releaseRead();
+    await pendingRead;
+
+    const manual = calculatedHarness();
+    manual.controls.binding = null;
+    let sawUnresolved = false;
+    manual.review.readImproveBinding = async () => {
+      continueReady(manual.review);
+      const during = manual.review.actionPresentation(manual.review.view(), true);
+      sawUnresolved = during.disabled === true && during.descriptionKey === 'review.improveLot.unresolved';
+      return null;
+    };
+    await manual.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', manual.review.loadToken);
+    continueReady(manual.review);
+    assert.equal(sawUnresolved, true);
+    assert.equal(manual.review.improveLot, null);
+    assert.equal(manual.review.actionPresentation(manual.review.view(), true).disabled, false);
+
+    const noRun = calculatedHarness();
+    noRun.review.readImproveRoundState = async () => frozenRound(['a'], { approvedIds: ['a'], rejectedIds: [] });
+    noRun.review.readImproveArtifact = async () => ({ suggestions: [lotSuggestion('a', 'Title A', 'Proposal A')] });
+    await noRun.review.loadCandidateArtifacts(readyCalculatedRun(), 'reviewer', noRun.review.loadToken);
+    const nextData = { ...noRun.review.data, changeId: 'change-legacy', revisionId: 'rev-legacy', resultCurrent: true };
+    noRun.review.data = nextData;
+    await noRun.review.loadChannelRun({ project: noRun.review.project, moduleName: noRun.review.moduleName, version: 'tobe', data: nextData }, noRun.review.loadToken);
+    assert.equal(noRun.review.improveLot, null);
+    assert.equal(noRun.review.improveApplyClass, 'legacy');
+    continueReady(noRun.review);
+    noRun.review.channelRun = null;
+    noRun.review.data = { ...noRun.review.data, changeId: 'change-legacy', revisionId: 'rev-legacy' };
+    assert.equal(noRun.review.actionPresentation(noRun.review.view(), true).disabled, false);
+  });
+  } finally { window.dispatchEvent = previousDispatch; }
+});
+
+test('s4b3c1 blocks Apply when F5 has an improve receipt without a matching run link', async () => {
+  const previousDispatch = window.dispatchEvent;
+  window.dispatchEvent = (() => true) as typeof window.dispatchEvent;
+  const linkIdentity = {
+    userId: 'reviewer', project: 102035, moduleName: 'fixture', changeId: 'change-mismatch',
+    inputRevisionId: 'rev-other', inputSnapshotHash: 'sha256:abc' as `sha256:${string}`, baseId: 'base1',
+    requestRevision: 1, requestHash: 'sha256:req' as `sha256:${string}`, runId: 'run-ready',
+  };
+  try {
+  await withEmptyStor(async () => {
+    const contextFor = (review: Record<string, any>, revisionId: string, changeId = 'change-f5') => ({
+      project: review.project, moduleName: review.moduleName, version: 'tobe' as const,
+      data: { ...review.data, changeId, revisionId },
+    });
+    const found = calculatedHarness();
+    let storeReads = 0;
+    let sawPending = false;
+    found.review.channelRun = readyCalculatedRun();
+    found.review.improveLot = [{ id: 'a', title: 'Old title', proposal: 'Old proposal' }];
+    found.review.improveApplyClass = 'bound';
+    found.review.readImproveArtifact = async () => { storeReads += 1; return { suggestions: [] }; };
+    found.review.findImproveRequests = async (scope: { changeId: string }) => {
+      sawPending = found.review.improveApplyClass === 'pending' && found.review.channelRun === null && found.review.improveLot === null;
+      assert.equal(scope.changeId, 'change-f5');
+      return { status: 'found', candidates: [{ status: 'task' }] };
+    };
+    await found.review.loadChannelRun(contextFor(found.review, 'rev1'), found.review.loadToken);
+    assert.equal(sawPending, true);
+    assert.equal(storeReads, 0);
+    assert.equal(found.review.channelRun, null);
+    assert.equal(found.review.improveLot, null);
+    assert.equal(found.review.improveApplyClass, 'unlinked');
+    assert.equal(found.review.improveLotError, 'review.improveLot.linkMissing');
+    continueReady(found.review);
+    const blocked = found.review.actionPresentation(found.review.view(), true);
+    assert.equal(blocked.disabled, true);
+    assert.equal(blocked.descriptionKey, 'review.improveLot.linkMissing');
+    assert.equal(templateText(found.review.render()).includes('Old proposal'), false);
+
+    const ambiguous = calculatedHarness();
+    ambiguous.review.findImproveRequests = async () => ({ status: 'ambiguous', candidates: [{}, {}] });
+    await ambiguous.review.loadChannelRun(contextFor(ambiguous.review, 'rev1'), ambiguous.review.loadToken);
+    continueReady(ambiguous.review);
+    assert.equal(ambiguous.review.actionPresentation(ambiguous.review.view(), true).disabled, true);
+    assert.equal(ambiguous.review.improveApplyClass, 'unlinked');
+
+    const failedLookup = calculatedHarness();
+    failedLookup.review.findImproveRequests = async () => { throw new Error('improve request storage unavailable'); };
+    await failedLookup.review.loadChannelRun(contextFor(failedLookup.review, 'rev1'), failedLookup.review.loadToken);
+    continueReady(failedLookup.review);
+    assert.equal(failedLookup.review.improveApplyClass, 'unlinked');
+    assert.equal(failedLookup.review.actionPresentation(failedLookup.review.view(), true).descriptionKey, 'review.improveLot.linkMissing');
+
+    saveReviewRunLink(linkIdentity);
+    const mismatched = calculatedHarness();
+    let mismatchedStoreReads = 0;
+    mismatched.review.observeReview = async () => readyCalculatedRun();
+    mismatched.review.readImproveArtifact = async () => { mismatchedStoreReads += 1; return { suggestions: [] }; };
+    mismatched.review.channelRun = readyCalculatedRun();
+    mismatched.review.findImproveRequests = async () => ({ status: 'found', candidates: [{ status: 'prepared' }] });
+    await mismatched.review.loadChannelRun(contextFor(mismatched.review, 'rev-other', 'change-mismatch'), mismatched.review.loadToken);
+    assert.equal(mismatchedStoreReads, 0);
+    assert.equal(mismatched.review.channelRun, null);
+    assert.equal(mismatched.review.improveApplyClass, 'unlinked');
+    continueReady(mismatched.review);
+    assert.equal(mismatched.review.actionPresentation(mismatched.review.view(), true).disabled, true);
+
+    const legacy = calculatedHarness();
+    const realFinder = legacy.review.findImproveRequests;
+    let lookups = 0;
+    legacy.review.findImproveRequests = async (scope: { project: number; moduleName: string; changeId: string }) => {
+      lookups += 1;
+      return realFinder(scope);
+    };
+    legacy.review.channelRun = readyCalculatedRun();
+    const legacyData = { ...legacy.review.data, changeId: 'change-legacy', revisionId: 'rev-legacy', resultCurrent: true };
+    await legacy.review.loadChannelRun({
+      project: legacy.review.project, moduleName: legacy.review.moduleName, version: 'tobe', data: legacyData,
+    }, legacy.review.loadToken);
+    assert.equal(lookups, 1);
+    assert.equal(legacy.review.improveApplyClass, 'legacy');
+    assert.equal(legacy.review.channelRun, null);
+    assert.equal(legacy.review.improveLotError, '');
+    continueReady(legacy.review);
+    legacy.review.channelRun = null;
+    legacy.review.data = { ...legacy.review.data, changeId: 'change-legacy', revisionId: 'rev-legacy' };
+    assert.equal(legacy.review.actionPresentation(legacy.review.view(), true).disabled, false);
+  });
+  } finally {
+    window.dispatchEvent = previousDispatch;
+    localStorage.removeItem(`collab-new-release-review-link-v1/${linkIdentity.project}/${linkIdentity.moduleName}/${linkIdentity.changeId}/${linkIdentity.inputRevisionId}`);
+    localStorage.removeItem(`collab-new-release-review-link-v1/${linkIdentity.project}/${linkIdentity.moduleName}/${linkIdentity.changeId}`);
+  }
+});
