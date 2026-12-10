@@ -238,6 +238,10 @@ async function inventory(project: number, moduleName: string, area: 'asis' | 're
   return result;
 }
 
+export async function listCurrentL4BusinessArtifactPaths(project: number, moduleName: string): Promise<Ns5TobeArtifactPath[]> {
+  return inventory(project, moduleName, 'asis');
+}
+
 export async function withModuleWriter<T>(project: number, moduleName: string, work: () => Promise<T>): Promise<T> {
   assertContext(project, moduleName);
   if (typeof navigator !== 'undefined' && navigator.locks) {

@@ -1,7 +1,8 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/moduleImplementation.ts" enhancement="_blank" />
 
 import { readJson, readSourceText, writeJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-import { readActiveL4Change, readSealedL4Candidate, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { listCurrentL4BusinessArtifactPaths, readActiveL4Change, readSealedL4Candidate, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { tobeArtifactFileInfo } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import type { ChangeEffortMerged, EffortAgentRef } from '/_102035_/l2/solution/poolPlan.js';
 
@@ -145,13 +146,11 @@ export async function readInitialImplementationPlan(project: number, moduleName:
     pipelines[side] = await implementationHash(source);
     planDates.push(dateOf(file));
   }
-  for (const file of Object.values(mls.stor.files)) {
-    if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted'
-      || !(file.folder === moduleName || file.folder.startsWith(`${moduleName}/`))) continue;
-    const path = `${file.folder.slice(moduleName.length + 1)}${file.folder === moduleName ? '' : '/'}${file.shortName}${file.extension}`;
-    if (['pool/', 'pipeline/', 'tobe/'].some(prefix => path.startsWith(prefix))) continue;
-    if (file.extension !== '.defs.ts' && !(file.extension === '.ts' && file.shortName.endsWith('.defs'))) continue;
-    l4Hashes[path] = await implementationHash(await readSourceText(file));
+  for (const path of await listCurrentL4BusinessArtifactPaths(project, moduleName)) {
+    const info = tobeArtifactFileInfo(project, moduleName, path, 'asis');
+    const file = mls.stor.files[mls.stor.getKeyToFile(info)];
+    if (!file || file.status === 'deleted') throw new Error('l4.implementation_not_ready');
+    l4Hashes[path] = await implementationHash(await readSourceText(info));
     sourceDates.push(dateOf(file));
   }
   if (!sourceDates.length) throw new Error('l4.implementation_not_ready');

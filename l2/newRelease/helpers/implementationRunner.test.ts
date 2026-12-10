@@ -422,7 +422,14 @@ async function initialRunnerFixture(replan = false) {
     f.contents.set(f.key(info), extension.endsWith('.ts') ? String(value) : JSON.stringify(value));
     return file;
   };
-  put(`l4/${moduleName}/module.defs.ts`, 'export const fixture = {};', '2026-10-29T10:00:00.000Z');
+  const defs = (body: unknown) => `export const fixture = ${JSON.stringify(body)};`;
+  const sourceAt = '2026-10-29T10:00:00.000Z';
+  put(`l4/${moduleName}/module.defs.ts`, defs({ schemaVersion: '2026-09-10-ns5-module-v2', moduleName }), sourceAt);
+  put(`l4/${moduleName}/journeys/index.defs.ts`, defs({ schemaVersion: 'fixture', journeys: [] }), sourceAt);
+  put(`l4/${moduleName}/ontology/index.defs.ts`, defs({ schemaVersion: 'fixture', entities: [] }), sourceAt);
+  for (const name of ['rules', 'workflows', 'access', 'integration']) {
+    put(`l4/${moduleName}/${name}.defs.ts`, defs({ schemaVersion: 'fixture' }), sourceAt);
+  }
   const plans = (date = writtenAt, generation = 1) => {
     for (const path of INITIAL_PLAN_PATHS) put(`l4/${moduleName}/${path}`, { moduleName, generation }, date);
     for (const side of ['l1', 'l2']) put(`l4/${moduleName}/pool/${side}/pipeline.json`, { moduleName, status: 'complete', thread: `plan-${generation}` }, date);
@@ -630,6 +637,22 @@ test('l4_p4_178: a finished maintenance chain keeps pool menu.json', async () =>
     assert.equal(f.first.stor.files[f.key(menuInfo)].status, 'new');
     assert.doesNotMatch(record?.phases.at(-1)?.report ?? '', /menu\.json/u);
     await runner.runNext(project, moduleName);
+  } finally { f.restore(); }
+});
+
+test('improve.defs.ts keeps l4 hashes and freshness; a business source edit changes both', async () => {
+  const f = await initialRunnerFixture();
+  try {
+    const before = await readInitialImplementationPlan(project, moduleName);
+    assert.equal(before.fresh, true);
+    f.put(`l4/${moduleName}/improve.defs.ts`, 'export const improve = {"schemaVersion":"fixture"};', '2026-10-29T12:00:00.000Z');
+    const afterImprove = await readInitialImplementationPlan(project, moduleName);
+    assert.deepEqual(afterImprove.l4Hashes, before.l4Hashes);
+    assert.equal(afterImprove.fresh, before.fresh);
+    f.put(`l4/${moduleName}/rules.defs.ts`, 'export const fixture = {"schemaVersion":"fixture","changed":true};', '2026-10-29T12:00:00.000Z');
+    const after = await readInitialImplementationPlan(project, moduleName);
+    assert.notEqual(after.l4Hashes['rules.defs.ts'], before.l4Hashes['rules.defs.ts']);
+    assert.equal(after.fresh, false);
   } finally { f.restore(); }
 });
 
