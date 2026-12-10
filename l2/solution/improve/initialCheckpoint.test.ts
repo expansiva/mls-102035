@@ -1,10 +1,17 @@
 /// <mls fileReference="_102035_/l2/solution/improve/initialCheckpoint.test.ts" enhancement="_blank"/>
+import { createHash } from 'node:crypto';
+import { buildCandidateResult, buildCandidateSnapshot, candidateMarkResult, candidatePublish, candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
+import { sha256Tobe } from '/_102035_/l2/solution/candidate/tobeDiff.js';
+import { finishInitialImproveDelivery } from '/_102035_/l2/solution/improve/initialDelivery.js';
+import {
+  bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, readImproveRound, recordImproveRequestTask,
+  recordImproveRoundCalculated, recordImproveRoundVerdict, recordNs5ImproveAutomaticVerdict, sealImprovePostPromptRevision,
+} from '/_102035_/l2/solution/improve/round.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-import { prepareL4Change, readCurrentL4ReleaseId, readSealedL4Candidate, sealL4InitialImproveRequest, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
-import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
-import { writeImproveContribution, writeImproveDecision, writeNs5ImproveSelection } from '/_102035_/l2/solution/improve/store.js';
+import { adoptL4ReviewResult, prepareL4Change, readCurrentL4ReleaseId, readSealedL4Candidate, sealL4InitialImproveRequest, sealL4Revision, writeL4OutputRevision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readImproveStore, writeImproveContribution, writeImproveDecision, writeNs5ImproveSelection } from '/_102035_/l2/solution/improve/store.js';
 import { advanceNs5ImproveAfterFinalize, recoverNs5ImproveExecution } from '/_102035_/l2/autoImprove.js';
 import { readInitialImproveHowGate } from '/_102035_/l2/solution/improve/initialHow.js';
 import { prepareNs5ImproveRequest } from '/_102035_/l2/solution/improve/initialRequest.js';
@@ -666,5 +673,152 @@ test('Studio observes a pending NS5 checkpoint and How only opens after proven s
     const before = host.writes();
     assert.deepEqual(await recoverNs5ImproveExecution(ref), skipped);
     assert.equal(host.writes(), before);
+  } finally { host.restore(); }
+});
+
+
+for (const manual of [false, true]) test(`NS5 automatic verdict checks the bound calculation (manual conflict=${manual})`, async () => {
+  const host = installFixture();
+  try {
+    const ready = await recordReadyForClaim(host);
+    const baseId = ready.baseId;
+    const { artifact } = await writeImproveContribution(project, moduleName, [{
+      moduleName, requirement: 'r', target: 'field.x', motivation: 'proof', proposedChange: 'Add X',
+      priority: 'must', classification: 'moduleGap', verificationStatus: 'verified', seenAt: finalizedAt,
+      title: 'Verified X', cause: 'missing.x', baseRevision: baseId,
+      source: { producer: 'plannerL2', layer: 'L2', code: 'case', authorId: 'planner', evidenceRefs: ['proof:x'] },
+    }]);
+    const suggestionId = artifact.suggestions[0].id;
+    const completion = observedTask(ready);
+    const observed = { ...completion, task: { ...completion.task, owner: 'owner-of-ns5' } };
+    await recordReusedAnalysis();
+    await claimNs5ImproveCheckpoint(ref, completion);
+    const claim = await claimNs5ImproveCheckpoint(ref, observed);
+    assert.equal(claim.claimed, false);
+    assert.equal(claim.progress.claim?.ns5ActorId, observed.task.owner);
+    await assert.rejects(() => claimNs5ImproveCheckpoint(ref, { ...observed, task:{...observed.task, owner:'other'} }), /actor conflicts/);
+    const prepared = await prepareNs5ImproveRequest(ref, observed.task.owner);
+    const { request, ref: requestRef, selectedIds } = prepared.binding;
+    const attemptId = 'attempt-1';
+    const taskId = 'prompt-task';
+    const threadId = 'thread-1';
+    const messageId = threadId + '/message-1';
+    const setupJson = (folder: string, shortName: string, value: unknown) =>
+      writeSourceText({ project, level:4, folder: moduleName + '/' + folder, shortName, extension:'.json' }, JSON.stringify(value));
+    const hash = (source: string) => 'sha256:' + createHash('sha256').update(source).digest('hex');
+    await claimImproveRequestAttempt(requestRef, { attemptId, occurredAt: finalizedAt });
+    await recordImproveRequestTask(requestRef, { attemptId, taskId, messageId, threadId });
+    await setupJson('tobe/operations', 'prompt-operation', { source:'prompt', taskId, request, changes:[{ file:'module.defs.ts' }] });
+    const late = await sealImprovePostPromptRevision(requestRef, {
+      expectedChangeId:requestRef.changeId, expectedRevisionId:requestRef.requestRevisionId, attemptId, expectedSelectedIds:selectedIds,
+      outcome:{ task:{ PK:taskId, messageid_created:messageId, status:'done' }, results:[JSON.stringify({
+        written:true, files:['l4/' + moduleName + '/tobe/operations/prompt-operation.json'], report:{ written:true, request },
+      })] },
+    });
+    const roundRef = { project, moduleName, changeId:late.changeId, inputRevisionId:late.revisionId, runId:'auto-review' };
+    await bindImproveRound(roundRef, { origin:'automatic', baseRevision:baseId, selectedIds, requestRevisionId:requestRef.requestRevisionId });
+    const inputSeal = await readSealedL4Candidate(project,moduleName,late.changeId,late.revisionId);
+    assert.ok(inputSeal);
+    assert.ok(late.requestHash);
+    const inputSnapshot = await buildCandidateSnapshot({ baseId,requestRevision:late.requestRevision,request,sources:inputSeal.sources });
+    const published = await candidatePublish({ project, moduleName, changeId:late.changeId, revisionId:late.revisionId,
+      requestId:'publish-input', expectedRevisionId:null, snapshot:inputSnapshot });
+    assert.equal(published.status,'committed');
+    if (published.status !== 'committed') throw new Error('fixture input publication failed');
+    const resultRunId = 'result-2b9774db38c20e91680bb38a671c1588';
+    const outputRevisionId = 'review-2b9774db38c20e91680bb38a671c1588';
+    const outputSources = inputSeal.sources.map((file,index)=>index===0?{...file,source:file.source+'// review output\n'}:file);
+    const output = await writeL4OutputRevision(project,moduleName,{
+      changeId:late.changeId,revisionId:outputRevisionId,baseId,requestRevision:late.requestRevision,
+      requestHash:late.requestHash,changedPaths:['module.defs.ts'],sources:outputSources,
+    });
+    const outputSnapshot = await buildCandidateSnapshot({baseId,requestRevision:late.requestRevision,request,sources:outputSources});
+    const revision = {changeId:late.changeId,revisionId:outputRevisionId,baseId,manifestHash:await sha256Tobe(output.files)};
+    const reviewSeal = {schemaVersion:'2026-09-22-agent-review-planner-seal-v1',flowId:'agentReviewSolution',moduleName,
+      revision:{...revision,manifestHash:outputSnapshot.hash}};
+    const traceHash = hash(JSON.stringify(reviewSeal)).slice(7);
+    const manifest = {runId:resultRunId,taskId:'task-123',status:'completed' as const,
+      outputSnapshotHash:outputSnapshot.hash,artifacts:outputSnapshot.files.map(({path,sha256})=>({path,sha256})),traceHash};
+    const marked = await candidateMarkResult(await buildCandidateResult({
+      project,moduleName,expectedRevisionId:late.revisionId,expectedSnapshotHash:inputSnapshot.hash,
+      expectedRevisionNumber:published.pointer.revisionNumber,resultId:'result-one',result:manifest,outputSnapshot,
+    }));
+    assert.equal(marked.status,'marked');
+    if (marked.status !== 'marked') throw new Error('fixture result marking failed');
+    const next = await candidatePublish({project,moduleName,changeId:late.changeId,revisionId:outputRevisionId,
+      expectedRevisionId:late.revisionId,requestId:'publish-output',snapshot:outputSnapshot,permit:marked.permit});
+    assert.equal(next.status,'committed');
+    const candidate = await candidateRead({project,moduleName});
+    assert.ok(candidate.pointer);
+    assert.ok(candidate.result);
+    const run = {runId:roundRef.runId,status:'ready',binding:{project,moduleName,changeId:late.changeId,baseId,
+      inputRevisionId:late.revisionId,requestHash:late.requestHash,inputSnapshotHash:`sha256:${inputSnapshot.hash}`},
+      candidateResult:{...candidate.result}};
+    const pipeline = {schemaVersion:'2026-09-22-agent-review-planner-pipeline-v1',flowId:'agentReviewSolution',moduleName,
+      status:'complete',revision,reviewSeal,reviewSealHash:traceHash};
+    const path = `pipeline/changes/${late.changeId}/revisions/${outputRevisionId}/l4/pipeline`;
+    await setupJson(path,'pipeline',pipeline);
+    await assert.rejects(()=>recordImproveRoundCalculated(roundRef,run));
+    assert.equal((await readImproveRound(roundRef))?.calculation, null);
+    await assert.rejects(() => recordNs5ImproveAutomaticVerdict(ref, roundRef), /calculation/);
+    assert.equal((await readImproveRound(roundRef))?.verdict, null);
+    await adoptL4ReviewResult(project,moduleName,{inputRevisionId:late.revisionId,outputRevisionId});
+    await setupJson(path,'pipeline',{...pipeline,status:'running'});
+    await assert.rejects(()=>recordImproveRoundCalculated(roundRef,run));
+    assert.equal((await readImproveRound(roundRef))?.calculation, null);
+    await setupJson(path,'pipeline',pipeline);
+
+    const calculation = await recordImproveRoundCalculated(roundRef, run);
+    await assert.rejects(() => recordNs5ImproveAutomaticVerdict(ref, { ...roundRef, runId:'other' }), /calculation|identity/);
+    await setupJson(path,'pipeline',{...pipeline,status:'running'});
+    await assert.rejects(() => recordNs5ImproveAutomaticVerdict(ref, roundRef), /gate incomplete/);
+    await setupJson(path,'pipeline',pipeline);
+    const original = inputSeal.sources.find(file => file.path === 'module.defs.ts');
+    assert.ok(original);
+    const asis = { project, level: 4, folder: moduleName, shortName: 'module', extension: '.defs.ts' };
+    await writeSourceText(asis, original.source + '// base changed\n');
+    await assert.rejects(() => recordNs5ImproveAutomaticVerdict(ref, roundRef), /current base/);
+    await writeSourceText(asis, original.source);
+    const selectionTime = Date.parse(prepared.binding.selection[0].occurredAt);
+    const changed = await writeImproveDecision(project,moduleName,{ id:'changed-lot', suggestionId, action:'deselected',
+      actorId:'reviewer', origin:'human', occurredAt:new Date(selectionTime + 1000).toISOString(), revisionRef:baseId });
+    assert.equal(changed.applied, true);
+    const beforeConflict = host.writes();
+    await assert.rejects(() => recordNs5ImproveAutomaticVerdict(ref, roundRef), /selected lot changed/);
+    assert.equal(host.writes(), beforeConflict);
+    await writeImproveDecision(project,moduleName,{ id:'restored-lot', suggestionId, action:'selected',
+      actorId:'reviewer', origin:'human', occurredAt:new Date(selectionTime + 2000).toISOString(), revisionRef:baseId });
+    if (manual) {
+      const existing = await recordImproveRoundVerdict(roundRef, {
+        outputRevisionId, resultId:calculation.resultId, decisionId:'manual', actorId:'reviewer', origin:'human',
+        occurredAt:finalizedAt, approvedIds:selectedIds, rejectedIds:[],
+      });
+      const before = host.writes();
+      await assert.rejects(() => recordNs5ImproveAutomaticVerdict(ref, roundRef), /verdict conflict/);
+      assert.deepEqual((await readImproveRound(roundRef))?.verdict, existing);
+      assert.deepEqual(await finishInitialImproveDelivery(roundRef, true), { status:'refused' });
+      assert.equal(host.writes(), before);
+      return;
+    }
+    const winners = await Promise.all([recordNs5ImproveAutomaticVerdict(ref, roundRef), recordNs5ImproveAutomaticVerdict(ref, roundRef)]);
+    const verdict = winners[0];
+    assert.deepEqual(winners[1], verdict);
+    assert.equal(verdict.actorId, observed.task.owner);
+    assert.equal(verdict.origin, 'automatic');
+    assert.deepEqual(verdict.approvedIds, selectedIds);
+    assert.deepEqual(verdict.rejectedIds, []);
+    const writes = host.writes();
+    assert.deepEqual(await finishInitialImproveDelivery(roundRef, false), { status:'pending' });
+    assert.deepEqual(await recordNs5ImproveAutomaticVerdict(ref, roundRef), verdict);
+    assert.equal(host.writes(), writes);
+    await assert.rejects(() => readInitialImproveHowGate(project,moduleName), /promotion_unproved/);
+    assert.deepEqual(await finishInitialImproveDelivery(roundRef, true), { status: 'evolved', revisionId: outputRevisionId });
+    assert.deepEqual(await readInitialImproveHowGate(project,moduleName), { status:'evolved', roundRef, revisionId:outputRevisionId });
+    const store = await readImproveStore(project, moduleName);
+    assert.equal(store.history.some(entry => entry.action === 'implemented'), false);
+    const afterPromotion = host.writes();
+    assert.deepEqual(await recordNs5ImproveAutomaticVerdict(ref, roundRef), verdict);
+    assert.deepEqual(await finishInitialImproveDelivery(roundRef, true), { status: 'evolved', revisionId: outputRevisionId });
+    assert.equal(host.writes(), afterPromotion);
   } finally { host.restore(); }
 });

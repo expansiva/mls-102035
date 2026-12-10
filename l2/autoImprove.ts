@@ -1,6 +1,5 @@
 /// <mls fileReference="_102035_/l2/autoImprove.ts" enhancement="_blank" />
 
-import { ensureUserId } from "/_102025_/l2/collabMessagesHelper.js";
 import { readCurrentL4ReleaseId } from "/_102035_/l2/solution/candidate/moduleRevision.js";
 import { advanceNs5ImproveAnalysis, recoverNs5ImproveAnalysisState } from "/_102035_/l2/solution/improve/analysisCoordinator.js";
 import {
@@ -9,7 +8,7 @@ import {
 } from "/_102035_/l2/solution/improve/initialCheckpoint.js";
 import { finishInitialImproveDelivery } from "/_102035_/l2/solution/improve/initialDelivery.js";
 import { prepareNs5ImproveRequest } from "/_102035_/l2/solution/improve/initialRequest.js";
-import type { ImproveRequestRef, ImproveRoundRef } from "/_102035_/l2/solution/improve/round.js";
+import { recordNs5ImproveAutomaticVerdict, type ImproveRequestRef, type ImproveRoundRef } from "/_102035_/l2/solution/improve/round.js";
 
 export type Ns5ImproveRecovery =
   | { status: "missing"; ref: Ns5ImproveCreationRef }
@@ -30,8 +29,7 @@ async function drive(ref: Ns5ImproveCreationRef, ns5?: Ns5ImproveTaskTerminal): 
   if (analysis.status === "missing") return { status: "missing", ref };
   if (analysis.status === "pending") return { status: "pending", phase: "analysis", ref };
   if (analysis.status === "stopped") return { status: "stopped", phase: "analysis", ref, taskPk: analysis.task.PK };
-  let progress = await readNs5ImproveProgress(ref);
-  if (!progress?.claim && ns5) progress = (await claimNs5ImproveCheckpoint(ref, ns5)).progress;
+  const progress = ns5 ? (await claimNs5ImproveCheckpoint(ref, ns5)).progress : await readNs5ImproveProgress(ref);
   if (!progress?.claim) return { status: "pending", phase: "quota", ref };
   if (progress.claim.status === "skipped") {
     const baseId = progress.checkpoint.evidence.baseId;
@@ -41,10 +39,10 @@ async function drive(ref: Ns5ImproveCreationRef, ns5?: Ns5ImproveTaskTerminal): 
     return { status: "skipped", ref, baseId };
   }
   let requestRef = progress.requestRef;
-  if (!requestRef && allowSend) {
-    const actor = await ensureUserId();
-    if (!actor) throw new Error("[improve] automatic round actor unavailable");
-    requestRef = (await prepareNs5ImproveRequest(ref, actor)).binding.ref;
+  if (allowSend) {
+    const actor = progress.claim.ns5ActorId;
+    if (!actor) throw new Error("[improve] original NS5 task owner is required for the automatic round");
+    if (!requestRef) requestRef = (await prepareNs5ImproveRequest(ref, actor)).binding.ref;
   }
   if (!requestRef) return { status: "pending", phase: "request", ref };
   const { driveInitialImprovePrompt } = await import("/_102035_/l2/newRelease/helpers/initialImprovePrompt.js");
@@ -57,6 +55,7 @@ async function drive(ref: Ns5ImproveCreationRef, ns5?: Ns5ImproveTaskTerminal): 
     ...(review.roundRef ? { roundRef: review.roundRef } : {}) };
   if (review.status === "stopped") return { status: "stopped", phase: "review", ref, requestRef, roundRef: review.roundRef };
   const roundRef = review.roundRef;
+  await recordNs5ImproveAutomaticVerdict(ref, roundRef);
   const delivery = await finishInitialImproveDelivery(roundRef, allowSend);
   if (delivery.status === "pending") return { status: "pending", phase: "delivery", ref, requestRef, roundRef };
   if (delivery.status === "refused") return { status: "stopped", phase: "verdict", ref, requestRef, roundRef };
