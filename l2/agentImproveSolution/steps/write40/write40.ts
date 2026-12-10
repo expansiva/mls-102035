@@ -13,6 +13,7 @@ import {
   type ImproveRunRecord,
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
 import { readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { isImproveAnalysisInputs, readImproveAnalysisInputs, sameImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 import { writeImproveContribution } from '/_102035_/l2/solution/improve/store.js';
 import { displayPath, fileExists, normalizeModuleName, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 
@@ -92,6 +93,14 @@ export async function beforeImproveWriteStep(
     const read = readImproveSuggestions(suggested);
     if (!read.ok) throw new Error(`The moscow30-done anchor does not hold a list of suggestions: ${read.message}`);
     const web = isRecord(research.web) ? research.web : {};
+    const contextDone = readAnchorResult(context, 'context10-done');
+    let capturedInputs: ImproveAnalysisInputs | undefined;
+    if (contextDone && Object.prototype.hasOwnProperty.call(contextDone, 'analysisInputs')) {
+      if (!isImproveAnalysisInputs(contextDone.analysisInputs)) {
+        throw new Error('write40 context10 analysisInputs are not a valid proof.');
+      }
+      capturedInputs = contextDone.analysisInputs;
+    }
 
     const runId = deriveImproveRunId(context.task?.PK, context.message.orderAt);
     const record: ImproveRunRecord = {
@@ -111,12 +120,17 @@ export async function beforeImproveWriteStep(
     const files = improveRunFiles(project, moduleName, runId);
     const saved = await withModuleWriter(project, moduleName, async () => {
       if (!fileExists(files.json)) {
+        const baseRevision = await readCurrentL4ReleaseId(project, moduleName);
+        if (capturedInputs) {
+          const reread = await readImproveAnalysisInputs(project, moduleName, invocation.direction);
+          if (baseRevision !== capturedInputs.baseRevision || !sameImproveAnalysisInputs(reread, capturedInputs)) {
+            throw new Error("Analysis inputs changed before consolidation.");
+          }
+        }
         const raw = {
           ...record,
-          consolidation: {
-            baseRevision: await readCurrentL4ReleaseId(project, moduleName),
-            seenAt: context.message.orderAt,
-          },
+          consolidation: { baseRevision, seenAt: context.message.orderAt },
+          ...(capturedInputs ? { analysisInputs: capturedInputs } : {}),
         };
         consolidationOf(raw);
         await writeJson(files.json, raw);
@@ -125,6 +139,13 @@ export async function beforeImproveWriteStep(
         }
       }
       const raw = assertRunReceipt(await readJson(files.json), moduleName, runId);
+      if (Object.prototype.hasOwnProperty.call(raw, 'analysisInputs') && !isImproveAnalysisInputs(raw.analysisInputs)) {
+        throw new Error('write40 receipt analysisInputs are not a valid proof.');
+      }
+      if (capturedInputs && (!isImproveAnalysisInputs(raw.analysisInputs)
+        || !sameImproveAnalysisInputs(raw.analysisInputs, capturedInputs))) {
+        throw new Error("The stored analysis proof differs from context10.");
+      }
       const consolidation = consolidationOf(raw);
       if (consolidation) await confirmEmptyRequest(files.request);
       return { raw, consolidation };
@@ -139,12 +160,14 @@ export async function beforeImproveWriteStep(
     const jsonPath = displayPath(files.json);
     const requestPath = displayPath(files.request);
     const musts = 0;
+    const analysisInputs = isImproveAnalysisInputs(saved.raw.analysisInputs) ? saved.raw.analysisInputs : undefined;
 
     return [
       {
         type: 'add-step', ...base, step: doneAnchorStep('write40-done', 'Suggestions written', {
           moduleName: invocation.moduleName, runId, files: { json: jsonPath, request: requestPath },
           suggestions, musts,
+          ...(analysisInputs ? { analysisInputs } : {}),
         }),
       },
       {

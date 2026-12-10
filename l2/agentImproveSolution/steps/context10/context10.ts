@@ -9,6 +9,7 @@ import {
 } from '/_102035_/l2/agentImproveSolution/helpers/context.js';
 import { createResearch20Step } from '/_102035_/l2/agentImproveSolution/steps/research20/research20.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { fingerprintImproveAnalysis, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 
 /**
  * What the step keeps in the task record: the measure, not the context. The context holds the whole L4
@@ -24,6 +25,8 @@ export interface ImproveContextResult {
   entitiesSummarized: boolean;
   counts: { entities: number; journeys: number };
   sectionChars: Record<string, number>;
+  /** Absent when the loaded artifacts predate the improve store. The digest is not the prompt. */
+  analysisInputs?: ImproveAnalysisInputs;
 }
 
 export async function beforeImproveContextStep(
@@ -42,6 +45,14 @@ export async function beforeImproveContextStep(
     setModuleRoot(invocation.moduleName, null);
     const artifacts = await loadImproveArtifacts(invocation.moduleName);
     const built = buildImproveContext(artifacts, { direction: invocation.direction });
+    const analysisInputs = artifacts.baseRevision && artifacts.improveArtifact
+      ? await fingerprintImproveAnalysis(
+        artifacts.baseRevision,
+        invocation.direction,
+        artifacts.improveArtifact,
+        artifacts.confirmedIntent,
+      )
+      : undefined;
     const result: ImproveContextResult = {
       moduleName: invocation.moduleName,
       direction: invocation.direction,
@@ -51,6 +62,7 @@ export async function beforeImproveContextStep(
       entitiesSummarized: built.context.entitiesSummarized,
       counts: { entities: artifacts.entities.length, journeys: artifacts.journeys.length },
       sectionChars: improveSectionChars(built.context),
+      ...(analysisInputs ? { analysisInputs } : {}),
     };
     return [
       {
