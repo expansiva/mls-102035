@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, sealL4Revision, deactivateL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRound, readImproveRoundBinding, readImproveRoundCalculation, recordImproveRequestTask, recordImproveRoundCalculated, recordImproveRoundStop, recordImproveRoundVerdict } from '/_102035_/l2/solution/improve/round.js';
+import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImprovePostPromptRevision, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRound, readImproveRoundBinding, readImproveRoundCalculation, recordImproveRequestTask, recordImproveRoundCalculated, recordImproveRoundStop, recordImproveRoundVerdict, sealImprovePostPromptRevision } from '/_102035_/l2/solution/improve/round.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -667,5 +667,71 @@ test('verdict records an explicit partial batch and stop stays readable after de
     }, '{}');
     await assert.rejects(() => readImproveRound(orphanRef), /state=orphan/);
     assert.equal(await readImproveRound({ ...ref, runId: 'missing-run' }), null);
+  } finally { host.restore(); }
+});
+
+test('post-prompt sealing proves the original outcome and recovers its revision without the active change', async () => {
+  const host = installStorFixture();
+  try {
+    for (const { path, source } of host.sources) host.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+    const prepared = await prepareL4Change(project, moduleName);
+    const baseRevision = prepared.release.baseId;
+    const { artifact } = await writeImproveContribution(project, moduleName, [{
+      moduleName, requirement: 'r', target: 'field.x', cause: 'definition.omits.x',
+      source: { producer: 'plannerL2', layer: 'L2', code: 'test', authorId: 'planner', evidenceRefs: ['evidence:x'] },
+      baseRevision, seenAt: '2026-12-10T12:01:00.000Z', title: 'Gap X', motivation: 'fixture proof',
+      proposedChange: 'Add X', priority: 'must', classification: 'moduleGap', verificationStatus: 'verified',
+    }]);
+    const suggestionId = artifact.suggestions[0].id;
+    await writeImproveDecision(project, moduleName, {
+      id: 'selected-x', suggestionId, action: 'selected', revisionRef: baseRevision,
+      origin: 'human', actorId: 'selector', occurredAt: '2026-12-10T12:02:00.000Z',
+    });
+    const request = '- Add X\n';
+    const r0 = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, request);
+    const ref = { project, moduleName, changeId: r0.changeId, requestRevisionId: r0.revisionId };
+    const attemptId = 'attempt-1';
+    const taskId = '20261210120300.1001';
+    const threadId = 'thread-1';
+    const messageId = `${threadId}/message-1`;
+    await bindImproveRequest(ref, { baseRevision, selectedIds: [suggestionId], origin: 'human' });
+    await claimImproveRequestAttempt(ref, { attemptId, occurredAt: '2026-12-10T12:03:00.000Z' });
+    await recordImproveRequestTask(ref, { attemptId, taskId, threadId, messageId });
+    assert.deepEqual(await findImprovePostPromptRevision(ref), { status: 'missing' });
+    const operation = '20261210120400-20261210120300-1001';
+    const payload = { written: true, files: [`l4/${moduleName}/tobe/operations/${operation}.json`], report: { written: true, request } };
+    const input = {
+      expectedChangeId: r0.changeId, expectedRevisionId: r0.revisionId, attemptId, expectedSelectedIds: [suggestionId],
+      outcome: { task: { PK: taskId, messageid_created: messageId, status: 'done' }, results: [JSON.stringify(payload)] },
+    };
+    const before = host.writes();
+    await assert.rejects(() => sealImprovePostPromptRevision(ref, { ...input, expectedSelectedIds: ['elsewhere'] }));
+    await assert.rejects(() => sealImprovePostPromptRevision(ref, { ...input, outcome: {
+      ...input.outcome, task: { ...input.outcome.task, PK: 'different' },
+    } }));
+    await assert.rejects(() => sealImprovePostPromptRevision(ref, { ...input, outcome: {
+      ...input.outcome, results: [JSON.stringify({ ...payload, report: { written: true, request: request.trim() } })],
+    } }));
+    await assert.rejects(() => sealImprovePostPromptRevision(ref, input), /operation receipt/);
+    assert.equal(host.writes(), before);
+    host.json('tobe/operations', operation, { source: 'prompt', taskId, request, changes: [{ file: 'module.defs.ts', jsonPath: 'title' }] });
+    const r1 = await sealImprovePostPromptRevision(ref, input);
+    assert.notEqual(r1.revisionId, r0.revisionId);
+    assert.equal(r1.requestRevision, r0.requestRevision);
+    assert.equal((await readSealedL4Candidate(project, moduleName, r0.changeId, r1.revisionId))?.request, request);
+    assert.deepEqual(r1.improvePrompt, { requestRevisionId: r0.revisionId, attemptId, taskId });
+    assert.deepEqual(await findImprovePostPromptRevision(ref), { status: 'found', manifest: r1, activation: 'active' });
+    await deactivateL4Change(project, moduleName);
+    const beforeHistory = host.writes();
+    assert.deepEqual(await findImprovePostPromptRevision(ref), { status: 'found', manifest: r1, activation: 'historical' });
+    assert.deepEqual(await sealImprovePostPromptRevision(ref, input), r1);
+    assert.equal(host.writes(), beforeHistory);
+    const shadow = await writeL4OutputRevision(project, moduleName, {
+      changeId: r0.changeId, revisionId: 'different-r1', baseId: baseRevision, requestRevision: r1.requestRevision,
+      requestHash: r1.requestHash!, changedPaths: [], sources: host.sources,
+    });
+    host.json(`pipeline/changes/${r0.changeId}/revisions/${shadow.revisionId}`, 'manifest', { ...shadow, improvePrompt: r1.improvePrompt });
+    assert.deepEqual(await findImprovePostPromptRevision(ref), { status: 'ambiguous', revisionIds: [shadow.revisionId, r1.revisionId].sort() });
+    await assert.rejects(() => sealImprovePostPromptRevision(ref, input), /ambiguous/);
   } finally { host.restore(); }
 });

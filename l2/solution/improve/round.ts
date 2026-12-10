@@ -10,7 +10,9 @@ import {
   readActiveL4Change,
   readCurrentL4ReleaseId,
   readSealedL4Candidate,
+  sealL4ImprovePromptRevision,
   withModuleWriter,
+  type L4CandidateManifest,
 } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
 import { outputRevisionIdForRun, readCandidateWorkerGate } from '/_102035_/l2/solution/candidate/candidateWorkerGate.js';
@@ -1387,5 +1389,136 @@ export async function recordImproveRoundStop(
       return existing;
     }
     return persist(info, next, value => assertStop(value, ref, input.attempt));
+  });
+}
+
+export interface ImprovePromptOutcome {
+  task: { PK?: string; messageid_created?: string; status?: string };
+  results: readonly string[];
+}
+
+export interface ImprovePostPromptSealInput {
+  expectedChangeId: string;
+  expectedRevisionId: string;
+  attemptId: string;
+  expectedSelectedIds: readonly string[];
+  outcome: ImprovePromptOutcome;
+}
+
+export type ImprovePostPromptLookup =
+  | { status: 'missing' }
+  | { status: 'ambiguous'; revisionIds: string[] }
+  | { status: 'found'; manifest: L4CandidateManifest; activation: 'active' | 'pending' | 'historical' };
+
+type ObservedImprovePrompt = Extract<ImproveRequestProgress, { status: 'task' }>;
+
+async function findImprovePromptSeals(ref: ImproveRequestRef, progress: ImproveRequestProgress | null): Promise<L4CandidateManifest[]> {
+  const { project, moduleName, changeId, requestRevisionId } = ref;
+  if (typeof mls === 'undefined' || !mls.stor?.files) throw new Error('improve prompt storage unavailable');
+  const prefix = `${moduleName}/pipeline/changes/${changeId}/revisions/`;
+  const manifests: L4CandidateManifest[] = [];
+  const origin = progress?.status === 'task'
+    ? await readSealedL4Candidate(project, moduleName, changeId, requestRevisionId) : null;
+  for (const file of Object.values(mls.stor.files)) {
+    if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted'
+        || file.shortName !== 'manifest' || file.extension !== '.json' || typeof file.folder !== 'string'
+        || !file.folder.startsWith(prefix)) continue;
+    const revisionId = file.folder.slice(prefix.length);
+    const raw = await readJson<unknown>({ project, level: 4, folder: file.folder, shortName: 'manifest', extension: '.json' });
+    if (!SEGMENT.test(revisionId) || !isRecord(raw)) throw new Error('improve prompt manifest is corrupt');
+    if (!('improvePrompt' in raw)) continue;
+    const source = raw.improvePrompt;
+    if (!isRecord(source) || !nonBlank(source.requestRevisionId) || !nonBlank(source.attemptId) || !nonBlank(source.taskId)) {
+      throw new Error('improve prompt manifest provenance is corrupt');
+    }
+    if (source.requestRevisionId !== requestRevisionId) continue;
+    const sealed = await readSealedL4Candidate(project, moduleName, changeId, revisionId);
+    if (!sealed || !origin || progress?.status !== 'task' || source.attemptId !== progress.attempt.attemptId
+        || source.taskId !== progress.task.taskId || sealed.manifest.baseId !== progress.binding.baseRevision
+        || origin.manifest.baseId !== progress.binding.baseRevision
+        || sealed.manifest.requestRevision !== origin.manifest.requestRevision
+        || sealed.manifest.requestHash !== progress.binding.requestHash || sealed.request !== progress.binding.request
+        || origin.manifest.requestHash !== progress.binding.requestHash || origin.request !== progress.binding.request) {
+      throw new Error('improve prompt manifest does not match its request');
+    }
+    manifests.push(sealed.manifest);
+  }
+  return manifests.sort((a, b) => a.revisionId.localeCompare(b.revisionId));
+}
+
+export async function findImprovePostPromptRevision(ref: ImproveRequestRef): Promise<ImprovePostPromptLookup> {
+  assertRequestRef(ref);
+  const manifests = await findImprovePromptSeals(ref, await readImproveRequestProgress(ref));
+  if (!manifests.length) return { status: 'missing' };
+  if (manifests.length > 1) return { status: 'ambiguous', revisionIds: manifests.map(item => item.revisionId) };
+  const [manifest] = manifests;
+  const active = await readActiveL4Change(ref.project, ref.moduleName);
+  let activation: 'active' | 'pending' | 'historical' = 'historical';
+  if (active?.changeId === ref.changeId && active.baseId === manifest.baseId
+      && active.requestRevision === manifest.requestRevision) {
+    if (active.activeRevisionId === manifest.revisionId) activation = 'active';
+    if (active.activeRevisionId === ref.requestRevisionId) activation = 'pending';
+  }
+  return { status: 'found', manifest, activation };
+}
+
+function validateImprovePromptOutcome(outcome: ImprovePromptOutcome, progress: ObservedImprovePrompt): string[] {
+  const task = outcome?.task;
+  const messageId = task?.messageid_created?.trim();
+  if (task?.status !== 'done' || task.PK?.trim() !== progress.task.taskId || messageId !== progress.task.messageId
+      || messageId?.split('/')[0] !== progress.task.threadId || !Array.isArray(outcome.results)
+      || !outcome.results.every(result => typeof result === 'string')) throw new Error('improve prompt task outcome is invalid');
+  const results: Record<string, unknown>[] = [];
+  for (const result of new Set(outcome.results)) {
+    let value: unknown;
+    try { value = JSON.parse(result); } catch { continue; }
+    if (isRecord(value) && 'written' in value && ('report' in value || 'files' in value)) results.push(value);
+  }
+  const [result] = results;
+  if (results.length !== 1 || !result || result.written !== true || !isRecord(result.report)
+      || result.report.written !== true || result.report.request !== progress.binding.request
+      || 'revisionId' in result || !Array.isArray(result.files) || !result.files.every(nonBlank)) {
+    throw new Error('improve prompt write50 outcome is unverified');
+  }
+  return result.files;
+}
+
+async function validateImprovePromptOperation(ref: ImproveRequestRef, progress: ObservedImprovePrompt, files: readonly string[]): Promise<void> {
+  const folder = `${ref.moduleName}/tobe/operations`;
+  const prefix = `l4/${folder}/`;
+  const operations = files.filter(path => path.startsWith(prefix));
+  const shortName = operations[0]?.slice(prefix.length, -'.json'.length);
+  if (operations.length !== 1 || !operations[0].endsWith('.json') || !shortName || !SEGMENT.test(shortName)) {
+    throw new Error('improve prompt operation receipt is missing');
+  }
+  const raw = await readJson<unknown>({ project: ref.project, level: 4, folder, shortName, extension: '.json' });
+  if (!isRecord(raw) || raw.source !== 'prompt' || raw.taskId !== progress.task.taskId
+      || raw.request !== progress.binding.request || !Array.isArray(raw.changes) || !raw.changes.length) {
+    throw new Error('improve prompt operation receipt is invalid');
+  }
+}
+
+export async function sealImprovePostPromptRevision(ref: ImproveRequestRef, input: ImprovePostPromptSealInput): Promise<L4CandidateManifest> {
+  assertRequestRef(ref);
+  return sealL4ImprovePromptRevision(ref.project, ref.moduleName, async () => {
+    const progress = await readImproveRequestProgress(ref);
+    if (progress?.status !== 'task' || input?.expectedChangeId !== ref.changeId || input.expectedRevisionId !== ref.requestRevisionId
+        || input.attemptId !== progress.attempt.attemptId
+        || !sameIds(assertSelectedIds(input.expectedSelectedIds, 'improve prompt selection is invalid'), progress.binding.selectedIds)) {
+      throw new Error('improve prompt request refs do not match');
+    }
+    const files = validateImprovePromptOutcome(input.outcome, progress);
+    const existing = await findImprovePromptSeals(ref, progress);
+    if (existing.length > 1) throw new Error('improve prompt already has ambiguous seals');
+    if (!existing.length) {
+      if (await readCurrentL4ReleaseId(ref.project, ref.moduleName) !== progress.binding.baseRevision) {
+        throw new Error('improve prompt base revision changed');
+      }
+      await validateImprovePromptOperation(ref, progress, files);
+    }
+    return { expectedChangeId: ref.changeId, expectedRevisionId: ref.requestRevisionId,
+      source: { requestRevisionId: ref.requestRevisionId, attemptId: input.attemptId, taskId: progress.task.taskId },
+      ...(existing.length ? { existingRevisionId: existing[0].revisionId } : {}),
+    };
   });
 }
