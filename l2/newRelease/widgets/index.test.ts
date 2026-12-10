@@ -661,6 +661,320 @@ test('Improve hides an implemented selection, shows loading, and drops the previ
   assert.doesNotMatch(templateText(index.renderTabContent()), /new-release--widgets--improve-102035/);
 });
 
+function decisionReady(index: Record<string, any>, artifact: ReturnType<typeof improveArtifact>) {
+  index.project = 7;
+  index.moduleName = 'alpha';
+  index.version = 'tobe';
+  index.activeTab = 'improve';
+  index.implementationActive = false;
+  index.improveReadError = '';
+  index.improveLoading = false;
+  index.improveWriting = false;
+  index.improveArtifact = artifact;
+  index.t = (key: string) => key;
+  index.improveActorReader = () => 'person-1';
+  index.improveClock = () => '2026-12-10T12:00:00.000Z';
+  index.improveEntryId = () => 'dec-1';
+  index.improveReleaseReader = async () => 'base-real';
+}
+
+function intentEvent(detail: { action: string; suggestionIds: string[] }, moduleName = 'alpha') {
+  const event = new CustomEvent('nr-improve-intent', { detail });
+  Object.defineProperty(event, 'target', { value: { project: 7, moduleName, version: 'tobe' } });
+  return event;
+}
+
+test('Improve writes one selection delta, then a deselect, without dismissing', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'proposed');
+  artifact.suggestions.push({ ...artifact.suggestions[0], id: 'sug-2', title: 'Second' });
+  artifact.history = [{ id: 'h1', suggestionId: 'sug-1', action: 'selected', occurredAt: '1', actorId: 'person-1', revisionRef: 'base-real', origin: 'human' }];
+  decisionReady(index, artifact);
+  const writes: any[] = [];
+  index.improveDecisionWriter = async (_project: number, _module: string, entry: any) => {
+    writes.push(entry);
+    return { applied: true };
+  };
+  index.improveStoreReader = async () => ({
+    ...artifact,
+    history: [...artifact.history, writes[0]],
+  });
+  index.onImproveIntent(intentEvent({ action: 'selected', suggestionIds: ['sug-1', 'sug-2'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].action, 'selected');
+  assert.equal(writes[0].suggestionId, 'sug-2');
+  assert.equal(writes[0].origin, 'human');
+  assert.equal(writes[0].actorId, 'person-1');
+  assert.equal(writes[0].revisionRef, 'base-real');
+  assert.equal(writes[0].id, 'dec-1');
+  assert.deepEqual(index.improveArtifact.history.map((item: any) => item.action), ['selected', 'selected']);
+  assert.equal(index.improveWriteError, '');
+
+  const selected = index.improveArtifact;
+  index.improveEntryId = () => 'dec-2';
+  index.improveDecisionWriter = async (_project: number, _module: string, entry: any) => {
+    writes.push(entry);
+    return { applied: true };
+  };
+  index.improveStoreReader = async () => ({ ...selected, history: [...selected.history, writes.at(-1)] });
+  index.onImproveIntent(intentEvent({ action: 'selected', suggestionIds: ['sug-2'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes[1].action, 'deselected');
+  assert.equal(writes[1].suggestionId, 'sug-1');
+  assert.ok(writes.every((entry: any) => entry.action !== 'dismissed'));
+  assert.equal(index.improveArtifact.suggestions.find((item: any) => item.id === 'sug-1').status, 'proposed');
+});
+
+test('Improve dismisses and reopens the exact id after readback', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'proposed');
+  artifact.suggestions[0].status = 'proposed';
+  decisionReady(index, artifact);
+  const writes: any[] = [];
+  let stored = artifact;
+  index.improveDecisionWriter = async (_project: number, _module: string, entry: any) => {
+    writes.push(entry);
+    stored = {
+      ...stored,
+      suggestions: stored.suggestions.map((item: any) => item.id === entry.suggestionId ? { ...item, status: entry.action === 'dismissed' ? 'dismissed' : 'reopened' } : item),
+      history: [...stored.history, entry],
+    };
+    return { applied: true };
+  };
+  index.improveStoreReader = async () => stored;
+  const nested = new CustomEvent('nr-improve-intent', { detail: { action: 'dismissed', suggestionIds: ['sug-1'] } });
+  Object.defineProperty(nested, 'target', { value: { parentElement: { project: 7, moduleName: 'alpha', version: 'tobe' } } });
+  index.onImproveIntent(nested);
+  await index.improveDecisionFlight;
+  assert.equal(writes[0].suggestionId, 'sug-1');
+  assert.equal(writes[0].action, 'dismissed');
+  assert.equal(index.improveArtifact.suggestions[0].status, 'dismissed');
+  index.improveEntryId = () => 'dec-open';
+  index.onImproveIntent(intentEvent({ action: 'reopened', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes[1].action, 'reopened');
+  assert.equal(writes[1].suggestionId, 'sug-1');
+  assert.equal(index.improveArtifact.suggestions[0].status, 'reopened');
+});
+
+test('Improve refuses a decision without a base or an actor and does not write', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'proposed');
+  decisionReady(index, artifact);
+  let writes = 0;
+  index.improveDecisionWriter = async () => { writes += 1; return { applied: true }; };
+  index.improveReleaseReader = async () => '';
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes, 0);
+  assert.match(index.improveWriteError, /improve\.error\.base/);
+  assert.equal(index.improveArtifact, artifact);
+
+  index.improveWriteError = '';
+  index.improveReleaseReader = async () => { throw new Error('base unresolved'); };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes, 0);
+  assert.match(index.improveWriteError, /base unresolved/);
+
+  index.improveReleaseReader = async () => 'base-real';
+  index.improveActorReader = () => '  ';
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes, 0);
+  assert.match(index.improveWriteError, /improve\.error\.actor/);
+});
+
+test('Improve keeps a failed write or readback from looking successful and retries the same id', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'proposed');
+  decisionReady(index, artifact);
+  const seen: string[] = [];
+  index.improveDecisionWriter = async (_project: number, _module: string, entry: any) => {
+    seen.push(entry.id);
+    throw new Error('store refused the write');
+  };
+  index.improveStoreReader = async () => { throw new Error('readback failed'); };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(index.improveArtifact, artifact);
+  assert.match(index.improveWriteError, /store refused/);
+  assert.equal(index.improveWriting, false);
+  assert.match(templateText(index.renderTabContent()), /store refused/);
+
+  let stored = artifact;
+  index.improveDecisionWriter = async (_project: number, _module: string, entry: any) => {
+    seen.push(entry.id);
+    stored = { ...artifact, history: [...artifact.history, entry], suggestions: artifact.suggestions.map((item: any) => ({ ...item, status: 'dismissed' })) };
+    return { applied: false, reason: 'history dec-1 is already recorded' };
+  };
+  index.improveStoreReader = async () => stored;
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.deepEqual(seen, ['dec-1', 'dec-1']);
+  assert.equal(index.improveWriteError, '');
+  assert.equal(index.improveArtifact.history[0].id, 'dec-1');
+  assert.equal(index.improveArtifact.suggestions[0].status, 'dismissed');
+
+  decisionReady(index, artifact);
+  index.improveDecisionWriter = async () => ({ applied: true });
+  index.improveStoreReader = async () => { throw new Error('readback failed'); };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(index.improveArtifact, artifact);
+  assert.match(index.improveWriteError, /readback failed/);
+  assert.match(templateText(index.renderTabContent()), /readback failed/);
+  assert.equal(index.improveArtifact.suggestions[0].status, 'proposed');
+});
+
+test('Improve ignores a decision that resolves after the module changed and while writing', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'proposed');
+  decisionReady(index, artifact);
+  let releaseWrite: (value: { applied: boolean }) => void = () => undefined;
+  index.improveDecisionWriter = () => new Promise(resolve => { releaseWrite = resolve; });
+  index.improveStoreReader = async () => { throw new Error('stale read must not run'); };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  assert.equal(index.improveWriting, true);
+  const view = templateText(index.renderTabContent());
+  assert.match(view, /new-release--widgets--improve-102035/);
+  assert.doesNotMatch(view, /state\.loading/);
+  index.moduleName = 'beta';
+  releaseWrite({ applied: true });
+  await index.improveDecisionFlight;
+  assert.equal(index.improveArtifact, artifact);
+  assert.equal(index.improveWriteError, '');
+  assert.equal(index.improveWriting, false);
+
+  index.moduleName = 'alpha';
+  index.improveWriting = true;
+  let calls = 0;
+  index.improveDecisionWriter = async () => { calls += 1; return { applied: true }; };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(calls, 0);
+  index.improveWriting = false;
+  index.improveReadError = 'unreadable';
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(calls, 0);
+  index.improveReadError = '';
+  index.implementationActive = true;
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(calls, 0);
+});
+
+test('Improve rejects a successful write whose readback lacks the same decision', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'proposed');
+  decisionReady(index, artifact);
+  const seen: string[] = [];
+  index.improveDecisionWriter = async (_project: number, _module: string, entry: any) => {
+    seen.push(entry.id);
+    return { applied: true };
+  };
+  index.improveStoreReader = async () => artifact;
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(index.improveArtifact, artifact);
+  assert.match(index.improveWriteError, /improve\.error\.readback/);
+  assert.equal(index.improveDecisionDraft?.id, 'dec-1');
+
+  const divergent = {
+    ...artifact,
+    history: [{ id: 'dec-1', suggestionId: 'sug-1', action: 'selected', occurredAt: 'other', actorId: 'person-1', revisionRef: 'base-real', origin: 'human' }],
+  };
+  index.improveStoreReader = async () => divergent;
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.deepEqual(seen, ['dec-1', 'dec-1']);
+  assert.equal(index.improveArtifact, artifact);
+  assert.match(index.improveWriteError, /improve\.error\.readback/);
+  assert.equal(index.improveDecisionDraft?.id, 'dec-1');
+
+  index.improveDecisionWriter = async () => { throw new Error('store refused the write'); };
+  index.improveStoreReader = async () => divergent;
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(index.improveArtifact, artifact);
+  assert.match(index.improveWriteError, /store refused/);
+  assert.equal(index.improveDecisionDraft?.id, 'dec-1');
+});
+
+test('Improve does not reuse a decision draft after the module changes before refresh', async () => {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'proposed');
+  decisionReady(index, artifact);
+  let ids: string[] = [];
+  let minted = 0;
+  index.improveEntryId = () => ++minted === 1 ? 'dec-alpha' : 'dec-beta';
+  index.improveDecisionWriter = async () => { throw new Error('store refused the write'); };
+  index.improveStoreReader = async () => { throw new Error('readback failed'); };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(index.improveDecisionDraft?.id, 'dec-alpha');
+
+  const beta = improveArtifact('beta', 'proposed');
+  index.moduleName = 'beta';
+  index.improveArtifact = beta;
+  index.improveDecisionWriter = async (_project: number, _module: string, entry: any) => {
+    ids.push(entry.id);
+    throw new Error('store refused the write');
+  };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }, 'beta'));
+  await index.improveDecisionFlight;
+  assert.deepEqual(ids, ['dec-beta']);
+  assert.equal(index.improveDecisionDraft?.key.includes('beta'), true);
+  assert.equal(index.improveDecisionDraft?.id, 'dec-beta');
+
+  index.moduleName = 'alpha';
+  index.improveArtifact = improveArtifact('beta', 'proposed');
+  let writes = 0;
+  index.improveDecisionWriter = async () => { writes += 1; return { applied: true }; };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes, 0);
+  assert.match(index.improveWriteError, /improve\.error\.artifactModule/);
+});
+
+test('Improve shows its own decision errors in pt-BR', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  decisionReady(index, improveArtifact('alpha', 'proposed'));
+  index.t = createNewReleaseTranslator(await loadNewReleaseMessages(7, 'pt-BR'));
+  index.improveActorReader = () => '';
+  let writes = 0;
+  index.improveDecisionWriter = async () => { writes += 1; return { applied: true }; };
+  index.onImproveIntent(intentEvent({ action: 'dismissed', suggestionIds: ['sug-1'] }));
+  await index.improveDecisionFlight;
+  assert.equal(writes, 0);
+  assert.equal(index.improveWriteError, 'Um ator real é necessário antes de uma decisão de melhoria');
+  assert.match(templateText(index.renderTabContent()), /Um ator real/);
+});
+
+test('Improve actions stay inactive while a decision is writing', async () => {
+  const { NewReleaseImprove102035 } = await import('./improve/improve.ts');
+  const panel = new NewReleaseImprove102035() as unknown as Record<string, any>;
+  panel.t = (key: string) => key;
+  panel.version = 'tobe';
+  panel.canEdit = true;
+  panel.writing = true;
+  panel.artifact = {
+    suggestions: [{ id: 'sug-1', title: 'Keep the invoice rule', priority: 'must', reportIds: ['rep-1'], status: 'proposed' }],
+    reports: [{ id: 'rep-1', classification: 'moduleGap', title: 'Invoice rule is missing' }],
+  };
+  panel.selectedIds = [];
+  panel.dismissedIds = [];
+  assert.match(templateText(panel.render()), /data-writing=true/);
+  let fired = 0;
+  panel.addEventListener('nr-improve-intent', () => { fired += 1; });
+  panel.onToggle('sug-1');
+  panel.onDismiss('sug-1');
+  assert.equal(fired, 0);
+});
+
 test('review shows its empty state only once', () => {
   const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
   index.activeTab = 'review';

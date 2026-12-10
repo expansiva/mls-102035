@@ -34,16 +34,18 @@ import {
 import { changedDot } from '/_102035_/l2/newRelease/helpers/changedDot.js';
 import { readIntegrationFitView } from '/_102035_/l2/newRelease/integrationFitView.js';
 import { integrationFitNeedsAttention } from '/_102035_/l2/newRelease/widgets/integration/integrationModel.js';
-import type { ImproveFrozenDecisionInput } from '/_102035_/l2/newRelease/widgets/improve/improveModel.js';
+import type { ImproveDecisionIntent, ImproveFrozenDecisionInput } from '/_102035_/l2/newRelease/widgets/improve/improveModel.js';
+import { IMPROVE_INTENT_EVENT } from '/_102035_/l2/newRelease/widgets/improve/improve.js';
 import {
   readImproveRevisionSnapshot,
   readImproveStore,
+  writeImproveDecision,
   type ImproveRevisionDecisionRecord,
   type ImproveRevisionOutcome,
 } from '/_102035_/l2/solution/improve/store.js';
 import { improveSelectedIds } from '/_102035_/l2/solution/improve/model.js';
-import type { ImproveArtifact } from '/_102035_/l2/solution/improve/types.js';
-import { sealL4Revision, readChangeRequest, readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import type { ImproveArtifact, ImproveHistoryEntry } from '/_102035_/l2/solution/improve/types.js';
+import { sealL4Revision, readChangeRequest, readActiveL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readL4Implementation } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { bindStructuredEditsRequest, ChangeRequestDrafts, contextStillCurrent, reuseHistoricalRelease, saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
 import { discardTobe, saveTobeArtifact, NewReleaseSaveValidationError } from '/_102035_/l2/newRelease/tobe.js';
@@ -66,7 +68,6 @@ import '/_102035_/l2/newRelease/widgets/ontology/ontology.js';
 import '/_102035_/l2/newRelease/widgets/rules/rules.js';
 import '/_102035_/l2/newRelease/widgets/workflows/workflows.js';
 import '/_102035_/l2/newRelease/widgets/integration/integration.js';
-import '/_102035_/l2/newRelease/widgets/improve/improve.js';
 import '/_102035_/l2/newRelease/widgets/review/review.js';
 
 function improveDecisionIds(artifact: ImproveArtifact | null): { selectedIds: string[]; dismissedIds: string[] } {
@@ -98,6 +99,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
   @state() private improveArtifact: ImproveArtifact | null = null;
   @state() private improveLoading = false;
   @state() private improveReadError = '';
+  @state() private improveWriteError = '';
+  @state() private improveWriting = false;
   @state() private improveFrozen: ImproveFrozenDecisionInput[] | null = null;
   @state() private mutationError = '';
   @state() private languagePending = false;
@@ -136,7 +139,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private loadToken = 0;
   private integrationFitToken = 0;
   private improveToken = 0;
+  private improveWriteToken = 0;
   private improveBoundKey = '';
+  private improveDecisionDraft: { key: string; id: string; occurredAt: string } | null = null;
+  private improveDecisionFlight: Promise<void> = Promise.resolve();
   private implementationLockToken = 0;
   private languageToken = 0;
   private validationTimer?: number;
@@ -151,6 +157,11 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private implementationReader = readL4Implementation;
   private improveStoreReader = readImproveStore;
   private improveSnapshotReader = readImproveRevisionSnapshot;
+  private improveDecisionWriter = writeImproveDecision;
+  private improveReleaseReader = readCurrentL4ReleaseId;
+  private improveActorReader = (): string => getUserId() || '';
+  private improveClock = (): string => new Date().toISOString();
+  private improveEntryId = (): string => `dec-${crypto.randomUUID()}`;
   private pendingEdit?: { project: number; moduleName: string; tab: NewReleaseTab; id: string };
 
   createRenderRoot() { return this; }
@@ -200,6 +211,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.addEventListener('click', this.refreshControls);
     this.addEventListener('nr-navigate', this.onNavigate as EventListener);
     this.addEventListener(NEW_RELEASE_CHANGED_EVENT, this.onArtifactChanged as EventListener);
+    this.addEventListener(IMPROVE_INTENT_EVENT, this.onImproveIntent as EventListener);
     window.addEventListener(NEW_RELEASE_CONTEXT_EVENT, this.onContextChange as EventListener);
     window.addEventListener(NEW_RELEASE_TOBE_UPDATED_EVENT, this.onTobeUpdated as EventListener);
     window.addEventListener(NEW_RELEASE_IMPLEMENTATION_STATE_EVENT, this.onImplementationState as EventListener);
@@ -220,6 +232,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.removeEventListener('click', this.refreshControls);
     this.removeEventListener('nr-navigate', this.onNavigate as EventListener);
     this.removeEventListener(NEW_RELEASE_CHANGED_EVENT, this.onArtifactChanged as EventListener);
+    this.removeEventListener(IMPROVE_INTENT_EVENT, this.onImproveIntent as EventListener);
     window.removeEventListener(NEW_RELEASE_CONTEXT_EVENT, this.onContextChange as EventListener);
     window.removeEventListener(NEW_RELEASE_TOBE_UPDATED_EVENT, this.onTobeUpdated as EventListener);
     window.removeEventListener(NEW_RELEASE_IMPLEMENTATION_STATE_EVENT, this.onImplementationState as EventListener);
@@ -293,9 +306,13 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.integrationFitReadError = false;
     this.integrationFitLoading = false;
     this.improveToken += 1;
+    this.improveWriteToken += 1;
     this.improveArtifact = null;
     this.improveLoading = false;
     this.improveReadError = '';
+    this.improveWriteError = '';
+    this.improveWriting = false;
+    this.improveDecisionDraft = null;
     this.improveFrozen = null;
     this.improveBoundKey = '';
     this.requestText = '';
@@ -393,8 +410,12 @@ export class NewReleaseIndex102035 extends StateLitElement {
     const historical = !!historicalReleaseId(context.version);
     const key = `${context.project}/${context.moduleName}/${context.version}/${revisionRef ?? ''}`;
     if (this.improveBoundKey !== key) {
+      this.improveWriteToken += 1;
       this.improveArtifact = null;
       this.improveReadError = '';
+      this.improveWriteError = '';
+      this.improveWriting = false;
+      this.improveDecisionDraft = null;
       this.improveFrozen = historical ? [] : null;
       this.improveBoundKey = key;
     }
@@ -431,6 +452,167 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveLoading = false;
     }
   };
+
+  private improveDecisionAllowed(): boolean {
+    return this.activeTab === 'improve'
+      && this.version === 'tobe'
+      && !historicalReleaseId(this.version)
+      && !!this.project
+      && !!this.moduleName
+      && !this.implementationActive
+      && !this.improveReadError
+      && !this.improveLoading
+      && !this.improveWriting
+      && !!this.improveArtifact;
+  }
+
+  private onImproveIntent = (event: Event): void => {
+    const intent = (event as CustomEvent<ImproveDecisionIntent>).detail;
+    let host = event.target as { project?: number; moduleName?: string; version?: string; parentElement?: unknown } | null;
+    while (host && (typeof host.moduleName !== 'string' || typeof host.project !== 'number')) {
+      host = (host.parentElement ?? null) as typeof host;
+    }
+    if (!intent || !host || host.project !== this.project || host.moduleName !== this.moduleName || host.version !== this.version) return;
+    if (!this.improveDecisionAllowed()) return;
+    const artifact = this.improveArtifact;
+    if (!artifact) return;
+    if (artifact.moduleName !== this.moduleName) {
+      this.improveWriteError = this.t('improve.error.artifactModule');
+      return;
+    }
+    let action: ImproveHistoryEntry['action'];
+    let suggestionId = '';
+    if (intent.action === 'selected') {
+      const confirmed = improveSelectedIds(artifact);
+      const desired = intent.suggestionIds;
+      const added = desired.filter(id => !confirmed.includes(id));
+      const removed = confirmed.filter(id => !desired.includes(id));
+      if (added.length + removed.length !== 1) {
+        this.improveWriteError = this.t('improve.error.selectionDelta');
+        return;
+      }
+      action = added.length === 1 ? 'selected' : 'deselected';
+      suggestionId = added[0] || removed[0];
+    } else if (intent.action === 'dismissed' || intent.action === 'reopened') {
+      if (intent.suggestionIds.length !== 1) {
+        this.improveWriteError = this.t('improve.error.oneSuggestion');
+        return;
+      }
+      action = intent.action;
+      suggestionId = intent.suggestionIds[0];
+    } else return;
+    if (!artifact.suggestions.some(item => item.id === suggestionId)) {
+      this.improveWriteError = this.t('improve.error.missingSuggestion', { id: suggestionId });
+      return;
+    }
+    const actorId = this.improveActorReader().trim();
+    if (!actorId) {
+      this.improveWriteError = this.t('improve.error.actor');
+      return;
+    }
+    const draftKey = `${this.project}\0${this.moduleName}\0${this.version}\0${action}\0${suggestionId}`;
+    if (!this.improveDecisionDraft || this.improveDecisionDraft.key !== draftKey) {
+      this.improveDecisionDraft = { key: draftKey, id: this.improveEntryId(), occurredAt: this.improveClock() };
+    }
+    const draft = this.improveDecisionDraft;
+    const token = ++this.improveWriteToken;
+    const context = { project: this.project, moduleName: this.moduleName, version: this.version };
+    this.improveWriting = true;
+    this.improveWriteError = '';
+    const current = () => {
+      if (token !== this.improveWriteToken) return false;
+      if (!contextStillCurrent(context, this) || this.implementationActive || this.improveReadError) {
+        this.improveWriting = false;
+        return false;
+      }
+      return true;
+    };
+    this.improveDecisionFlight = this.finishImproveDecision(context, current, {
+      id: draft.id,
+      suggestionId,
+      action,
+      occurredAt: draft.occurredAt,
+      actorId,
+      revisionRef: '',
+      origin: 'human',
+    });
+  };
+
+  private async finishImproveDecision(
+    context: { project: number; moduleName: string; version: NewReleaseVersion },
+    current: () => boolean,
+    entry: ImproveHistoryEntry,
+  ): Promise<void> {
+    const fail = (message: string) => {
+      if (!current()) return;
+      this.improveWriting = false;
+      this.improveWriteError = message;
+    };
+    let revisionRef = '';
+    try {
+      revisionRef = (await this.improveReleaseReader(context.project, context.moduleName)).trim();
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (!current()) return;
+    if (!revisionRef) {
+      fail(this.t('improve.error.base'));
+      return;
+    }
+    const recorded: ImproveHistoryEntry = { ...entry, revisionRef };
+    let written: { applied: boolean; reason?: string } | null = null;
+    try {
+      written = await this.improveDecisionWriter(context.project, context.moduleName, recorded);
+    } catch (error) {
+      if (!current()) return;
+      try {
+        const stored = await this.improveStoreReader(context.project, context.moduleName);
+        if (!current()) return;
+        if (this.improveHistoryConfirms(stored, recorded)) {
+          this.acceptImproveDecision(stored);
+          return;
+        }
+      } catch { /* the readback failed; the write error stands */ }
+      fail(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (!current()) return;
+    let stored: ImproveArtifact;
+    try {
+      stored = await this.improveStoreReader(context.project, context.moduleName);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (!current()) return;
+    if (this.improveHistoryConfirms(stored, recorded)) {
+      this.acceptImproveDecision(stored);
+      return;
+    }
+    const sameId = stored.history.some(item => item.id === recorded.id);
+    if (!written.applied && !sameId) {
+      fail(written.reason || this.t('improve.error.notRecorded'));
+      return;
+    }
+    fail(this.t('improve.error.readback'));
+  }
+
+  private improveHistoryConfirms(stored: ImproveArtifact, recorded: ImproveHistoryEntry): boolean {
+    return stored.history.some(item =>
+      item.id === recorded.id
+      && item.action === recorded.action
+      && item.suggestionId === recorded.suggestionId
+      && item.actorId === recorded.actorId
+      && item.revisionRef === recorded.revisionRef);
+  }
+
+  private acceptImproveDecision(stored: ImproveArtifact): void {
+    this.improveArtifact = stored;
+    this.improveWriting = false;
+    this.improveWriteError = '';
+    this.improveDecisionDraft = null;
+  }
 
   private async resumePendingEdit(context: NewReleaseContext, token: number) {
     const pending = this.pendingEdit;
@@ -1330,6 +1512,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       if (this.improveLoading) return this.renderLoading();
       if (this.improveReadError) return html`<p role="alert">${this.improveReadError}</p>`;
       return html`
+        ${this.improveWriteError ? html`<p role="alert">${this.improveWriteError}</p>` : nothing}
         <new-release--widgets--improve-102035
           .project=${this.project}
           .moduleName=${this.moduleName}
@@ -1341,6 +1524,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
           .dismissedIds=${dismissedIds}
           .implementationActive=${this.implementationActive}
           .canEdit=${!this.revisionControlsDisabled}
+          .writing=${this.improveWriting}
         ></new-release--widgets--improve-102035>
       `;
     }

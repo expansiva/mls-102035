@@ -32,6 +32,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
   @property({ attribute: false }) dismissedIds?: readonly string[];
   @property({ type: Boolean }) implementationActive = false;
   @property({ type: Boolean }) canEdit = true;
+  @property({ type: Boolean }) writing = false;
 
   createRenderRoot() { return this; }
 
@@ -62,6 +63,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
   }
 
   private onToggle(id: string) {
+    if (this.writing) return;
     const view = this.view();
     if (!view.canDecide) {
       this.beginDecide();
@@ -72,6 +74,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
   }
 
   private onDismiss(id: string) {
+    if (this.writing) return;
     const view = this.view();
     if (!view.canDecide) {
       this.beginDecide();
@@ -83,6 +86,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
   }
 
   private onReopen(id: string) {
+    if (this.writing) return;
     const view = this.view();
     if (!view.canDecide) {
       this.beginDecide();
@@ -113,7 +117,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
     if (view.empty) {
       return html`<section class="nr-improve" data-empty="true" data-state="empty">${this.t('improve.empty')}</section>`;
     }
-    return html`<section class="nr-improve" data-readonly=${historical ? 'true' : 'false'} data-state=${historical ? 'historical' : 'current'}>
+    return html`<section class="nr-improve" data-readonly=${historical ? 'true' : 'false'} data-state=${historical ? 'historical' : 'current'} data-writing=${this.writing ? 'true' : 'false'}>
       ${view.rows.map(row => {
         const state = row.dismissed ? 'dismissed' : row.selected ? 'selected' : 'open';
         return html`<article class="nr-improve__row" data-id=${row.id} data-priority=${row.priority} data-state=${state} data-selectable=${row.selectable}>
@@ -126,9 +130,9 @@ export class NewReleaseImprove102035 extends StateLitElement {
         ${row.selected ? html`<p data-field="decision">${this.t('improve.selected')}</p>` : nothing}
         ${row.dismissed ? html`<p data-field="decision">${this.t('improve.dismissed')}</p>` : nothing}
         ${row.snapshotOrigin ? html`<p data-field="snapshot">${this.label(`improve.origin.${row.snapshotOrigin}`, row.snapshotOrigin)} ${row.snapshotVerdict ? this.label(`improve.verdict.${row.snapshotVerdict}`, row.snapshotVerdict) : ''} ${row.snapshotResult || ''}</p>` : nothing}
-        ${!historical && row.selectable && !row.dismissed ? html`<button type="button" data-action="select" ?disabled=${!view.canDecide && this.version !== 'asis'} @click=${() => this.onToggle(row.id)}>${row.selected ? this.t('improve.selected') : this.t('improve.select')}</button>` : nothing}
-        ${!historical && row.classification === 'moduleGap' && !row.dismissed ? html`<button type="button" data-action="dismiss" @click=${() => this.onDismiss(row.id)}>${this.t('improve.dismiss')}</button>` : nothing}
-        ${!historical && row.dismissed ? html`<button type="button" data-action="reopen" @click=${() => this.onReopen(row.id)}>${this.t('improve.reopen')}</button>` : nothing}
+        ${!historical && row.selectable && !row.dismissed ? html`<button type="button" data-action="select" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onToggle(row.id)}>${row.selected ? this.t('improve.selected') : this.t('improve.select')}</button>` : nothing}
+        ${!historical && row.classification === 'moduleGap' && !row.dismissed ? html`<button type="button" data-action="dismiss" ?disabled=${this.writing} @click=${() => this.onDismiss(row.id)}>${this.t('improve.dismiss')}</button>` : nothing}
+        ${!historical && row.dismissed ? html`<button type="button" data-action="reopen" ?disabled=${this.writing} @click=${() => this.onReopen(row.id)}>${this.t('improve.reopen')}</button>` : nothing}
       </article>`;
       })}
     </section>`;
