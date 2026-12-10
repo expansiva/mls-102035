@@ -5,6 +5,7 @@ import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { prepareL4Change, readCurrentL4ReleaseId, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
+import { advanceNs5ImproveAnalysis, recoverNs5ImproveAnalysisState } from '/_102035_/l2/solution/improve/analysisCoordinator.js';
 import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
 import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 import { bindNs5ImproveAnalysisTask, readNs5ImproveAnalysisClaim, readNs5ImproveAnalysisTask, readNs5ImproveAnalysisCompletion, recordNs5ImproveAnalysisCompletion, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
@@ -526,5 +527,80 @@ test('NS5 raw analysis does not open the quota until the linked task proves the 
     await assert.rejects(() => recordNs5ImproveAnalysisCompletion(ref, { ...expected, source: 'reused' }, task), /conflicts/);
     assert.equal(host.writes(), after);
     assert.equal((await claimNs5ImproveCheckpoint(ref, observedTask(ready))).progress.claim?.status, 'skipped');
+  } finally { host.restore(); }
+});
+
+
+test('NS5 advance reuses a completed analysis with the same B0 and input fingerprint', async () => {
+  const host = installFixture();
+  try {
+    await recordReadyForClaim(host);
+    const inputs = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
+    const { task, runIdentity } = await analysisOutcome(inputs);
+    let fetches = 0;
+    const dependencies = {
+      userId: () => analysisUserId,
+      task: async (userId: string, taskId: string, messageId: string) => {
+        fetches++;
+        assert.equal(userId, analysisUserId);
+        assert.equal(taskId, runIdentity.taskPk.replace(/^task\/#/u, ''));
+        assert.equal(messageId, runIdentity.messageId);
+        return task;
+      },
+      execute: async () => { assert.fail('known analysis must not be sent again'); },
+    };
+    const recovered = await recoverNs5ImproveAnalysisState(ref, dependencies);
+    assert.deepEqual(recovered, { status: 'pending', claim: null, task: null });
+    const result = await advanceNs5ImproveAnalysis(ref, dependencies);
+    assert.equal(result.status, 'completed');
+    if (result.status !== 'completed') assert.fail('analysis proof missing');
+    assert.equal(result.completion.source, 'reused');
+    assert.deepEqual(result.completion.receipt.runIdentity, runIdentity);
+    assert.equal(await readNs5ImproveAnalysisClaim(ref), null);
+    const writes = host.writes();
+    assert.deepEqual(await advanceNs5ImproveAnalysis({ ...ref }, dependencies), result);
+    assert.deepEqual(await recoverNs5ImproveAnalysisState({ ...ref }, dependencies), result);
+    assert.equal(host.writes(), writes);
+    assert.equal(fetches, 1);
+  } finally { host.restore(); }
+});
+
+test('NS5 advance reserves and drives the first analysis exactly once', async () => {
+  const host = installFixture();
+  try {
+    const ready = await recordReadyForClaim(host);
+    const input = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
+    let task: TaskData | undefined;
+    let executions = 0;
+    const dependencies = {
+      userId: () => analysisUserId,
+      moduleThread: async () => ({ threadId: analysisThreadId }),
+      context: (threadId: string, senderId: string, content: string): ExecutionContext => ({
+        message: { threadId, senderId, content, createAt: analysisCreateAt, orderAt: '' },
+        task: undefined, isTest: true,
+      }),
+      execute: async (name: string, context: ExecutionContext) => {
+        executions++;
+        assert.equal(name, 'agentImproveSolution');
+        const claim = await readNs5ImproveAnalysisClaim(ref);
+        assert.ok(claim, 'storage precedes execute');
+        assert.equal(claim.reservation.command, context.message.content);
+        const output = await analysisOutcome(input, claim.reservation.analysisReservationId);
+        task = output.task;
+        context.task = task;
+      },
+      task: async () => {
+        if (!task) throw new Error('server task missing');
+        return task;
+      },
+    };
+    const started = await advanceNs5ImproveAnalysis(ref, dependencies);
+    assert.equal(started.status, 'completed');
+    if (started.status !== 'completed') assert.fail('analysis proof missing');
+    assert.equal(started.completion.source, 'executed');
+    const skipped = await claimNs5ImproveCheckpoint(ref, observedTask(ready));
+    assert.equal(skipped.progress.claim?.status, 'skipped');
+    assert.deepEqual(await advanceNs5ImproveAnalysis({ ...ref }, dependencies), started);
+    assert.equal(executions, 1);
   } finally { host.restore(); }
 });
