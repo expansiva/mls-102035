@@ -4,7 +4,7 @@ import { environment } from '/_102036_/l2/environmentContract.js';
 import { msgGetMessage, msgGetMessagesAfter, msgGetTaskUpdate } from '/_102036_/l2/shared/api.js';
 import type { ExecutionContext, Message, TaskData } from '/_102036_/l2/shared/interfaces.js';
 import { ensureUserId, getTemporaryContext } from '/_102025_/l2/collabMessagesHelper.js';
-import { resolveModuleThread } from '/_102035_/l2/newRelease/helpers/moduleThread.js';
+import { resolveModuleThread } from '/_102035_/l2/solution/moduleThread.js';
 import { IMPROVE_AGENT_NAME, buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
 import { sameImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 import {
