@@ -1426,3 +1426,176 @@ test('review shows its empty state only once', () => {
   const view = templateText(index.render());
   assert.doesNotMatch(view, /nr-index__changes-summary/);
 });
+
+function calculationShell() {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  const artifact = improveArtifact('alpha', 'selected');
+  artifact.history = [{ id: 'h1', suggestionId: 'sug-1', action: 'selected', occurredAt: '1', actorId: 'a', revisionRef: 'base', origin: 'human' }];
+  index.project = 7;
+  index.moduleName = 'alpha';
+  index.version = 'tobe';
+  index.activeTab = 'improve';
+  index.t = (key: string) => key;
+  index.implementationActive = false;
+  index.improveReadError = '';
+  index.improveLoading = false;
+  index.improveWriting = false;
+  index.requestBusy = false;
+  index.changing = false;
+  index.improveArtifact = artifact;
+  index.improveRequestResume = { lookup: 'missing', progress: null };
+  index.improveClock = () => '2026-12-10T12:00:00.000Z';
+  index.improveCalculationAttemptId = () => 'calc-1';
+  index.implementationReader = async () => false;
+  index.reloads = 0;
+  index.loadModule = async () => { index.reloads += 1; };
+  index.querySelector = () => null;
+  index.improveCalculationContextReader = async () => ({ ok: false, reason: 'empty-selection' });
+  index.improveCalculationRevalidator = async () => ({ ok: true });
+  index.improveCalculationReceiptPreparer = async () => { throw new Error('preparer should not run'); };
+  index.improveCalculationSender = async () => { throw new Error('sender should not run'); };
+  index.improveActiveChangeReader = async () => null;
+  return index;
+}
+
+function calculateEvent(selectedIds: string[] = ['sug-1'], moduleName = 'alpha') {
+  const event = new CustomEvent('nr-improve-calculate', {
+    detail: { project: 7, moduleName, version: 'tobe', selectedIds },
+  });
+  Object.defineProperty(event, 'target', { value: { project: 7, moduleName, version: 'tobe' } });
+  return event;
+}
+
+test('Improve calculation enables one send from the click and keeps a failed claim from running', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const index = calculationShell();
+  assert.equal(index.improveCalculateAllowed(), true);
+  index.version = 'asis';
+  assert.equal(index.improveCalculateAllowed(), false);
+  index.version = 'tobe';
+  index.improveWriting = true;
+  assert.equal(index.improveCalculateAllowed(), false);
+  index.improveWriting = false;
+  index.requestBusy = true;
+  assert.equal(index.improveCalculateAllowed(), false);
+  index.requestBusy = false;
+  index.implementationActive = true;
+  assert.equal(index.improveCalculateAllowed(), false);
+  index.implementationActive = false;
+  for (const lookup of ['ambiguous', 'error']) {
+    index.improveRequestResume = { lookup, progress: null };
+    assert.equal(index.improveCalculateAllowed(), false);
+  }
+  index.improveRequestResume = { lookup: 'found', progress: { status: 'task' } };
+  assert.equal(index.improveCalculateAllowed(), false);
+  index.improveArtifact = improveArtifact('alpha', 'open');
+  index.improveRequestResume = { lookup: 'missing', progress: null };
+  assert.equal(index.improveCalculateAllowed(), false);
+  index.improveArtifact = calculationShell().improveArtifact;
+  assert.equal(index.improveCalculateAllowed(), true);
+  const enabled = templateValues(index.renderTabContent());
+  assert.equal(enabled.includes(true), true);
+
+  let prepares = 0;
+  index.improveCalculationReceiptPreparer = async () => { prepares += 1; return { ok: false, reason: 'no' }; };
+  await index.onImproveCalculate(calculateEvent(['other']));
+  assert.equal(prepares, 0);
+  assert.equal(index.improveCalculateError, 'improve.calculate.context');
+
+  const seen: Array<{ changeId: string | null; revisionId: string | null; attemptId: string }> = [];
+  let runs = 0;
+  const runner = async () => { runs += 1; return { task: { PK: 'task-1', messageid_created: 'thread/message' }, results: ['ok'] }; };
+  index.improveCalculateError = '';
+  index.t = (key: string, params?: { taskId?: string }) => params?.taskId ? `${key}:${params.taskId}` : key;
+  index.improveCalculationRunner = runner;
+  index.improveCalculationContextReader = async () => ({
+    ok: true,
+    context: { project: 7, moduleName: 'alpha', baseRevision: 'base-real', selectedIds: ['sug-1'] },
+  });
+  index.improveActiveChangeReader = async () => ({ changeId: 'chg-real', activeRevisionId: 'rev-real' });
+  const receipt = {
+    ok: true,
+    claimed: true,
+    authorizeSend: true,
+    ref: { project: 7, moduleName: 'alpha', changeId: 'chg-real', requestRevisionId: 'rev-real' },
+    request: 'calculate',
+    progress: { status: 'attempted', attempt: { attemptId: 'calc-1' } },
+  };
+  index.improveCalculationReceiptPreparer = async (context: { baseRevision: string }, expected: { changeId: string | null; revisionId: string | null }, attempt: { attemptId: string }) => {
+    prepares += 1;
+    assert.equal(context.baseRevision, 'base-real');
+    seen.push({ ...expected, attemptId: attempt.attemptId });
+    return receipt;
+  };
+  let displayed: ((task: { PK: string }) => void) | undefined;
+  index.improveCalculationSender = async (_receipt: unknown, options: { run?: () => Promise<unknown>; onDisplayed?: (task: { PK: string }) => void }) => {
+    assert.equal(options.run, runner);
+    await options.run?.();
+    displayed = options.onDisplayed;
+    await options.onDisplayed?.({ PK: 'task-1' });
+    assert.equal(index.improveCalculating, true);
+    assert.match(templateText(index.renderTabContent()), /improve\.calculate\.running/);
+    assert.match(templateText(index.renderTabContent()), /improve\.request\.task:task-1/);
+    return { ok: true, ref: receipt.ref };
+  };
+  await index.onImproveCalculate(calculateEvent());
+  assert.deepEqual(seen, [{ changeId: 'chg-real', revisionId: 'rev-real', attemptId: 'calc-1' }]);
+  assert.equal(runs, 1);
+  assert.equal(index.reloads >= 1, true);
+  assert.equal(index.activeTab, 'review');
+  assert.equal(index.improveCalculating, false);
+
+  const switched = calculationShell();
+  switched.improveCalculationRunner = runner;
+  switched.improveCalculationContextReader = index.improveCalculationContextReader;
+  switched.improveCalculationRevalidator = async () => ({ ok: true });
+  switched.improveActiveChangeReader = index.improveActiveChangeReader;
+  switched.improveCalculationReceiptPreparer = async () => receipt;
+  switched.improveCalculationSender = async (_receipt: unknown, options: { run?: () => Promise<unknown>; onDisplayed?: (task: { PK: string }) => void }) => {
+    runs += 1;
+    switched.moduleName = 'beta';
+    await options.onDisplayed?.({ PK: 'task-1' });
+    return { ok: true, ref: receipt.ref };
+  };
+  const runsBeforeSwitch = runs;
+  await switched.onImproveCalculate(calculateEvent());
+  assert.equal(runs, runsBeforeSwitch + 1);
+  assert.equal(switched.moduleName, 'beta');
+  assert.equal(switched.activeTab, 'improve');
+  assert.equal(switched.improveCalculateError, '');
+  assert.equal(switched.improveCalculateTaskId, '');
+  assert.doesNotMatch(templateText(switched.renderTabContent()), /task-1/);
+  void displayed;
+
+  const refused = calculationShell();
+  let sends = 0;
+  refused.improveCalculationContextReader = index.improveCalculationContextReader;
+  refused.improveActiveChangeReader = async () => ({ changeId: 'chg-real', activeRevisionId: 'rev-real' });
+  refused.improveCalculationReceiptPreparer = async () => ({ ...receipt, claimed: false, authorizeSend: false });
+  refused.improveCalculationSender = async () => { sends += 1; return { ok: true }; };
+  await refused.onImproveCalculate(calculateEvent());
+  assert.equal(sends, 0);
+  assert.equal(refused.improveCalculateError, 'improve.calculate.unchanged');
+  assert.equal(refused.reloads, 1);
+  assert.match(templateText(refused.renderTabContent()), /improve\.calculate\.unchanged/);
+  assert.doesNotMatch(templateText(refused.renderTabContent()), /raw/);
+
+  const failed = calculationShell();
+  failed.improveCalculationContextReader = index.improveCalculationContextReader;
+  failed.improveActiveChangeReader = async () => ({ changeId: 'chg-real', activeRevisionId: 'rev-real' });
+  failed.improveCalculationReceiptPreparer = async () => receipt;
+  failed.improveCalculationSender = async () => ({ ok: false, reason: 'raw-code-xyz' });
+  failed.loadModule = async () => {
+    failed.reloads += 1;
+    failed.improveCalculateError = '';
+  };
+  await failed.onImproveCalculate(calculateEvent());
+  assert.equal(failed.improveCalculateError, 'improve.calculate.failed');
+  assert.equal(failed.reloads, 1);
+  assert.doesNotMatch(templateText(failed.renderTabContent()), /raw-code-xyz/);
+  const portuguese = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'pt-BR'));
+  const english = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'en'));
+  assert.equal(portuguese('improve.calculate.failed'), 'Não foi possível enviar o cálculo de melhorias.');
+  assert.equal(english('improve.calculate.running'), 'Sending the improvement calculation.');
+  assert.notEqual(portuguese('improve.calculate.context'), 'improve.calculate.context');
+});

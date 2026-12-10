@@ -35,7 +35,17 @@ import { changedDot } from '/_102035_/l2/newRelease/helpers/changedDot.js';
 import { readIntegrationFitView } from '/_102035_/l2/newRelease/integrationFitView.js';
 import { integrationFitNeedsAttention } from '/_102035_/l2/newRelease/widgets/integration/integrationModel.js';
 import type { ImproveDecisionIntent, ImproveFrozenDecisionInput } from '/_102035_/l2/newRelease/widgets/improve/improveModel.js';
-import { IMPROVE_INTENT_EVENT } from '/_102035_/l2/newRelease/widgets/improve/improve.js';
+import { IMPROVE_CALCULATE_EVENT, IMPROVE_INTENT_EVENT } from '/_102035_/l2/newRelease/widgets/improve/improve.js';
+import {
+  prepareImproveCalculationReceipt,
+  readImproveCalculationContext,
+  revalidateImproveCalculationContext,
+  sendAndSealImproveCalculationRequest,
+  type ImproveCalculationReceipt,
+  type ImproveCalculationRunner,
+  type ImproveCalculationSealed,
+  type ImproveCalculationTaskObservation,
+} from '/_102035_/l2/newRelease/widgets/improve/improveCalculation.js';
 import {
   readImproveRevisionSnapshot,
   readImproveStore,
@@ -119,6 +129,10 @@ export class NewReleaseIndex102035 extends StateLitElement {
   /** Legacy photo only. Decisions and outcome as stored; never a synthesized suggestion list. */
   @state() private improveLegacy: { outcome: ImproveRevisionOutcome; decisions: readonly ImproveRevisionDecisionRecord[] } | null = null;
   @state() private improveRequestResume: ImproveRequestResumeView | null = null;
+  @state() private improveCalculating = false;
+  @state() private improveCalculateError = '';
+  /** Task born during the current send. Cleared when the Improve context changes. */
+  @state() private improveCalculateTaskId = '';
   @state() private mutationError = '';
   @state() private languagePending = false;
   @state() private requestText = '';
@@ -180,6 +194,13 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private improveClock = (): string => new Date().toISOString();
   private improveEntryId = (): string => `dec-${crypto.randomUUID()}`;
   private improveRequestFinder = findImproveRequestProgress;
+  private improveCalculationContextReader = readImproveCalculationContext;
+  private improveCalculationRevalidator = revalidateImproveCalculationContext;
+  private improveCalculationReceiptPreparer = prepareImproveCalculationReceipt;
+  private improveCalculationSender = sendAndSealImproveCalculationRequest;
+  private improveActiveChangeReader = readActiveL4Change;
+  private improveCalculationRunner: ImproveCalculationRunner | undefined = undefined;
+  private improveCalculationAttemptId = (): string => `calc-${crypto.randomUUID()}`;
   private pendingEdit?: { project: number; moduleName: string; tab: NewReleaseTab; id: string };
 
   createRenderRoot() { return this; }
@@ -230,6 +251,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.addEventListener('nr-navigate', this.onNavigate as EventListener);
     this.addEventListener(NEW_RELEASE_CHANGED_EVENT, this.onArtifactChanged as EventListener);
     this.addEventListener(IMPROVE_INTENT_EVENT, this.onImproveIntent as EventListener);
+    this.addEventListener(IMPROVE_CALCULATE_EVENT, this.onImproveCalculate as EventListener);
     window.addEventListener(NEW_RELEASE_CONTEXT_EVENT, this.onContextChange as EventListener);
     window.addEventListener(NEW_RELEASE_TOBE_UPDATED_EVENT, this.onTobeUpdated as EventListener);
     window.addEventListener(NEW_RELEASE_IMPLEMENTATION_STATE_EVENT, this.onImplementationState as EventListener);
@@ -251,6 +273,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.removeEventListener('nr-navigate', this.onNavigate as EventListener);
     this.removeEventListener(NEW_RELEASE_CHANGED_EVENT, this.onArtifactChanged as EventListener);
     this.removeEventListener(IMPROVE_INTENT_EVENT, this.onImproveIntent as EventListener);
+    this.removeEventListener(IMPROVE_CALCULATE_EVENT, this.onImproveCalculate as EventListener);
     window.removeEventListener(NEW_RELEASE_CONTEXT_EVENT, this.onContextChange as EventListener);
     window.removeEventListener(NEW_RELEASE_TOBE_UPDATED_EVENT, this.onTobeUpdated as EventListener);
     window.removeEventListener(NEW_RELEASE_IMPLEMENTATION_STATE_EVENT, this.onImplementationState as EventListener);
@@ -455,6 +478,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveHistoryNote = '';
       this.improveLegacy = null;
       this.improveRequestResume = null;
+      this.improveCalculating = false;
+      this.improveCalculateError = '';
+      this.improveCalculateTaskId = '';
       this.improveBoundKey = key;
     }
     if (!context.project || !context.moduleName) {
@@ -546,6 +572,14 @@ export class NewReleaseIndex102035 extends StateLitElement {
     }
   }
 
+  private renderImproveCalculationFeedback() {
+    return html`
+      ${this.improveCalculating ? html`<p role="status">${this.t('improve.calculate.running')}</p>` : nothing}
+      ${this.improveCalculating && this.improveCalculateTaskId ? html`<p role="status">${this.t('improve.request.task', { taskId: this.improveCalculateTaskId })}</p>` : nothing}
+      ${this.improveCalculateError ? html`<p role="alert">${this.improveCalculateError}</p>` : nothing}
+    `;
+  }
+
   private renderImproveRequestStatus() {
     const resume = this.improveRequestResume;
     if (!resume) return nothing;
@@ -568,8 +602,149 @@ export class NewReleaseIndex102035 extends StateLitElement {
       && !this.improveReadError
       && !this.improveLoading
       && !this.improveWriting
+      && !this.improveCalculating
       && !!this.improveArtifact;
   }
+
+  private improveReceiptBlocksCalculation(): boolean {
+    const resume = this.improveRequestResume;
+    if (!resume || resume.lookup === 'missing') return false;
+    return true;
+  }
+
+  private improveCalculateAllowed(): boolean {
+    return this.activeTab === 'improve'
+      && this.version === 'tobe'
+      && !historicalReleaseId(this.version)
+      && !!this.project
+      && !!this.moduleName
+      && !this.implementationActive
+      && !this.improveReadError
+      && !this.improveLoading
+      && !this.improveWriting
+      && !this.improveCalculating
+      && !this.requestBusy
+      && !this.changing
+      && !this.improveReceiptBlocksCalculation()
+      && improveDecisionIds(this.improveArtifact).selectedIds.length > 0;
+  }
+
+  private sameSuggestionIds(left: readonly string[], right: readonly string[]): boolean {
+    if (left.length !== right.length) return false;
+    const sortedLeft = [...left].sort();
+    const sortedRight = [...right].sort();
+    return sortedLeft.every((id, index) => id === sortedRight[index]);
+  }
+
+  private onImproveCalculate = (event: Event): Promise<void> | undefined => {
+    const detail = (event as CustomEvent<{ project?: number; moduleName?: string; version?: string; selectedIds?: readonly string[] }>).detail;
+    let host = event.target as { project?: number; moduleName?: string; version?: string; parentElement?: unknown } | null;
+    while (host && (typeof host.moduleName !== 'string' || typeof host.project !== 'number')) {
+      host = (host.parentElement ?? null) as typeof host;
+    }
+    if (!detail || !host || host.project !== this.project || host.moduleName !== this.moduleName || host.version !== this.version) return;
+    if (detail.project !== this.project || detail.moduleName !== this.moduleName || detail.version !== this.version) return;
+    if (!Array.isArray(detail.selectedIds) || !this.improveCalculateAllowed()) return;
+    const origin = { project: this.project, moduleName: this.moduleName, version: this.version };
+    const selectedIds = [...detail.selectedIds];
+    const attempt = { attemptId: this.improveCalculationAttemptId(), occurredAt: this.improveClock() };
+    this.improveCalculating = true;
+    this.improveCalculateError = '';
+    this.improveCalculateTaskId = '';
+    return this.finishImproveCalculation(origin, selectedIds, attempt);
+  };
+
+  private async finishImproveCalculation(
+    origin: { project: number; moduleName: string; version: NewReleaseVersion },
+    selectedIds: readonly string[],
+    attempt: { attemptId: string; occurredAt: string },
+  ): Promise<void> {
+    const visible = () => contextStillCurrent(origin, this);
+    const stop = async (key: 'improve.calculate.failed' | 'improve.calculate.unchanged' | 'improve.calculate.context') => {
+      if (!visible()) return;
+      this.improveCalculating = false;
+      this.improveCalculateTaskId = '';
+      await this.loadModule();
+      if (!visible()) return;
+      this.improveCalculateError = this.t(key);
+    };
+    let captured: Awaited<ReturnType<typeof readImproveCalculationContext>>;
+    try {
+      captured = await this.improveCalculationContextReader(origin.project, origin.moduleName);
+    } catch (error) {
+      console.error('[newRelease] Improve calculation context could not be read', error);
+      await stop('improve.calculate.failed');
+      return;
+    }
+    if (!captured.ok || !this.sameSuggestionIds(captured.context.selectedIds, selectedIds)) {
+      await stop('improve.calculate.context');
+      return;
+    }
+    let current: { ok: boolean };
+    try {
+      current = await this.improveCalculationRevalidator(captured.context);
+    } catch (error) {
+      console.error('[newRelease] Improve calculation context could not be revalidated', error);
+      await stop('improve.calculate.failed');
+      return;
+    }
+    if (!current.ok) {
+      await stop('improve.calculate.context');
+      return;
+    }
+    let active: { changeId?: string | null; activeRevisionId?: string | null } | null;
+    try {
+      active = await this.improveActiveChangeReader(origin.project, origin.moduleName);
+    } catch (error) {
+      console.error('[newRelease] Improve calculation change could not be read', error);
+      await stop('improve.calculate.failed');
+      return;
+    }
+    const expected = {
+      changeId: active?.changeId ?? null,
+      revisionId: active?.activeRevisionId ?? null,
+    };
+    let receipt: ImproveCalculationReceipt;
+    try {
+      receipt = await this.improveCalculationReceiptPreparer(captured.context, expected, attempt);
+    } catch (error) {
+      console.error('[newRelease] Improve calculation receipt could not be prepared', error);
+      await stop('improve.calculate.failed');
+      return;
+    }
+    if (!receipt.ok || receipt.claimed !== true || receipt.authorizeSend !== true || receipt.progress.status !== 'attempted') {
+      console.error('[newRelease] Improve calculation was not authorized', receipt.ok ? receipt.progress.status : receipt.reason);
+      await stop('improve.calculate.unchanged');
+      return;
+    }
+    let sent: ImproveCalculationSealed;
+    try {
+      sent = await this.improveCalculationSender(receipt, {
+        ...(this.improveCalculationRunner ? { run: this.improveCalculationRunner } : {}),
+        onDisplayed: (task: ImproveCalculationTaskObservation) => {
+          if (!visible() || !task) return;
+          const taskId = typeof task.PK === 'string' ? task.PK.trim() : '';
+          if (!taskId) return;
+          this.improveCalculateTaskId = taskId;
+        },
+      });
+    } catch (error) {
+      console.error('[newRelease] Improve calculation send failed', error);
+      await stop('improve.calculate.failed');
+      return;
+    }
+    if (!sent.ok) {
+      console.error('[newRelease] Improve calculation send failed', sent.reason);
+      await stop('improve.calculate.failed');
+      return;
+    }
+    if (!visible()) return;
+    this.improveCalculating = false;
+    this.improveCalculateError = '';
+    await this.loadModule();
+    if (!visible() || this.activeTab === 'review') return;
+    await this.activateTab('review');
+  };
 
   private onImproveIntent = (event: Event): void => {
     const intent = (event as CustomEvent<ImproveDecisionIntent>).detail;
@@ -846,6 +1021,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   }
 
   private openChangeRequest = async (event?: Event) => {
+    if (this.improveCalculating) return;
     const text = (event as CustomEvent<{ text?: string }> | undefined)?.detail?.text;
     if (this.implementationActive || historicalReleaseId(this.version)) {
       if (text?.trim()) this.requestHandoffNotice = this.implementationActive
@@ -1125,7 +1301,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   }
 
   private async saveRequest() {
-    if (this.implementationActive || this.requestBusy || this.changing || !this.canSubmitRequest()) return;
+    if (this.implementationActive || this.requestBusy || this.changing || this.improveCalculating || !this.canSubmitRequest()) return;
     const context = { project: this.project, moduleName: this.moduleName, version: this.version };
     this.requestFeedbackTab = this.activeTab;
     const text = this.requestText.trim();
@@ -1614,7 +1790,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       const selectedIds = live.selectedIds;
       const dismissedIds = live.dismissedIds;
       const frozen = historical ? (this.improveFrozen ?? []) : null;
-      const requestStatus = historical ? nothing : this.renderImproveRequestStatus();
+      const requestStatus = historical ? nothing : html`${this.renderImproveRequestStatus()}${this.renderImproveCalculationFeedback()}`;
       if (this.improveLoading) return this.renderLoading();
       if (this.improveReadError) return html`${requestStatus}<p role="alert">${this.improveReadError}</p>`;
       if (historical && this.improveHistoryNote === 'absent') {
@@ -1653,6 +1829,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
           .dismissedIds=${dismissedIds}
           .implementationActive=${this.implementationActive}
           .canEdit=${!this.revisionControlsDisabled}
+          .canCalculate=${this.improveCalculateAllowed()}
+          .calculating=${this.improveCalculating}
           .writing=${this.improveWriting}
         ></new-release--widgets--improve-102035>
       `;
@@ -1708,7 +1886,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
         <div class="nr-index__request-body">
           <p>${this.t('request.description')}</p>
           <label for="nr-change-request">${this.t('request.label')}</label>
-          <textarea id="nr-change-request" rows="15" .value=${this.requestText} ?disabled=${this.requestBusy} placeholder=${this.t('request.placeholder')} @input=${(event: Event) => { this.requestText = (event.currentTarget as HTMLTextAreaElement).value; }}></textarea>
+          <textarea id="nr-change-request" rows="15" .value=${this.requestText} ?disabled=${this.requestBusy || this.improveCalculating} placeholder=${this.t('request.placeholder')} @input=${(event: Event) => { this.requestText = (event.currentTarget as HTMLTextAreaElement).value; }}></textarea>
           ${showFeedback && this.requestResult && this.requestTask?.snapshot.status !== 'failed' ? html`<pre aria-live="polite">${this.requestResult}</pre>` : nothing}
           ${showFeedback && this.requestAssumptions.length ? html`<div><strong>${this.t('request.assumptions')}:</strong><ul>${this.requestAssumptions.map(item => html`<li>${item}</li>`)}</ul></div>` : nothing}
           ${showFeedback && this.requestTask ? this.renderRequestTask() : nothing}
@@ -1717,7 +1895,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
           ${this.identityError ? html`<p class="nr-index__request-error" role="alert">${this.identityError === 'pending' ? this.t('request.identityPending') : this.t('request.identityUnavailable', { reason: this.identityError })}</p>` : nothing}
           ${showFeedback && this.requestError ? html`<p class="nr-index__request-error" role="alert">${this.requestError}</p>` : nothing}
           <div class="nr-index__request-actions">
-            <button class="nr-request-action" type="button" ?disabled=${this.requestBusy || this.changing || !this.canSubmitRequest()} @click=${() => void this.saveRequest()}>${this.t('request.save')}</button>
+            <button class="nr-request-action" type="button" ?disabled=${this.requestBusy || this.changing || this.improveCalculating || !this.canSubmitRequest()} @click=${() => void this.saveRequest()}>${this.t('request.save')}</button>
           </div>
         </div>
       </details>
