@@ -19,6 +19,7 @@ import {
 } from '/_102035_/l2/newRelease/widgets/improve/improveModel.js';
 
 export const IMPROVE_INTENT_EVENT = 'nr-improve-intent';
+export const IMPROVE_CALCULATE_EVENT = 'nr-improve-calculate';
 
 @customElement('new-release--widgets--improve-102035')
 export class NewReleaseImprove102035 extends StateLitElement {
@@ -32,6 +33,8 @@ export class NewReleaseImprove102035 extends StateLitElement {
   @property({ attribute: false }) dismissedIds?: readonly string[];
   @property({ type: Boolean }) implementationActive = false;
   @property({ type: Boolean }) canEdit = true;
+  @property({ type: Boolean }) canCalculate = false;
+  @property({ type: Boolean }) calculating = false;
   @property({ type: Boolean }) writing = false;
 
   createRenderRoot() { return this; }
@@ -85,6 +88,27 @@ export class NewReleaseImprove102035 extends StateLitElement {
     this.emitIntent('dismissed', [id]);
   }
 
+  private canEmitCalculate(view: ImproveView) {
+    const historical = this.version.startsWith('release:') || Array.isArray(this.frozenDecisions);
+    return this.canCalculate && this.canEdit && !this.writing && !this.implementationActive
+      && !this.calculating && !historical && view.selectedIds.length > 0;
+  }
+
+  private onCalculate() {
+    const view = this.view();
+    if (!this.canEmitCalculate(view)) return;
+    this.dispatchEvent(new CustomEvent(IMPROVE_CALCULATE_EVENT, {
+      bubbles: true,
+      composed: true,
+      detail: {
+        project: this.project,
+        moduleName: this.moduleName,
+        version: this.version,
+        selectedIds: [...view.selectedIds],
+      },
+    }));
+  }
+
   private onReopen(id: string) {
     if (this.writing) return;
     const view = this.view();
@@ -135,6 +159,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
         ${!historical && row.dismissed ? html`<button type="button" data-action="reopen" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onReopen(row.id)}>${this.t('improve.reopen')}</button>` : nothing}
       </article>`;
       })}
+      ${!historical ? html`<button type="button" data-action="calculate" ?disabled=${!this.canEmitCalculate(view)} @click=${() => this.onCalculate()}>${this.t(this.calculating ? 'improve.calculating' : 'improve.calculate')}</button>` : nothing}
     </section>`;
   }
 }

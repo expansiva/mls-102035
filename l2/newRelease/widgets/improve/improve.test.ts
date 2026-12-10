@@ -30,7 +30,7 @@ function loadImprove() {
 function actionDisabled(value: any, found: Record<string, unknown> = {}): Record<string, unknown> {
   if (value?.strings) {
     value.strings.forEach((part: string, index: number) => {
-      const match = /data-action="(select|dismiss|reopen)"[^]*\?disabled=$/.exec(part);
+      const match = /data-action="(select|dismiss|reopen|calculate)"[^]*\?disabled=$/.exec(part);
       if (match) found[match[1]] = value.values[index];
       actionDisabled(value.values[index], found);
     });
@@ -197,4 +197,76 @@ test('a historical snapshot is read-only and translates origin and verdict witho
   assert.match(markup, /gain recorded in English/);
   assert.match(markup, /Keep the invoice rule/);
   assert.doesNotMatch(markup, /<button|data-action=/);
+});
+
+test('calculate is localized, emits exact selected ids from asis, and stays silent when blocked or historical', async () => {
+  const { IMPROVE_CALCULATE_EVENT } = await loadImprove();
+  const pt = await panel('pt');
+  pt.version = 'asis';
+  pt.canCalculate = true;
+  pt.selectedIds = ['sug-pay'];
+  const portuguese = templateText(pt.render());
+  assert.match(portuguese, /data-action="calculate"/);
+  assert.match(portuguese, /Calcular melhorias/);
+  assert.equal(actionDisabled(pt.render()).calculate, false);
+
+  const events: CustomEvent[] = [];
+  pt.addEventListener(IMPROVE_CALCULATE_EVENT, event => events.push(event as CustomEvent));
+  (pt as unknown as { onCalculate(): void }).onCalculate();
+  assert.equal(events.length, 1);
+  assert.equal(events[0].bubbles, true);
+  assert.equal(events[0].composed, true);
+  assert.deepEqual(events[0].detail, {
+    project: 1,
+    moduleName: 'sampleModule',
+    version: 'asis',
+    selectedIds: ['sug-pay'],
+  });
+  assert.match(templateText(pt.render()), /Selecionar|Selecionada/);
+
+  const en = await panel('en');
+  en.canCalculate = true;
+  en.calculating = true;
+  en.selectedIds = ['sug-pay'];
+  const english = templateText(en.render());
+  assert.match(english, /Calculating improvements/);
+  assert.equal(actionDisabled(en.render()).calculate, true);
+  en.addEventListener(IMPROVE_CALCULATE_EVENT, event => events.push(event as CustomEvent));
+  (en as unknown as { onCalculate(): void }).onCalculate();
+
+  const blocked = await panel('pt');
+  blocked.version = 'tobe';
+  blocked.selectedIds = ['sug-pay'];
+  blocked.addEventListener(IMPROVE_CALCULATE_EVENT, event => events.push(event as CustomEvent));
+  const emit = () => (blocked as unknown as { onCalculate(): void }).onCalculate();
+  emit();
+  blocked.canCalculate = true;
+  blocked.canEdit = false;
+  emit();
+  blocked.canEdit = true;
+  blocked.writing = true;
+  emit();
+  blocked.writing = false;
+  blocked.implementationActive = true;
+  emit();
+  blocked.implementationActive = false;
+  blocked.calculating = true;
+  assert.match(templateText(blocked.render()), /Calculando melhorias/);
+  emit();
+  blocked.calculating = false;
+  blocked.selectedIds = [];
+  assert.equal(actionDisabled(blocked.render()).calculate, true);
+  emit();
+  assert.equal(events.length, 1);
+
+  const historical = await panel('pt');
+  historical.version = 'release:b1';
+  historical.canCalculate = true;
+  historical.selectedIds = ['sug-pay'];
+  historical.frozenDecisions = [];
+  const frozen = templateText(historical.render());
+  assert.doesNotMatch(frozen, /data-action="calculate"|Calcular melhorias/);
+  historical.addEventListener(IMPROVE_CALCULATE_EVENT, event => events.push(event as CustomEvent));
+  (historical as unknown as { onCalculate(): void }).onCalculate();
+  assert.equal(events.length, 1);
 });
