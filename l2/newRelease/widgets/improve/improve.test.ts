@@ -27,6 +27,17 @@ function loadImprove() {
   return improveModule;
 }
 
+function actionDisabled(value: any, found: Record<string, unknown> = {}): Record<string, unknown> {
+  if (value?.strings) {
+    value.strings.forEach((part: string, index: number) => {
+      const match = /data-action="(select|dismiss|reopen)"[^]*\?disabled=$/.exec(part);
+      if (match) found[match[1]] = value.values[index];
+      actionDisabled(value.values[index], found);
+    });
+  } else if (Array.isArray(value)) value.forEach(item => actionDisabled(item, found));
+  return found;
+}
+
 function templateText(value: any): string {
   if (value?.strings) return value.strings.reduce((text: string, part: string, index: number) => text + part + templateText(value.values[index]), '');
   return Array.isArray(value) ? value.map(templateText).join('') : typeof value === 'string' ? value : '';
@@ -130,6 +141,43 @@ test('a dismissed row offers Reopen and emits reopened for that id only', async 
   const pending = templateText(view.render());
   assert.match(pending, /data-state=dismissed/);
   assert.match(pending, /Reabrir/);
+});
+
+test('readonly blocks dismiss and reopen the same way as select; asis stays clickable without emitting', async () => {
+  const { IMPROVE_INTENT_EVENT } = await loadImprove();
+  const readonly = await panel('pt');
+  readonly.canEdit = false;
+  readonly.version = 'tobe';
+  const openActions = actionDisabled(readonly.render());
+  assert.equal(openActions.select, true);
+  assert.equal(openActions.dismiss, true);
+  assert.equal(openActions.reopen, undefined);
+
+  readonly.artifact = {
+    ...artifact,
+    suggestions: [{ ...artifact.suggestions[0], status: 'dismissed' }],
+  };
+  const dismissedActions = actionDisabled(readonly.render());
+  assert.equal(dismissedActions.reopen, true);
+  assert.equal(dismissedActions.dismiss, undefined);
+
+  const events: CustomEvent[] = [];
+  readonly.addEventListener(IMPROVE_INTENT_EVENT, event => events.push(event as CustomEvent));
+  (readonly as unknown as { onDismiss(id: string): void }).onDismiss('sug-pay');
+  (readonly as unknown as { onReopen(id: string): void }).onReopen('sug-pay');
+  assert.deepEqual(events, []);
+
+  const asis = await panel('pt');
+  asis.version = 'asis';
+  const asisActions = actionDisabled(asis.render());
+  assert.equal(asisActions.select, false);
+  assert.equal(asisActions.dismiss, false);
+  asis.writing = true;
+  assert.equal(actionDisabled(asis.render()).dismiss, true);
+  asis.writing = false;
+  asis.addEventListener(IMPROVE_INTENT_EVENT, event => events.push(event as CustomEvent));
+  (asis as unknown as { onDismiss(id: string): void }).onDismiss('sug-pay');
+  assert.deepEqual(events, []);
 });
 
 test('a historical snapshot is read-only and translates origin and verdict without rewriting the result', async () => {

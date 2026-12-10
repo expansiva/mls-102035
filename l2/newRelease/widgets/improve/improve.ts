@@ -131,8 +131,8 @@ export class NewReleaseImprove102035 extends StateLitElement {
         ${row.dismissed ? html`<p data-field="decision">${this.t('improve.dismissed')}</p>` : nothing}
         ${row.snapshotOrigin ? html`<p data-field="snapshot">${this.label(`improve.origin.${row.snapshotOrigin}`, row.snapshotOrigin)} ${row.snapshotVerdict ? this.label(`improve.verdict.${row.snapshotVerdict}`, row.snapshotVerdict) : ''} ${row.snapshotResult || ''}</p>` : nothing}
         ${!historical && row.selectable && !row.dismissed ? html`<button type="button" data-action="select" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onToggle(row.id)}>${row.selected ? this.t('improve.selected') : this.t('improve.select')}</button>` : nothing}
-        ${!historical && row.classification === 'moduleGap' && !row.dismissed ? html`<button type="button" data-action="dismiss" ?disabled=${this.writing} @click=${() => this.onDismiss(row.id)}>${this.t('improve.dismiss')}</button>` : nothing}
-        ${!historical && row.dismissed ? html`<button type="button" data-action="reopen" ?disabled=${this.writing} @click=${() => this.onReopen(row.id)}>${this.t('improve.reopen')}</button>` : nothing}
+        ${!historical && row.classification === 'moduleGap' && !row.dismissed ? html`<button type="button" data-action="dismiss" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onDismiss(row.id)}>${this.t('improve.dismiss')}</button>` : nothing}
+        ${!historical && row.dismissed ? html`<button type="button" data-action="reopen" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onReopen(row.id)}>${this.t('improve.reopen')}</button>` : nothing}
       </article>`;
       })}
     </section>`;
