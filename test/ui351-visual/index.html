@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UI351 Improve</title>
+  <link rel="stylesheet" href="/improve.css">
+  <style>
+    body { margin: 0; background: #eef2f6; color: #1f2933; }
+    main { display: flex; flex-direction: column; gap: 1rem; padding: 1rem; max-width: 880px; }
+    h1, h2, p { font-family: Inter, system-ui, sans-serif; }
+    h1 { margin: 0; font-size: 1.05rem; }
+    h2 { margin: 0; padding: .7rem .9rem 0; font-size: .82rem; }
+    .limits { margin: 0; font-size: .78rem; line-height: 1.4; }
+    .scene { background: #fff; border: 1px solid #d5dde6; border-radius: .4rem; }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <h1>Improve · cópia UI351</h1>
+    <p id="limits" class="limits"></p>
+  </main>
+  <script type="module">
+    import { createNewReleaseTranslator, loadNewReleaseMessages } from '/bundle.js';
+
+    const fixture = await (await fetch('/fixture.json')).json();
+    const bundles = await loadNewReleaseMessages(0, document.documentElement.lang || 'pt');
+    const t = createNewReleaseTranslator(bundles);
+    const app = document.getElementById('app');
+    document.getElementById('limits').textContent = fixture.limits.join(' ');
+
+    for (const scene of fixture.scenes) {
+      const section = document.createElement('section');
+      section.className = 'scene';
+      section.dataset.scene = scene.id;
+      const heading = document.createElement('h2');
+      heading.textContent = scene.title;
+      const element = document.createElement('new-release--widgets--improve-102035');
+      element.project = 0;
+      element.moduleName = fixture.artifact.moduleName;
+      element.version = scene.version;
+      element.canEdit = scene.canEdit;
+      element.implementationActive = false;
+      element.writing = false;
+      element.t = t;
+      element.artifact = scene.artifact === null ? null : fixture.artifact;
+      if (scene.frozen) element.frozenDecisions = fixture.historicalNew.frozenDecisions;
+      if (scene.selectedIds) element.selectedIds = scene.selectedIds;
+      if (scene.dismissedIds) element.dismissedIds = scene.dismissedIds;
+      section.append(heading, element);
+      app.append(section);
+    }
+  </script>
+</body>
+</html>

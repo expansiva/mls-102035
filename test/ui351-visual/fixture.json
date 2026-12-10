@@ -1,0 +1,110 @@
+{
+  "kind": "controlled-fixture",
+  "backing": "none",
+  "limits": [
+    "A fixture não é o store nem o disco do produto.",
+    "O harness monta só o custom element Improve e o tradutor real.",
+    "Não há nove abas do shell, banner de erro do shell nem histórico legado do shell.",
+    "O histórico novo usa títulos presentes no artefato controlado. Campos ausentes do legado não são preenchidos."
+  ],
+  "artifact": {
+    "schemaVersion": "1",
+    "moduleName": "compras",
+    "reports": [
+      {
+        "id": "r-gap",
+        "classification": "moduleGap",
+        "evidenceRefs": ["ev-recebimento"],
+        "source": [{ "layer": "l2", "producer": "review", "code": "GAP" }]
+      }
+    ],
+    "suggestions": [
+      {
+        "id": "s-must",
+        "reportIds": ["r-gap"],
+        "priority": "must",
+        "title": "Fechar lacuna de recebimento",
+        "value": "Menos retrabalho no recebimento",
+        "status": "open"
+      },
+      {
+        "id": "s-should",
+        "reportIds": ["r-gap"],
+        "priority": "should",
+        "title": "Adiar conferência duplicada",
+        "value": "Menos fila na conferência",
+        "status": "open"
+      },
+      {
+        "id": "s-could",
+        "reportIds": ["r-gap"],
+        "priority": "could",
+        "title": "Mostrar origem do pedido",
+        "value": "Leitura mais clara da origem",
+        "status": "open"
+      }
+    ],
+    "history": [
+      { "suggestionId": "s-must", "action": "selected" },
+      { "suggestionId": "s-should", "action": "dismissed" },
+      { "suggestionId": "s-should", "action": "reopened" }
+    ]
+  },
+  "historicalNew": {
+    "version": "release:b1",
+    "frozenDecisions": [
+      {
+        "suggestionId": "s-must",
+        "origin": "human",
+        "verdict": "approved",
+        "result": "b1"
+      },
+      {
+        "suggestionId": "s-should",
+        "origin": "automatic",
+        "verdict": "rejected",
+        "result": "b1"
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "current-selected-dismissed",
+      "title": "Corrente · selecionada, dispensada e reaberta",
+      "version": "tobe",
+      "canEdit": true,
+      "selectedIds": ["s-must"],
+      "dismissedIds": ["s-should"]
+    },
+    {
+      "id": "reopened",
+      "title": "Corrente · reaberta",
+      "version": "tobe",
+      "canEdit": true,
+      "selectedIds": [],
+      "dismissedIds": []
+    },
+    {
+      "id": "absent",
+      "title": "Ausente",
+      "version": "tobe",
+      "canEdit": true,
+      "artifact": null
+    },
+    {
+      "id": "readonly",
+      "title": "Somente leitura",
+      "version": "tobe",
+      "canEdit": false,
+      "selectedIds": ["s-must"],
+      "dismissedIds": []
+    },
+    {
+      "id": "historical-new",
+      "title": "Histórico novo · textos capturados",
+      "version": "release:b1",
+      "canEdit": false,
+      "frozen": true
+    }
+  ]
+}
