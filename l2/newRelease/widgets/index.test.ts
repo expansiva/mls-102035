@@ -1277,6 +1277,142 @@ test('Improve decisions use the real store and the current base, and a frozen re
   }
 });
 
+test('Improve reloads the receipt for the current change without sending or using the active revision', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const calls: Array<{ project: number; moduleName: string; changeId: string; requestRevisionId?: string }> = [];
+  const binding = (requestRevisionId: string) => ({
+    ref: { project: 7, moduleName: 'alpha', changeId: 'chg-1', requestRevisionId },
+    baseRevision: 'base',
+    selectedIds: ['sug-1'],
+    origin: 'human' as const,
+    requestHash: 'sha256:' + 'ab'.repeat(32),
+    request: 'keep\n',
+    selection: [],
+  });
+  const taskProgress = {
+    status: 'task' as const,
+    binding: binding('R0'),
+    attempt: { attemptId: 'attempt-1', occurredAt: '2026-12-10T12:00:00.000Z' },
+    task: { attemptId: 'attempt-1', taskId: 'task-r0', threadId: 'thread-1', messageId: 'message-1' },
+  };
+  const open = () => {
+    const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+    index.project = 7;
+    index.moduleName = 'alpha';
+    index.version = 'tobe';
+    index.activeTab = 'improve';
+    index.t = (key: string, values?: Record<string, string>) => values?.taskId ? `${key} ${values.taskId}` : key;
+    index.improveStoreReader = async () => improveArtifact('alpha', 'proposed');
+    index.data = {
+      changeId: 'chg-1', revisionId: 'R1',
+      module: { moduleName: 'alpha' }, diffs: [], errors: [], artifacts: { all: [] },
+    };
+    index.improveRequestFinder = async (scope: { project: number; moduleName: string; changeId: string; requestRevisionId?: string }) => {
+      calls.push(scope);
+      assert.equal(scope.requestRevisionId, undefined);
+      assert.equal(scope.changeId, index.data.changeId);
+      assert.notEqual(scope.changeId, index.data.revisionId);
+      return { status: 'found', candidates: [taskProgress] };
+    };
+    return index;
+  };
+
+  const first = open();
+  await first.refreshImprove();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { project: 7, moduleName: 'alpha', changeId: 'chg-1' });
+  assert.equal(first.improveRequestResume.progress.binding.ref.requestRevisionId, 'R0');
+  assert.equal(first.improveRequestResume.progress.task.taskId, 'task-r0');
+  assert.match(templateText(first.renderTabContent()), /improve\.request\.task task-r0/);
+  assert.doesNotMatch(templateText(first.renderTabContent()), /R1/);
+
+  const reloaded = open();
+  assert.equal(reloaded.improveRequestResume, null);
+  await reloaded.refreshImprove();
+  assert.equal(calls.length, 2);
+  assert.equal(reloaded.improveRequestResume.progress.binding.ref.requestRevisionId, 'R0');
+  assert.equal(reloaded.improveRequestResume.progress.task.taskId, 'task-r0');
+
+  let releaseLate: (value: unknown) => void = () => undefined;
+  reloaded.improveRequestFinder = (scope: { changeId: string }) => new Promise(resolve => {
+    calls.push(scope as never);
+    if (scope.changeId === 'chg-1') releaseLate = resolve;
+    else resolve({ status: 'missing', candidates: [] });
+  });
+  const late = reloaded.refreshImprove();
+  reloaded.data = { ...reloaded.data, changeId: 'chg-2', revisionId: 'R9' };
+  await reloaded.refreshImprove();
+  releaseLate({ status: 'found', candidates: [taskProgress] });
+  await late;
+  assert.equal(reloaded.improveRequestResume.lookup, 'missing');
+  assert.equal(reloaded.improveRequestResume.progress, null);
+  assert.match(templateText(reloaded.renderTabContent()), /improve\.request\.missing/);
+  assert.doesNotMatch(templateText(reloaded.renderTabContent()), /task-r0/);
+
+  reloaded.data = { ...reloaded.data, changeId: 'chg-1', revisionId: 'R1' };
+  reloaded.improveRequestFinder = async () => ({
+    status: 'found',
+    candidates: [{ status: 'attempted', binding: binding('R0'), attempt: taskProgress.attempt }],
+  });
+  await reloaded.refreshImprove();
+  assert.equal(reloaded.improveRequestResume.progress.status, 'attempted');
+  assert.equal(reloaded.improveRequestResume.progress.binding.ref.requestRevisionId, 'R0');
+  assert.match(templateText(reloaded.renderTabContent()), /improve\.request\.uncertain/);
+  assert.doesNotMatch(templateText(reloaded.renderTabContent()), /task-r0/);
+
+  reloaded.improveRequestFinder = async () => ({
+    status: 'ambiguous',
+    candidates: [taskProgress, { ...taskProgress, task: { ...taskProgress.task, taskId: 'task-other' } }],
+  });
+  await reloaded.refreshImprove();
+  assert.equal(reloaded.improveRequestResume.lookup, 'ambiguous');
+  assert.equal(reloaded.improveRequestResume.progress, null);
+  const ambiguous = templateText(reloaded.renderTabContent());
+  assert.match(ambiguous, /improve\.request\.ambiguous/);
+  assert.doesNotMatch(ambiguous, /task-r0/);
+  assert.doesNotMatch(ambiguous, /task-other/);
+
+  reloaded.improveRequestFinder = async () => { throw new Error('receipt store exploded'); };
+  await reloaded.refreshImprove();
+  assert.equal(reloaded.improveRequestResume.lookup, 'error');
+  assert.equal(reloaded.improveRequestResume.progress, null);
+  assert.match(templateText(reloaded.renderTabContent()), /improve\.request\.error/);
+  assert.doesNotMatch(templateText(reloaded.renderTabContent()), /exploded/);
+  assert.doesNotMatch(templateText(reloaded.renderTabContent()), /task-r0/);
+
+  const portuguese = open();
+  portuguese.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'pt-BR'));
+  portuguese.improveRequestFinder = async () => ({ status: 'missing', candidates: [] });
+  await portuguese.refreshImprove();
+  assert.match(templateText(portuguese.renderTabContent()), /Nenhum cálculo foi iniciado para esta mudança/);
+
+  let receiptReads = 0;
+  const historical = open();
+  historical.version = 'release:old';
+  historical.data = {
+    changeId: 'chg-1', revisionId: 'R1',
+    confirmedRound: { changeId: 'chg-1', revisionId: 'round-rev', sourceBaseId: 'b', confirmedAt: '', confirmedBy: '' },
+    module: { moduleName: 'alpha' }, diffs: [], errors: [], artifacts: { all: [] },
+  };
+  historical.improveSnapshotReader = async () => null;
+  historical.improveRequestFinder = async () => { receiptReads += 1; return { status: 'found', candidates: [taskProgress] }; };
+  await historical.refreshImprove();
+  assert.equal(receiptReads, 0);
+  assert.equal(historical.improveRequestResume, null);
+  assert.doesNotMatch(templateText(historical.renderTabContent()), /improve\.request/);
+
+  const broken = open();
+  const callsBeforeFailure = calls.length;
+  broken.improveStoreReader = async () => { throw new Error('artifact unreadable'); };
+  broken.improveRequestFinder = async () => { calls.push({ project: 7, moduleName: 'alpha', changeId: 'chg-1' }); return { status: 'found', candidates: [taskProgress] }; };
+  await broken.refreshImprove();
+  assert.equal(calls.length, callsBeforeFailure);
+  assert.equal(broken.improveRequestResume, null);
+  assert.match(templateText(broken.renderTabContent()), /artifact unreadable/);
+  assert.doesNotMatch(templateText(broken.renderTabContent()), /task-r0/);
+  assert.doesNotMatch(templateText(broken.renderTabContent()), /improve\.request/);
+});
+
 test('review shows its empty state only once', () => {
   const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
   index.activeTab = 'review';

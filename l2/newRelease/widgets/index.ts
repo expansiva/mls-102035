@@ -44,6 +44,7 @@ import {
   type ImproveRevisionOutcome,
 } from '/_102035_/l2/solution/improve/store.js';
 import { improveSelectedIds } from '/_102035_/l2/solution/improve/model.js';
+import { findImproveRequestProgress, type ImproveRequestLookup, type ImproveRequestProgress } from '/_102035_/l2/solution/improve/round.js';
 import { type ImproveArtifact, type ImproveHistoryEntry } from '/_102035_/l2/solution/improve/types.js';
 import { sealL4Revision, readChangeRequest, readActiveL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readL4Implementation } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
@@ -69,6 +70,17 @@ import '/_102035_/l2/newRelease/widgets/rules/rules.js';
 import '/_102035_/l2/newRelease/widgets/workflows/workflows.js';
 import '/_102035_/l2/newRelease/widgets/integration/integration.js';
 import '/_102035_/l2/newRelease/widgets/review/review.js';
+
+type ImproveRequestResumeView = {
+  lookup: 'missing' | 'found' | 'ambiguous' | 'error';
+  progress: ImproveRequestProgress | null;
+};
+
+function improveRequestResumeOf(lookup: ImproveRequestLookup): ImproveRequestResumeView {
+  if (lookup.status === 'found') return { lookup: 'found', progress: lookup.candidates[0] };
+  if (lookup.status === 'ambiguous') return { lookup: 'ambiguous', progress: null };
+  return { lookup: 'missing', progress: null };
+}
 
 function improveDecisionIds(artifact: ImproveArtifact | null): { selectedIds: string[]; dismissedIds: string[] } {
   return {
@@ -106,6 +118,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   @state() private improveHistoryNote: '' | 'absent' | 'legacy' = '';
   /** Legacy photo only. Decisions and outcome as stored; never a synthesized suggestion list. */
   @state() private improveLegacy: { outcome: ImproveRevisionOutcome; decisions: readonly ImproveRevisionDecisionRecord[] } | null = null;
+  @state() private improveRequestResume: ImproveRequestResumeView | null = null;
   @state() private mutationError = '';
   @state() private languagePending = false;
   @state() private requestText = '';
@@ -166,6 +179,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private improveActorReader = (): string => getUserId() || '';
   private improveClock = (): string => new Date().toISOString();
   private improveEntryId = (): string => `dec-${crypto.randomUUID()}`;
+  private improveRequestFinder = findImproveRequestProgress;
   private pendingEdit?: { project: number; moduleName: string; tab: NewReleaseTab; id: string };
 
   createRenderRoot() { return this; }
@@ -320,6 +334,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.improveFrozen = null;
     this.improveHistoryNote = '';
     this.improveLegacy = null;
+    this.improveRequestResume = null;
     this.improveBoundKey = '';
     this.requestText = '';
     this.savedRequest = '';
@@ -427,7 +442,8 @@ export class NewReleaseIndex102035 extends StateLitElement {
     const context = { project: this.project, moduleName: this.moduleName, version: this.version };
     const revisionRef = this.improveRevisionRef();
     const historical = !!historicalReleaseId(context.version);
-    const key = `${context.project}/${context.moduleName}/${context.version}/${revisionRef ?? ''}`;
+    const changeId = historical ? null : (this.data?.changeId ?? null);
+    const key = `${context.project}/${context.moduleName}/${context.version}/${revisionRef ?? ''}/${changeId ?? ''}`;
     if (this.improveBoundKey !== key) {
       this.improveWriteToken += 1;
       this.improveArtifact = null;
@@ -438,6 +454,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveFrozen = historical ? [] : null;
       this.improveHistoryNote = '';
       this.improveLegacy = null;
+      this.improveRequestResume = null;
       this.improveBoundKey = key;
     }
     if (!context.project || !context.moduleName) {
@@ -446,7 +463,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
     }
     this.improveLoading = true;
     const current = () => token === this.improveToken
-      && contextStillCurrent(context, this) && this.improveRevisionRef() === revisionRef;
+      && contextStillCurrent(context, this)
+      && this.improveRevisionRef() === revisionRef
+      && (historical || (this.data?.changeId ?? null) === changeId);
     try {
       if (historical) {
         if (!revisionRef) {
@@ -455,6 +474,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
           this.improveFrozen = [];
           this.improveHistoryNote = 'absent';
           this.improveLegacy = null;
+          this.improveRequestResume = null;
           this.improveReadError = '';
           this.improveLoading = false;
           return;
@@ -477,16 +497,24 @@ export class NewReleaseIndex102035 extends StateLitElement {
           this.improveFrozen = this.frozenFromOutcome(snapshot.outcome, snapshot.decisions);
           this.improveHistoryNote = '';
         }
+        this.improveRequestResume = null;
         this.improveReadError = '';
         this.improveLoading = false;
         return;
       }
       const artifact = await this.improveStoreReader(context.project, context.moduleName);
       if (!current()) return;
-      this.improveArtifact = artifact;
+      const resume = changeId
+        ? await this.readImproveReceipt(Promise.resolve().then(() => this.improveRequestFinder({
+          project: context.project, moduleName: context.moduleName, changeId,
+        })), current)
+        : null;
+      if (!current() || resume === undefined) return;
+      this.improveRequestResume = resume;
       this.improveFrozen = null;
       this.improveHistoryNote = '';
       this.improveLegacy = null;
+      this.improveArtifact = artifact;
       this.improveReadError = '';
       this.improveLoading = false;
     } catch (error) {
@@ -496,10 +524,39 @@ export class NewReleaseIndex102035 extends StateLitElement {
       this.improveFrozen = historical ? [] : null;
       this.improveHistoryNote = '';
       this.improveLegacy = null;
+      this.improveRequestResume = null;
       this.improveReadError = error instanceof Error ? error.message : String(error);
       this.improveLoading = false;
     }
   };
+
+  private async readImproveReceipt(
+    receiptRead: Promise<ImproveRequestLookup> | null,
+    current: () => boolean,
+  ): Promise<ImproveRequestResumeView | null | undefined> {
+    if (!receiptRead) return null;
+    try {
+      const lookup = await receiptRead;
+      if (!current()) return undefined;
+      return improveRequestResumeOf(lookup);
+    } catch (error) {
+      console.error('[newRelease] Improve request receipt could not be read', error);
+      if (!current()) return undefined;
+      return { lookup: 'error', progress: null };
+    }
+  }
+
+  private renderImproveRequestStatus() {
+    const resume = this.improveRequestResume;
+    if (!resume) return nothing;
+    if (resume.lookup === 'missing') return html`<p role="status">${this.t('improve.request.missing')}</p>`;
+    if (resume.lookup === 'ambiguous') return html`<p role="status">${this.t('improve.request.ambiguous')}</p>`;
+    if (resume.lookup === 'error') return html`<p role="alert">${this.t('improve.request.error')}</p>`;
+    const progress = resume.progress;
+    if (!progress || progress.status === 'prepared') return html`<p role="status">${this.t('improve.request.prepared')}</p>`;
+    if (progress.status === 'attempted') return html`<p role="status">${this.t('improve.request.uncertain')}</p>`;
+    return html`<p role="status">${this.t('improve.request.task', { taskId: progress.task.taskId })}</p>`;
+  }
 
   private improveDecisionAllowed(): boolean {
     return this.activeTab === 'improve'
@@ -1557,8 +1614,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
       const selectedIds = live.selectedIds;
       const dismissedIds = live.dismissedIds;
       const frozen = historical ? (this.improveFrozen ?? []) : null;
+      const requestStatus = historical ? nothing : this.renderImproveRequestStatus();
       if (this.improveLoading) return this.renderLoading();
-      if (this.improveReadError) return html`<p role="alert">${this.improveReadError}</p>`;
+      if (this.improveReadError) return html`${requestStatus}<p role="alert">${this.improveReadError}</p>`;
       if (historical && this.improveHistoryNote === 'absent') {
         return html`<p role="status">${this.t('improve.history.absent')}</p>`;
       }
@@ -1582,6 +1640,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
         `;
       }
       return html`
+        ${requestStatus}
         ${this.improveWriteError ? html`<p role="alert">${this.improveWriteError}</p>` : nothing}
         <new-release--widgets--improve-102035
           .project=${this.project}
