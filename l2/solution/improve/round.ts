@@ -55,6 +55,35 @@ export interface ImproveRoundBinding {
   selection: ImproveHistoryEntry[];
 }
 
+/** Local caller mark. Idempotency key is attemptId, never a task or run id. */
+export interface ImproveRequestAttempt {
+  attemptId: string;
+  occurredAt: string;
+}
+
+/** Callback references recorded only after the matching attempt mark exists. */
+export interface ImproveRequestTask {
+  attemptId: string;
+  taskId: string;
+  threadId: string;
+  messageId: string;
+}
+
+export type ImproveRequestProgress =
+  | { status: 'prepared'; binding: ImproveRequestBinding }
+  | { status: 'attempted'; binding: ImproveRequestBinding; attempt: ImproveRequestAttempt }
+  | { status: 'task'; binding: ImproveRequestBinding; attempt: ImproveRequestAttempt; task: ImproveRequestTask };
+
+interface StoredAttempt extends ImproveRequestAttempt {
+  ref: ImproveRequestRef;
+  requestHash: string;
+}
+
+interface StoredTask extends ImproveRequestTask {
+  ref: ImproveRequestRef;
+  requestHash: string;
+}
+
 const SEGMENT = /^[A-Za-z0-9_-]+$/u;
 const LOWER_CAMEL = /^[a-z][A-Za-z0-9]{0,59}$/u;
 const REQUEST_HASH = /^sha256:[a-f0-9]{64}$/u;
@@ -111,6 +140,10 @@ function requestBindingInfo(ref: ImproveRequestRef): Ns5FileInfo {
     shortName: 'binding',
     extension: '.json',
   };
+}
+
+function requestMarkInfo(ref: ImproveRequestRef, shortName: 'attempt' | 'task'): Ns5FileInfo {
+  return { ...requestBindingInfo(ref), shortName };
 }
 
 function roundBindingInfo(ref: ImproveRoundRef): Ns5FileInfo {
@@ -310,6 +343,61 @@ async function persist<T>(info: Ns5FileInfo, binding: T, check: (value: unknown)
   return readback;
 }
 
+async function prepareRequestBinding(ref: ImproveRequestRef, input: BindImproveRequestInput): Promise<ImproveRequestBinding> {
+  const active = await readActiveL4Change(ref.project, ref.moduleName);
+  if (
+    !active
+    || active.changeId !== ref.changeId
+    || active.baseId !== input.baseRevision
+    || active.activeRevisionId !== ref.requestRevisionId
+  ) {
+    throw new Error('improve request active change mismatch');
+  }
+
+  const sealed = await readSealedL4Candidate(
+    ref.project,
+    ref.moduleName,
+    ref.changeId,
+    ref.requestRevisionId,
+  );
+  if (!sealed?.manifest?.baseId || sealed.manifest.baseId !== input.baseRevision) {
+    throw new Error('improve request seal missing base');
+  }
+  const requestHash = sealed.manifest.requestHash;
+  if (!requestHash || !REQUEST_HASH.test(requestHash)) {
+    throw new Error('improve request seal missing request hash');
+  }
+
+  const artifact = await readImproveStore(ref.project, ref.moduleName);
+  const currentBaseRevision = await readCurrentL4ReleaseId(ref.project, ref.moduleName);
+  const result = buildImproveRequest({
+    moduleName: ref.moduleName,
+    artifact,
+    expectedBaseRevision: input.baseRevision,
+    currentBaseRevision,
+    selectedIds: input.selectedIds,
+  });
+  if (!result.ok || result.request == null || result.request !== sealed.request) {
+    throw new Error('improve request mismatch');
+  }
+
+  const selection = result.selectedIds.map(id => lastSelected(artifact.history, id));
+  return {
+    ref: {
+      project: ref.project,
+      moduleName: ref.moduleName,
+      changeId: ref.changeId,
+      requestRevisionId: ref.requestRevisionId,
+    },
+    baseRevision: input.baseRevision,
+    selectedIds: [...result.selectedIds],
+    origin: input.origin,
+    requestHash,
+    request: sealed.request,
+    selection,
+  };
+}
+
 /** Receipt of the exact request sealed by saveChangeRequest, before any run. */
 export async function bindImproveRequest(
   ref: ImproveRequestRef,
@@ -325,58 +413,7 @@ export async function bindImproveRequest(
       return existing;
     }
 
-    const active = await readActiveL4Change(ref.project, ref.moduleName);
-    if (
-      !active
-      || active.changeId !== ref.changeId
-      || active.baseId !== input.baseRevision
-      || active.activeRevisionId !== ref.requestRevisionId
-    ) {
-      throw new Error('improve request active change mismatch');
-    }
-
-    const sealed = await readSealedL4Candidate(
-      ref.project,
-      ref.moduleName,
-      ref.changeId,
-      ref.requestRevisionId,
-    );
-    if (!sealed?.manifest?.baseId || sealed.manifest.baseId !== input.baseRevision) {
-      throw new Error('improve request seal missing base');
-    }
-    const requestHash = sealed.manifest.requestHash;
-    if (!requestHash || !REQUEST_HASH.test(requestHash)) {
-      throw new Error('improve request seal missing request hash');
-    }
-
-    const artifact = await readImproveStore(ref.project, ref.moduleName);
-    const currentBaseRevision = await readCurrentL4ReleaseId(ref.project, ref.moduleName);
-    const result = buildImproveRequest({
-      moduleName: ref.moduleName,
-      artifact,
-      expectedBaseRevision: input.baseRevision,
-      currentBaseRevision,
-      selectedIds: input.selectedIds,
-    });
-    if (!result.ok || result.request == null || result.request !== sealed.request) {
-      throw new Error('improve request mismatch');
-    }
-
-    const selection = result.selectedIds.map(id => lastSelected(artifact.history, id));
-    const binding: ImproveRequestBinding = {
-      ref: {
-        project: ref.project,
-        moduleName: ref.moduleName,
-        changeId: ref.changeId,
-        requestRevisionId: ref.requestRevisionId,
-      },
-      baseRevision: input.baseRevision,
-      selectedIds: [...result.selectedIds],
-      origin: input.origin,
-      requestHash,
-      request: sealed.request,
-      selection,
-    };
+    const binding = await prepareRequestBinding(ref, input);
     return persist(info, binding, value => assertRequestBinding(value, ref));
   });
 }
@@ -460,5 +497,181 @@ export async function bindImproveRound(
       selection: initial.selection.map(copyEntry),
     };
     return persist(info, binding, value => assertRoundBinding(value, ref));
+  });
+}
+
+function copyRequestRef(ref: ImproveRequestRef): ImproveRequestRef {
+  return {
+    project: ref.project,
+    moduleName: ref.moduleName,
+    changeId: ref.changeId,
+    requestRevisionId: ref.requestRevisionId,
+  };
+}
+
+function assertSameRequestScope(stored: Record<string, unknown>, ref: ImproveRequestRef, label: string): void {
+  if (
+    stored.project !== ref.project
+    || stored.moduleName !== ref.moduleName
+    || stored.changeId !== ref.changeId
+    || stored.requestRevisionId !== ref.requestRevisionId
+  ) {
+    throw new Error(`improve request ${label} scope mismatch`);
+  }
+}
+
+function assertStoredAttempt(value: unknown, ref: ImproveRequestRef, requestHash: string): StoredAttempt {
+  if (!isRecord(value) || !isRecord(value.ref)) throw new Error('invalid improve request attempt');
+  assertSameRequestScope(value.ref, ref, 'attempt');
+  if (typeof value.requestHash !== 'string' || value.requestHash !== requestHash || !REQUEST_HASH.test(value.requestHash)) {
+    throw new Error('invalid improve request attempt');
+  }
+  if (!nonBlank(value.attemptId) || !nonBlank(value.occurredAt)) throw new Error('invalid improve request attempt');
+  return {
+    ref: copyRequestRef(ref),
+    requestHash,
+    attemptId: value.attemptId,
+    occurredAt: value.occurredAt,
+  };
+}
+
+function assertStoredTask(value: unknown, ref: ImproveRequestRef, requestHash: string, attemptId: string): StoredTask {
+  if (!isRecord(value) || !isRecord(value.ref)) throw new Error('invalid improve request task');
+  assertSameRequestScope(value.ref, ref, 'task');
+  if (typeof value.requestHash !== 'string' || value.requestHash !== requestHash || !REQUEST_HASH.test(value.requestHash)) {
+    throw new Error('invalid improve request task');
+  }
+  if (!nonBlank(value.attemptId) || value.attemptId !== attemptId
+    || !nonBlank(value.taskId) || !nonBlank(value.threadId) || !nonBlank(value.messageId)) {
+    throw new Error('invalid improve request task');
+  }
+  return {
+    ref: copyRequestRef(ref),
+    requestHash,
+    attemptId: value.attemptId,
+    taskId: value.taskId,
+    threadId: value.threadId,
+    messageId: value.messageId,
+  };
+}
+
+function attemptOf(stored: StoredAttempt): ImproveRequestAttempt {
+  return { attemptId: stored.attemptId, occurredAt: stored.occurredAt };
+}
+
+function taskOf(stored: StoredTask): ImproveRequestTask {
+  return {
+    attemptId: stored.attemptId,
+    taskId: stored.taskId,
+    threadId: stored.threadId,
+    messageId: stored.messageId,
+  };
+}
+
+function assertAttemptInput(input: { attemptId: string; occurredAt: string } | undefined): void {
+  if (!input || !nonBlank(input.attemptId) || !nonBlank(input.occurredAt)) {
+    throw new Error('invalid improve request attempt');
+  }
+}
+
+function assertTaskInput(input: ImproveRequestTask | undefined): void {
+  if (!input || !nonBlank(input.attemptId) || !nonBlank(input.taskId) || !nonBlank(input.threadId) || !nonBlank(input.messageId)) {
+    throw new Error('invalid improve request task');
+  }
+}
+
+/** Null only when the initial receipt folder has no binding. A stray attempt or task throws. */
+export async function readImproveRequestProgress(ref: ImproveRequestRef): Promise<ImproveRequestProgress | null> {
+  const bindingInfo = requestBindingInfo(ref);
+  const attemptInfo = requestMarkInfo(ref, 'attempt');
+  const taskInfo = requestMarkInfo(ref, 'task');
+  const taskPresent = fileExists(taskInfo);
+  const attemptPresent = fileExists(attemptInfo);
+  const bindingPresent = fileExists(bindingInfo);
+  if (!bindingPresent) {
+    if (attemptPresent || taskPresent) throw new Error('improve request attempt without binding');
+    return null;
+  }
+  const binding = await readImproveRequestBinding(ref);
+  if (!binding) throw new Error('improve request binding missing');
+  if (!attemptPresent) {
+    if (taskPresent) throw new Error('improve request task without attempt');
+    return { status: 'prepared', binding };
+  }
+  const attempt = attemptOf(assertStoredAttempt(await readJson<unknown>(attemptInfo), ref, binding.requestHash));
+  if (!taskPresent) return { status: 'attempted', binding, attempt };
+  const task = taskOf(assertStoredTask(await readJson<unknown>(taskInfo), ref, binding.requestHash, attempt.attemptId));
+  return { status: 'task', binding, attempt, task };
+}
+
+/**
+ * First durable mark for one local attempt. claimed is true only on the first write.
+ * A later call with the same attemptId and occurredAt returns the current progress and claimed false,
+ * including when a task is already known. attempted means the send outcome is still unknown.
+ */
+export async function claimImproveRequestAttempt(
+  ref: ImproveRequestRef,
+  input: { attemptId: string; occurredAt: string },
+): Promise<{ claimed: boolean; progress: ImproveRequestProgress }> {
+  assertAttemptInput(input);
+  const attemptInfo = requestMarkInfo(ref, 'attempt');
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const progress = await readImproveRequestProgress(ref);
+    if (!progress) throw new Error('improve request binding missing');
+    if (progress.status === 'prepared') {
+      const current = await prepareRequestBinding(ref, progress.binding);
+      if (current.requestHash !== progress.binding.requestHash || current.request !== progress.binding.request) {
+        throw new Error('improve request seal mismatch before attempt');
+      }
+      const stored: StoredAttempt = {
+        ref: copyRequestRef(ref),
+        requestHash: progress.binding.requestHash,
+        attemptId: input.attemptId,
+        occurredAt: input.occurredAt,
+      };
+      const written = await persist(attemptInfo, stored, value => assertStoredAttempt(value, ref, progress.binding.requestHash));
+      return {
+        claimed: true,
+        progress: { status: 'attempted', binding: progress.binding, attempt: attemptOf(written) },
+      };
+    }
+    if (progress.attempt.attemptId !== input.attemptId || progress.attempt.occurredAt !== input.occurredAt) {
+      throw new Error('improve request attempt conflict');
+    }
+    return { claimed: false, progress };
+  });
+}
+
+/** Attach callback ids to the exact claimed attempt. The same set is returned without rewriting. */
+export async function recordImproveRequestTask(
+  ref: ImproveRequestRef,
+  input: ImproveRequestTask,
+): Promise<ImproveRequestTask> {
+  assertTaskInput(input);
+  const taskInfo = requestMarkInfo(ref, 'task');
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const progress = await readImproveRequestProgress(ref);
+    if (!progress || progress.status === 'prepared') throw new Error('improve request attempt missing');
+    if (progress.attempt.attemptId !== input.attemptId) throw new Error('improve request task conflict');
+    const next: ImproveRequestTask = {
+      attemptId: input.attemptId,
+      taskId: input.taskId,
+      threadId: input.threadId,
+      messageId: input.messageId,
+    };
+    if (progress.status === 'task') {
+      const current = progress.task;
+      if (current.taskId !== next.taskId || current.threadId !== next.threadId || current.messageId !== next.messageId) {
+        throw new Error('improve request task conflict');
+      }
+      return current;
+    }
+    const stored: StoredTask = {
+      ref: copyRequestRef(ref),
+      requestHash: progress.binding.requestHash,
+      ...next,
+    };
+    const written = await persist(taskInfo, stored, value => assertStoredTask(value, ref, progress.binding.requestHash, progress.attempt.attemptId));
+    return taskOf(written);
   });
 }

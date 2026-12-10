@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, sealL4Revision, deactivateL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindImproveRequest, bindImproveRound, readImproveRequestBinding, readImproveRoundBinding } from '/_102035_/l2/solution/improve/round.js';
+import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, readImproveRequestBinding, readImproveRequestProgress, readImproveRoundBinding, recordImproveRequestTask } from '/_102035_/l2/solution/improve/round.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -155,6 +155,9 @@ test('binding uses the exact effective decision and survives deactivation', asyn
     const before = host.writes();
     assert.deepEqual(await readImproveRequestBinding(requestRef), receipt);
     assert.deepEqual(await bindImproveRequest(requestRef, options), receipt);
+    await assert.rejects(() => claimImproveRequestAttempt(requestRef, {
+      attemptId: 'stale', occurredAt: '2026-12-10T12:07:00.000Z',
+    }), /active change mismatch/);
     assert.deepEqual(await readImproveRoundBinding(ref), bound);
     assert.deepEqual(await bindImproveRound(ref, options), bound);
     await assert.rejects(() => bindImproveRound(ref, { ...options, origin: 'automatic' }));
@@ -165,6 +168,102 @@ test('binding uses the exact effective decision and survives deactivation', asyn
     host.contents.set(key, JSON.stringify(invalid));
     await assert.rejects(() => readImproveRoundBinding(ref), /selection/);
     assert.equal(host.writes(), before);
+  } finally { host.restore(); }
+});
+
+test('request attempt and task marks follow the sealed receipt after the active change is gone', async () => {
+  const host = installStorFixture();
+  try {
+    for (const { path, source } of host.sources) host.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+    const prepared = await prepareL4Change(project, moduleName);
+    const baseRevision = prepared.release.baseId;
+    const { artifact } = await writeImproveContribution(project, moduleName, [{
+      moduleName, requirement: 'r', target: 'field.x', cause: 'definition.omits.x',
+      source: { producer: 'plannerL2', layer: 'L2', code: 'test', authorId: 'planner', evidenceRefs: ['evidence:x'] },
+      baseRevision, seenAt: '2026-12-10T12:01:00.000Z', title: 'Gap X', motivation: 'fixture proof',
+      proposedChange: 'Add X', priority: 'must', classification: 'moduleGap', verificationStatus: 'verified',
+    }]);
+    const suggestionId = artifact.suggestions[0].id;
+    const chosen = {
+      id: 'last', suggestionId, action: 'selected' as const, revisionRef: baseRevision, baseRevision,
+      origin: 'human' as const, actorId: 'bob', occurredAt: '2026-12-10T12:04:00.000Z',
+    };
+    await writeImproveDecision(project, moduleName, chosen);
+    const callerText = '- Add X\n';
+    const sealed = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, callerText);
+    const requestRef = { project, moduleName, changeId: sealed.changeId, requestRevisionId: sealed.revisionId };
+    const options = { baseRevision, selectedIds: [suggestionId], origin: 'human' as const };
+    assert.equal(await readImproveRequestProgress(requestRef), null);
+    const receipt = await bindImproveRequest(requestRef, options);
+    const preparedProgress = await readImproveRequestProgress(requestRef);
+    assert.equal(preparedProgress?.status, 'prepared');
+    if (preparedProgress?.status !== 'prepared') return;
+    assert.deepEqual(preparedProgress.binding, receipt);
+
+    await assert.rejects(() => recordImproveRequestTask(requestRef, {
+      attemptId: 'mark-1', taskId: 'task-1', threadId: 'thread-1', messageId: 'message-1',
+    }), /attempt missing/);
+    await assert.rejects(() => claimImproveRequestAttempt(requestRef, { attemptId: '', occurredAt: '2026-12-10T12:07:00.000Z' }), /attempt/);
+
+    const mark = { attemptId: 'mark-1', occurredAt: '2026-12-10T12:07:00.000Z' };
+    const [first, second] = await Promise.all([
+      claimImproveRequestAttempt(requestRef, mark),
+      claimImproveRequestAttempt(requestRef, mark),
+    ]);
+    const claims = [first, second].sort((left, right) => Number(right.claimed) - Number(left.claimed));
+    assert.deepEqual(claims.map(item => item.claimed), [true, false]);
+    assert.equal(claims[0].progress.status, 'attempted');
+    assert.equal(claims[1].progress.status, 'attempted');
+    if (claims[0].progress.status !== 'attempted' || claims[1].progress.status !== 'attempted') return;
+    assert.deepEqual(claims[0].progress.attempt, mark);
+    assert.deepEqual(claims[1].progress.attempt, mark);
+    assert.deepEqual(claims[0].progress.binding, receipt);
+    const attemptKey = `${project}:4:${moduleName}/pipeline/improve/requests/${requestRef.changeId}/${requestRef.requestRevisionId}:attempt.json`;
+    const attemptBytes = host.contents.get(attemptKey);
+    await deactivateL4Change(project, moduleName);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    assert.equal((await readImproveRequestProgress(requestRef))?.status, 'attempted');
+    const writesAfterClaim = host.writes();
+    const retry = await claimImproveRequestAttempt(requestRef, mark);
+    assert.equal(retry.claimed, false);
+    assert.equal(retry.progress.status, 'attempted');
+    assert.equal(host.writes(), writesAfterClaim);
+    await assert.rejects(() => claimImproveRequestAttempt(requestRef, { ...mark, attemptId: 'mark-2' }), /conflict/);
+    await assert.rejects(() => claimImproveRequestAttempt(requestRef, { ...mark, occurredAt: '2026-12-10T12:08:00.000Z' }), /conflict/);
+    assert.equal(host.contents.get(attemptKey), attemptBytes);
+    assert.equal(host.writes(), writesAfterClaim);
+
+    const callback = { attemptId: 'mark-1', taskId: 'task-1', threadId: 'thread-1', messageId: 'message-1' };
+    const recorded = await recordImproveRequestTask(requestRef, callback);
+    assert.deepEqual(recorded, callback);
+    const taskKey = `${project}:4:${moduleName}/pipeline/improve/requests/${requestRef.changeId}/${requestRef.requestRevisionId}:task.json`;
+    const taskBytes = host.contents.get(taskKey);
+    const writesAfterTask = host.writes();
+    assert.deepEqual(await recordImproveRequestTask(requestRef, { ...callback }), callback);
+    assert.equal(host.writes(), writesAfterTask);
+    assert.equal(host.contents.get(taskKey), taskBytes);
+    const known = await claimImproveRequestAttempt(requestRef, mark);
+    assert.equal(known.claimed, false);
+    assert.equal(known.progress.status, 'task');
+    if (known.progress.status !== 'task') return;
+    assert.deepEqual(known.progress.task, callback);
+    assert.deepEqual(await readImproveRequestProgress(requestRef), known.progress);
+    await assert.rejects(() => recordImproveRequestTask(requestRef, { ...callback, taskId: 'task-2' }), /conflict/);
+    await assert.rejects(() => recordImproveRequestTask(requestRef, { ...callback, threadId: 'thread-2' }), /conflict/);
+    await assert.rejects(() => recordImproveRequestTask(requestRef, { ...callback, messageId: 'message-2' }), /conflict/);
+    await assert.rejects(() => recordImproveRequestTask(requestRef, { ...callback, attemptId: 'mark-2' }), /conflict/);
+    await assert.rejects(() => recordImproveRequestTask(requestRef, { ...callback, taskId: ' ' }), /task/);
+    assert.equal(host.contents.get(taskKey), taskBytes);
+    assert.equal(host.contents.get(attemptKey), attemptBytes);
+    const storedAttempt = JSON.parse(attemptBytes!);
+    host.contents.set(attemptKey, JSON.stringify({ ...storedAttempt, ref: { ...storedAttempt.ref, changeId: 'other-change' } }));
+    await assert.rejects(() => readImproveRequestProgress(requestRef), /scope/);
+    host.contents.set(attemptKey, attemptBytes!);
+    const storedTask = JSON.parse(taskBytes!);
+    host.contents.set(taskKey, JSON.stringify({ ...storedTask, requestHash: `sha256:${'ab'.repeat(32)}` }));
+    await assert.rejects(() => readImproveRequestProgress(requestRef), /task/);
+    host.contents.set(taskKey, taskBytes!);
+    assert.equal((await readImproveRequestProgress(requestRef))?.status, 'task');
   } finally { host.restore(); }
 });
 
