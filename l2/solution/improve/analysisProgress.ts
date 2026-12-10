@@ -125,3 +125,61 @@ export async function reserveNs5ImproveAnalysis(
     return { claimed: true, claim: stored };
   });
 }
+
+export interface ImproveAnalysisTaskRef {
+  taskPk: string;
+  messageId: string;
+}
+
+function analysisTaskRecord(claim: ImproveAnalysisClaim, task: ImproveAnalysisTaskRef): ImproveAnalysisTaskRef {
+  const taskPk = canonicalStamp(task?.taskPk, false);
+  const messageId = canonicalStamp(task?.messageId, false);
+  const [thread, order, ...extra] = messageId?.split('/') ?? [];
+  if (!taskPk || !messageId || thread !== claim.reservation.threadId
+      || !canonicalStamp(order, true) || extra.length) {
+    throw new Error('[improve] NS5 analysis task identity is invalid');
+  }
+  return { taskPk, messageId };
+}
+
+export async function readNs5ImproveAnalysisTask(ref: Ns5ImproveCreationRef): Promise<ImproveAnalysisTaskRef | null> {
+  const info = { ...await analysisClaimInfo(ref), shortName: 'task' };
+  if (!fileExists(info)) return null;
+  const [claim, marker] = await Promise.all([
+    readNs5ImproveAnalysisClaim(ref),
+    readJson<{ schemaVersion: number; creation: Ns5ImproveCreationRef; analysisReservationId: string; task: ImproveAnalysisTaskRef }>(info),
+  ]);
+  if (!claim || marker?.schemaVersion !== 1 || marker.creation?.project !== ref.project
+      || marker.creation.moduleName !== ref.moduleName || marker.creation.ns5TaskPk !== ref.ns5TaskPk
+      || marker.analysisReservationId !== claim.reservation.analysisReservationId) {
+    throw new Error('[improve] NS5 analysis task receipt conflicts with its claim');
+  }
+  return analysisTaskRecord(claim, marker.task);
+}
+
+export async function bindNs5ImproveAnalysisTask(
+  ref: Ns5ImproveCreationRef, claimedReservationId: string, observed: { PK?: string; messageid_created?: string },
+): Promise<ImproveAnalysisTaskRef> {
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const claim = await readNs5ImproveAnalysisClaim(ref);
+    if (!claim || claim.reservation.analysisReservationId !== claimedReservationId) {
+      throw new Error('[improve] NS5 analysis task requires its original reservation');
+    }
+    if (!observed?.PK || !observed.messageid_created) throw new Error('[improve] missing NS5 analysis task identity');
+    const task = analysisTaskRecord(claim, { taskPk: observed.PK, messageId: observed.messageid_created });
+    const prior = await readNs5ImproveAnalysisTask(ref);
+    if (prior) {
+      if (prior.taskPk !== task.taskPk || prior.messageId !== task.messageId) {
+        throw new Error('[improve] NS5 analysis task receipt conflicts');
+      }
+      return prior;
+    }
+    const info = { ...await analysisClaimInfo(ref), shortName: 'task' };
+    await writeJson(info, { schemaVersion: 1, creation: claim.creation, analysisReservationId: claimedReservationId, task });
+    const stored = await readNs5ImproveAnalysisTask(ref);
+    if (stored?.taskPk !== task.taskPk || stored?.messageId !== task.messageId) {
+      throw new Error('[improve] NS5 analysis task write could not be verified');
+    }
+    return stored;
+  });
+}

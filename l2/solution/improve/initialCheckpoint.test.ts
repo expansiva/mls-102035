@@ -7,7 +7,7 @@ import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
 import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
-import { readNs5ImproveAnalysisClaim, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
+import { bindNs5ImproveAnalysisTask, readNs5ImproveAnalysisClaim, readNs5ImproveAnalysisTask, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
 import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady, recordNs5ImproveReadyFromTask } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 
 const project = 102035;
@@ -245,5 +245,31 @@ test('NS5 analysis reservation claims once against the ready inputs and keeps th
       /command is incompatible/,
     );
     assert.equal(host.writes(), writes);
+  } finally { host.restore(); }
+});
+
+test('NS5 analysis binds the real task once and recovers it without any write', async () => {
+  const host = installFixture();
+  try {
+    await recordReadyForClaim(host);
+    const inputs = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
+    const id = crypto.randomUUID();
+    const reservation = analysisReservation(inputs, id);
+    await reserveNs5ImproveAnalysis(ref, inputs, reservation);
+    assert.equal(await readNs5ImproveAnalysisTask(ref), null);
+    const observed = { PK: 'task/#20261210123000.1001', messageid_created: reservation.threadId + '/20261210123000.1000' };
+    await assert.rejects(() => bindNs5ImproveAnalysisTask(ref, crypto.randomUUID(), observed), /original reservation/);
+    const before = host.writes();
+    const expected = { taskPk: observed.PK, messageId: observed.messageid_created };
+    const results = await Promise.all([
+      bindNs5ImproveAnalysisTask(ref, id, observed), bindNs5ImproveAnalysisTask(ref, id, observed),
+    ]);
+    assert.deepEqual(results, [expected, expected]);
+    // The first file seeds storage, then writeJson sets its content. The replay makes no storage calls.
+    assert.equal(host.writes(), before + 2);
+    assert.deepEqual(await readNs5ImproveAnalysisTask({ ...ref }), expected);
+    await assert.rejects(() => bindNs5ImproveAnalysisTask(ref, id, { ...observed, PK: 'other' }), /receipt conflicts/);
+    await assert.rejects(() => bindNs5ImproveAnalysisTask(ref, id, { ...observed, messageid_created: 'other/message' }), /identity is invalid/);
+    assert.equal(host.writes(), before + 2);
   } finally { host.restore(); }
 });
