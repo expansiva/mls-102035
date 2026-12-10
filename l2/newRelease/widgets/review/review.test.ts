@@ -1836,3 +1836,89 @@ test('s5bind ignores a late gate response from another module', async () => {
     assert.equal(review.initialHowGate, 'unknown');
   });
 });
+
+test('s5compose calculated NS5 Apply accepts the promoted output without preparing or reviewing', async () => {
+  const { createCalculatedNs5ImproveFixture } = require('../../../solution/testing/ns5ImproveFixture.ts') as typeof import('../../../solution/testing/ns5ImproveFixture.ts');
+  const { readInitialImproveHowGate } = require('../../../solution/improve/initialHow.ts') as typeof import('../../../solution/improve/initialHow.ts');
+  const { recordNs5ImproveAutomaticVerdict } = require('../../../solution/improve/round.ts') as typeof import('../../../solution/improve/round.ts');
+  const { finishInitialImproveDelivery } = require('../../../solution/improve/initialDelivery.ts') as typeof import('../../../solution/improve/initialDelivery.ts');
+  const { writeSourceText } = require('../../../solution/fs.ts') as typeof import('../../../solution/fs.ts');
+  const { INITIAL_PLAN_PATHS, readInitialImplementationPlan, readL4Implementation } = require('../../../solution/candidate/moduleImplementation.ts') as typeof import('../../../solution/candidate/moduleImplementation.ts');
+  const fixture = await createCalculatedNs5ImproveFixture();
+  const previousDispatch = window.dispatchEvent;
+  window.dispatchEvent = () => true;
+  try {
+    const { project, moduleName, creationRef, roundRef, outputRevisionId } = fixture;
+    await assert.rejects(readInitialImproveHowGate(project, moduleName), /l4\.initial_improve_/);
+    await recordNs5ImproveAutomaticVerdict(creationRef, roundRef);
+    assert.deepEqual(await finishInitialImproveDelivery(roundRef, true), { status: 'evolved', revisionId: outputRevisionId });
+    assert.deepEqual(await readInitialImproveHowGate(project, moduleName), { status: 'evolved', roundRef, revisionId: outputRevisionId });
+
+    const planFile = (path: string) => {
+      const slash = path.lastIndexOf('/');
+      return { project, level: 4 as const, folder: `${moduleName}/${path.slice(0, slash)}`, shortName: path.slice(slash + 1, -5), extension: '.json' };
+    };
+    for (const path of INITIAL_PLAN_PATHS) await writeSourceText(planFile(path), JSON.stringify({ moduleName }));
+    for (const side of ['l1', 'l2'] as const) {
+      await writeSourceText(
+        { project, level: 4, folder: `${moduleName}/pool/${side}`, shortName: 'pipeline', extension: '.json' },
+        JSON.stringify({ moduleName, status: 'complete', thread: 'thread-1' }),
+      );
+    }
+    const stor = (globalThis as { mls: { stor: { files: Record<string, { level?: number } | undefined> } } }).mls.stor;
+    assert.equal(Object.values(stor.files).some(file => file?.level === 1 || file?.level === 2), false);
+    const plan = await readInitialImplementationPlan(project, moduleName);
+    assert.equal(plan.project, project);
+    assert.equal(plan.moduleName, moduleName);
+    assert.deepEqual(Object.keys(plan.hashes).sort(), [...INITIAL_PLAN_PATHS].sort());
+    for (const path of INITIAL_PLAN_PATHS) assert.match(plan.hashes[path], /^sha256:[0-9a-f]{64}$/u);
+    assert.match(plan.pipelines.l1, /^sha256:[0-9a-f]{64}$/u);
+    assert.match(plan.pipelines.l2, /^sha256:[0-9a-f]{64}$/u);
+    assert.match(plan.l4Hashes['module.defs.ts'], /^sha256:[0-9a-f]{64}$/u);
+
+    const data = { pipeline: { status: 'complete' }, validation: { ok: true }, diffs: [], changeId: roundRef.changeId, revisionId: outputRevisionId };
+    const review = widget();
+    review.project = project;
+    review.moduleName = moduleName;
+    review.data = data;
+    Object.defineProperty(review, 'isConnected', { value: true });
+    await review.load();
+    assert.equal(review.initialHowGate, 'evolved');
+    assert.equal(review.initialPlan?.project, project);
+    assert.equal(review.initialPlan?.moduleName, moduleName);
+    let prepareCalls = 0;
+    let sealCalls = 0;
+    let reviewCalls = 0;
+    review.initialApply = async (input: Parameters<typeof applyInitialReview>[0], dependencies: InitialReviewDependencies = {}) => applyInitialReview(input, {
+      ...dependencies,
+      prepare: async () => { prepareCalls += 1; throw new Error('prepare called'); },
+      seal: async () => { sealCalls += 1; throw new Error('seal called'); },
+      review: async () => { reviewCalls += 1; throw new Error('review called'); },
+    });
+    const action = review.actionPresentation(review.view(), review.isCurrentLoad());
+    assert.equal(action.kind, 'continue');
+    assert.equal(action.disabled, false);
+    await review.runReviewPrimaryAction();
+    assert.equal(review.actionError, '');
+    assert.equal(review.implementation?.revisionId, outputRevisionId);
+    assert.equal((await readL4Implementation(project, moduleName))?.revisionId, outputRevisionId);
+    assert.equal(prepareCalls, 0);
+    assert.equal(sealCalls, 0);
+    assert.equal(reviewCalls, 0);
+
+    const again = widget();
+    again.project = project;
+    again.moduleName = moduleName;
+    again.data = data;
+    Object.defineProperty(again, 'isConnected', { value: true });
+    const writesAfterAccept = fixture.writes();
+    await again.load();
+    assert.equal(again.initialHowGate, 'evolved');
+    assert.equal(again.implementation?.revisionId, outputRevisionId);
+    assert.equal((await readL4Implementation(project, moduleName))?.revisionId, outputRevisionId);
+    assert.equal(fixture.writes(), writesAfterAccept);
+  } finally {
+    window.dispatchEvent = previousDispatch;
+    fixture.restore();
+  }
+});
