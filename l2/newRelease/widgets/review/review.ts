@@ -2181,11 +2181,11 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   private renderImproveLot() {
     if (!this.improveLot && !this.improveLotError) return nothing;
-    return html`<section aria-label=${this.t('review.improveLot.title')}>
+    return html`<section class="nr-review__improve-lot" aria-label=${this.t('review.improveLot.title')}>
       <h4>${this.t('review.improveLot.title')}</h4>
       ${this.improveLotError ? html`<p role="alert">${this.t(this.improveLotError)}</p>` : nothing}
       ${this.improveVerdictKey ? html`<p>${this.t(this.improveVerdictKey)}</p>` : nothing}
-      ${this.improveLot ? html`<p>${this.t('review.improveLot.ids')}</p><ul>${this.improveLot.map(id => html`<li>${id}</li>`)}</ul><p>${this.t('review.improveLot.sealedRequest')}</p><pre aria-readonly="true" style="white-space:pre-wrap">${this.improveSealedRequest}</pre>` : nothing}
+      ${this.improveLot ? html`<h5 class="nr-review__sealed-title">${this.t('review.improveLot.sealedRequest')}</h5><pre class="nr-review__sealed-request" aria-readonly="true">${this.improveSealedRequest}</pre><details class="nr-review__lot-ids"><summary>${this.t('review.improveLot.ids')}</summary><ul>${this.improveLot.map(id => html`<li>${id}</li>`)}</ul></details>` : nothing}
       ${this.improveRejectShown() ? html`<button type="button"
         ?disabled=${this.actionBusy}
         aria-disabled=${this.actionBusy ? 'true' : 'false'}

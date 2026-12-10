@@ -452,6 +452,20 @@ new-release--widgets--review-102035 {
     .nr-review__pool { margin-inline: .85rem; }
   }
 
+  .nr-review__improve-lot { min-width: 0; max-width: 100%; }
+  .nr-review__sealed-title { margin: .7rem 0 .3rem; font-size: .95rem; font-weight: 650; color: var(--text-strong, #f0f4fc); }
+  .nr-review__sealed-request {
+    margin: 0;
+    max-width: 100%;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .nr-review__lot-ids { margin-top: .7rem; min-width: 0; max-width: 100%; }
+  .nr-review__lot-ids > summary { cursor: pointer; color: var(--text-muted, #92a0b8); font-size: .78rem; }
+  .nr-review__lot-ids ul, .nr-review__lot-ids li { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+
   @media (prefers-reduced-motion: reduce) {
     .nr-review *,
     .nr-review *::before,
