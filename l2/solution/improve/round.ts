@@ -995,3 +995,397 @@ export async function recordImproveRoundCalculated(
     return persist(info, receipt, value => assertCalculation(value, ref));
   });
 }
+
+const STOP_RESULTS = ['failed', 'skipped'] as const;
+export type ImproveRoundStopResult = (typeof STOP_RESULTS)[number];
+
+export interface ImproveRoundVerdictInput {
+  outputRevisionId: string;
+  resultId: string;
+  decisionId: string;
+  occurredAt: string;
+  actorId: string;
+  origin: ImproveDecisionOrigin;
+  approvedIds: readonly string[];
+  rejectedIds: readonly string[];
+}
+
+export interface ImproveRoundVerdict {
+  ref: ImproveRoundRef;
+  baseRevision: string;
+  requestHash: string;
+  outputRevisionId: string;
+  resultId: string;
+  decisionId: string;
+  occurredAt: string;
+  actorId: string;
+  origin: ImproveDecisionOrigin;
+  approvedIds: string[];
+  rejectedIds: string[];
+}
+
+export interface ImproveRoundStopInput {
+  attempt: number;
+  receiptId: string;
+  occurredAt: string;
+  origin: ImproveDecisionOrigin;
+  result: ImproveRoundStopResult;
+}
+
+export interface ImproveRoundStop {
+  ref: ImproveRoundRef;
+  baseRevision: string;
+  requestHash: string;
+  attempt: number;
+  receiptId: string;
+  occurredAt: string;
+  origin: ImproveDecisionOrigin;
+  result: ImproveRoundStopResult;
+}
+
+/** Binding is required. Calculation, verdict and stops are absent until their own files exist. */
+export interface ImproveRound {
+  binding: ImproveRoundBinding;
+  calculation: ImproveRoundCalculation | null;
+  verdict: ImproveRoundVerdict | null;
+  stops: ImproveRoundStop[];
+}
+
+const STOP_SHORT = /^stop-([1-9][0-9]{0,8})$/u;
+const ROUND_MARKS = new Set(['binding', 'calculation', 'verdict']);
+
+function verdictInfo(ref: ImproveRoundRef): Ns5FileInfo {
+  return { ...roundBindingInfo(ref), shortName: 'verdict' };
+}
+
+function stopInfo(ref: ImproveRoundRef, attempt: number): Ns5FileInfo {
+  return { ...roundBindingInfo(ref), shortName: `stop-${attempt}` };
+}
+
+function isStopResult(value: unknown): value is ImproveRoundStopResult {
+  return typeof value === 'string' && (STOP_RESULTS as readonly string[]).includes(value);
+}
+
+function canonicalIdList(ids: readonly string[], label: string): string[] {
+  if (!Array.isArray(ids) || !ids.every(nonBlank)) {
+    throw new Error(label);
+  }
+  if (new Set(ids).size !== ids.length) throw new Error(label);
+  return normalizeIds(ids);
+}
+
+function storedIdList(value: unknown, label: string): string[] {
+  const ids = canonicalIdList(Array.isArray(value) ? value as string[] : [], label);
+  if (!Array.isArray(value) || ids.some((id, index) => value[index] !== id)) throw new Error(label);
+  return ids;
+}
+
+function assertVerdict(value: unknown, ref: ImproveRoundRef): ImproveRoundVerdict {
+  if (!isRecord(value) || !isRecord(value.ref)) throw new Error('improve round state=corrupt: verdict');
+  const stored = value.ref;
+  if (
+    stored.project !== ref.project
+    || stored.moduleName !== ref.moduleName
+    || stored.changeId !== ref.changeId
+    || stored.inputRevisionId !== ref.inputRevisionId
+    || stored.runId !== ref.runId
+  ) {
+    throw new Error('improve round state=corrupt: verdict scope');
+  }
+  const {
+    baseRevision, requestHash, outputRevisionId, resultId, decisionId, occurredAt, actorId, origin,
+    approvedIds, rejectedIds,
+  } = value;
+  if (
+    typeof baseRevision !== 'string' || !SEGMENT.test(baseRevision)
+    || typeof requestHash !== 'string' || !REQUEST_HASH.test(requestHash)
+    || typeof outputRevisionId !== 'string' || !OUTPUT_REVISION.test(outputRevisionId)
+    || typeof resultId !== 'string' || !SEGMENT.test(resultId)
+    || typeof decisionId !== 'string' || !SEGMENT.test(decisionId)
+    || !nonBlank(occurredAt) || !nonBlank(actorId) || !isOrigin(origin)
+    || ('releaseRef' in value) || ('implementationReceipt' in value)
+  ) {
+    throw new Error('improve round state=corrupt: verdict');
+  }
+  const approved = storedIdList(approvedIds, 'improve round state=corrupt: verdict');
+  const rejected = storedIdList(rejectedIds, 'improve round state=corrupt: verdict');
+  if (approved.length + rejected.length === 0 || approved.some(id => rejected.includes(id))) {
+    throw new Error('improve round state=corrupt: verdict');
+  }
+  return {
+    ref: copyRoundRef(ref),
+    baseRevision,
+    requestHash,
+    outputRevisionId,
+    resultId,
+    decisionId,
+    occurredAt,
+    actorId,
+    origin,
+    approvedIds: approved,
+    rejectedIds: rejected,
+  };
+}
+
+function assertStop(value: unknown, ref: ImproveRoundRef, attempt: number): ImproveRoundStop {
+  if (!isRecord(value) || !isRecord(value.ref)) throw new Error('improve round state=corrupt: stop');
+  const stored = value.ref;
+  if (
+    stored.project !== ref.project
+    || stored.moduleName !== ref.moduleName
+    || stored.changeId !== ref.changeId
+    || stored.inputRevisionId !== ref.inputRevisionId
+    || stored.runId !== ref.runId
+  ) {
+    throw new Error('improve round state=corrupt: stop scope');
+  }
+  const { baseRevision, requestHash, receiptId, occurredAt, origin, result } = value;
+  if (
+    value.attempt !== attempt
+    || typeof baseRevision !== 'string' || !SEGMENT.test(baseRevision)
+    || typeof requestHash !== 'string' || !REQUEST_HASH.test(requestHash)
+    || typeof receiptId !== 'string' || !SEGMENT.test(receiptId)
+    || !nonBlank(occurredAt) || !isOrigin(origin) || !isStopResult(result)
+    || ('approvedIds' in value) || ('rejectedIds' in value) || ('releaseRef' in value)
+  ) {
+    throw new Error('improve round state=corrupt: stop');
+  }
+  return {
+    ref: copyRoundRef(ref),
+    baseRevision,
+    requestHash,
+    attempt,
+    receiptId,
+    occurredAt,
+    origin,
+    result,
+  };
+}
+
+function roundMarkNames(ref: ImproveRoundRef): string[] {
+  assertRoundRef(ref);
+  if (typeof mls === 'undefined' || !mls.stor?.files) throw new Error('improve round storage unavailable');
+  const folder = `${ref.moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${ref.runId}`;
+  const names: string[] = [];
+  for (const file of Object.values(mls.stor.files)) {
+    if (!file || file.project !== ref.project || file.level !== 4 || file.status === 'deleted') continue;
+    if (file.extension !== '.json' || file.folder !== folder || typeof file.shortName !== 'string') continue;
+    names.push(file.shortName);
+  }
+  return names;
+}
+
+function assertKnownMarks(names: readonly string[]): number[] {
+  const attempts: number[] = [];
+  for (const name of names) {
+    if (ROUND_MARKS.has(name)) continue;
+    const match = STOP_SHORT.exec(name);
+    if (!match) throw new Error(`improve round state=orphan: ${name}`);
+    attempts.push(Number(match[1]));
+  }
+  return attempts.sort((left, right) => left - right);
+}
+
+async function loadCalculation(ref: ImproveRoundRef): Promise<ImproveRoundCalculation | null> {
+  const info = calculationInfo(ref);
+  if (!fileExists(info)) return null;
+  const parsed = await readJson<unknown>(info);
+  if (parsed == null) throw new Error('improve round state=corrupt: calculation');
+  try {
+    return assertCalculation(parsed, ref);
+  } catch (cause) {
+    throw new Error('improve round state=corrupt: calculation', { cause });
+  }
+}
+
+async function loadVerdict(ref: ImproveRoundRef): Promise<ImproveRoundVerdict | null> {
+  const info = verdictInfo(ref);
+  if (!fileExists(info)) return null;
+  const parsed = await readJson<unknown>(info);
+  if (parsed == null) throw new Error('improve round state=corrupt: verdict');
+  return assertVerdict(parsed, ref);
+}
+
+async function loadStop(ref: ImproveRoundRef, attempt: number): Promise<ImproveRoundStop> {
+  const parsed = await readJson<unknown>(stopInfo(ref, attempt));
+  if (parsed == null) throw new Error('improve round state=corrupt: stop');
+  return assertStop(parsed, ref, attempt);
+}
+
+/**
+ * Composite read of one round folder. Null only when that folder has no marks.
+ * A stray verdict, stop or unknown file without binding is an orphan.
+ * A present file with a bad shape is corrupt. The active change is not consulted.
+ */
+export async function readImproveRound(ref: ImproveRoundRef): Promise<ImproveRound | null> {
+  const names = roundMarkNames(ref);
+  if (names.length === 0) return null;
+  const attempts = assertKnownMarks(names);
+  if (!names.includes('binding')) throw new Error('improve round state=orphan: missing binding');
+  let binding: ImproveRoundBinding;
+  try {
+    const parsed = await readJson<unknown>(roundBindingInfo(ref));
+    if (parsed == null) throw new Error('empty');
+    binding = assertRoundBinding(parsed, ref);
+  } catch (cause) {
+    throw new Error('improve round state=corrupt: binding', { cause });
+  }
+  const calculation = names.includes('calculation') ? await loadCalculation(ref) : null;
+  if (calculation && (
+    calculation.baseRevision !== binding.baseRevision || calculation.requestHash !== binding.requestHash
+  )) {
+    throw new Error('improve round state=corrupt: calculation link');
+  }
+  if (names.includes('verdict') && !calculation) throw new Error('improve round state=orphan: verdict without calculation');
+  const verdict = names.includes('verdict') ? await loadVerdict(ref) : null;
+  if (verdict && calculation && (
+    verdict.baseRevision !== binding.baseRevision
+    || verdict.requestHash !== binding.requestHash
+    || verdict.baseRevision !== calculation.baseRevision
+    || verdict.requestHash !== calculation.requestHash
+    || verdict.outputRevisionId !== calculation.outputRevisionId
+    || verdict.resultId !== calculation.resultId
+    || [...verdict.approvedIds, ...verdict.rejectedIds].some(id => !binding.selectedIds.includes(id))
+  )) {
+    throw new Error('improve round state=corrupt: verdict link');
+  }
+  const stops: ImproveRoundStop[] = [];
+  for (const attempt of attempts) {
+    const stop = await loadStop(ref, attempt);
+    if (stop.baseRevision !== binding.baseRevision || stop.requestHash !== binding.requestHash) {
+      throw new Error('improve round state=corrupt: stop link');
+    }
+    stops.push(stop);
+  }
+  return { binding, calculation, verdict, stops };
+}
+
+function partitionIds(
+  approvedIds: readonly string[],
+  rejectedIds: readonly string[],
+  allowed: readonly string[],
+): { approvedIds: string[]; rejectedIds: string[] } {
+  const approved = canonicalIdList(approvedIds, 'invalid improve round verdict ids');
+  const rejected = canonicalIdList(rejectedIds, 'invalid improve round verdict ids');
+  if (approved.length + rejected.length === 0) throw new Error('invalid improve round verdict ids');
+  const overlap = approved.some(id => rejected.includes(id));
+  const outside = [...approved, ...rejected].some(id => !allowed.includes(id));
+  if (overlap || outside) throw new Error('invalid improve round verdict ids');
+  return { approvedIds: approved, rejectedIds: rejected };
+}
+
+function sameVerdict(existing: ImproveRoundVerdict, next: ImproveRoundVerdict): boolean {
+  return existing.baseRevision === next.baseRevision
+    && existing.requestHash === next.requestHash
+    && existing.outputRevisionId === next.outputRevisionId
+    && existing.resultId === next.resultId
+    && existing.decisionId === next.decisionId
+    && existing.occurredAt === next.occurredAt
+    && existing.actorId === next.actorId
+    && existing.origin === next.origin
+    && sameIds(existing.approvedIds, next.approvedIds)
+    && sameIds(existing.rejectedIds, next.rejectedIds);
+}
+
+/**
+ * One human or automatic verdict for the calculation receipt.
+ * Omitted binding ids stay without a verdict. Nothing is promoted to implemented.
+ * A different verification of the same receipt conflicts and leaves the original bytes.
+ */
+export async function recordImproveRoundVerdict(
+  ref: ImproveRoundRef,
+  input: ImproveRoundVerdictInput,
+): Promise<ImproveRoundVerdict> {
+  if (
+    !input || typeof input.outputRevisionId !== 'string' || !OUTPUT_REVISION.test(input.outputRevisionId)
+    || typeof input.resultId !== 'string' || !SEGMENT.test(input.resultId)
+    || typeof input.decisionId !== 'string' || !SEGMENT.test(input.decisionId)
+    || !nonBlank(input.occurredAt) || !nonBlank(input.actorId) || !isOrigin(input.origin)
+  ) {
+    throw new Error('invalid improve round verdict');
+  }
+  const info = verdictInfo(ref);
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const round = await readImproveRound(ref);
+    if (!round) throw new Error('improve round binding missing');
+    const calculation = round.calculation;
+    if (!calculation) throw new Error('improve round verdict missing calculation');
+    if (input.outputRevisionId !== calculation.outputRevisionId || input.resultId !== calculation.resultId) {
+      throw new Error('improve round verdict scope mismatch');
+    }
+    const ids = partitionIds(input.approvedIds, input.rejectedIds, round.binding.selectedIds);
+    const next: ImproveRoundVerdict = {
+      ref: copyRoundRef(ref),
+      baseRevision: round.binding.baseRevision,
+      requestHash: round.binding.requestHash,
+      outputRevisionId: calculation.outputRevisionId,
+      resultId: calculation.resultId,
+      decisionId: input.decisionId,
+      occurredAt: input.occurredAt,
+      actorId: input.actorId,
+      origin: input.origin,
+      approvedIds: ids.approvedIds,
+      rejectedIds: ids.rejectedIds,
+    };
+    if (fileExists(info)) {
+      const existing = round.verdict ?? assertVerdict(await readJson<unknown>(info), ref);
+      if (!sameVerdict(existing, next)) throw new Error('improve round verdict conflict');
+      return existing;
+    }
+    return persist(info, next, value => assertVerdict(value, ref));
+  });
+}
+
+function assertStopInput(input: ImproveRoundStopInput | undefined): void {
+  if (
+    !input || !Number.isInteger(input.attempt) || input.attempt < 1 || input.attempt > 999999999
+    || typeof input.receiptId !== 'string' || !SEGMENT.test(input.receiptId)
+    || !nonBlank(input.occurredAt) || !isOrigin(input.origin) || !isStopResult(input.result)
+  ) {
+    throw new Error('invalid improve round stop');
+  }
+}
+
+function sameStop(existing: ImproveRoundStop, next: ImproveRoundStop): boolean {
+  return existing.baseRevision === next.baseRevision
+    && existing.requestHash === next.requestHash
+    && existing.attempt === next.attempt
+    && existing.receiptId === next.receiptId
+    && existing.occurredAt === next.occurredAt
+    && existing.origin === next.origin
+    && existing.result === next.result;
+}
+
+/**
+ * Technical stop for one observed attempt. Binding is enough: calculation and release are not created.
+ * The same attempt replays only when the provided receipt matches. A different receipt conflicts.
+ */
+export async function recordImproveRoundStop(
+  ref: ImproveRoundRef,
+  input: ImproveRoundStopInput,
+): Promise<ImproveRoundStop> {
+  assertStopInput(input);
+  const info = stopInfo(ref, input.attempt);
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const binding = await readImproveRoundBinding(ref);
+    if (!binding) throw new Error('improve round binding missing');
+    const next: ImproveRoundStop = {
+      ref: copyRoundRef(ref),
+      baseRevision: binding.baseRevision,
+      requestHash: binding.requestHash,
+      attempt: input.attempt,
+      receiptId: input.receiptId,
+      occurredAt: input.occurredAt,
+      origin: input.origin,
+      result: input.result,
+    };
+    if (fileExists(info)) {
+      const parsed = await readJson<unknown>(info);
+      if (parsed == null) throw new Error('improve round state=corrupt: stop');
+      const existing = assertStop(parsed, ref, input.attempt);
+      if (!sameStop(existing, next)) throw new Error('improve round stop conflict');
+      return existing;
+    }
+    return persist(info, next, value => assertStop(value, ref, input.attempt));
+  });
+}

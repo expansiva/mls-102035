@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, sealL4Revision, deactivateL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
-import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRoundBinding, readImproveRoundCalculation, recordImproveRequestTask, recordImproveRoundCalculated } from '/_102035_/l2/solution/improve/round.js';
+import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
+import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRound, readImproveRoundBinding, readImproveRoundCalculation, recordImproveRequestTask, recordImproveRoundCalculated, recordImproveRoundStop, recordImproveRoundVerdict } from '/_102035_/l2/solution/improve/round.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -544,5 +544,128 @@ test('calculation receipt requires the actual complete pipeline and adopted cand
     assert.deepEqual(await recordImproveRoundCalculated(ref,run),calculation);
     assert.equal(host.writes(),writes);
     await assert.rejects(()=>recordImproveRoundCalculated(ref,{...run,candidateResult:{...run.candidateResult,resultId:'different'}}));
+  } finally { host.restore(); }
+});
+
+test('verdict records an explicit partial batch and stop stays readable after deactivation', async () => {
+  const host = installStorFixture();
+  try {
+    for (const { path, source } of host.sources) host.add(tobeArtifactFileInfo(project, moduleName, path, 'asis'), source);
+    const prepared = await prepareL4Change(project, moduleName);
+    const baseRevision = prepared.release.baseId;
+    const contributions = ['x', 'y', 'z'].map(field => ({
+      moduleName, requirement: 'r', target: `field.${field}`, cause: `definition.omits.${field}`,
+      source: { producer: 'plannerL2', layer: 'L2', code: 'test', authorId: 'planner', evidenceRefs: [`evidence:${field}`] },
+      baseRevision, seenAt: '2026-12-10T12:01:00.000Z', title: `Gap ${field}`, motivation: 'fixture proof',
+      proposedChange: `Add ${field}`, priority: 'must' as const, classification: 'moduleGap' as const, verificationStatus: 'verified' as const,
+    }));
+    const { artifact } = await writeImproveContribution(project, moduleName, contributions);
+    const ids = artifact.suggestions.map(suggestion => suggestion.id);
+    assert.equal(ids.length, 3);
+    for (const [index, suggestionId] of ids.entries()) {
+      await writeImproveDecision(project, moduleName, {
+        id: `selection-${index}`, suggestionId, action: 'selected', revisionRef: baseRevision,
+        origin: 'human', actorId: 'tester', occurredAt: '2026-12-10T12:02:00.000Z',
+      });
+    }
+    const callerText = '- Add x\n- Add y\n- Add z\n';
+    const sealed = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, callerText);
+    const requestRef = { project, moduleName, changeId: sealed.changeId, requestRevisionId: sealed.revisionId };
+    const options = { baseRevision, selectedIds: ids, origin: 'human' as const, requestRevisionId: sealed.revisionId };
+    await bindImproveRequest(requestRef, options);
+    const claimed = await claimImproveRequestAttempt(requestRef, { attemptId: 'attempt-1', occurredAt: '2026-12-10T12:03:00.000Z' });
+    assert.equal(claimed.progress.status, "attempted");
+
+    const task = await recordImproveRequestTask(requestRef, {
+      attemptId: 'attempt-1', taskId: 'task-1', threadId: 'thread-1', messageId: 'message-1',
+    });
+    const later = await sealL4Revision(project, moduleName, sealed.revisionId, callerText);
+    const ref = { project, moduleName, changeId: later.changeId, inputRevisionId: later.revisionId, runId: 'test-run' };
+    const bound = await bindImproveRound(ref, options);
+    const empty = await readImproveRound(ref);
+    assert.ok(empty);
+    assert.equal(empty.calculation, null);
+    assert.equal(empty.verdict, null);
+    assert.deepEqual(empty.stops, []);
+    const outputRevisionId = `review-${'e'.repeat(32)}`;
+    const resultId = 'result-1';
+    const verdictInput = {
+      outputRevisionId, resultId, decisionId: 'decision-1', occurredAt: '2026-12-10T12:06:00.000Z',
+      actorId: 'reviewer', origin: 'human' as const, approvedIds: [ids[0]], rejectedIds: [ids[1]],
+    };
+    const beforeVerdict = host.writes();
+    await assert.rejects(() => recordImproveRoundVerdict(ref, verdictInput), /missing calculation/);
+    assert.equal(host.writes(), beforeVerdict);
+    const folder = `${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${ref.runId}`;
+    const planted = {
+      ref, baseRevision, requestHash: bound.requestHash, outputRevisionId, resultId,
+      resultHash: 'cd'.repeat(32), inputSnapshotHash: `sha256:${'ab'.repeat(32)}`,
+      outputSnapshotHash: 'ef'.repeat(32), pipelineSnapshotHash: `sha256:${'aa'.repeat(32)}`, taskId: 'task-1',
+    };
+    host.add({ project, level: 4, folder, shortName: 'calculation', extension: '.json' }, JSON.stringify(planted));
+    await assert.rejects(() => recordImproveRoundVerdict(ref, {
+      ...verdictInput, approvedIds: ['external-id'], rejectedIds: [],
+    }), /ids/);
+    assert.equal(host.writes(), beforeVerdict);
+    const verdict = await recordImproveRoundVerdict(ref, verdictInput);
+    assert.deepEqual(verdict.approvedIds, [ids[0]].sort());
+    assert.deepEqual(verdict.rejectedIds, [ids[1]].sort());
+    assert.equal(verdict.approvedIds.includes(ids[2]), false);
+    assert.equal(verdict.rejectedIds.includes(ids[2]), false);
+    const store = await readImproveStore(project, moduleName);
+    assert.equal(store.suggestions.every(suggestion => suggestion.status !== 'implemented'), true);
+    assert.equal(store.history.some(entry => entry.action === 'implemented'), false);
+    const afterVerdict = host.writes();
+    assert.deepEqual(await recordImproveRoundVerdict(ref, {
+      ...verdictInput, approvedIds: [ids[0]], rejectedIds: [ids[1]],
+    }), verdict);
+    assert.equal(host.writes(), afterVerdict);
+    await assert.rejects(() => recordImproveRoundVerdict(ref, {
+      ...verdictInput, decisionId: 'decision-2', approvedIds: [ids[2]], rejectedIds: [ids[0]],
+    }), /conflict/);
+    assert.equal(host.writes(), afterVerdict);
+    const requestKey = `${project}:4:${moduleName}/pipeline/improve/requests/${requestRef.changeId}/${requestRef.requestRevisionId}:binding.json`;
+    const taskKey = `${project}:4:${moduleName}/pipeline/improve/requests/${requestRef.changeId}/${requestRef.requestRevisionId}:task.json`;
+    const requestBytes = host.contents.get(requestKey);
+    const taskBytes = host.contents.get(taskKey);
+    const releaseKey = `${project}:4:${moduleName}/pipeline/releases:index.json`;
+    const releaseBytes = host.contents.get(releaseKey);
+    await deactivateL4Change(project, moduleName);
+    const stop = await recordImproveRoundStop(ref, {
+      attempt: 2, receiptId: 'receipt-2', occurredAt: '2026-12-10T12:07:00.000Z', origin: 'automatic', result: 'failed',
+    });
+    assert.equal(stop.attempt, 2);
+    assert.equal('approvedIds' in stop, false);
+    assert.equal('releaseRef' in stop, false);
+    const round = await readImproveRound(ref);
+    assert.ok(round);
+    assert.equal(round.verdict?.decisionId, verdict.decisionId);
+    assert.deepEqual(round.stops, [stop]);
+    assert.equal(round.calculation?.outputRevisionId, outputRevisionId);
+    assert.equal(host.contents.get(releaseKey), releaseBytes);
+    assert.equal(host.contents.get(requestKey), requestBytes);
+    assert.equal(host.contents.get(taskKey), taskBytes);
+    assert.deepEqual(await readImproveRequestProgress(requestRef), { status: 'task', binding: claimed.progress.binding, attempt: claimed.progress.attempt, task });
+    const afterStop = host.writes();
+    assert.deepEqual(await recordImproveRoundStop(ref, {
+      attempt: 2, receiptId: 'receipt-2', occurredAt: '2026-12-10T12:07:00.000Z', origin: 'automatic', result: 'failed',
+    }), stop);
+    assert.equal(host.writes(), afterStop);
+    await assert.rejects(() => recordImproveRoundStop(ref, {
+      attempt: 2, receiptId: 'receipt-other', occurredAt: '2026-12-10T12:07:00.000Z', origin: 'automatic', result: 'skipped',
+    }), /conflict/);
+    assert.equal(host.writes(), afterStop);
+    const verdictKey = `${project}:4:${folder}:verdict.json`;
+    host.contents.set(verdictKey, '{');
+    await assert.rejects(() => readImproveRound(ref), /state=corrupt: verdict/);
+    host.contents.delete(verdictKey);
+    const orphanRef = { ...ref, runId: 'orphan-run' };
+    host.add({
+      project, level: 4,
+      folder: `${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/orphan-run`,
+      shortName: 'stop-1', extension: '.json',
+    }, '{}');
+    await assert.rejects(() => readImproveRound(orphanRef), /state=orphan/);
+    assert.equal(await readImproveRound({ ...ref, runId: 'missing-run' }), null);
   } finally { host.restore(); }
 });
