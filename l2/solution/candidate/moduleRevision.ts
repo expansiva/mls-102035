@@ -30,6 +30,11 @@ export interface L4ReleaseCatalog {
   releases: Array<{ baseId: string; createdAt: string; provenance: L4ReleaseManifest['provenance'] }>;
 }
 
+export interface L4InitialImproveRequestSource {
+  ns5TaskPk: string;
+  baseId: string;
+}
+
 export interface L4ChangeRecord {
   schemaVersion: typeof L4_REVISION_SCHEMA;
   project: number;
@@ -42,6 +47,7 @@ export interface L4ChangeRecord {
   promotedRevisionId?: string;
   promotedAt?: string;
   sourcePrompt: string;
+  initialImprove?: L4InitialImproveRequestSource;
   updatedAt: string;
 }
 
@@ -75,6 +81,7 @@ export interface L4CandidateManifest {
   requestHash?: string;
   /** Durable improve-prompt evidence. Absent on manual seals and on legacy manifests. */
   improvePrompt?: L4ImprovePromptSource;
+  initialImproveRequest?: L4InitialImproveRequestSource;
 }
 
 export interface L4SealedCandidateSnapshot {
@@ -395,10 +402,14 @@ export async function readCurrentL4ReleaseId(project: number, moduleName: string
   return snapshot ? snapshot.baseId : deterministicBaseId(hashes);
 }
 
-export async function prepareL4Change(project: number, moduleName: string, oldManifest?: Ns5TobeManifest | null): Promise<{ release: L4ReleaseManifest; change: L4ChangeRecord; created: boolean }> {
+export async function prepareL4Change(project: number, moduleName: string, oldManifest?: Ns5TobeManifest | null, initialImprove?: L4InitialImproveRequestSource): Promise<{ release: L4ReleaseManifest; change: L4ChangeRecord; created: boolean }> {
   return withModuleWriter(project, moduleName, async () => {
+    if (initialImprove && !validInitialImproveRequestSource(initialImprove)) throw new Error('invalid NS5 improve creation');
     const active = await readActiveL4Change(project, moduleName);
     if (active) {
+      if (initialImprove && !sameInitialImproveRequestSource(active.initialImprove, initialImprove)) {
+        throw new Error('NS5 improve active change belongs to another request');
+      }
       const release = await readL4Release(project, moduleName, active.baseId);
       if (!release) throw new Error('Captured L4 base is missing or incomplete.');
       // A candidate that already holds files was copied from the base when the change was prepared: an indexed file (journey,
@@ -455,6 +466,7 @@ export async function prepareL4Change(project: number, moduleName: string, oldMa
     const previous = await readL4Release(project, moduleName, deterministicId)
       ?? await readCurrentConfirmedSnapshot(project, moduleName, originalHashes, originalSchemas);
     const baseId = previous?.baseId ?? deterministicId;
+    if (initialImprove && initialImprove.baseId !== baseId) throw new Error('NS5 improve base changed');
     const now = new Date().toISOString();
     const release: L4ReleaseManifest = previous ?? {
       schemaVersion: L4_REVISION_SCHEMA, project, moduleName, baseId, createdAt: now,
@@ -488,6 +500,7 @@ export async function prepareL4Change(project: number, moduleName: string, oldMa
     const change: L4ChangeRecord = {
       schemaVersion: L4_REVISION_SCHEMA, project, moduleName, changeId, baseId,
       activeRevisionId: null, requestRevision: 0, resultRevisionId: null,
+      ...(initialImprove ? { initialImprove: { ns5TaskPk: initialImprove.ns5TaskPk, baseId: initialImprove.baseId } } : {}),
       sourcePrompt: module?.sourcePrompt ?? '', updatedAt: now,
     };
     await writeJson(changeInfo(project, moduleName, changeId), change);
@@ -548,6 +561,65 @@ async function assertCandidateIndex(project: number, moduleName: string, candida
     const file = await readDefsJson<{ entityId?: unknown }>(artifactInfo(project, moduleName, normalizeTobeArtifactPath(path), 'tobe'));
     if (file?.entityId !== id) throw new Error(`new-release.candidate_index_mismatch:${path}`);
   }
+}
+
+function validInitialImproveRequestSource(value: unknown): value is L4InitialImproveRequestSource {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const source = value as Partial<L4InitialImproveRequestSource>;
+  return typeof source.ns5TaskPk === 'string' && source.ns5TaskPk.length > 0
+    && source.ns5TaskPk === source.ns5TaskPk.trim()
+    && typeof source.baseId === 'string' && /^[a-zA-Z0-9-]+$/u.test(source.baseId);
+}
+
+function sameInitialImproveRequestSource(left: L4InitialImproveRequestSource | undefined, right: L4InitialImproveRequestSource): boolean {
+  return left?.ns5TaskPk === right.ns5TaskPk && left?.baseId === right.baseId;
+}
+
+async function initialImproveRevisionId(source: L4InitialImproveRequestSource, rawRequest: string): Promise<string> {
+  const hash = await sourceHash(JSON.stringify([source.ns5TaskPk, source.baseId, rawRequest]));
+  return 'rev-auto-' + hash.slice('sha256:'.length);
+}
+
+export async function sealL4InitialImproveRequest(
+  project: number, moduleName: string, expectedChangeId: string, source: L4InitialImproveRequestSource, rawRequest: string,
+): Promise<L4CandidateManifest> {
+  if (!validInitialImproveRequestSource(source) || typeof rawRequest !== 'string' || !rawRequest.trim()) {
+    throw new Error('NS5 improve request input is invalid');
+  }
+  return withModuleWriter(project, moduleName, async () => {
+    const active = await readActiveL4Change(project, moduleName);
+    if (!active || active.changeId !== expectedChangeId || active.baseId !== source.baseId
+      || !sameInitialImproveRequestSource(active.initialImprove, source)) {
+      throw new Error('NS5 improve request does not match the active change');
+    }
+    const revisionId = await initialImproveRevisionId(source, rawRequest);
+    const activeEmpty = active.activeRevisionId === null && active.requestRevision === 0;
+    if (!activeEmpty && active.activeRevisionId !== revisionId) throw new Error('NS5 improve request conflicts with the active revision');
+    const existing = await readSealedL4Candidate(project, moduleName, expectedChangeId, revisionId);
+    if (existing) {
+      if (existing.manifest.baseId !== source.baseId || existing.manifest.requestRevision !== 1
+        || !sameInitialImproveRequestSource(existing.manifest.initialImproveRequest, source) || existing.request !== rawRequest) {
+        throw new Error('NS5 improve request seal conflicts');
+      }
+      if (activeEmpty) {
+        const { assertNewReleaseEditable } = await import('/_102035_/l2/solution/candidate/moduleImplementation.js');
+        await assertNewReleaseEditable(project, moduleName);
+        await writeJson(changeInfo(project, moduleName, expectedChangeId), {
+          ...active, activeRevisionId: revisionId, requestRevision: 1, resultRevisionId: null, updatedAt: existing.manifest.createdAt,
+        } satisfies L4ChangeRecord);
+        if ((await readActiveL4Change(project, moduleName))?.activeRevisionId !== revisionId) {
+          throw new Error('NS5 improve request activation could not be verified');
+        }
+      }
+      return existing.manifest;
+    }
+    if (!activeEmpty || fileExists(revisionInfo(project, moduleName, expectedChangeId, revisionId))) {
+      throw new Error('NS5 improve request seal is incomplete');
+    }
+    const { assertNewReleaseEditable } = await import('/_102035_/l2/solution/candidate/moduleImplementation.js');
+    await assertNewReleaseEditable(project, moduleName);
+    return sealL4RevisionInsideWriter(project, moduleName, null, rawRequest, undefined, source);
+  });
 }
 
 function validImprovePromptSource(source: unknown): source is L4ImprovePromptSource {
@@ -651,7 +723,7 @@ export async function markL4Result(project: number, moduleName: string, expected
   });
 }
 
-async function sealL4RevisionInsideWriter(project: number, moduleName: string, expectedRevisionId: string | null, request?: string, improvePrompt?: L4ImprovePromptSource): Promise<L4CandidateManifest> {
+async function sealL4RevisionInsideWriter(project: number, moduleName: string, expectedRevisionId: string | null, request?: string, improvePrompt?: L4ImprovePromptSource, initialImproveRequest?: L4InitialImproveRequestSource): Promise<L4CandidateManifest> {
     const change = await readActiveL4Change(project, moduleName);
     if (!change) throw new Error('No active L4 change.');
     if (change.activeRevisionId !== expectedRevisionId) throw new Error('L4 revision conflict: reload before saving.');
@@ -706,7 +778,7 @@ async function sealL4RevisionInsideWriter(project: number, moduleName: string, e
     for (const path of removed.sort()) fileStates[path] = 'removed';
     const changedPaths = paths.filter(path => fileStates[path] === 'added' || fileStates[path] === 'changed');
     const hash = await sourceHash(JSON.stringify(current));
-    const revisionId = `rev-${Date.now()}-${hash.slice(7, 19)}-${crypto.randomUUID()}`;
+    const revisionId = initialImproveRequest ? await initialImproveRevisionId(initialImproveRequest, requestText) : `rev-${Date.now()}-${hash.slice(7, 19)}-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     for (const path of paths) {
       await writeSourceText(artifactInfo(project, moduleName, path, 'revision', change.changeId, revisionId), await readSourceText(artifactInfo(project, moduleName, path, 'tobe')));
@@ -718,6 +790,7 @@ async function sealL4RevisionInsideWriter(project: number, moduleName: string, e
       requestRevision,
       requestHash,
       ...(improvePrompt ? { improvePrompt } : {}),
+      ...(initialImproveRequest ? { initialImproveRequest: { ns5TaskPk: initialImproveRequest.ns5TaskPk, baseId: initialImproveRequest.baseId } } : {}),
     };
     if (request !== undefined) {
       await writeJson(jsonInfo(project, moduleName, `pipeline/changes/${change.changeId}/requests`, `request-${manifest.requestRevision}`), {
@@ -731,11 +804,17 @@ async function sealL4RevisionInsideWriter(project: number, moduleName: string, e
         throw new Error('improve prompt provenance could not be verified');
       }
     }
+    if (initialImproveRequest) {
+      const durable = await readL4Revision(project, moduleName, change.changeId, revisionId);
+      if (!durable || !sameInitialImproveRequestSource(durable.initialImproveRequest, initialImproveRequest)) {
+        throw new Error('NS5 improve request provenance could not be verified');
+      }
+    }
     await writeJson(changeInfo(project, moduleName, change.changeId), {
       ...change, activeRevisionId: revisionId, requestRevision: manifest.requestRevision,
       resultRevisionId: null, updatedAt: now,
     } satisfies L4ChangeRecord);
-    if (improvePrompt && (await readActiveL4Change(project, moduleName))?.activeRevisionId !== revisionId) {
+    if ((improvePrompt || initialImproveRequest) && (await readActiveL4Change(project, moduleName))?.activeRevisionId !== revisionId) {
       throw new Error('improve prompt revision activation could not be verified');
     }
     return manifest;
@@ -746,6 +825,8 @@ export async function readL4Revision(project: number, moduleName: string, change
   if (!manifest || manifest.project !== project || manifest.moduleName !== moduleName || manifest.changeId !== changeId || manifest.revisionId !== revisionId) return null;
   if (manifest.improvePrompt !== undefined && (!validImprovePromptSource(manifest.improvePrompt)
       || manifest.improvePrompt.requestRevisionId === revisionId)) return null;
+  if (manifest.initialImproveRequest !== undefined && (!validInitialImproveRequestSource(manifest.initialImproveRequest)
+      || manifest.initialImproveRequest.baseId !== manifest.baseId || manifest.requestRevision !== 1 || manifest.improvePrompt)) return null;
   try {
     const paths = Object.keys(manifest.files).map(normalizeTobeArtifactPath);
     const base = await readL4Release(project, moduleName, manifest.baseId);
