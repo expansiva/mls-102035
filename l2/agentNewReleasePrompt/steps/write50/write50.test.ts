@@ -10,6 +10,9 @@ import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4Cl
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import type { NrpWritePayload } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
 import { persistNrp, persistNrpWithChange, defsSourceFromSibling, nrpDefsRoundTripError, nrpFileStates, nrpPendingTextMarks, nrpReport, replaceDefsJsonLiteral, changedNrpPaths, candidateRelative, operationStamp, type NrpOperationRecord } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
+import { parseNrpInvocation, serializeNrpInvocation } from '/_102035_/l2/agentNewReleasePrompt/helpers/invocation.js';
+import { buildImproveRequest } from '/_102035_/l2/solution/improve/request.js';
+import { emptyImproveArtifact } from '/_102035_/l2/solution/improve/model.js';
 import { setModuleRoot, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, promoteL4Revision, readSealedL4Candidate, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readReviewEntrySnapshot } from '/_102035_/l2/agentReviewSolution/helpers/entrySnapshot.js';
@@ -656,11 +659,62 @@ void test('l4_p4_163: a request with a change already active (the screen prepare
   const fixture = installRemovalFixture();
   try {
     // The screen saved this request before the agent. The stored text matches, so the screen seals afterwards.
-    fixture.contents.set(`${project}:4:${moduleName}/pipeline/changes/change1/requests:request-1.json`, JSON.stringify({ request: fixture.payload.request }));
-    const result = await persistNrpWithChange(fixture.payload, 'task2');
+    const proposedChange = fixture.payload.request.replace('jornada ', 'jornada   ');
+    const artifact = emptyImproveArtifact(moduleName);
+    artifact.suggestions.push({
+      id: 'sug:remove',
+      reportIds: [],
+      proposedChange,
+      title: 'must',
+      motivation: 'must',
+      priority: 'must',
+      status: 'proposed',
+      baseRevision: 'base1',
+    });
+    artifact.history.push({
+      id: 'hist:sug:remove',
+      suggestionId: 'sug:remove',
+      action: 'selected',
+      occurredAt: '2026-12-10T01:00:00Z',
+      actorId: 'human.1',
+      revisionRef: 'base1',
+      origin: 'human',
+      baseRevision: 'base1',
+    });
+    const built = buildImproveRequest({
+      moduleName,
+      artifact,
+      expectedBaseRevision: 'base1',
+      currentBaseRevision: 'base1',
+      selectedIds: ['sug:remove'],
+    });
+    assert.ok(built.ok && built.request);
+    assert.equal(built.request.endsWith('\n'), true);
+    assert.equal(built.request.includes('jornada   antiga'), true);
+    assert.equal(built.request, `- ${proposedChange}\n`);
+    const serialized = serializeNrpInvocation({ project, moduleName, request: built.request });
+    const fromText = parseNrpInvocation(`@@agentNewReleasePrompt ${serialized}`, project);
+    const fromObject = parseNrpInvocation({ moduleName, request: built.request }, project);
+    assert.equal(fromText.request, built.request);
+    assert.equal(fromObject.request, built.request);
+    assert.throws(() => parseNrpInvocation({ moduleName, request: ' \t ' }, project), /non-empty/);
+    const requestKey = `${project}:4:${moduleName}/pipeline/changes/change1/requests:request-1.json`;
+    const stored = JSON.stringify({ request: built.request });
+    fixture.contents.set(requestKey, stored);
+    const taskId = '20261102141739.1001';
+    const result = await persistNrpWithChange({ ...fixture.payload, request: fromText.request }, taskId);
     assert.equal(result.reason, null);
     assert.equal(result.changeId, undefined);
+    assert.equal(result.revisionId, undefined);
     assert.equal(JSON.parse(fixture.contents.get(`${project}:4:${moduleName}/pipeline/changes/change1:change.json`) || '{}').activeRevisionId, 'rev1');
+    assert.equal(fixture.contents.get(requestKey), stored);
+    const opKey = [...fixture.contents.keys()].find(key => key.includes('/tobe/operations:'));
+    const record = JSON.parse(fixture.contents.get(opKey || '') || '') as NrpOperationRecord;
+    assert.equal(record.request, built.request);
+    assert.equal(record.taskId, taskId);
+    const reportKey = [...fixture.contents.keys()].find(key => key.endsWith(':newReleasePrompt.json'));
+    const report = JSON.parse(fixture.contents.get(reportKey || '') || '') as { request?: string };
+    assert.equal(report.request, built.request);
   } finally { fixture.restore(); }
 });
 

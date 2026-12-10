@@ -39,7 +39,7 @@ export function parseNrpInvocation(value: string | unknown, project: number): Nr
   if (typeof request !== 'string' || !request.trim() || request.length > 10_000) {
     throw new Error('request must be non-empty text of at most 10000 characters.');
   }
-  return { project, moduleName, request: request.trim() };
+  return { project, moduleName, request };
 }
 
 export function serializeNrpInvocation(invocation: NrpInvocation): string {
