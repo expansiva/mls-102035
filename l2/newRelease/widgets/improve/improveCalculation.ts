@@ -14,8 +14,11 @@ import {
   bindImproveRequest,
   claimImproveRequestAttempt,
   readImproveRequestBinding,
+  readImproveRequestProgress,
+  recordImproveRequestTask,
   type ImproveRequestProgress,
   type ImproveRequestRef,
+  type ImproveRequestTask,
 } from '/_102035_/l2/solution/improve/round.js';
 import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 
@@ -210,6 +213,117 @@ export async function prepareImproveCalculationReceipt(
       authorizeSend: claim.claimed === true,
       progress: claim.progress,
     };
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+/** Task fields the awaited callback can see. PK and messageid_created are required. */
+export interface ImproveCalculationTaskObservation {
+  PK?: string;
+  messageid_created?: string;
+  status?: string;
+}
+
+export type ImproveCalculationRunner = (
+  moduleName: string,
+  request: string,
+  progress: (task: ImproveCalculationTaskObservation) => void | Promise<void>,
+  dependencies: { project?: number },
+) => Promise<unknown>;
+
+export type ImproveCalculationSend =
+  | { ok: true; ref: ImproveRequestRef; task: ImproveRequestTask }
+  | { ok: false; reason: string };
+
+function sameRequestRef(left: ImproveRequestRef, right: ImproveRequestRef): boolean {
+  return left.project === right.project
+    && left.moduleName === right.moduleName
+    && left.changeId === right.changeId
+    && left.requestRevisionId === right.requestRevisionId;
+}
+
+function taskIdentity(task: ImproveCalculationTaskObservation): { taskId: string; threadId: string; messageId: string } | null {
+  const taskId = typeof task.PK === 'string' ? task.PK.trim() : '';
+  const messageId = typeof task.messageid_created === 'string' ? task.messageid_created.trim() : '';
+  const threadId = messageId.includes('/') ? messageId.slice(0, messageId.indexOf('/')) : '';
+  if (!taskId || !threadId || !messageId) return null;
+  return { taskId, threadId, messageId };
+}
+
+async function defaultImproveCalculationRunner(
+  moduleName: string,
+  request: string,
+  progress: (task: ImproveCalculationTaskObservation) => void | Promise<void>,
+  dependencies: { project?: number },
+): Promise<unknown> {
+  const runner = await import('/_102035_/l2/newRelease/helpers/agentCommandRunner.js');
+  return runner.runNewReleaseRequest(moduleName, request, progress, { project: dependencies.project });
+}
+
+/** One in-memory use of a claimed receipt. A second call on the same object does not send. */
+const consumedSendReceipts = new WeakSet<object>();
+
+function takeSendClaim(receipt: object): boolean {
+  if (consumedSendReceipts.has(receipt)) return false;
+  consumedSendReceipts.add(receipt);
+  return true;
+}
+
+/**
+ * Send only a first claim whose progress is still `attempted` for that ref.
+ * The claim is consumed once on the receipt object, then progress is read again before the runner.
+ * The awaited callback records PK, thread and message on the captured ref before the next poll.
+ * A false claim, a task already stored, or a missing identity does not execute again and does not retry.
+ */
+export async function sendImproveCalculationRequest(
+  receipt: ImproveCalculationReceipt,
+  options: {
+    run?: ImproveCalculationRunner;
+    onDisplayed?: (task: ImproveCalculationTaskObservation) => void | Promise<void>;
+  } = {},
+): Promise<ImproveCalculationSend> {
+  if (!receipt.ok) return receipt;
+  if (receipt.claimed !== true || receipt.authorizeSend !== true) {
+    return { ok: false, reason: 'improve request claim does not authorize a send' };
+  }
+  if (receipt.progress.status !== 'attempted') {
+    return { ok: false, reason: 'improve request is not awaiting a task' };
+  }
+  const ref = receipt.ref;
+  const attemptId = receipt.progress.attempt.attemptId;
+  if (!sameRequestRef(receipt.progress.binding.ref, ref) || receipt.progress.binding.request !== receipt.request) {
+    return { ok: false, reason: 'improve request receipt does not match the captured ref' };
+  }
+  if (!takeSendClaim(receipt)) {
+    return { ok: false, reason: 'improve request claim was already used' };
+  }
+  const run = options.run ?? defaultImproveCalculationRunner;
+  try {
+    const current = await readImproveRequestProgress(ref);
+    if (!current || current.status !== 'attempted' || current.attempt.attemptId !== attemptId
+      || !sameRequestRef(current.binding.ref, ref) || current.binding.request !== receipt.request) {
+      return {
+        ok: false,
+        reason: current?.status === 'task'
+          ? 'improve request task is already known'
+          : 'improve request is not awaiting a task',
+      };
+    }
+    await run(ref.moduleName, receipt.request, async (task) => {
+      const identity = taskIdentity(task);
+      if (!identity) throw new Error('improve request task identity missing');
+      const recorded = await recordImproveRequestTask(ref, { attemptId, ...identity });
+      if (recorded.taskId !== identity.taskId || recorded.threadId !== identity.threadId || recorded.messageId !== identity.messageId) {
+        throw new Error('improve request task conflict');
+      }
+      if (options.onDisplayed) await options.onDisplayed(task);
+    }, { project: ref.project });
+    const progress = await readImproveRequestProgress(ref);
+    if (!progress || progress.status !== 'task' || !sameRequestRef(progress.binding.ref, ref) || progress.attempt.attemptId !== attemptId) {
+      return { ok: false, reason: 'improve request task was not recorded' };
+    }
+    return { ok: true, ref, task: progress.task };
   } catch (error) {
     return refusal(error);
   }

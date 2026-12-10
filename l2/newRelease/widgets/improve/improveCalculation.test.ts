@@ -8,7 +8,8 @@ import { saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelec
 import { improveArtifactInfo, readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { IMPROVE_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/types.js';
-import { prepareImproveCalculationReceipt, prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext } from './improveCalculation.ts';
+import { readImproveRequestProgress } from '/_102035_/l2/solution/improve/round.js';
+import { prepareImproveCalculationReceipt, prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext, sendImproveCalculationRequest, type ImproveCalculationRunner, type ImproveCalculationTaskObservation } from './improveCalculation.ts';
 
 const project = 102035;
 const moduleName = 'orders';
@@ -374,6 +375,237 @@ test('receipt seals the exact request, binds the real revision, and claims once'
     assert.match(lostNewline.reason, /bytes/);
     assert.equal([...stor.contents.keys()].some(key => key.includes('billing/pipeline/improve/')), false);
     assert.equal((await readImproveStore(project, 'billing')).history.some(entry => entry.action === 'calculated'), false);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('send records the task on the captured ref before the next poll and does not send twice', async () => {
+  const stor = installStor();
+  const attempt = { attemptId: 'attempt-send', occurredAt: '2026-12-10T06:00:00.000Z' };
+  const seen = { PK: 'task/#improve-1', messageid_created: 'thread-real/20261210060000', status: 'in progress' };
+  try {
+    seedModule(stor, moduleName);
+    const written = await writeImproveContribution(project, moduleName, [contribution(moduleName, 'Ship window')]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-send', suggestionId, action: 'selected', occurredAt: '2026-12-10T06:01:00.000Z',
+      actorId: 'person', revisionRef: 'rev-send', origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, moduleName);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+    const receipt = await prepareImproveCalculationReceipt(captured.context, { changeId: null, revisionId: null }, attempt);
+    assert.equal(receipt.ok, true);
+    if (!receipt.ok) return;
+    assert.equal(receipt.authorizeSend, true);
+    assert.equal(receipt.claimed, true);
+
+    const calls: Array<{ moduleName: string; request: string; project?: number }> = [];
+    let displayed = moduleName;
+    const runner: ImproveCalculationRunner = async (name, request, progress, dependencies) => {
+      calls.push({ moduleName: name, request, project: dependencies.project });
+      await progress(seen);
+      const mid = await readImproveRequestProgress(receipt.ref);
+      assert.equal(mid?.status, 'task');
+      if (mid?.status === 'task') {
+        assert.equal(mid.task.taskId, seen.PK);
+        assert.equal(mid.task.threadId, 'thread-real');
+        assert.equal(mid.task.messageId, seen.messageid_created);
+        assert.equal(mid.task.attemptId, attempt.attemptId);
+        assert.equal(mid.binding.ref.moduleName, moduleName);
+      }
+      await progress({ ...seen, status: 'done' });
+    };
+    const sent = await sendImproveCalculationRequest(receipt, {
+      run: runner,
+      onDisplayed: async () => { displayed = 'billing'; },
+    });
+    assert.equal(sent.ok, true);
+    if (!sent.ok) return;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.moduleName, moduleName);
+    assert.equal(calls[0]?.project, project);
+    assert.equal(calls[0]?.request, receipt.request);
+    assert.equal(calls[0]?.request, '- declare the window\n');
+    assert.equal(sent.ref.moduleName, moduleName);
+    assert.equal(sent.task.taskId, seen.PK);
+    assert.equal(sent.task.threadId, 'thread-real');
+    assert.equal(sent.task.messageId, seen.messageid_created);
+    assert.equal(displayed, 'billing');
+    assert.equal((await readImproveRequestProgress(receipt.ref))?.status, 'task');
+
+    const repeated = await prepareImproveCalculationReceipt(captured.context, {
+      changeId: receipt.ref.changeId, revisionId: receipt.ref.requestRevisionId,
+    }, attempt);
+    assert.equal(repeated.ok, true);
+    if (!repeated.ok) return;
+    assert.equal(repeated.authorizeSend, false);
+    assert.equal(repeated.claimed, false);
+    const blocked = await sendImproveCalculationRequest(repeated, { run: runner });
+    assert.equal(blocked.ok, false);
+    assert.equal(calls.length, 1);
+
+    const stored = await readImproveRequestProgress(receipt.ref);
+    assert.equal(stored?.status, 'task');
+    if (stored?.status !== 'task') return;
+    const already = await sendImproveCalculationRequest({
+      ok: true,
+      ref: receipt.ref,
+      request: receipt.request,
+      claimed: true,
+      authorizeSend: true,
+      progress: stored,
+    }, { run: runner });
+    assert.equal(already.ok, false);
+    assert.equal(calls.length, 1);
+
+    const missing: ImproveCalculationTaskObservation = { PK: '', messageid_created: '', status: 'in progress' };
+    const failing: ImproveCalculationRunner = async (name, request, progress, dependencies) => {
+      calls.push({ moduleName: name, request, project: dependencies.project });
+      await progress(missing);
+      throw new Error('runner continued after a rejected callback');
+    };
+    const otherAttempt = { attemptId: 'attempt-missing', occurredAt: '2026-12-10T06:02:00.000Z' };
+    seedModule(stor, 'billing');
+    const billingWritten = await writeImproveContribution(project, 'billing', [contribution('billing', 'Billing window')]);
+    const billingId = billingWritten.artifact.suggestions[0]?.id;
+    assert.ok(billingId);
+    await writeImproveDecision(project, 'billing', {
+      id: 'hist-bill-send', suggestionId: billingId, action: 'selected', occurredAt: '2026-12-10T06:03:00.000Z',
+      actorId: 'person', revisionRef: 'rev-bill-send', origin: 'human',
+    });
+    const billingContext = await readImproveCalculationContext(project, 'billing');
+    assert.equal(billingContext.ok, true);
+    if (!billingContext.ok) return;
+    const billingReceipt = await prepareImproveCalculationReceipt(billingContext.context, { changeId: null, revisionId: null }, otherAttempt);
+    assert.equal(billingReceipt.ok, true);
+    if (!billingReceipt.ok) return;
+    const rejected = await sendImproveCalculationRequest(billingReceipt, { run: failing });
+    assert.equal(rejected.ok, false);
+    if (rejected.ok) return;
+    assert.match(rejected.reason, /identity missing/);
+    assert.equal(calls.length, 2);
+    assert.equal((await readImproveRequestProgress(billingReceipt.ref))?.status, 'attempted');
+
+    const divergentCalls = calls.length;
+    const divergent: ImproveCalculationRunner = async (name, request, progress, dependencies) => {
+      calls.push({ moduleName: name, request, project: dependencies.project });
+      await progress(seen);
+      await progress({ PK: 'task/#other', messageid_created: 'thread-other/20261210060001', status: 'in progress' });
+    };
+    const conflictAttempt = { attemptId: 'attempt-conflict', occurredAt: '2026-12-10T06:04:00.000Z' };
+    seedModule(stor, 'catalog');
+    const catalogWritten = await writeImproveContribution(project, 'catalog', [contribution('catalog', 'Catalog window')]);
+    const catalogId = catalogWritten.artifact.suggestions[0]?.id;
+    assert.ok(catalogId);
+    await writeImproveDecision(project, 'catalog', {
+      id: 'hist-cat', suggestionId: catalogId, action: 'selected', occurredAt: '2026-12-10T06:05:00.000Z',
+      actorId: 'person', revisionRef: 'rev-cat', origin: 'human',
+    });
+    const catalogContext = await readImproveCalculationContext(project, 'catalog');
+    assert.equal(catalogContext.ok, true);
+    if (!catalogContext.ok) return;
+    const catalogReceipt = await prepareImproveCalculationReceipt(catalogContext.context, { changeId: null, revisionId: null }, conflictAttempt);
+    assert.equal(catalogReceipt.ok, true);
+    if (!catalogReceipt.ok) return;
+    const conflict = await sendImproveCalculationRequest(catalogReceipt, { run: divergent });
+    assert.equal(conflict.ok, false);
+    if (conflict.ok) return;
+    assert.match(conflict.reason, /conflict/);
+    assert.equal(calls.length, divergentCalls + 1);
+    const kept = await readImproveRequestProgress(catalogReceipt.ref);
+    assert.equal(kept?.status, 'task');
+    if (kept?.status === 'task') assert.equal(kept.task.taskId, seen.PK);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('the same claimed receipt sends once, including two calls before the task is stored', async () => {
+  const stor = installStor();
+  const attempt = { attemptId: 'attempt-once', occurredAt: '2026-12-10T07:00:00.000Z' };
+  const seen: ImproveCalculationTaskObservation = {
+    PK: 'task/#once', messageid_created: 'thread-once/20261210070000', status: 'in progress',
+  };
+  try {
+    seedModule(stor, moduleName);
+    const written = await writeImproveContribution(project, moduleName, [contribution(moduleName, 'Ship window')]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-once', suggestionId, action: 'selected', occurredAt: '2026-12-10T07:01:00.000Z',
+      actorId: 'person', revisionRef: 'rev-once', origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, moduleName);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+    const receipt = await prepareImproveCalculationReceipt(captured.context, { changeId: null, revisionId: null }, attempt);
+    assert.equal(receipt.ok, true);
+    if (!receipt.ok) return;
+    assert.equal(receipt.claimed, true);
+
+    let calls = 0;
+    const runner: ImproveCalculationRunner = async (_name, _request, progress) => {
+      calls += 1;
+      const before = await readImproveRequestProgress(receipt.ref);
+      assert.equal(before?.status, 'attempted');
+      await progress(seen);
+    };
+    const first = await sendImproveCalculationRequest(receipt, { run: runner });
+    const second = await sendImproveCalculationRequest(receipt, { run: runner });
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, false);
+    if (second.ok) return;
+    assert.match(second.reason, /already used/);
+    assert.equal(calls, 1);
+    assert.equal((await readImproveRequestProgress(receipt.ref))?.status, 'task');
+
+    seedModule(stor, 'billing');
+    const billingWritten = await writeImproveContribution(project, 'billing', [contribution('billing', 'Billing window')]);
+    const billingId = billingWritten.artifact.suggestions[0]?.id;
+    assert.ok(billingId);
+    await writeImproveDecision(project, 'billing', {
+      id: 'hist-race', suggestionId: billingId, action: 'selected', occurredAt: '2026-12-10T07:02:00.000Z',
+      actorId: 'person', revisionRef: 'rev-race', origin: 'human',
+    });
+    const billingContext = await readImproveCalculationContext(project, 'billing');
+    assert.equal(billingContext.ok, true);
+    if (!billingContext.ok) return;
+    const raced = await prepareImproveCalculationReceipt(
+      billingContext.context,
+      { changeId: null, revisionId: null },
+      { attemptId: 'attempt-race', occurredAt: '2026-12-10T07:03:00.000Z' },
+    );
+    assert.equal(raced.ok, true);
+    if (!raced.ok) return;
+    let racedCalls = 0;
+    let release: () => void = () => {};
+    let entered: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const slow: ImproveCalculationRunner = async (_name, _request, progress) => {
+      racedCalls += 1;
+      entered();
+      await gate;
+      await progress(seen);
+    };
+    const pending = Promise.all([
+      sendImproveCalculationRequest(raced, { run: slow }),
+      sendImproveCalculationRequest(raced, { run: slow }),
+    ]);
+    await started;
+    assert.equal(racedCalls, 1);
+    assert.equal((await readImproveRequestProgress(raced.ref))?.status, 'attempted');
+    release();
+    const [won, lost] = await pending;
+    assert.equal(racedCalls, 1);
+    assert.equal(won.ok, true);
+    assert.equal(lost.ok, false);
+    if (lost.ok) return;
+    assert.match(lost.reason, /already used/);
+    assert.equal((await readImproveRequestProgress(raced.ref))?.status, 'task');
   } finally {
     stor.restore();
   }
