@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tobeArtifactFileInfo } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { readActiveL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
 import { improveArtifactInfo, readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { IMPROVE_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/types.js';
-import { prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext } from './improveCalculation.ts';
+import { prepareImproveCalculationReceipt, prepareImproveCalculationRequest, readImproveCalculationContext, revalidateImproveCalculationContext } from './improveCalculation.ts';
 
 const project = 102035;
 const moduleName = 'orders';
@@ -268,6 +269,111 @@ test('a stored artifact for another module is an inconsistent read', async () =>
     const foreign = await readImproveCalculationContext(project, moduleName);
     assert.deepEqual(foreign, { ok: false, reason: 'inconsistent-read' });
     assert.equal(await readActiveL4Change(project, moduleName), null);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('receipt seals the exact request, binds the real revision, and claims once', async () => {
+  const stor = installStor();
+  const attempt = { attemptId: 'attempt-1', occurredAt: '2026-12-10T05:00:00.000Z' };
+  try {
+    seedModule(stor, moduleName);
+    const written = await writeImproveContribution(project, moduleName, [contribution(moduleName, 'Ship window')]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-receipt', suggestionId, action: 'selected', occurredAt: '2026-12-10T05:01:00.000Z',
+      actorId: 'person', revisionRef: 'rev-receipt', origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, moduleName);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+
+    const first = await prepareImproveCalculationReceipt(captured.context, { changeId: null, revisionId: null }, attempt);
+    assert.equal(first.ok, true);
+    if (!first.ok) return;
+    assert.equal(first.request, '- declare the window\n');
+    assert.equal(first.request.endsWith('\n'), true);
+    assert.equal(first.claimed, true);
+    assert.equal(first.authorizeSend, true);
+    assert.equal(first.progress.status, 'attempted');
+    assert.equal(first.ref.requestRevisionId.length > 0, true);
+    assert.equal(first.progress.binding.request, first.request);
+    assert.equal(first.progress.binding.ref.requestRevisionId, first.ref.requestRevisionId);
+    assert.deepEqual(first.progress.binding.selectedIds, [suggestionId]);
+    const active = await readActiveL4Change(project, moduleName);
+    assert.equal(active?.changeId, first.ref.changeId);
+    assert.equal(active?.activeRevisionId, first.ref.requestRevisionId);
+    assert.equal((await readImproveStore(project, moduleName)).history.some(entry => entry.action === 'calculated'), false);
+    const improveKeys = () => [...stor.contents.keys()].filter(key => key.includes('/pipeline/improve/'));
+    assert.equal(improveKeys().some(key => key.endsWith(':task.json')), false);
+    assert.equal(improveKeys().filter(key => key.includes('/requests/')).length, 2);
+
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-receipt-off', suggestionId, action: 'deselected', occurredAt: '2026-12-10T05:02:00.000Z',
+      actorId: 'person', revisionRef: 'rev-receipt-off', origin: 'human',
+    });
+    const idsChanged = await prepareImproveCalculationReceipt(captured.context, {
+      changeId: first.ref.changeId, revisionId: first.ref.requestRevisionId,
+    }, attempt);
+    assert.equal(idsChanged.ok, false);
+    if (idsChanged.ok) return;
+    assert.match(idsChanged.reason, /selected set/);
+    assert.equal(improveKeys().filter(key => key.endsWith(':attempt.json')).length, 1);
+
+    await writeImproveDecision(project, moduleName, {
+      id: 'hist-receipt-on', suggestionId, action: 'selected', occurredAt: '2026-12-10T05:03:00.000Z',
+      actorId: 'person', revisionRef: 'rev-receipt-on', origin: 'human',
+    });
+    const rules = tobeArtifactFileInfo(project, moduleName, 'rules.defs.ts', 'asis');
+    const rulesKey = stor.keyOf(rules);
+    const rulesBefore = stor.contents.get(rulesKey) || '';
+    stor.contents.set(rulesKey, `${rulesBefore}export const changed = true;\n`);
+    const baseChanged = await prepareImproveCalculationReceipt(captured.context, {
+      changeId: first.ref.changeId, revisionId: first.ref.requestRevisionId,
+    }, attempt);
+    assert.equal(baseChanged.ok, false);
+    if (baseChanged.ok) return;
+    assert.match(baseChanged.reason, /base/);
+    stor.contents.set(rulesKey, rulesBefore);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, first.ref.requestRevisionId);
+
+    const repeated = await prepareImproveCalculationReceipt(captured.context, {
+      changeId: first.ref.changeId, revisionId: first.ref.requestRevisionId,
+    }, attempt);
+    assert.equal(repeated.ok, true);
+    if (!repeated.ok) return;
+    assert.equal(repeated.claimed, false);
+    assert.equal(repeated.authorizeSend, false);
+    assert.equal(repeated.request, first.request);
+    assert.equal(repeated.ref.requestRevisionId, first.ref.requestRevisionId);
+    assert.equal((await readActiveL4Change(project, moduleName))?.requestRevision, 1);
+    assert.equal(improveKeys().filter(key => key.endsWith(':attempt.json')).length, 1);
+
+    seedModule(stor, 'billing');
+    const other = await writeImproveContribution(project, 'billing', [contribution('billing', 'Billing window')]);
+    const otherId = other.artifact.suggestions[0]?.id;
+    assert.ok(otherId);
+    await writeImproveDecision(project, 'billing', {
+      id: 'hist-bill', suggestionId: otherId, action: 'selected', occurredAt: '2026-12-10T05:04:00.000Z',
+      actorId: 'person', revisionRef: 'rev-bill', origin: 'human',
+    });
+    const billing = await readImproveCalculationContext(project, 'billing');
+    assert.equal(billing.ok, true);
+    if (!billing.ok) return;
+    const exact = await prepareImproveCalculationRequest(billing.context);
+    assert.equal(exact.ok, true);
+    if (!exact.ok || exact.request == null) return;
+    const trimmed = await saveChangeRequest(project, 'billing', exact.request.replace(/\n$/, ''), null, null);
+    const lostNewline = await prepareImproveCalculationReceipt(billing.context, {
+      changeId: trimmed.changeId, revisionId: trimmed.revisionId,
+    }, attempt);
+    assert.equal(lostNewline.ok, false);
+    if (lostNewline.ok) return;
+    assert.match(lostNewline.reason, /bytes/);
+    assert.equal([...stor.contents.keys()].some(key => key.includes('billing/pipeline/improve/')), false);
+    assert.equal((await readImproveStore(project, 'billing')).history.some(entry => entry.action === 'calculated'), false);
   } finally {
     stor.restore();
   }

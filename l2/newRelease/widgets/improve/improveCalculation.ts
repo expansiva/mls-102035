@@ -6,9 +6,17 @@
  * This helper does not write a decision, open a candidate, or call an agent.
  */
 
-import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readActiveL4Change, readCurrentL4ReleaseId, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { saveChangeRequest } from '/_102035_/l2/newRelease/helpers/revisionSelection.js';
 import { improveCandidateIsCurrent, improveSelectedIds, type ImproveCandidateCheck } from '/_102035_/l2/solution/improve/model.js';
 import { buildImproveRequest, type BuildImproveRequestResult } from '/_102035_/l2/solution/improve/request.js';
+import {
+  bindImproveRequest,
+  claimImproveRequestAttempt,
+  readImproveRequestBinding,
+  type ImproveRequestProgress,
+  type ImproveRequestRef,
+} from '/_102035_/l2/solution/improve/round.js';
 import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 
 export interface ImproveCalculationContext {
@@ -122,4 +130,87 @@ export async function prepareImproveCalculationRequest(
     currentBaseRevision,
     selectedIds: captured.selectedIds,
   });
+}
+
+export interface ImproveCalculationExpectedChange {
+  changeId: string | null;
+  revisionId: string | null;
+}
+
+/** Local attempt mark. The same id is reused on retry and never authorizes a second send. */
+export interface ImproveCalculationAttemptMark {
+  attemptId: string;
+  occurredAt: string;
+}
+
+export type ImproveCalculationReceipt =
+  | {
+    ok: true;
+    ref: ImproveRequestRef;
+    request: string;
+    claimed: boolean;
+    /** True only for the first claim. A repeated claim stays false and must not send. */
+    authorizeSend: boolean;
+    progress: ImproveRequestProgress;
+  }
+  | { ok: false; reason: string };
+
+function refusal(error: unknown): { ok: false; reason: string } {
+  return { ok: false, reason: error instanceof Error ? error.message : 'improve request preparation failed' };
+}
+
+/**
+ * Re-read through the common builder, seal that exact text, bind the real request revision, and claim once.
+ * A false claim does not authorize a send. This helper does not call the agent or a candidate review.
+ */
+export async function prepareImproveCalculationReceipt(
+  captured: ImproveCalculationContext,
+  expected: ImproveCalculationExpectedChange,
+  attempt: ImproveCalculationAttemptMark,
+): Promise<ImproveCalculationReceipt> {
+  const built = await prepareImproveCalculationRequest(captured);
+  if (!built.ok) return built;
+  if (built.request == null || built.request.trim() === '') return { ok: false, reason: 'request is empty' };
+  const request = built.request;
+
+  try {
+    const active = await readActiveL4Change(captured.project, captured.moduleName);
+    const reuse = !!active
+      && expected.changeId !== null
+      && expected.revisionId !== null
+      && active.changeId === expected.changeId
+      && active.activeRevisionId === expected.revisionId;
+    const saved = reuse
+      ? { changeId: active.changeId, revisionId: active.activeRevisionId as string }
+      : await saveChangeRequest(captured.project, captured.moduleName, request, expected.changeId, expected.revisionId);
+    const sealed = await readSealedL4Candidate(captured.project, captured.moduleName, saved.changeId, saved.revisionId);
+    if (!sealed || sealed.request !== request) return { ok: false, reason: 'sealed request bytes differ' };
+
+    const ref: ImproveRequestRef = {
+      project: captured.project,
+      moduleName: captured.moduleName,
+      changeId: saved.changeId,
+      requestRevisionId: saved.revisionId,
+    };
+    const bound = await bindImproveRequest(ref, {
+      baseRevision: built.baseRevision,
+      selectedIds: built.selectedIds,
+      origin: 'human',
+    });
+    const readback = await readImproveRequestBinding(ref);
+    if (!readback || readback.request !== request || JSON.stringify(readback) !== JSON.stringify(bound)) {
+      return { ok: false, reason: 'improve binding readback mismatch' };
+    }
+    const claim = await claimImproveRequestAttempt(ref, attempt);
+    return {
+      ok: true,
+      ref,
+      request,
+      claimed: claim.claimed,
+      authorizeSend: claim.claimed === true,
+      progress: claim.progress,
+    };
+  } catch (error) {
+    return refusal(error);
+  }
 }
