@@ -43,6 +43,7 @@ function installStor() {
   let writes = 0;
   let failWrites = false;
   let refuseWrites = false;
+  let failFile: string | null = null;
   (globalThis as { mls?: unknown }).mls = {
     actualProject: project,
     stor: {
@@ -68,7 +69,12 @@ function installStor() {
         setContent: async (file: { project: number; level: number; folder?: string; shortName: string; extension: string }, value: { content: string }) => {
           if (failWrites) throw new Error('the store refused the write');
           if (refuseWrites) return false;
-          contents.set(keyOf(file), value.content);
+          const key = keyOf(file);
+          if (failFile === key) {
+            failFile = null;
+            throw new Error('interrupted stored write');
+          }
+          contents.set(key, value.content);
           writes++;
           return true;
         },
@@ -82,6 +88,7 @@ function installStor() {
     files,
     fail: (value: boolean) => { failWrites = value; },
     refuse: (value: boolean) => { refuseWrites = value; },
+    failFileOnce: (key: string) => { failFile = key; },
     restore: () => { (globalThis as { mls?: unknown }).mls = previous; },
   };
 }
@@ -658,5 +665,105 @@ test('closure conflicts with an existing approved snapshot before any write', as
     const before = [...host.contents];
     await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /original journal/);
     assert.deepEqual([...host.contents], before);
+  } finally { host.restore(); }
+});
+
+test('empty snapshot reservation resumes from the verified journal and keeps the photo', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    await setup.putMarker();
+    await setup.putRecord();
+    await deactivateL4Change(project, moduleName);
+    const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, setup.input.outputRevisionId);
+    const journalInfo = { ...snapshotInfo, folder: `${moduleName}/pipeline/improve/closures` };
+    host.failFileOnce(host.keyOf(snapshotInfo));
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /interrupted stored write/);
+    const reserved = host.files[host.keyOf(snapshotInfo)];
+    assert.equal(reserved.status, 'new');
+    assert.equal(reserved.versionRef, '0');
+    assert.equal((await reserved.getValueInfo()).content, '');
+    assert.equal((await readImproveStore(project, moduleName)).history.filter(entry => entry.action === 'implemented').length, 1);
+    await writeImproveContribution(project, moduleName, [{
+      ...contribution('terminal'),
+      title: 'Window title after interrupt',
+      seenAt: '2026-12-10T18:00:00.000Z',
+    }]);
+    const closed = await completeImproveRound(setup.ref, setup.input);
+    const current = await readImproveStore(project, moduleName);
+    assert.equal(current.history.filter(entry => entry.action === 'implemented').length, 1);
+    assert.equal(current.suggestions.find(item => item.id === setup.suggestionId)?.title, 'Window title after interrupt');
+    assert.equal(closed.snapshot.artifact?.suggestions.find(item => item.id === setup.suggestionId)?.title, 'Gap terminal');
+    const reread = await readImproveRevisionSnapshot(project, moduleName, setup.input.outputRevisionId);
+    assert.equal(reread?.artifact?.suggestions.find(item => item.id === setup.suggestionId)?.title, 'Gap terminal');
+    const afterClose = host.writes();
+    const replay = await completeImproveRound(setup.ref, setup.input);
+    assert.equal(replay.idempotent, true);
+    assert.deepEqual(replay.snapshot, closed.snapshot);
+    assert.equal(host.writes(), afterClose);
+    assert.ok(host.contents.has(host.keyOf(journalInfo)));
+  } finally { host.restore(); }
+});
+
+test('empty journal reservation can be rewritten only before current or photo effects', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    await setup.putMarker();
+    await setup.putRecord();
+    await deactivateL4Change(project, moduleName);
+    const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, setup.input.outputRevisionId);
+    const journalInfo = { ...snapshotInfo, folder: `${moduleName}/pipeline/improve/closures` };
+    host.failFileOnce(host.keyOf(journalInfo));
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /interrupted stored write/);
+    const reserved = host.files[host.keyOf(journalInfo)];
+    assert.equal(reserved.status, 'new');
+    assert.equal(reserved.versionRef, '0');
+    assert.equal((await reserved.getValueInfo()).content, '');
+    assert.equal((await readImproveStore(project, moduleName)).history.some(entry => entry.action === 'implemented'), false);
+    assert.equal(host.contents.has(host.keyOf(snapshotInfo)), false);
+    const closed = await completeImproveRound(setup.ref, setup.input);
+    assert.equal(closed.idempotent, false);
+    assert.equal((await readImproveStore(project, moduleName)).history.filter(entry => entry.action === 'implemented').length, 1);
+  } finally { host.restore(); }
+});
+
+test('invalid json and a published snapshot stay present and keep their bytes', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    await setup.putMarker();
+    await setup.putRecord();
+    await deactivateL4Change(project, moduleName);
+    const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, setup.input.outputRevisionId);
+    const journalInfo = { ...snapshotInfo, folder: `${moduleName}/pipeline/improve/closures` };
+    host.failFileOnce(host.keyOf(journalInfo));
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /interrupted stored write/);
+    host.contents.set(host.keyOf(journalInfo), '{');
+    const journalBytes = host.contents.get(host.keyOf(journalInfo));
+    const beforeJournal = host.writes();
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /closure journal conflicts/);
+    assert.equal(host.contents.get(host.keyOf(journalInfo)), journalBytes);
+    assert.equal(host.writes(), beforeJournal);
+
+    host.contents.delete(host.keyOf(journalInfo));
+    delete host.files[host.keyOf(journalInfo)];
+    await writeJson(snapshotInfo, { schemaVersion: IMPROVE_SCHEMA_VERSION });
+    host.contents.set(host.keyOf(snapshotInfo), '   ');
+    const spaced = host.contents.get(host.keyOf(snapshotInfo));
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /unreadable/);
+    assert.equal(host.contents.get(host.keyOf(snapshotInfo)), spaced);
+
+    const published = host.files[host.keyOf(snapshotInfo)];
+    published.status = 'published';
+    published.versionRef = '4';
+    host.contents.set(host.keyOf(snapshotInfo), '');
+    const publishedBytes = host.contents.get(host.keyOf(snapshotInfo));
+    const beforePublished = host.writes();
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /unreadable/);
+    assert.equal(host.contents.get(host.keyOf(snapshotInfo)), publishedBytes);
+    assert.equal(published.status, 'published');
+    assert.equal(published.versionRef, '4');
+    assert.equal(host.writes(), beforePublished);
   } finally { host.restore(); }
 });

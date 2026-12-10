@@ -272,10 +272,11 @@ export async function completeImproveRound(
       confirmedAt: proof.confirmedAt, confirmedBy: proof.confirmedBy, acceptedBy: proof.acceptedBy });
     const current = await loadArtifact(project, moduleName);
     const { events, snapshot: projected } = buildImproveClosureSnapshot(proof, current);
-    const priorSnapshot = await readSnapshotFile(snapshotInfo, moduleName, revisionRef);
+    const snapshotReserved = await isEmptyImproveReservation(snapshotInfo);
+    const priorSnapshot = snapshotReserved ? null : await readSnapshotFile(snapshotInfo, moduleName, revisionRef);
     const missing = events.filter(event => !current.history.some(entry => entry.id === event.id));
     let snapshot = projected;
-    if (fileExists(journalInfo)) {
+    if (fileExists(journalInfo) && !await isEmptyImproveReservation(journalInfo)) {
       const journal = await readJson<{ identity: string; snapshot: Record<string, unknown> }>(journalInfo);
       if (!journal || journal.identity !== identity) throw new Error('[improve] closure journal conflicts with confirmation');
       snapshot = parseSnapshot(journal.snapshot, moduleName, revisionRef);
@@ -283,7 +284,7 @@ export async function completeImproveRound(
         throw new Error('[improve] closure journal does not match the projected history');
       }
     } else {
-      if (priorSnapshot || missing.length !== events.length) throw new Error('[improve] closure requires its original journal');
+      if (priorSnapshot || snapshotReserved || missing.length !== events.length) throw new Error('[improve] closure requires its original journal');
       const journal = { identity, snapshot };
       await writeJson(journalInfo, journal);
       if (JSON.stringify(await readJson(journalInfo)) !== JSON.stringify(journal)) throw new Error('[improve] closure journal write could not be verified');
@@ -633,6 +634,21 @@ function readVerdict(
     approvedIds: [...raw.approvedIds],
     rejectedIds: [...raw.rejectedIds],
   };
+}
+
+async function isEmptyImproveReservation(info: Ns5FileInfo): Promise<boolean> {
+  const file = mls.stor.files[mls.stor.getKeyToFile(info)] as {
+    status?: string;
+    versionRef?: unknown;
+    getValueInfo?: () => Promise<{ content?: unknown } | undefined>;
+  } | undefined;
+  if (!file || file.status !== 'new' || file.versionRef !== '0' || typeof file.getValueInfo !== 'function') return false;
+  try {
+    const value = await file.getValueInfo();
+    return !!value && value.content === '';
+  } catch {
+    return false;
+  }
 }
 
 async function readSnapshotFile(
