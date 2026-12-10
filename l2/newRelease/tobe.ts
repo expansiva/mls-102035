@@ -50,6 +50,8 @@ import {
 import { historicalReleaseId, NEW_RELEASE_TOBE_UPDATED_EVENT, type NewReleaseVersion } from '/_102035_/l2/newRelease/helpers/context.js';
 import { clearChangeOrigins, recordManualChangeOrigin } from '/_102035_/l2/newRelease/helpers/changeOrigins.js';
 import { completeL4Implementation, deleteInventory, listedCandidateFiles, listedPlanFiles, listedTobeFolder } from '/_102035_/l2/solution/candidate/tobeCompletion.js';
+import { findImproveRequestProgress, findImproveRoundsByRequest, readImproveRound, type ImproveRoundRef } from '/_102035_/l2/solution/improve/round.js';
+import { completeImproveRound } from '/_102035_/l2/solution/improve/store.js';
 import { captureConfirmedL4Release, deactivateL4Change, editL4Candidate, originalL4FileInfo, prepareL4Change, readActiveL4Change, readL4Release, readSealedL4Candidate, revertL4CandidatePath, withModuleWriter, type L4ReleaseManifest, type L4SealedCandidateSnapshot } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import type { Ns5OntologyV3PlanDraft } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 
@@ -483,8 +485,46 @@ function readModuleRegistry(
   });
 }
 
+/**
+ * Receipts of this change only. A round counts when its stored calculation names the confirmed revision.
+ * No match keeps the legacy confirmation. Several matches, or a receipt that cannot be read, fail closed.
+ */
+async function confirmedImproveRoundRef(project: number, moduleName: string, changeId: string, revisionId: string): Promise<ImproveRoundRef | null> {
+  const requests = await findImproveRequestProgress({ project, moduleName, changeId });
+  if (requests.status === 'missing') return null;
+  const matches: ImproveRoundRef[] = [];
+  for (const progress of requests.candidates) {
+    const rounds = await findImproveRoundsByRequest(progress.binding.ref);
+    if (rounds.status === 'missing') continue;
+    const bindings = rounds.status === 'found' ? [rounds.binding] : rounds.candidates;
+    for (const binding of bindings) {
+      const round = await readImproveRound(binding.ref);
+      if (!round) throw new Error('improve closure round is unreadable');
+      if (round.calculation?.outputRevisionId === revisionId) matches.push(binding.ref);
+    }
+  }
+  if (matches.length === 0) return null;
+  if (matches.length > 1) throw new Error('improve closure is ambiguous');
+  return matches[0];
+}
+
+/** Photo and history for the one confirmed Improve round. No round leaves the legacy confirmation unchanged. */
+async function closeConfirmedImproveRound(project: number, moduleName: string, changeId: string, revisionId: string): Promise<void> {
+  const ref = await confirmedImproveRoundRef(project, moduleName, changeId, revisionId);
+  if (ref) await completeImproveRound(ref);
+}
+
 /** Retire only the successfully applied revision, keeping its immutable history. */
 export async function completeTobeImplementation(project: number, moduleName: string, changeId: string, revisionId: string, confirmedBy = ''): Promise<void> {
   await completeL4Implementation(project, moduleName, changeId, revisionId, confirmedBy);
+  await closeConfirmedImproveRound(project, moduleName, changeId, revisionId);
+  announceTobeUpdated(project, moduleName, 'asis');
+}
+
+/** Repeat only the Improve photo after the module is already confirmed. Does not confirm the change again. */
+export async function retryTobeImproveClosure(project: number, moduleName: string, changeId: string, revisionId: string): Promise<void> {
+  const ref = await confirmedImproveRoundRef(project, moduleName, changeId, revisionId);
+  if (!ref) throw new Error('improve closure is missing');
+  await completeImproveRound(ref);
   announceTobeUpdated(project, moduleName, 'asis');
 }

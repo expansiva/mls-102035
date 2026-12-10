@@ -3,7 +3,12 @@
 import { applyDirectLanguages, languageCommands } from './helpers/directLanguages.js';
 import { listConfirmedRounds } from './helpers/roundHistory.js';
 import { NEW_RELEASE_TOBE_UPDATED_EVENT } from './helpers/context.js';
-import { readDefsJson } from '/_102035_/l2/solution/fs.js';
+import { readDefsJson, writeJson } from '/_102035_/l2/solution/fs.js';
+import { buildCandidateSnapshot } from '/_102035_/l2/solution/candidate/candidateGateway.js';
+import { L4_IMPLEMENTATION_SCHEMA } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { bindImproveRequest, bindImproveRound, recordImproveRoundVerdict } from '/_102035_/l2/solution/improve/round.js';
+import { buildImproveRequest } from '/_102035_/l2/solution/improve/request.js';
+import { readImproveRevisionSnapshot, readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { readConfigModuleLanguages } from '/_102020_/l2/aura/helpers/moduleLanguages.js';
 import { plLanguagesText } from '/_102035_/l2/agentPlannerL4/helpers/plLanguages.js';
 import assert from 'node:assert/strict';
@@ -12,6 +17,7 @@ import { loadNs5Entities, loadNs5OracleSources } from '/_102035_/l2/solution/tes
 import {
   saveDirectLanguageMetadata,
   completeTobeImplementation,
+  retryTobeImproveClosure,
   discardTobe,
   readNs5Overlay,
   recordTobeDiscard,
@@ -32,7 +38,7 @@ import {
 } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { tabForArtifactPath } from './editContract.js';
 import { sha256Tobe } from '/_102035_/l2/solution/candidate/tobeDiff.js';
-import { L4SealedCandidateError, markL4Result, readActiveL4Change, readChangeRequest, readL4Release, readL4Revision, readSealedL4Candidate, resolveL4Folders, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { adoptL4ReviewResult, L4SealedCandidateError, markL4Result, prepareL4Change, readActiveL4Change, readChangeRequest, readCurrentL4ReleaseId, readL4Release, readL4Revision, readSealedL4Candidate, resolveL4Folders, sealL4Revision, writeL4OutputRevision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { historicalReleaseId } from './helpers/context.js';
 import { readChangeOrigins } from './helpers/changeOrigins.js';
 import { readNs5Module } from './helpers/l4Reader.js';
@@ -484,6 +490,7 @@ test('p4_83 s3c discard and completed apply remove tobe/candidate and leave the 
   const rounds = await listConfirmedRounds(project, moduleName);
   assert.equal(rounds.length, 1);
   assert.equal(rounds[0].record.revisionId, again.revisionId);
+  assert.equal((await readImproveStore(project, moduleName)).history.some(entry => entry.action === 'implemented'), false);
   assert.equal(rounds[0].confirmedBy, 'reviewer');
   const snapshotId = (await listReleaseChoices(project, moduleName))[0]?.baseId;
   assert.ok(snapshotId?.startsWith('snap-'));
@@ -1141,4 +1148,194 @@ void test('l4_p4_202: /languages of the planner leaves the same list in l5/confi
   assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en', 'pt-BR']);
   await plLanguagesText(moduleName, ['en'], '', { project, known: () => true });
   assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en']);
+});
+
+async function armImproveConfirmation(options?: { extraRound?: boolean; corruptCalculation?: boolean }) {
+  const project = 102047;
+  const moduleName = 'ordenServicio5';
+  const fixture = installStorFixture(project, moduleName);
+  const prepared = await prepareL4Change(project, moduleName);
+  const baseId = prepared.release.baseId;
+  const { artifact } = await writeImproveContribution(project, moduleName, [{
+    moduleName, requirement: 'r', target: 'field.x', cause: 'definition.omits.x',
+    source: { producer: 'plannerL2', layer: 'L2', code: 'test', authorId: 'planner', evidenceRefs: ['evidence:x'] },
+    baseRevision: baseId, seenAt: '2026-12-10T12:01:00.000Z', title: 'Gap X', motivation: 'fixture proof',
+    proposedChange: 'Add X', priority: 'must', classification: 'moduleGap', verificationStatus: 'verified',
+  }]);
+  const suggestionId = artifact.suggestions[0].id;
+  const selection = {
+    id: 'selection-1', suggestionId, action: 'selected' as const, revisionRef: baseId,
+    origin: 'human' as const, actorId: 'tester', occurredAt: '2026-12-10T12:02:00.000Z',
+  };
+  await writeImproveDecision(project, moduleName, selection);
+  const currentBaseRevision = await readCurrentL4ReleaseId(project, moduleName);
+  const built = buildImproveRequest({
+    moduleName, artifact: await readImproveStore(project, moduleName),
+    expectedBaseRevision: baseId, currentBaseRevision, selectedIds: [suggestionId],
+  });
+  if (!built.ok || !built.request) throw new Error(built.ok ? 'empty improve request' : built.reason);
+  const request = built.request;
+  const early = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, request);
+  await bindImproveRequest(
+    { project, moduleName, changeId: early.changeId, requestRevisionId: early.revisionId },
+    { baseRevision: baseId, selectedIds: [suggestionId], origin: 'human' },
+  );
+  const late = await sealL4Revision(project, moduleName, early.revisionId, request);
+  const outputRevisionId = `review-${'ab'.repeat(16)}`;
+  const ref = { project, moduleName, changeId: early.changeId, inputRevisionId: late.revisionId, runId: 'run-1' };
+  await bindImproveRound(ref, {
+    baseRevision: baseId, selectedIds: [suggestionId], origin: 'human', requestRevisionId: early.revisionId,
+  });
+  if (options?.extraRound) {
+    await bindImproveRound({ ...ref, runId: 'run-2' }, {
+      baseRevision: baseId, selectedIds: [suggestionId], origin: 'human', requestRevisionId: early.revisionId,
+    });
+  }
+  const sealed = await readSealedL4Candidate(project, moduleName, late.changeId, late.revisionId);
+  if (!sealed || !late.requestHash) throw new Error('fixture seal missing');
+  await writeL4OutputRevision(project, moduleName, {
+    changeId: late.changeId, revisionId: outputRevisionId, baseId, requestRevision: late.requestRevision,
+    requestHash: late.requestHash, changedPaths: [], sources: sealed.sources,
+  });
+  const snapshot = await buildCandidateSnapshot({
+    baseId, requestRevision: late.requestRevision, request, sources: sealed.sources,
+  });
+  await adoptL4ReviewResult(project, moduleName, { inputRevisionId: late.revisionId, outputRevisionId });
+  const active = await readActiveL4Change(project, moduleName);
+  if (!active) throw new Error('fixture change missing');
+  const changeInfo = { project, level: 4 as const, folder: `${moduleName}/pipeline/changes/${early.changeId}`, shortName: 'change', extension: '.json' };
+  await writeJson(changeInfo, { ...active, promotedRevisionId: outputRevisionId });
+  await writeJson({ ...changeInfo, shortName: 'implementation' }, {
+    schemaVersion: L4_IMPLEMENTATION_SCHEMA, changeId: early.changeId, revisionId: outputRevisionId,
+    acceptedBy: 'reviewer', acceptedAt: '2026-12-10T12:30:00.000Z', hashes: {},
+    merged: { create: [], regenerateDefs: [], remove: [], materialize: [], abend: [], runAgents: [{ agent: 'agentOne', command: 'fixture' }] },
+    phases: [{ name: 'runAgents:0', status: 'done' }],
+  });
+  const roundFolder = `${moduleName}/pipeline/improve/rounds/${early.changeId}/${late.revisionId}/run-1`;
+  const calculation = {
+    ref, baseRevision: baseId, requestHash: late.requestHash, outputRevisionId, resultId: 'result-1',
+    resultHash: 'cd'.repeat(32), inputSnapshotHash: `sha256:${'b'.repeat(64)}`,
+    outputSnapshotHash: snapshot.hash,
+    pipelineSnapshotHash: `sha256:${'c'.repeat(64)}`, taskId: 'task-1',
+  };
+  if (options?.corruptCalculation) await writeJson({ project, level: 4, folder: roundFolder, shortName: 'calculation', extension: '.json' }, { broken: true });
+  else {
+    await writeJson({ project, level: 4, folder: roundFolder, shortName: 'calculation', extension: '.json' }, calculation);
+    await recordImproveRoundVerdict(ref, {
+      outputRevisionId, resultId: 'result-1', decisionId: 'verdict-1', occurredAt: '2026-12-10T12:40:00.000Z',
+      actorId: 'reviewer', origin: 'human', approvedIds: [suggestionId], rejectedIds: [],
+    });
+    if (options?.extraRound) {
+      const other = { ...ref, runId: 'run-2' };
+      const otherFolder = `${moduleName}/pipeline/improve/rounds/${early.changeId}/${late.revisionId}/run-2`;
+      await writeJson({ project, level: 4, folder: otherFolder, shortName: 'calculation', extension: '.json' }, { ...calculation, ref: other });
+      await recordImproveRoundVerdict(other, {
+        outputRevisionId, resultId: 'result-1', decisionId: 'verdict-2', occurredAt: '2026-12-10T12:41:00.000Z',
+        actorId: 'reviewer', origin: 'human', approvedIds: [suggestionId], rejectedIds: [],
+      });
+    }
+  }
+  const confirmation = fixture.keyOf({ project, level: 4, folder: changeInfo.folder, shortName: 'confirmation', extension: '.json' });
+  return { project, moduleName, changeId: early.changeId, outputRevisionId, fixture, confirmation };
+}
+
+function watchTobeVersion() {
+  let selectedVersion = '';
+  const browserGlobal = globalThis as typeof globalThis & { window?: { dispatchEvent: (event: Event) => boolean } };
+  const previousWindow = browserGlobal.window;
+  browserGlobal.window = { dispatchEvent: (event: Event) => {
+    if (event.type === NEW_RELEASE_TOBE_UPDATED_EVENT) selectedVersion = (event as CustomEvent<{ version?: string }>).detail.version || '';
+    return true;
+  } };
+  return {
+    version: () => selectedVersion,
+    restore: () => { if (previousWindow) browserGlobal.window = previousWindow; else delete browserGlobal.window; },
+  };
+}
+
+test('ui351 s5b1 confirmed improve round writes the photo and history before the success announcement', async () => {
+  const armed = await armImproveConfirmation();
+  const watch = watchTobeVersion();
+  try {
+    await completeTobeImplementation(armed.project, armed.moduleName, armed.changeId, armed.outputRevisionId, 'reviewer');
+  } finally { watch.restore(); }
+  assert.equal(watch.version(), 'asis');
+  const snapshot = await readImproveRevisionSnapshot(armed.project, armed.moduleName, armed.outputRevisionId);
+  assert.equal(snapshot?.outcome.result, 'implemented');
+  assert.equal(snapshot?.outcome.candidateRef, armed.outputRevisionId);
+  const history = (await readImproveStore(armed.project, armed.moduleName)).history.filter(entry => entry.action === 'implemented');
+  assert.equal(history.length, 1);
+  assert.equal(history[0].revisionRef, armed.outputRevisionId);
+  const marker = JSON.parse(armed.fixture.contents.get(armed.confirmation) || '{}');
+  assert.equal(marker.confirmedBy, 'reviewer');
+  assert.equal(marker.revisionId, armed.outputRevisionId);
+  const again = watchTobeVersion();
+  try { await retryTobeImproveClosure(armed.project, armed.moduleName, armed.changeId, armed.outputRevisionId); }
+  finally { again.restore(); }
+  assert.equal(again.version(), 'asis');
+  assert.equal(JSON.parse(armed.fixture.contents.get(armed.confirmation) || '{}').confirmedAt, marker.confirmedAt);
+  assert.equal((await readImproveStore(armed.project, armed.moduleName)).history.filter(entry => entry.action === 'implemented').length, 1);
+});
+
+test('ui351 s5b1 a failed closure keeps the confirmation and withholds the success announcement', async () => {
+  const armed = await armImproveConfirmation();
+  const receiptKeys = [...armed.fixture.contents.keys()].filter(key => /\/run-1:(calculation|verdict)\.json$/.test(key));
+  assert.equal(receiptKeys.length, 2);
+  const receipts = new Map(receiptKeys.map(key => [key, armed.fixture.contents.get(key)]));
+  const originalSet = (globalThis as any).mls.stor.localStor.setContent;
+  let improveWrites = 0;
+  (globalThis as any).mls.stor.localStor.setContent = async (file: any, value: { content: string }) => {
+    const folder = String(file?.folder || '');
+    const improveClosure = folder.includes('/pipeline/improve/closures') || folder.includes('/pipeline/improve/revisions');
+    if (improveClosure && improveWrites++ === 0) throw new Error('transient improve closure write');
+    return originalSet(file, value);
+  };
+  const watch = watchTobeVersion();
+  try {
+    await assert.rejects(
+      () => completeTobeImplementation(armed.project, armed.moduleName, armed.changeId, armed.outputRevisionId, 'reviewer'),
+      /transient improve closure write/,
+    );
+  } finally {
+    watch.restore();
+    (globalThis as any).mls.stor.localStor.setContent = originalSet;
+  }
+  assert.equal(improveWrites, 1);
+  assert.equal(watch.version(), '');
+  const marker = armed.fixture.contents.get(armed.confirmation);
+  assert.equal(JSON.parse(marker || '{}').confirmedBy, 'reviewer');
+  assert.equal(await readImproveRevisionSnapshot(armed.project, armed.moduleName, armed.outputRevisionId), null);
+  for (const [key, value] of receipts) assert.equal(armed.fixture.contents.get(key), value);
+  const retry = watchTobeVersion();
+  try { await retryTobeImproveClosure(armed.project, armed.moduleName, armed.changeId, armed.outputRevisionId); }
+  finally { retry.restore(); }
+  assert.equal(retry.version(), 'asis');
+  assert.equal(armed.fixture.contents.get(armed.confirmation), marker);
+  for (const [key, value] of receipts) assert.equal(armed.fixture.contents.get(key), value);
+  assert.equal((await readImproveRevisionSnapshot(armed.project, armed.moduleName, armed.outputRevisionId))?.outcome.result, 'implemented');
+  assert.equal((await readImproveStore(armed.project, armed.moduleName)).history.some(entry => entry.action === 'implemented'), true);
+});
+
+test('ui351 s5b1 ambiguous or unreadable improve rounds fail without announcing success', async () => {
+  const ambiguous = await armImproveConfirmation({ extraRound: true });
+  const first = watchTobeVersion();
+  try {
+    await assert.rejects(
+      () => completeTobeImplementation(ambiguous.project, ambiguous.moduleName, ambiguous.changeId, ambiguous.outputRevisionId, 'reviewer'),
+      /ambiguous/,
+    );
+  } finally { first.restore(); }
+  assert.equal(first.version(), '');
+  assert.equal(JSON.parse(ambiguous.fixture.contents.get(ambiguous.confirmation) || '{}').revisionId, ambiguous.outputRevisionId);
+
+  const corrupt = await armImproveConfirmation({ corruptCalculation: true });
+  const second = watchTobeVersion();
+  try {
+    await assert.rejects(
+      () => completeTobeImplementation(corrupt.project, corrupt.moduleName, corrupt.changeId, corrupt.outputRevisionId, 'reviewer'),
+      /corrupt/,
+    );
+  } finally { second.restore(); }
+  assert.equal(second.version(), '');
+  assert.equal(await readImproveRevisionSnapshot(corrupt.project, corrupt.moduleName, corrupt.outputRevisionId), null);
 });
