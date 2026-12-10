@@ -1,0 +1,400 @@
+/// <mls fileReference="_102035_/l2/solution/improve/store.ts" enhancement="_blank"/>
+
+/**
+ * Current improve artifact and the immutable revision companion.
+ *
+ * `readImproveStore(project, moduleName)` reads `l4/<module>/improve.defs.ts`.
+ * A missing file is an empty artifact. A present file that is unreadable, has another
+ * schemaVersion or moduleName, or only parses in part throws and is not rewritten.
+ * `writeImproveContribution` and `writeImproveDecision` take `withModuleWriter`, reread
+ * under that lock, and apply only the delta. A refused decision is returned and not written.
+ * `readImproveRevisionDecisions` on the current artifact does not freeze a revision.
+ * `captureImproveRevisionSnapshot(project, moduleName, revisionRef)` writes
+ * `l4/<module>/pipeline/improve/revisions/<revision>.json`. The same decisions and outcome are idempotent.
+ * A different payload for the same revision throws and keeps the previous bytes.
+ * `readImproveRevisionSnapshot` returns that file or null. It never returns the current artifact.
+ * Paths ignore `setModuleRoot`. No CAS of base or candidate is claimed here.
+ */
+
+import { withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { fileExists, readDefsJson, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import {
+  applyImproveDecision,
+  emptyImproveArtifact,
+  mergeImproveContributions,
+  readImproveArtifact,
+} from '/_102035_/l2/solution/improve/model.js';
+import {
+  IMPROVE_SCHEMA_VERSION,
+  type ImproveArtifact,
+  type ImproveContribution,
+  type ImproveDecisionOrigin,
+  type ImproveHistoryAction,
+  type ImproveHistoryEntry,
+  type ImproveReport,
+  type ImproveSuggestion,
+} from '/_102035_/l2/solution/improve/types.js';
+
+const IMPROVE_TYPES = '/_102035_/l2/solution/improve/types.js';
+const SOLUTION_TYPES = '/_102035_/l2/solution/types.js';
+const SECRET_REF = /https?:\/\/|(?:^|[^a-z0-9])(?:token|secret|password|api[_-]?key)\s*[:=]/i;
+
+export interface ImproveRevisionDecisionRecord {
+  id: string;
+  suggestionId: string;
+  origin: ImproveDecisionOrigin;
+  result: ImproveHistoryAction;
+  baseRevision?: string;
+  candidateRef?: string;
+  implementationRef?: string;
+}
+
+const REVISION_RESULTS = ['approved', 'rejected', 'failed', 'skipped', 'implemented'] as const;
+
+/** An outcome received from the workflow, separate from the user's selection. */
+export interface ImproveRevisionOutcome {
+  origin: ImproveDecisionOrigin;
+  result: (typeof REVISION_RESULTS)[number];
+  approvedIds: readonly string[];
+  rejectedIds: readonly string[];
+  baseRevision: string;
+  candidateRef?: string;
+  implementationRef?: string;
+}
+
+/** Companion snapshot for one revision. Not the current artifact and not a business entity. */
+export interface ImproveRevisionSnapshot {
+  schemaVersion: typeof IMPROVE_SCHEMA_VERSION;
+  moduleName: string;
+  revisionRef: string;
+  outcome: ImproveRevisionOutcome;
+  decisions: ImproveRevisionDecisionRecord[];
+}
+
+export interface ImproveWriteResult {
+  artifact: ImproveArtifact;
+  reasons: string[];
+  path: string;
+}
+
+export interface ImproveDecisionWriteResult {
+  artifact: ImproveArtifact;
+  applied: boolean;
+  reason?: string;
+  path?: string;
+}
+
+export interface ImproveSnapshotWriteResult {
+  snapshot: ImproveRevisionSnapshot;
+  idempotent: boolean;
+  path: string;
+}
+
+export function improveArtifactInfo(project: number, moduleName: string): Ns5FileInfo {
+  return { project, level: 4, folder: moduleKey(moduleName), shortName: 'improve', extension: '.defs.ts' };
+}
+
+export function improveRevisionSnapshotInfo(project: number, moduleName: string, revisionRef: string): Ns5FileInfo {
+  return {
+    project,
+    level: 4,
+    folder: `${moduleKey(moduleName)}/pipeline/improve/revisions`,
+    shortName: revisionKey(revisionRef),
+    extension: '.json',
+  };
+}
+
+export async function readImproveStore(project: number, moduleName: string): Promise<ImproveArtifact> {
+  moduleKey(moduleName);
+  return loadArtifact(project, moduleName);
+}
+
+export async function writeImproveContribution(
+  project: number,
+  moduleName: string,
+  contributions: readonly ImproveContribution[],
+): Promise<ImproveWriteResult> {
+  return withModuleWriter(project, moduleName, async () => {
+    const current = await loadArtifact(project, moduleName);
+    const merged = mergeImproveContributions(current, contributions);
+    assertSafeArtifact(merged.artifact);
+    const path = await persistArtifact(project, moduleName, merged.artifact);
+    return { artifact: merged.artifact, reasons: merged.reasons, path };
+  });
+}
+
+export async function writeImproveDecision(
+  project: number,
+  moduleName: string,
+  entry: ImproveHistoryEntry,
+): Promise<ImproveDecisionWriteResult> {
+  return withModuleWriter(project, moduleName, async () => {
+    const current = await loadArtifact(project, moduleName);
+    const decided = applyImproveDecision(current, entry);
+    if (!decided.applied) return { artifact: current, applied: false, reason: decided.reason };
+    assertSafeArtifact(decided.artifact);
+    const path = await persistArtifact(project, moduleName, decided.artifact);
+    return { artifact: decided.artifact, applied: true, path };
+  });
+}
+
+export async function captureImproveRevisionSnapshot(
+  project: number,
+  moduleName: string,
+  revisionRef: string,
+  outcome: ImproveRevisionOutcome,
+): Promise<ImproveSnapshotWriteResult> {
+  const info = improveRevisionSnapshotInfo(project, moduleName, revisionRef);
+  return withModuleWriter(project, moduleName, async () => {
+    const artifact = await loadArtifact(project, moduleName);
+    const snapshot = snapshotFromArtifact(artifact, moduleName, revisionRef.trim(), outcome);
+    const existing = await readSnapshotFile(info, moduleName, revisionRef.trim());
+    if (existing) {
+      if (stableSnapshot(existing) === stableSnapshot(snapshot)) {
+        return { snapshot: existing, idempotent: true, path: display(info) };
+      }
+      throw new Error('[improve] revision snapshot already exists with different decisions');
+    }
+    await writeJson(info, snapshot);
+    const stored = await readSnapshotFile(info, moduleName, revisionRef.trim());
+    if (!stored || stableSnapshot(stored) !== stableSnapshot(snapshot)) {
+      throw new Error('[improve] revision snapshot write could not be verified');
+    }
+    return { snapshot: stored, idempotent: false, path: display(info) };
+  });
+}
+
+export async function readImproveRevisionSnapshot(
+  project: number,
+  moduleName: string,
+  revisionRef: string,
+): Promise<ImproveRevisionSnapshot | null> {
+  const info = improveRevisionSnapshotInfo(project, moduleName, revisionRef);
+  if (!fileExists(info)) return null;
+  return readSnapshotFile(info, moduleName, revisionRef.trim());
+}
+
+function moduleKey(moduleName: string): string {
+  if (!/^[a-z][A-Za-z0-9]{0,59}$/u.test(moduleName)) throw new Error('[improve] invalid module name');
+  return moduleName;
+}
+
+function revisionKey(revisionRef: string): string {
+  const key = revisionRef.trim();
+  if (!/^[A-Za-z0-9_-]+$/u.test(key)) throw new Error('[improve] revision key is not a safe file name');
+  return key;
+}
+
+async function loadArtifact(project: number, moduleName: string): Promise<ImproveArtifact> {
+  const info = improveArtifactInfo(project, moduleName);
+  if (!fileExists(info)) return emptyImproveArtifact(moduleName);
+  const raw = await readDefsJson<unknown>(info);
+  if (raw == null) throw new Error('[improve] stored artifact is unreadable');
+  return assertStoredArtifact(raw, moduleName);
+}
+
+function assertStoredArtifact(value: unknown, moduleName: string): ImproveArtifact {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('[improve] stored artifact is not an object');
+  }
+  const record = value as Record<string, unknown>;
+  if (record.schemaVersion !== IMPROVE_SCHEMA_VERSION) {
+    throw new Error('[improve] stored schemaVersion does not match the current artifact');
+  }
+  if (record.moduleName !== moduleName) {
+    throw new Error('[improve] stored moduleName does not match the requested module');
+  }
+  if (![record.reports, record.suggestions, record.history].every(Array.isArray)) {
+    throw new Error('[improve] stored artifact is partial');
+  }
+  const read = readImproveArtifact(value, moduleName);
+  if (read.reasons.length > 0) throw new Error('[improve] stored artifact is partial');
+  return read.artifact;
+}
+
+async function persistArtifact(project: number, moduleName: string, artifact: ImproveArtifact): Promise<string> {
+  const info = improveArtifactInfo(project, moduleName);
+  const source = renderImproveSource(info, canonicalArtifact(artifact, moduleName));
+  await writeSourceText(info, source);
+  if (await readSourceText(info) !== source) throw new Error('[improve] artifact write could not be verified');
+  return display(info);
+}
+
+function canonicalArtifact(artifact: ImproveArtifact, moduleName: string): ImproveArtifact {
+  return {
+    schemaVersion: IMPROVE_SCHEMA_VERSION,
+    moduleName,
+    reports: artifact.reports.map(report => canonicalReport(report)),
+    suggestions: artifact.suggestions.map(suggestion => canonicalSuggestion(suggestion)),
+    history: artifact.history.map(entry => canonicalHistory(entry)),
+  };
+}
+
+function canonicalReport(report: ImproveReport): ImproveReport {
+  const next: ImproveReport = {
+    id: report.id,
+    moduleName: report.moduleName,
+    requirement: report.requirement,
+    target: report.target,
+    cause: report.cause,
+    source: report.source.map(source => {
+      const item: ImproveReport['source'][number] = {
+        producer: source.producer,
+        layer: source.layer,
+        code: source.code,
+        authorId: source.authorId,
+        evidenceRefs: [...source.evidenceRefs],
+      };
+      if (source.intentRef) item.intentRef = source.intentRef;
+      if (source.impact) item.impact = source.impact;
+      if (source.proposedChange) item.proposedChange = source.proposedChange;
+      return item;
+    }),
+    title: report.title,
+    motivation: report.motivation,
+    firstSeenAt: report.firstSeenAt,
+    lastSeenAt: report.lastSeenAt,
+    baseRevision: report.baseRevision,
+    evidenceRefs: [...report.evidenceRefs],
+    verificationStatus: report.verificationStatus,
+    classification: report.classification,
+  };
+  if (report.owner) next.owner = report.owner;
+  return next;
+}
+
+function canonicalSuggestion(suggestion: ImproveSuggestion): ImproveSuggestion {
+  return {
+    id: suggestion.id,
+    reportIds: [...suggestion.reportIds],
+    priority: suggestion.priority,
+    title: suggestion.title,
+    motivation: suggestion.motivation,
+    proposedChange: suggestion.proposedChange,
+    status: suggestion.status,
+    baseRevision: suggestion.baseRevision,
+  };
+}
+
+function canonicalHistory(entry: ImproveHistoryEntry): ImproveHistoryEntry {
+  const next: ImproveHistoryEntry = {
+    id: entry.id,
+    suggestionId: entry.suggestionId,
+    action: entry.action,
+    occurredAt: entry.occurredAt,
+    actorId: entry.actorId,
+    revisionRef: entry.revisionRef,
+    origin: entry.origin,
+  };
+  if (entry.baseRevision !== undefined) next.baseRevision = entry.baseRevision;
+  if (entry.candidateRef !== undefined) next.candidateRef = entry.candidateRef;
+  if (entry.releaseRef !== undefined) next.releaseRef = entry.releaseRef;
+  if (entry.implementationReceipt !== undefined) next.implementationReceipt = entry.implementationReceipt;
+  return next;
+}
+
+function assertSafeArtifact(artifact: ImproveArtifact): void {
+  artifact.reports.forEach(report => {
+    report.evidenceRefs.forEach(ref => assertSafeRef(ref));
+    report.source.forEach(source => {
+      source.evidenceRefs.forEach(ref => assertSafeRef(ref));
+      assertSafeRef(source.intentRef);
+    });
+  });
+  artifact.history.forEach(entry => {
+    assertSafeRef(entry.baseRevision);
+    assertSafeRef(entry.candidateRef);
+    assertSafeRef(entry.releaseRef);
+    assertSafeRef(entry.implementationReceipt);
+  });
+}
+
+function assertSafeRef(value: string | undefined): void {
+  if (value && SECRET_REF.test(value)) throw new Error('[improve] reference contains a URL or credential');
+}
+
+function renderImproveSource(fileInfo: Ns5FileInfo, value: ImproveArtifact): string {
+  const header = `/// <mls fileReference="_${fileInfo.project}_/l${fileInfo.level}/${fileInfo.folder}/${fileInfo.shortName}${fileInfo.extension}" enhancement="_blank"/>`;
+  return `${header}\n\n`
+    + `import type { ImproveArtifact } from '${IMPROVE_TYPES}';\n`
+    + `import type { Ns5Readonly } from '${SOLUTION_TYPES}';\n\n`
+    + `export const improve = ${JSON.stringify(value, null, 2)} as const satisfies Ns5Readonly<ImproveArtifact>;\n\n`
+    + `export type ImproveType = typeof improve;\n\n`
+    + `export default improve;\n`;
+}
+
+function snapshotFromArtifact(
+  artifact: ImproveArtifact,
+  moduleName: string,
+  revisionRef: string,
+  outcome: ImproveRevisionOutcome,
+): ImproveRevisionSnapshot {
+  const decisions = artifact.history.filter(entry => entry.revisionRef === revisionRef).map(entry => {
+    const record: ImproveRevisionDecisionRecord = {
+      id: entry.id,
+      suggestionId: entry.suggestionId,
+      origin: entry.origin,
+      result: entry.action,
+    };
+    if (entry.baseRevision) record.baseRevision = entry.baseRevision;
+    if (entry.candidateRef) record.candidateRef = entry.candidateRef;
+    const implementationRef = entry.implementationReceipt || entry.releaseRef;
+    if (implementationRef) record.implementationRef = implementationRef;
+    return record;
+  });
+  const frozenOutcome = normalizeOutcome(outcome);
+  return { schemaVersion: IMPROVE_SCHEMA_VERSION, moduleName, revisionRef, outcome: frozenOutcome, decisions };
+}
+
+function normalizeOutcome(outcome: ImproveRevisionOutcome): ImproveRevisionOutcome {
+  if ((outcome.origin !== 'automatic' && outcome.origin !== 'human')
+      || !REVISION_RESULTS.includes(outcome.result)
+      || typeof outcome.baseRevision !== 'string' || !outcome.baseRevision.trim()
+      || !isIdList(outcome.approvedIds) || !isIdList(outcome.rejectedIds)
+      || outcome.approvedIds.some(id => outcome.rejectedIds.includes(id))) {
+    throw new Error('[improve] invalid revision outcome');
+  }
+  if (outcome.result === 'implemented' && !outcome.implementationRef?.trim()) {
+    throw new Error('[improve] implemented revision requires an implementation reference');
+  }
+  for (const value of [outcome.baseRevision, outcome.candidateRef, outcome.implementationRef]) {
+    if (value !== undefined && typeof value !== 'string') throw new Error('[improve] invalid revision reference');
+    assertSafeRef(value);
+  }
+  return {
+    origin: outcome.origin,
+    result: outcome.result,
+    approvedIds: [...new Set(outcome.approvedIds)].sort(),
+    rejectedIds: [...new Set(outcome.rejectedIds)].sort(),
+    baseRevision: outcome.baseRevision,
+    ...(outcome.candidateRef !== undefined ? { candidateRef: outcome.candidateRef } : {}),
+    ...(outcome.implementationRef !== undefined ? { implementationRef: outcome.implementationRef } : {}),
+  };
+}
+
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(id => typeof id === 'string' && id.trim() !== '');
+}
+
+async function readSnapshotFile(
+  info: Ns5FileInfo,
+  moduleName: string,
+  revisionRef: string,
+): Promise<ImproveRevisionSnapshot | null> {
+  if (!fileExists(info)) return null;
+  const raw = await readJson<ImproveRevisionSnapshot>(info);
+  if (raw == null) throw new Error('[improve] revision snapshot is unreadable');
+  if (raw.schemaVersion !== IMPROVE_SCHEMA_VERSION || raw.moduleName !== moduleName || raw.revisionRef !== revisionRef
+      || !Array.isArray(raw.decisions) || !raw.outcome) {
+    throw new Error('[improve] revision snapshot is partial or belongs to another revision');
+  }
+  return { ...raw, outcome: normalizeOutcome(raw.outcome) };
+}
+
+function stableSnapshot(snapshot: ImproveRevisionSnapshot): string {
+  return JSON.stringify(snapshot);
+}
+
+function display(info: Ns5FileInfo): string {
+  return `l${info.level}/${info.folder}/${info.shortName}${info.extension}`;
+}
