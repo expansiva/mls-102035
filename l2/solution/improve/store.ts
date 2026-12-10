@@ -19,8 +19,25 @@
  * Paths ignore `setModuleRoot`. No CAS of base or candidate is claimed here.
  */
 
-import { withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { buildCandidateSnapshot } from '/_102035_/l2/solution/candidate/candidateGateway.js';
+import {
+  L4_IMPLEMENTATION_SCHEMA,
+  implementationCommands,
+  type L4ImplementationRecord,
+} from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import {
+  readActiveL4Change,
+  readL4Release,
+  readSealedL4Candidate,
+  withModuleWriter,
+} from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { fileExists, readDefsJson, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import type {
+  ImproveRound,
+  ImproveRoundCalculation,
+  ImproveRoundRef,
+  ImproveRoundVerdict,
+} from '/_102035_/l2/solution/improve/round.js';
 import {
   applyImproveDecision,
   emptyImproveArtifact,
@@ -96,6 +113,82 @@ export interface ImproveSnapshotWriteResult {
   snapshot: ImproveRevisionSnapshot;
   idempotent: boolean;
   path: string;
+}
+
+export interface ImproveConfirmationInput {
+  releaseId: string;
+  outputRevisionId: string;
+  resultId: string;
+}
+
+export interface ImproveConfirmedRoundProof {
+  round: ImproveRound & { calculation: ImproveRoundCalculation; verdict: ImproveRoundVerdict };
+  releaseId: string;
+  confirmedAt: string;
+  confirmedBy: string;
+  acceptedBy: string;
+}
+
+/** Read the actual completed implementation outside its confirmation writer. */
+export async function verifyImproveRoundConfirmation(
+  ref: ImproveRoundRef,
+  input: ImproveConfirmationInput,
+): Promise<ImproveConfirmedRoundProof> {
+  if (!input || typeof input.releaseId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(input.releaseId)) {
+    throw new Error('[improve] invalid confirmation release');
+  }
+  const { readImproveRound } = await import('/_102035_/l2/solution/improve/round.js');
+  const round = await readImproveRound(ref);
+  const calculation = round?.calculation;
+  const verdict = round?.verdict;
+  if (!round || !calculation || !verdict || !verdict.approvedIds.length
+      || calculation.outputRevisionId !== input.outputRevisionId || calculation.resultId !== input.resultId) {
+    throw new Error('[improve] confirmation does not match an approved round');
+  }
+
+  const { project, moduleName, changeId } = ref;
+  const revisionId = calculation.outputRevisionId;
+  const folder = `${moduleName}/pipeline/changes/${changeId}`;
+  const info: Ns5FileInfo = { project, level: 4, folder, shortName: 'confirmation', extension: '.json' };
+  const [marker, record, active, release, sealed] = await Promise.all([
+    readJson<{ changeId: string; revisionId: string; confirmedAt: string; confirmedBy: string }>(info),
+    readJson<L4ImplementationRecord>({ ...info, shortName: 'implementation' }),
+    readActiveL4Change(project, moduleName),
+    readL4Release(project, moduleName, input.releaseId),
+    readSealedL4Candidate(project, moduleName, changeId, revisionId),
+  ]);
+  const confirmed = release?.confirmedRound;
+  if (active?.changeId === changeId || !marker || marker.changeId !== changeId || marker.revisionId !== revisionId
+      || typeof marker.confirmedAt !== 'string' || !Number.isFinite(Date.parse(marker.confirmedAt))
+      || typeof marker.confirmedBy !== 'string' || !confirmed || confirmed.changeId !== changeId
+      || confirmed.revisionId !== revisionId || confirmed.sourceBaseId !== round.binding.baseRevision
+      || confirmed.confirmedAt !== marker.confirmedAt || confirmed.confirmedBy !== marker.confirmedBy) {
+    throw new Error('[improve] implementation confirmation is missing or divergent');
+  }
+  if (!record || record.schemaVersion !== L4_IMPLEMENTATION_SCHEMA || record.changeId !== changeId
+      || record.revisionId !== revisionId || typeof record.acceptedBy !== 'string' || !record.acceptedBy.trim()
+      || typeof record.acceptedAt !== 'string' || !Number.isFinite(Date.parse(record.acceptedAt))
+      || !Array.isArray(record.merged?.runAgents) || !Array.isArray(record.phases)
+      || !implementationCommands(record, project, moduleName).every((_, index) =>
+        record.phases.some(phase => phase?.name === `runAgents:${index}` && phase.status === 'done'))) {
+    throw new Error('[improve] implementation receipt is incomplete');
+  }
+  if (!release || !sealed || sealed.manifest.baseId !== round.binding.baseRevision
+      || Object.keys(release.files).length !== Object.keys(sealed.manifest.files).length
+      || Object.entries(release.files).some(([path, hash]) => sealed.manifest.files[path] !== hash)) {
+    throw new Error('[improve] confirmation artifact hashes diverge');
+  }
+  const snapshot = await buildCandidateSnapshot({
+    baseId: sealed.manifest.baseId, requestRevision: sealed.manifest.requestRevision,
+    request: sealed.request, sources: sealed.sources,
+  });
+  if (snapshot.hash !== calculation.outputSnapshotHash) {
+    throw new Error('[improve] confirmation snapshot differs from the calculation');
+  }
+  return {
+    round: { ...round, calculation, verdict }, releaseId: input.releaseId,
+    confirmedAt: marker.confirmedAt, confirmedBy: marker.confirmedBy, acceptedBy: record.acceptedBy,
+  };
 }
 
 export function improveArtifactInfo(project: number, moduleName: string): Ns5FileInfo {

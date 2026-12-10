@@ -1,6 +1,10 @@
 /// <mls fileReference="_102035_/l2/solution/improve/store.test.ts" enhancement="_blank"/>
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildCandidateSnapshot } from '/_102035_/l2/solution/candidate/candidateGateway.js';
+import { L4_IMPLEMENTATION_SCHEMA } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { captureConfirmedL4Release, deactivateL4Change, prepareL4Change, sealL4Revision, writeL4OutputRevision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { setModuleRoot, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { improveOccurrenceId, improveSelectedIds, improveSuggestionIdForReport } from '/_102035_/l2/solution/improve/model.js';
 import {
@@ -9,6 +13,7 @@ import {
   improveRevisionSnapshotInfo,
   readImproveRevisionSnapshot,
   readImproveStore,
+  verifyImproveRoundConfirmation,
   writeImproveContribution,
   writeImproveDecision,
 } from '/_102035_/l2/solution/improve/store.js';
@@ -424,4 +429,104 @@ test('a frozen revision keeps the exemplar, a replay stays idempotent, and a leg
   } finally {
     stor.restore();
   }
+});
+
+
+async function prepareConfirmationFixture() {
+  const definitions: Array<[Ns5TobeArtifactPath, object]> = [
+    ['module.defs.ts', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName }],
+    ['journeys/index.defs.ts', { schemaVersion: 'fixture', journeys: [] }],
+    ['ontology/index.defs.ts', { schemaVersion: 'fixture', entities: [] }],
+    ['rules.defs.ts', { schemaVersion: 'fixture' }],
+    ['workflows.defs.ts', { schemaVersion: 'fixture' }],
+    ['access.defs.ts', { schemaVersion: 'fixture' }],
+    ['integration.defs.ts', { schemaVersion: 'fixture' }],
+  ];
+  const sources = definitions.map(([path, value]) => ({
+    path, source: `export const fixture = ${JSON.stringify(value)} as const;\n`,
+  }));
+  for (const item of sources) {
+    await writeSourceText(tobeArtifactFileInfo(project, moduleName, item.path, 'asis'), item.source);
+  }
+  const { release, change } = await prepareL4Change(project, moduleName);
+  const baseRevision = release.baseId;
+  const request = 'Add the confirmed improvement\n';
+  const sealed = await sealL4Revision(project, moduleName, change.activeRevisionId, request);
+  const changeId = sealed.changeId;
+  const outputRevisionId = `review-${'e'.repeat(32)}`;
+  const resultId = 'result-1';
+  const ref = { project, moduleName, changeId, inputRevisionId: sealed.revisionId, runId: 'run-1' };
+  await writeL4OutputRevision(project, moduleName, {
+    changeId, revisionId: outputRevisionId, baseId: baseRevision,
+    requestRevision: sealed.requestRevision, requestHash: sealed.requestHash!, changedPaths: [], sources,
+  });
+  const candidate = await buildCandidateSnapshot({
+    baseId: baseRevision, requestRevision: sealed.requestRevision, request, sources,
+  });
+  const { artifact } = await writeImproveContribution(project, moduleName, [contribution('terminal')]);
+  const suggestionId = artifact.suggestions[0].id;
+  const selection: ImproveHistoryEntry = {
+    id: 'selection-terminal', suggestionId, origin: 'human', actorId: 'selector', action: 'selected',
+    revisionRef: baseRevision, occurredAt: '2026-12-10T11:00:00.000Z',
+  };
+  await writeImproveDecision(project, moduleName, selection);
+  const roundFolder = `${moduleName}/pipeline/improve/rounds/${changeId}/${ref.inputRevisionId}/${ref.runId}`;
+  const changeFolder = `${moduleName}/pipeline/changes/${changeId}`;
+  const info = (folder: string, shortName: string) => ({ project, level: 4, folder, shortName, extension: '.json' });
+  const shared = { ref, baseRevision, requestHash: sealed.requestHash };
+  const calculation = {
+    ...shared, outputRevisionId, resultId, resultHash: 'a'.repeat(64),
+    outputSnapshotHash: candidate.hash, inputSnapshotHash: `sha256:${'b'.repeat(64)}`,
+    pipelineSnapshotHash: `sha256:${'c'.repeat(64)}`, taskId: 'task-1',
+  };
+  await writeJson(info(roundFolder, 'binding'), {
+    ...shared, origin: 'human', selectedIds: [suggestionId], selection: [selection], requestRevisionId: sealed.revisionId,
+  });
+  await writeJson(info(roundFolder, 'calculation'), calculation);
+  await writeJson(info(roundFolder, 'verdict'), {
+    ...shared, outputRevisionId, resultId, decisionId: 'verdict-1', occurredAt: '2026-12-10T12:00:00.000Z',
+    actorId: 'reviewer', origin: 'human', approvedIds: [suggestionId], rejectedIds: [],
+  });
+  const marker = { changeId, revisionId: outputRevisionId, confirmedAt: '2026-12-10T13:00:00.000Z', confirmedBy: 'confirmer' };
+  const record = {
+    schemaVersion: L4_IMPLEMENTATION_SCHEMA, changeId, revisionId: outputRevisionId,
+    acceptedBy: 'reviewer', acceptedAt: '2026-12-10T12:00:00.000Z', hashes: { changeEffort: `sha256:${'d'.repeat(64)}` },
+    merged: { create: [], regenerateDefs: [], remove: [], materialize: [], runAgents: [{ agent: 'agentAddLanguage', command: 'fixture' }] },
+    phases: [{ name: 'runAgents:0', status: 'done' }],
+  };
+  const putRecord = (phases = record.phases) => writeJson(info(changeFolder, 'implementation'), { ...record, phases });
+  const putCalculation = (outputSnapshotHash = calculation.outputSnapshotHash) =>
+    writeJson(info(roundFolder, 'calculation'), { ...calculation, outputSnapshotHash });
+  const snapshot = await captureConfirmedL4Release(project, moduleName, changeId, outputRevisionId, baseRevision, marker.confirmedAt, marker.confirmedBy);
+  const putMarker = () => writeJson(info(changeFolder, 'confirmation'), marker);
+  return {
+    ref, input: { releaseId: snapshot.baseId, outputRevisionId, resultId }, marker, suggestionId, selection,
+    putRecord, putMarker, putCalculation,
+  };
+}
+
+test('confirmation proof requires real matching release, marker and completed implementation after deactivation', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    await assert.rejects(() => verifyImproveRoundConfirmation(setup.ref, setup.input), /confirmation.*missing or divergent/);
+    await setup.putMarker();
+    await setup.putRecord();
+    await assert.rejects(() => verifyImproveRoundConfirmation(setup.ref, setup.input), /confirmation.*missing or divergent/);
+    await deactivateL4Change(project, moduleName);
+    await setup.putRecord([]);
+    await assert.rejects(() => verifyImproveRoundConfirmation(setup.ref, setup.input), /receipt is incomplete/);
+    await setup.putRecord();
+    await setup.putCalculation('f'.repeat(64));
+    await assert.rejects(() => verifyImproveRoundConfirmation(setup.ref, setup.input), /snapshot differs/);
+    await setup.putCalculation();
+    await assert.rejects(() => verifyImproveRoundConfirmation(setup.ref, { ...setup.input, resultId: 'other' }), /approved round/);
+    const before = [...host.contents];
+    const proof = await verifyImproveRoundConfirmation(setup.ref, setup.input);
+    assert.equal(proof.releaseId, setup.input.releaseId);
+    assert.equal(proof.confirmedAt, setup.marker.confirmedAt);
+    assert.equal(proof.confirmedBy, setup.marker.confirmedBy);
+    assert.deepEqual(proof.round.verdict.approvedIds, [setup.suggestionId]);
+    assert.deepEqual([...host.contents], before);
+  } finally { host.restore(); }
 });
