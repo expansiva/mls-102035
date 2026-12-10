@@ -10,6 +10,7 @@ import { improveOccurrenceId, improveSelectedIds, improveSuggestionIdForReport }
 import {
   buildImproveClosureSnapshot,
   captureImproveRevisionSnapshot,
+  completeImproveRound,
   improveArtifactInfo,
   improveRevisionSnapshotInfo,
   readImproveRevisionSnapshot,
@@ -39,6 +40,7 @@ function installStor() {
   const contents = new Map<string, string>();
   const keyOf = (info: { project: number; level: number; folder?: string; shortName: string; extension: string }) =>
     `${info.project}:${info.level}:${info.folder || ''}:${info.shortName}${info.extension}`;
+  let writes = 0;
   let failWrites = false;
   let refuseWrites = false;
   (globalThis as { mls?: unknown }).mls = {
@@ -67,6 +69,7 @@ function installStor() {
           if (failWrites) throw new Error('the store refused the write');
           if (refuseWrites) return false;
           contents.set(keyOf(file), value.content);
+          writes++;
           return true;
         },
       },
@@ -74,6 +77,7 @@ function installStor() {
   };
   return {
     contents,
+    writes: () => writes,
     keyOf,
     files,
     fail: (value: boolean) => { failWrites = value; },
@@ -605,5 +609,54 @@ test('closure snapshot projects only approved ids and keeps the pre-calculation 
     await writeJson(info, { ...first.snapshot, verdict: { ...first.snapshot.verdict, rejectedIds: [omittedId] } });
     await assert.rejects(() => readImproveRevisionSnapshot(project, moduleName, outputRevisionId), /snapshot verdict is partial/);
 
+  } finally { host.restore(); }
+});
+
+test('closure writes the journal and snapshot once after confirmation', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    const before = host.writes();
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /confirmation.*missing or divergent/);
+    assert.equal(host.writes(), before);
+    await setup.putMarker();
+    await setup.putRecord();
+    await deactivateL4Change(project, moduleName);
+
+    const closed = await completeImproveRound(setup.ref, setup.input);
+    assert.equal(closed.idempotent, false);
+    assert.equal(closed.snapshot.verdict?.decisionId, 'verdict-1');
+    const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, setup.input.outputRevisionId);
+    const journalInfo = { ...snapshotInfo, folder: `${moduleName}/pipeline/improve/closures` };
+    assert.ok(host.contents.has(host.keyOf(journalInfo)));
+    assert.deepEqual(await readImproveRevisionSnapshot(project, moduleName, setup.input.outputRevisionId), closed.snapshot);
+    const current = await readImproveStore(project, moduleName);
+    assert.equal(current.history.filter(entry => entry.action === 'implemented').length, 1);
+
+    const afterClose = host.writes();
+    const replay = await completeImproveRound(setup.ref, setup.input);
+    assert.equal(replay.idempotent, true);
+    assert.deepEqual(replay.snapshot, closed.snapshot);
+    assert.equal(host.writes(), afterClose);
+  } finally { host.restore(); }
+});
+
+test('closure conflicts with an existing approved snapshot before any write', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    await setup.putMarker();
+    await setup.putRecord();
+    await deactivateL4Change(project, moduleName);
+    await captureImproveRevisionSnapshot(project, moduleName, setup.input.outputRevisionId, {
+      origin: 'human',
+      result: 'approved',
+      approvedIds: [setup.suggestionId],
+      rejectedIds: [],
+      baseRevision: 'base1',
+    });
+    const before = [...host.contents];
+    await assert.rejects(() => completeImproveRound(setup.ref, setup.input), /original journal/);
+    assert.deepEqual([...host.contents], before);
   } finally { host.restore(); }
 });

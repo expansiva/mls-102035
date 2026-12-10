@@ -18,6 +18,7 @@
  * stays without one. It never fills the field from the current artifact. A legacy file
  * without `verdict` stays without one.
  * `buildImproveClosureSnapshot` projects approved ids onto a copy. It does not write.
+ * `completeImproveRound` journals that projection, then persists the missing history and the revision photo.
  * Paths ignore `setModuleRoot`. No CAS of base or candidate is claimed here.
  */
 
@@ -254,6 +255,50 @@ export function buildImproveClosureSnapshot(
     rejectedIds: outcome.rejectedIds,
   }, outcome);
   return { events, snapshot };
+}
+
+export async function completeImproveRound(
+  ref: ImproveRoundRef,
+  input: ImproveConfirmationInput,
+): Promise<ImproveSnapshotWriteResult> {
+  const { project, moduleName } = ref;
+  return withModuleWriter(project, moduleName, async () => {
+    const proof = await verifyImproveRoundConfirmation(ref, input);
+    const { binding, calculation, verdict } = proof.round;
+    const revisionRef = calculation.outputRevisionId;
+    const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, revisionRef);
+    const journalInfo = { ...snapshotInfo, folder: `${moduleName}/pipeline/improve/closures` };
+    const identity = JSON.stringify({ binding, calculation, verdict, releaseId: proof.releaseId,
+      confirmedAt: proof.confirmedAt, confirmedBy: proof.confirmedBy, acceptedBy: proof.acceptedBy });
+    const current = await loadArtifact(project, moduleName);
+    const { events, snapshot: projected } = buildImproveClosureSnapshot(proof, current);
+    const priorSnapshot = await readSnapshotFile(snapshotInfo, moduleName, revisionRef);
+    const missing = events.filter(event => !current.history.some(entry => entry.id === event.id));
+    let snapshot = projected;
+    if (fileExists(journalInfo)) {
+      const journal = await readJson<{ identity: string; snapshot: Record<string, unknown> }>(journalInfo);
+      if (!journal || journal.identity !== identity) throw new Error('[improve] closure journal conflicts with confirmation');
+      snapshot = parseSnapshot(journal.snapshot, moduleName, revisionRef);
+      if (!snapshot.artifact || stableSnapshot(buildImproveClosureSnapshot(proof, snapshot.artifact).snapshot) !== stableSnapshot(snapshot)) {
+        throw new Error('[improve] closure journal does not match the projected history');
+      }
+    } else {
+      if (priorSnapshot || missing.length !== events.length) throw new Error('[improve] closure requires its original journal');
+      const journal = { identity, snapshot };
+      await writeJson(journalInfo, journal);
+      if (JSON.stringify(await readJson(journalInfo)) !== JSON.stringify(journal)) throw new Error('[improve] closure journal write could not be verified');
+    }
+    if (priorSnapshot && stableSnapshot(priorSnapshot) !== stableSnapshot(snapshot)) {
+      throw new Error('[improve] revision snapshot conflicts with the closure journal');
+    }
+    if (missing.length) await persistArtifact(project, moduleName, projected.artifact!);
+    if (!priorSnapshot) {
+      await writeJson(snapshotInfo, snapshot);
+      const stored = await readSnapshotFile(snapshotInfo, moduleName, revisionRef);
+      if (!stored || stableSnapshot(stored) !== stableSnapshot(snapshot)) throw new Error('[improve] closure snapshot write could not be verified');
+    }
+    return { snapshot, idempotent: !!priorSnapshot && !missing.length, path: display(snapshotInfo) };
+  });
 }
 
 export function improveArtifactInfo(project: number, moduleName: string): Ns5FileInfo {
@@ -597,6 +642,10 @@ async function readSnapshotFile(
 ): Promise<ImproveRevisionSnapshot | null> {
   if (!fileExists(info)) return null;
   const raw = await readJson<Record<string, unknown>>(info);
+  return parseSnapshot(raw, moduleName, revisionRef);
+}
+
+function parseSnapshot(raw: Record<string, unknown> | null, moduleName: string, revisionRef: string): ImproveRevisionSnapshot {
   if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('[improve] revision snapshot is unreadable');
   if (raw.schemaVersion !== IMPROVE_SCHEMA_VERSION || raw.moduleName !== moduleName || raw.revisionRef !== revisionRef
       || !Array.isArray(raw.decisions) || !raw.outcome || typeof raw.outcome !== 'object') {
