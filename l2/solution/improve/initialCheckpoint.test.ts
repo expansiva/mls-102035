@@ -1,11 +1,11 @@
 /// <mls fileReference="_102035_/l2/solution/improve/initialCheckpoint.test.ts" enhancement="_blank"/>
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { prepareL4Change, readCurrentL4ReleaseId, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
+import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady, recordNs5ImproveReadyFromTask } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 
 const project = 102035;
 const moduleName = 'orders';
@@ -139,6 +139,36 @@ test('one NS5 creation reserves only the verified current Must and recovers the 
     await bindImproveRequest(otherRef, selection);
     await assert.rejects(() => bindNs5ImproveRequest(ref, otherRef), /binding conflicts/);
     assert.deepEqual((await claimNs5ImproveCheckpoint(ref, observed)).progress.requestRef, requestRef);
+  } finally { host.restore(); }
+});
+
+test('observed NS5 completion records one receipt and replays it without recapturing the base', async () => {
+  const host = installFixture();
+  try {
+    const evidence = { finalizedAt, baseId: await readCurrentL4ReleaseId(project, moduleName),
+      oracleReportPath: `l4/${moduleName}/pipeline/finalize-report.json` };
+    const observed = observedTask(evidence);
+    const scope = { project, moduleName };
+    const before = host.writes();
+    await assert.rejects(() => recordNs5ImproveReadyFromTask(scope, {
+      task: { ...observed.task, status: 'in_progress' }, results: observed.results,
+    }), /completion could not be verified/);
+    const otherModule = { task: observed.task, results: [JSON.stringify({
+      moduleName: 'billing', completedStep: 'finalize80', artifactPaths: [evidence.oracleReportPath],
+    })] };
+    await assert.rejects(() => recordNs5ImproveReadyFromTask(scope, otherModule), /completion could not be verified/);
+    assert.equal(host.writes(), before);
+    await assert.rejects(() => recordNs5ImproveReadyFromTask(scope, observed), /requires verified L4 finalization/);
+    assert.equal(host.writes(), before);
+    host.json('finalize-report', { moduleName, finalStatus: 'passed' });
+    const ready = await recordNs5ImproveReadyFromTask(scope, observed);
+    assert.deepEqual(ready, { schemaVersion: 1, creation: ref, evidence, status: 'ready' });
+    const sealed = host.writes();
+    await writeSourceText({ project, level: 4, folder: moduleName, shortName: 'rules', extension: '.defs.ts' },
+      `export const value = ${JSON.stringify({ schemaVersion: "moved" })} as const;\n`);
+    assert.notEqual(await readCurrentL4ReleaseId(project, moduleName), evidence.baseId);
+    assert.deepEqual(await recordNs5ImproveReadyFromTask(scope, observed), ready);
+    assert.equal(host.writes(), sealed + 1);
   } finally { host.restore(); }
 });
 

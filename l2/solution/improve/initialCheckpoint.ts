@@ -173,7 +173,7 @@ export async function readNs5ImproveProgress(ref: Ns5ImproveCreationRef): Promis
   return result;
 }
 
-function observedNs5Message(ref: Ns5ImproveCreationRef, evidence: Ns5ImproveReadyEvidence, observed: Ns5ImproveTaskTerminal): string {
+function observedNs5Message(ref: Ns5ImproveCreationRef, oracleReportPath: string, observed: Ns5ImproveTaskTerminal): string {
   const task = observed?.task;
   const message = task?.messageid_created;
   if (task?.status !== 'done' || task.PK !== ref.ns5TaskPk || typeof message !== 'string' || !message.includes('/')
@@ -182,7 +182,7 @@ function observedNs5Message(ref: Ns5ImproveCreationRef, evidence: Ns5ImproveRead
         try {
           const row = JSON.parse(value);
           return row?.moduleName === ref.moduleName && row.completedStep === 'finalize80'
-            && Array.isArray(row.artifactPaths) && row.artifactPaths.includes(evidence.oracleReportPath);
+            && Array.isArray(row.artifactPaths) && row.artifactPaths.includes(oracleReportPath);
         } catch { return false; }
       })) throw new Error('[improve] NS5 task completion could not be verified');
   return message;
@@ -196,7 +196,7 @@ export async function claimNs5ImproveCheckpoint(
   return withModuleWriter(project, moduleName, async () => {
     const prior = await readNs5ImproveProgress(ref);
     if (!prior) throw new Error('[improve] NS5 readiness receipt is missing');
-    const ns5MessageId = observedNs5Message(ref, prior.checkpoint.evidence, observed);
+    const ns5MessageId = observedNs5Message(ref, prior.checkpoint.evidence.oracleReportPath, observed);
     if (prior.claim) {
       if (prior.claim.ns5MessageId !== ns5MessageId) throw new Error('[improve] NS5 task message conflicts');
       return { claimed: false, progress: prior };
@@ -232,4 +232,23 @@ export async function bindNs5ImproveRequest(ref: Ns5ImproveCreationRef, requestR
     if (!stored?.requestRef || !sameImproveRef(stored.requestRef, requestRef)) throw new Error('[improve] NS5 request write could not be verified');
     return stored;
   });
+}
+
+export async function recordNs5ImproveReadyFromTask(
+  scope: Pick<Ns5ImproveCreationRef, 'project' | 'moduleName'>, observed: Ns5ImproveTaskTerminal,
+): Promise<Ns5ImproveCheckpoint> {
+  scopeFolder(scope);
+  const { project, moduleName } = scope;
+  const ns5TaskPk = observed?.task?.PK;
+  if (typeof ns5TaskPk !== 'string' || !ns5TaskPk.trim()) throw new Error('[improve] NS5 task PK is missing');
+  const ref = { project, moduleName, ns5TaskPk };
+  const oracleReportPath = `l4/${moduleName}/pipeline/finalize-report.json`;
+  observedNs5Message(ref, oracleReportPath, observed);
+  const existing = await readNs5ImproveCheckpoint(ref);
+  if (existing) return existing;
+  const pipeline = await readJson<Ns5PipelineState>(canonicalPipelineFileForProject(project, moduleName));
+  const finalizedAt = pipeline?.steps?.finalize80?.updatedAt;
+  if (!finalizedAt) throw new Error('[improve] NS5 finalization date is missing');
+  const baseId = await readCurrentL4ReleaseId(project, moduleName);
+  return recordNs5ImproveReady(ref, { finalizedAt, baseId, oracleReportPath });
 }
