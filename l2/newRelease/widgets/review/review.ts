@@ -53,6 +53,7 @@ import {
   saveReviewRunLink,
   startReviewRun,
 } from '/_102035_/l2/newRelease/helpers/reviewRunStudioWorker.js';
+import { bindImproveReviewRun, type ImproveReviewRunIdentity } from '/_102035_/l2/newRelease/widgets/improve/improveReviewBinding.js';
 import {
   reviewImplementationVisible,
   moduleHasGeneratedSources,
@@ -324,6 +325,9 @@ export class NewReleaseReview102035 extends StateLitElement {
   private readonly reviewRunStore = new IndexedDbReviewRunStore();
   private readonly workerTransport = createReviewWorkerTransport();
   private readonly workerHost = createReviewStudioHost();
+  private readonly bindImproveReview = bindImproveReviewRun;
+  private readonly startReview = startReviewRun;
+  private readonly observeReview = observeReviewRun;
   private workerTimer?: number;
   private implementationTimer?: number;
   private implementationTaskWrite: Promise<void> = Promise.resolve();
@@ -815,7 +819,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     });
     if (!link) return;
     try {
-      const run = await observeReviewRun(link);
+      const run = await this.observeReview(link);
       if (token !== this.loadToken) return;
       let revisionMatches = reviewRunMatchesRevision(run, context.data.revisionId);
       if (!revisionMatches && run.candidateResult === null) {
@@ -824,6 +828,8 @@ export class NewReleaseReview102035 extends StateLitElement {
         revisionMatches = publishedCandidateMatchesRunRevision(run, context.data.revisionId, published);
       }
       if (!revisionMatches) return;
+      await this.bindImproveReview(this.improveRunIdentity(run));
+      if (token !== this.loadToken) return;
       this.channelRun = run;
       if (!['ready', 'failed', 'disputed'].includes(run.status)) {
         this.effortRefreshPending = true;
@@ -978,6 +984,16 @@ export class NewReleaseReview102035 extends StateLitElement {
     });
   }
 
+  private improveRunIdentity(run: PlatformReviewRun): ImproveReviewRunIdentity {
+    return {
+      project: run.binding.project,
+      moduleName: run.binding.moduleName,
+      changeId: run.binding.changeId,
+      inputRevisionId: run.binding.inputRevisionId,
+      runId: run.runId,
+    };
+  }
+
   private identityForRun(run: PlatformReviewRun, userId: string): ReviewWorkerIdentity {
     return {
       userId,
@@ -1026,7 +1042,7 @@ export class NewReleaseReview102035 extends StateLitElement {
         const input = this.retryStartInput(previousRun, userId);
         started = {
           prepared: { input, userId },
-          run: await startReviewRun({ ...input, retry: true }),
+          run: await this.startReview({ ...input, retry: true }),
         };
       } else {
         started = await executePreparedReviewStart(async () => {
@@ -1036,14 +1052,19 @@ export class NewReleaseReview102035 extends StateLitElement {
             this.supersededRevisionId = prepared.supersededRevisionId ?? '';
           }
           return prepared;
-        }, startReviewRun);
+        }, input => this.startReview(input));
       }
       const { prepared, run } = started;
       const identity: ReviewWorkerIdentity = { ...prepared.input, runId: run.runId };
       saveReviewRunLink(identity);
+      await this.bindImproveReview(this.improveRunIdentity(run));
+      if (this.project !== clicked.project || this.moduleName !== clicked.moduleName
+        || this.data?.changeId !== clicked.changeId || this.data?.revisionId !== clicked.revisionId) return;
       this.channelRun = run;
       await this.driveWorker(run, prepared.userId);
     } catch (error) {
+      if (this.project !== clicked.project || this.moduleName !== clicked.moduleName
+        || this.data?.changeId !== clicked.changeId || this.data?.revisionId !== clicked.revisionId) return;
       this.actionError = this.reviewRunErrorKey(error instanceof Error ? error.message : String(error));
     } finally {
       this.actionBusy = false;

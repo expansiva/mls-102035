@@ -790,3 +790,122 @@ test('mr51 a pending discard disables and rejects phase retry', async () => {
     finish(); await discarding;
   } finally { finish(); window.confirm = prior; window.dispatchEvent = previousDispatch; }
 });
+
+const { readReviewRunLink, saveReviewRunLink } = require('../../helpers/reviewRunWorker.ts') as typeof import('../../helpers/reviewRunWorker.ts');
+
+function reviewRunFixture(status: 'queued' | 'ready' = 'queued', runId = 'run-real') {
+  return {
+    runId, status, attempt: 1,
+    binding: {
+      userId: 'reviewer', project: 102035, moduleName: 'fixture', changeId: 'change1',
+      inputRevisionId: 'rev1', inputSnapshotHash: 'sha256:abc', baseId: 'base1',
+      requestRevision: 1, requestHash: 'sha256:req', runId,
+      inputRevisionNumber: 1, originalL4Path: 'original', temporaryL4Path: 'temporary', request: 'saved request',
+    },
+    executions: [], candidateResult: null, plannerArtifacts: [], errorCode: null, createdAt: '', updatedAt: '',
+  };
+}
+
+function calculateReview() {
+  const review = widget();
+  review.version = 'tobe';
+  review.hasRelease = true;
+  review.initialPlan = null;
+  review.request = 'saved request';
+  review.data = { ...review.data, changeId: 'change1', revisionId: 'rev1', resultCurrent: false, sealedRevision: { manifest: { revisionId: 'rev1' } } };
+  review.loadedFor = { project: review.project, moduleName: review.moduleName, version: review.version, data: review.data };
+  const prepared = { input: {
+    userId: 'reviewer', project: 102035, moduleName: 'fixture', changeId: 'change1', inputRevisionId: 'rev1',
+    inputSnapshotHash: 'sha256:abc', baseId: 'base1', requestRevision: 1, requestHash: 'sha256:req', request: 'saved request',
+  }, userId: 'reviewer' };
+  review.prepareStartInput = async () => prepared;
+  return review;
+}
+
+test('s4b3b2 start binds the real run before the worker and keeps the link when binding fails', async () => {
+  const review = calculateReview();
+  const run = reviewRunFixture();
+  const order: string[] = [];
+  let writes = 0;
+  review.startReview = async () => { order.push('start'); return run; };
+  review.driveWorker = async () => { order.push('drive'); };
+  review.bindImproveReview = async (identity: { runId: string; inputRevisionId: string }) => {
+    order.push('bind');
+    writes += 1;
+    const link = readReviewRunLink({ project: 102035, moduleName: 'fixture', changeId: 'change1', inputRevisionId: 'rev1' });
+    assert.equal(link?.runId, run.runId);
+    assert.equal(identity.runId, run.runId);
+    assert.equal(identity.inputRevisionId, run.binding.inputRevisionId);
+    return { status: 'bound', binding: { runId: run.runId } };
+  };
+  await review.runReviewPrimaryAction();
+  assert.deepEqual(order, ['start', 'bind', 'drive']);
+  assert.equal(review.channelRun.runId, run.runId);
+  assert.equal(writes, 1);
+
+  const blocked = calculateReview();
+  let driven = 0;
+  blocked.startReview = async () => run;
+  blocked.driveWorker = async () => { driven++; };
+  blocked.bindImproveReview = async () => { throw new Error('improve review seal missing'); };
+  await blocked.runReviewPrimaryAction();
+  assert.equal(driven, 0);
+  assert.equal(blocked.channelRun, null);
+  assert.equal(blocked.actionError, 'review.run.error.generic');
+  assert.equal(readReviewRunLink({ project: 102035, moduleName: 'fixture', changeId: 'change1', inputRevisionId: 'rev1' })?.runId, run.runId);
+
+  const manual = calculateReview();
+  const steps: string[] = [];
+  manual.startReview = async () => run;
+  manual.driveWorker = async () => { steps.push('drive'); };
+  manual.bindImproveReview = async () => { steps.push('common'); return { status: 'common' }; };
+  await manual.runReviewPrimaryAction();
+  assert.deepEqual(steps, ['common', 'drive']);
+});
+
+test('s4b3b2 reload binds before resume or result, replays, and ignores a stale module', async () => {
+  const review = calculateReview();
+  const run = reviewRunFixture('queued');
+  saveReviewRunLink({ ...run.binding, runId: run.runId });
+  const order: string[] = [];
+  review.observeReview = async () => { order.push('observe'); return run; };
+  review.driveWorker = async () => { order.push('drive'); };
+  review.loadCandidateArtifacts = async () => { order.push('result'); };
+  review.bindImproveReview = async (identity: { runId: string }) => {
+    order.push('bind');
+    assert.equal(identity.runId, run.runId);
+    return { status: 'bound', binding: { runId: run.runId } };
+  };
+  const context = { project: 102035, moduleName: 'fixture', version: 'tobe' as const, data: review.data };
+  await review.loadChannelRun(context, review.loadToken);
+  await review.loadChannelRun(context, review.loadToken);
+  assert.deepEqual(order, ['observe', 'bind', 'drive', 'observe', 'bind', 'drive']);
+
+  const ready = calculateReview();
+  const readyRun = reviewRunFixture('ready', 'run-ready');
+  saveReviewRunLink({ ...readyRun.binding, runId: readyRun.runId });
+  const readyOrder: string[] = [];
+  ready.observeReview = async () => readyRun;
+  ready.driveWorker = async () => { readyOrder.push('drive'); };
+  ready.loadCandidateArtifacts = async () => { readyOrder.push('result'); };
+  ready.bindImproveReview = async () => { readyOrder.push('bind'); return { status: 'common' }; };
+  await ready.loadChannelRun(context, ready.loadToken);
+  assert.deepEqual(readyOrder, ['bind', 'result']);
+
+  const stale = calculateReview();
+  saveReviewRunLink({ ...run.binding, runId: run.runId });
+  let projected = 0;
+  const token = stale.loadToken;
+  stale.observeReview = async () => run;
+  stale.driveWorker = async () => { projected++; };
+  stale.loadCandidateArtifacts = async () => { projected++; };
+  stale.bindImproveReview = async () => {
+    stale.loadToken += 1;
+    stale.moduleName = 'other-module';
+    return { status: 'bound', binding: { runId: run.runId } };
+  };
+  await stale.loadChannelRun(context, token);
+  assert.equal(projected, 0);
+  assert.equal(stale.channelRun, null);
+  assert.equal(stale.reviewRunLoadError, '');
+});
