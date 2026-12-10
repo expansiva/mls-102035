@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/module10/agentNs5Module.ts" enhancement="_blank"/>
 
+import { identifyNs5ImproveCreation } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { formatNs4E1OrganizationContext } from '/_102035_/l2/solution/helpers/organizationContext.js';
@@ -27,6 +28,7 @@ import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewS
 import { composeNs5SystemPrompt, readNs5MdmSkill } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
 import {
   draftFile,
+  displayPath,
   fileExists,
   moduleFile,
   readAgentJson,
@@ -133,7 +135,7 @@ export async function beforeNs5ModulePromptStep(
     return [promptReady(context, parentStep, hookSequential, args || String(step.prompt || ''), composeNs5SystemPrompt(mdm, prompt), humanPrompt, tool)];
   } catch (error) {
     const message = errorMessage(error);
-    await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    await recordFailure(moduleName, message, ns5ErrorCodes(error), context.task?.PK);
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
@@ -190,14 +192,23 @@ export async function afterNs5ModulePromptStep(
     // that fresh pipeline instead of creating one.
     // p4_20: a repair may find the module.defs.ts an earlier attempt of this same run wrote (compile
     // repair); it is not a module that already existed, so the refusal below does not apply to it.
-    const ownCompileRepair = ns5Module10OwnsExistingDefs(
-      parsed.repairAttempt,
-      parsed.repairAttempt > 0 ? await readPipeline(moduleName) : null,
-    );
-    if (invocation.rebuildAll) await startNs5Pipeline(moduleName, sourcePrompt, invocation, true, context.message.threadId);
+    const ns5TaskPk = context.task?.PK;
+    if (!ns5TaskPk || ns5TaskPk.trim() !== ns5TaskPk) throw new Error('[improve] NS5 creation task PK is missing');
+    const previous = await readPipeline(moduleName);
+    const sameCreation = previous?.improveCreation?.taskPk === ns5TaskPk;
+    if (sameCreation && previous?.steps.module10?.status === 'approved' && fileExists(moduleFile(moduleName))) {
+      const artifactPath = displayPath(moduleFile(moduleName));
+      return [
+        doneAnchor(context, mutationParent, moduleName, artifactPath),
+        updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 approval was already persisted: ${artifactPath}`),
+      ];
+    }
+    const ownCompileRepair = (sameCreation && previous?.steps.module10?.status === 'running')
+      || ns5Module10OwnsExistingDefs(parsed.repairAttempt, previous);
+    if (invocation.rebuildAll) await startNs5Pipeline(moduleName, sourcePrompt, invocation, true, context.message.threadId, ns5TaskPk);
     await assertModuleWritable(moduleName, invocation.rebuildAll || ownCompileRepair);
 
-    let pipeline = await ensurePipeline(moduleName, sourcePrompt, invocation);
+    let pipeline = await ensurePipeline(moduleName, sourcePrompt, invocation, ns5TaskPk, context.message.threadId);
     pipeline = await writeStepState(pipeline, 'module10', {
       status: 'running',
       updatedAt: new Date().toISOString(),
@@ -233,7 +244,7 @@ export async function afterNs5ModulePromptStep(
       throw ns5CheckFailure(feedback, codes);
     }
 
-    const { artifactPath, compile } = await persistArtifact(moduleName, artifact, actors, invocation, normalizations, systemDecisions, ownCompileRepair);
+    const { artifactPath, compile } = await persistArtifact(moduleName, artifact, actors, invocation, normalizations, systemDecisions, pipeline, ownCompileRepair);
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
       if (parsed.repairAttempt < MAX_REPAIRS) {
@@ -251,7 +262,7 @@ export async function afterNs5ModulePromptStep(
     ];
   } catch (error) {
     const message = errorMessage(error);
-    await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    await recordFailure(moduleName, message, ns5ErrorCodes(error), context.task?.PK);
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
@@ -276,11 +287,11 @@ async function persistArtifact(
   invocation: Ns5Invocation,
   normalizations: { kind: string; detail: string }[],
   systemDecisions: Ns5SystemDecision[],
+  pipeline: Ns5PipelineState,
   ownCompileRepair = false,
 ): Promise<{ artifactPath: string; compile: Ns5CompileRecord }> {
   await assertModuleWritable(moduleName, invocation.rebuildAll || ownCompileRepair);
   const artifactPath = await writeDefs(moduleFile(moduleName), `${moduleName}Module`, artifact, 'Ns5ModuleArtifact');
-  const pipeline = await ensurePipeline(moduleName, artifact.sourcePrompt, invocation);
   // p4_20: the compiler is the last gate; errors go back to this step's repair, never approved.
   const compile = await compileNs5Defs([moduleFile(moduleName)]);
   await writeStepState(pipeline, 'module10', {
@@ -312,16 +323,21 @@ async function ensurePipeline(
   moduleName: string,
   sourcePrompt: string,
   invocation: Ns5Invocation,
+  ns5TaskPk: string,
+  messageThreadId: string,
 ): Promise<Ns5PipelineState> {
   const existing = await readPipeline(moduleName);
-  if (existing) {
-    return existing.moduleName === moduleName
-      ? existing
-      : { ...existing, moduleName, sourcePrompt: existing.sourcePrompt || sourcePrompt };
+  const pipeline = existing
+    ? existing.moduleName === moduleName ? existing : { ...existing, moduleName, sourcePrompt: existing.sourcePrompt || sourcePrompt }
+    : createEmptyPipeline(moduleName, sourcePrompt, { ...invocation, module: moduleName }, undefined, messageThreadId);
+  const managed = identifyNs5ImproveCreation(pipeline, ns5TaskPk);
+  if (managed === existing) return managed;
+  await writePipeline(managed);
+  const stored = await readPipeline(moduleName);
+  if (stored?.moduleName !== moduleName || stored.improveCreation?.taskPk !== ns5TaskPk) {
+    throw new Error('[improve] NS5 creation pipeline write could not be verified');
   }
-  const created = createEmptyPipeline(moduleName, sourcePrompt, { ...invocation, module: moduleName });
-  await writePipeline(created);
-  return created;
+  return stored;
 }
 
 async function writeStepState(
@@ -334,11 +350,11 @@ async function writeStepState(
   return updated;
 }
 
-async function recordFailure(moduleName: string, error: string, codes: readonly string[] = []): Promise<void> {
+async function recordFailure(moduleName: string, error: string, codes: readonly string[] = [], ns5TaskPk?: string): Promise<void> {
   if (!moduleName) return;
   try {
     const pipeline = await readPipeline(moduleName);
-    if (!pipeline) return;
+    if (!pipeline || (pipeline.improveCreation && pipeline.improveCreation.taskPk !== ns5TaskPk)) return;
     await writePipeline(markNs5Step(pipeline, 'module10', {
       status: 'failed',
       updatedAt: new Date().toISOString(),

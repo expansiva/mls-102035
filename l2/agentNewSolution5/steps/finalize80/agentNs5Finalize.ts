@@ -1,5 +1,9 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/finalize80/agentNs5Finalize.ts" enhancement="_blank"/>
 
+import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import {
+  identifyNs5ImproveCreation, readNs5ImproveProducerState, recoverNs5ImproveReadyFromProducer,
+} from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import {
@@ -116,9 +120,28 @@ export async function beforeNs5FinalizePromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   let moduleName = '';
   let reportPath = '';
+  let ownsPipeline = false;
   try {
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
+    const project = mls.actualProject || 0;
+    const taskPk = context.task?.PK;
+    if (!taskPk) throw new Error('[improve] NS5 finalization task PK is missing');
+    const creation = { project, moduleName, ns5TaskPk: taskPk };
+    const initial = await requirePipeline(moduleName);
+    const managed = identifyNs5ImproveCreation(initial, taskPk);
+    if (managed !== initial) await writePipeline(managed);
+    const producer = await readNs5ImproveProducerState(creation);
+    if (producer?.creation.ns5TaskPk !== taskPk) throw new Error('[improve] NS5 finalization task was not persisted');
+    ownsPipeline = true;
+    const already = getAllSteps(context.task?.iaCompressed?.nextSteps).some(
+      item => item.planning?.planId === 'finalize80-done',
+    );
+    if (already && producer.evidence) {
+      if (!await recoverNs5ImproveReadyFromProducer(creation)) throw new Error('[improve] NS5 readiness could not be recovered');
+      return [updateStatus(context, findMutableParent(context, parentStep), step, hookSequential, 'completed',
+        'finalize80 completion was already recorded.')];
+    }
     const sources = await loadSources(moduleName);
     // p4_20: the oracle runs only after a clean Studio compile of every step that wrote a .defs.ts;
     // "no compile capability" is not clean.
@@ -172,19 +195,23 @@ export async function beforeNs5FinalizePromptStep(
     const publishIssues = await persistL5(moduleName, sources.module.userLanguage);
     artifactPaths.push(...publishIssues.paths);
     pipeline = await requirePipeline(moduleName);
-    const approvedAt = new Date().toISOString();
+    if (pipeline.improveCreation?.taskPk !== taskPk) throw new Error('[improve] NS5 finalization task conflicts');
+    const prior = pipeline.steps.finalize80;
+    const approvedAt = prior?.status === 'approved' ? prior.updatedAt : new Date().toISOString();
+    const finalizedBaseId = await readCurrentL4ReleaseId(project, moduleName);
+    if (pipeline.improveCreation.finalizedBaseId && pipeline.improveCreation.finalizedBaseId !== finalizedBaseId) {
+      throw new Error('[improve] NS5 finalization base changed');
+    }
+    if (pipeline.status === 'failed' && prior?.status === 'failed') pipeline = { ...pipeline, status: 'inProgress' };
     pipeline = await writeStepState(pipeline, {
       status: 'approved',
       updatedAt: approvedAt,
       artifactPaths,
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
-    pipeline = markNs5Complete(pipeline, approvedAt);
+    pipeline = markNs5Complete({ ...pipeline, improveCreation: { taskPk, finalizedBaseId } }, approvedAt);
     await writePipeline(pipeline);
     const mutationParent = findMutableParent(context, parentStep);
-    const already = getAllSteps(context.task?.iaCompressed?.nextSteps).some(
-      item => item.planning?.planId === 'finalize80-done',
-    );
     const extra = already ? [] : [doneAnchor(context, mutationParent, moduleName, artifactPaths)];
     const base = already
       ? 'finalize80 completion was already recorded.'
@@ -195,13 +222,14 @@ export async function beforeNs5FinalizePromptStep(
       }`;
     const verdict = publishIssues.issues.length ? 'degraded' : 'completed';
     await persistRunSummary(context, moduleName, verdict, base, report, publishIssues.issues);
+    if (!await recoverNs5ImproveReadyFromProducer(creation)) throw new Error('[improve] NS5 readiness could not be recovered');
     return [
       ...extra,
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `${base} Never dispatched CB/CF.`),
     ];
   } catch (error) {
     const message = errorMessage(error);
-    await recordFailure(moduleName, message, reportPath);
+    if (ownsPipeline) await recordFailure(moduleName, message, reportPath);
     if (moduleName) {
       try {
         await persistRunSummary(context, moduleName, 'failed', message, null, []);
