@@ -60,9 +60,16 @@ export interface ImproveRoundBinding {
 }
 
 /** Local caller mark. Idempotency key is attemptId, never a task or run id. */
+export interface ImproveRequestMessageIntent {
+  threadId: string;
+  actorId: string;
+  createAt: string;
+}
+
 export interface ImproveRequestAttempt {
   attemptId: string;
   occurredAt: string;
+  messageIntent?: ImproveRequestMessageIntent;
 }
 
 /** Callback references recorded only after the matching attempt mark exists. */
@@ -540,6 +547,25 @@ function assertSameRequestScope(stored: Record<string, unknown>, ref: ImproveReq
   }
 }
 
+function readRequestMessageIntent(value: unknown): ImproveRequestMessageIntent | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || !nonBlank(value.threadId) || value.threadId.includes('/') || value.threadId !== value.threadId.trim()
+    || !nonBlank(value.actorId) || value.actorId !== value.actorId.trim()
+    || typeof value.createAt !== 'string' || !/^\d{14}\.\d+$/u.test(value.createAt)) {
+    throw new Error('invalid improve request message intent');
+  }
+  return { threadId: value.threadId, actorId: value.actorId, createAt: value.createAt };
+}
+
+function assertRequestTaskMessage(attempt: ImproveRequestAttempt, task: ImproveRequestTask): void {
+  const intent = attempt.messageIntent;
+  if (!intent) return;
+  const [threadId, orderAt, ...extra] = task.messageId.split('/');
+  if (threadId !== intent.threadId || task.threadId !== threadId || !nonBlank(orderAt) || extra.length) {
+    throw new Error('improve request task message differs from its intent');
+  }
+}
+
 function assertStoredAttempt(value: unknown, ref: ImproveRequestRef, requestHash: string): StoredAttempt {
   if (!isRecord(value) || !isRecord(value.ref)) throw new Error('invalid improve request attempt');
   assertSameRequestScope(value.ref, ref, 'attempt');
@@ -547,11 +573,13 @@ function assertStoredAttempt(value: unknown, ref: ImproveRequestRef, requestHash
     throw new Error('invalid improve request attempt');
   }
   if (!nonBlank(value.attemptId) || !nonBlank(value.occurredAt)) throw new Error('invalid improve request attempt');
+  const messageIntent = readRequestMessageIntent(value.messageIntent);
   return {
     ref: copyRequestRef(ref),
     requestHash,
     attemptId: value.attemptId,
     occurredAt: value.occurredAt,
+    ...(messageIntent ? { messageIntent } : {}),
   };
 }
 
@@ -576,7 +604,8 @@ function assertStoredTask(value: unknown, ref: ImproveRequestRef, requestHash: s
 }
 
 function attemptOf(stored: StoredAttempt): ImproveRequestAttempt {
-  return { attemptId: stored.attemptId, occurredAt: stored.occurredAt };
+  const { attemptId, occurredAt, messageIntent } = stored;
+  return { attemptId, occurredAt, ...(messageIntent ? { messageIntent } : {}) };
 }
 
 function taskOf(stored: StoredTask): ImproveRequestTask {
@@ -621,6 +650,7 @@ export async function readImproveRequestProgress(ref: ImproveRequestRef): Promis
   const attempt = attemptOf(assertStoredAttempt(await readJson<unknown>(attemptInfo), ref, binding.requestHash));
   if (!taskPresent) return { status: 'attempted', binding, attempt };
   const task = taskOf(assertStoredTask(await readJson<unknown>(taskInfo), ref, binding.requestHash, attempt.attemptId));
+  assertRequestTaskMessage(attempt, task);
   return { status: 'task', binding, attempt, task };
 }
 
@@ -713,9 +743,10 @@ export async function findImproveRoundsByRequest(ref: ImproveRequestRef): Promis
  */
 export async function claimImproveRequestAttempt(
   ref: ImproveRequestRef,
-  input: { attemptId: string; occurredAt: string },
+  input: ImproveRequestAttempt,
 ): Promise<{ claimed: boolean; progress: ImproveRequestProgress }> {
   assertAttemptInput(input);
+  const messageIntent = readRequestMessageIntent(input.messageIntent);
   const attemptInfo = requestMarkInfo(ref, 'attempt');
   return withModuleWriter(ref.project, ref.moduleName, async () => {
     const progress = await readImproveRequestProgress(ref);
@@ -730,6 +761,7 @@ export async function claimImproveRequestAttempt(
         requestHash: progress.binding.requestHash,
         attemptId: input.attemptId,
         occurredAt: input.occurredAt,
+        ...(messageIntent ? { messageIntent } : {}),
       };
       const written = await persist(attemptInfo, stored, value => assertStoredAttempt(value, ref, progress.binding.requestHash));
       return {
@@ -737,7 +769,8 @@ export async function claimImproveRequestAttempt(
         progress: { status: 'attempted', binding: progress.binding, attempt: attemptOf(written) },
       };
     }
-    if (progress.attempt.attemptId !== input.attemptId || progress.attempt.occurredAt !== input.occurredAt) {
+    if (progress.attempt.attemptId !== input.attemptId || progress.attempt.occurredAt !== input.occurredAt
+      || JSON.stringify(progress.attempt.messageIntent) !== JSON.stringify(messageIntent)) {
       throw new Error('improve request attempt conflict');
     }
     return { claimed: false, progress };
@@ -761,6 +794,7 @@ export async function recordImproveRequestTask(
       threadId: input.threadId,
       messageId: input.messageId,
     };
+    assertRequestTaskMessage(progress.attempt, next);
     if (progress.status === 'task') {
       const current = progress.task;
       if (current.taskId !== next.taskId || current.threadId !== next.threadId || current.messageId !== next.messageId) {

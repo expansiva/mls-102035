@@ -7,6 +7,7 @@ export interface NrpInvocation {
   project: number;
   moduleName: string;
   request: string;
+  requestAttemptId?: string;
 }
 
 const MODULE = /^[a-z][A-Za-z0-9]{0,59}$/u;
@@ -30,7 +31,7 @@ export function parseNrpInvocation(value: string | unknown, project: number): Nr
     }
   }
   if (!record(raw)) throw new Error('Invocation must be one JSON object.');
-  const allowed = new Set(['moduleName', 'request']);
+  const allowed = new Set(['moduleName', 'request', 'requestAttemptId']);
   const unexpected = Object.keys(raw).find(key => !allowed.has(key));
   if (unexpected) throw new Error(`Unexpected field: ${unexpected}.`);
   const moduleName = raw.moduleName;
@@ -39,9 +40,14 @@ export function parseNrpInvocation(value: string | unknown, project: number): Nr
   if (typeof request !== 'string' || !request.trim() || request.length > 10_000) {
     throw new Error('request must be non-empty text of at most 10000 characters.');
   }
-  return { project, moduleName, request };
+  const requestAttemptId = raw.requestAttemptId;
+  if (requestAttemptId !== undefined && (typeof requestAttemptId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/u.test(requestAttemptId))) {
+    throw new Error('requestAttemptId is not valid.');
+  }
+  return { project, moduleName, request, ...(requestAttemptId !== undefined ? { requestAttemptId } : {}) };
 }
 
 export function serializeNrpInvocation(invocation: NrpInvocation): string {
-  return JSON.stringify({ moduleName: invocation.moduleName, request: invocation.request });
+  const { moduleName, request, requestAttemptId } = invocation;
+  return JSON.stringify({ moduleName, request, ...(requestAttemptId !== undefined ? { requestAttemptId } : {}) });
 }
