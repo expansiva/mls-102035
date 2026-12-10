@@ -35,6 +35,66 @@ export async function checkpointInfo(ref: Ns5ImproveCreationRef): Promise<Ns5Fil
   return { project: ref.project, level: 4, folder, shortName: `ns5-${hex}`, extension: '.json' };
 }
 
+export interface Ns5ImproveProducerState {
+  creation: Ns5ImproveCreationRef;
+  evidence: Ns5ImproveReadyEvidence | null;
+}
+
+function validTaskPk(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.trim() === value;
+}
+
+/** Attach the real task before publishing the pipeline or any Defs for this creation. */
+export function identifyNs5ImproveCreation(pipeline: Ns5PipelineState, taskPk: string | undefined): Ns5PipelineState {
+  if (!validTaskPk(taskPk)) throw new Error('[improve] NS5 creation task PK is missing');
+  if (pipeline.improveCreation !== undefined) {
+    if (pipeline.improveCreation?.taskPk !== taskPk) throw new Error('[improve] NS5 creation task conflicts with its pipeline');
+    return pipeline;
+  }
+  return { ...pipeline, improveCreation: { taskPk } };
+}
+
+function producerState(
+  scope: Pick<Ns5ImproveCreationRef, 'project' | 'moduleName'>, pipeline: Ns5PipelineState | null,
+): Ns5ImproveProducerState | null {
+  if (pipeline?.improveCreation === undefined) return null;
+  const { project, moduleName } = scope;
+  const marker = pipeline.improveCreation;
+  if (pipeline.flowId !== 'agentNewSolution5' || pipeline.moduleName !== moduleName || !validTaskPk(marker?.taskPk)
+    || (marker.finalizedBaseId !== undefined && (typeof marker.finalizedBaseId !== 'string'
+      || !/^[a-zA-Z0-9-]+$/u.test(marker.finalizedBaseId)))) {
+    throw new Error('[improve] NS5 creation marker is corrupt');
+  }
+  const creation = { project, moduleName, ns5TaskPk: marker.taskPk };
+  const step = pipeline.steps?.finalize80;
+  if (pipeline.status !== 'complete' || step?.status !== 'approved') return { creation, evidence: null };
+  if (!marker.finalizedBaseId) throw new Error('[improve] managed NS5 completed without its finalization base');
+  const evidence = readyRecord(creation, { finalizedAt: step.updatedAt, baseId: marker.finalizedBaseId,
+    oracleReportPath: `l4/${moduleName}/pipeline/finalize-report.json` }).evidence;
+  return { creation, evidence };
+}
+
+async function readProducerPipeline(info: Ns5FileInfo): Promise<Ns5PipelineState | null> {
+  const pipeline = await readJson<Ns5PipelineState>(info);
+  if (!pipeline && fileExists(info)) throw new Error('[improve] NS5 creation pipeline is unreadable');
+  return pipeline;
+}
+
+export async function readNs5ImproveProducerState(
+  scope: Pick<Ns5ImproveCreationRef, 'project' | 'moduleName'>,
+): Promise<Ns5ImproveProducerState | null> {
+  scopeFolder(scope);
+  const pipeline = await readProducerPipeline(canonicalPipelineFileForProject(scope.project, scope.moduleName));
+  return producerState(scope, pipeline);
+}
+
+export async function recoverNs5ImproveReadyFromProducer(ref: Ns5ImproveCreationRef): Promise<Ns5ImproveCheckpoint | null> {
+  const producer = await readNs5ImproveProducerState(ref);
+  if (!producer) return null;
+  if (producer.creation.ns5TaskPk !== ref.ns5TaskPk) throw new Error('[improve] NS5 creation task conflicts with its pipeline');
+  return producer.evidence ? recordNs5ImproveReady(ref, producer.evidence) : null;
+}
+
 function readyRecord(ref: Ns5ImproveCreationRef, evidence: Ns5ImproveReadyEvidence): Ns5ImproveCheckpoint {
   const { project, moduleName, ns5TaskPk } = ref;
   if (!evidence || typeof evidence.finalizedAt !== 'string' || !Number.isFinite(Date.parse(evidence.finalizedAt))
@@ -84,16 +144,19 @@ export async function recordNs5ImproveReady(ref: Ns5ImproveCreationRef, evidence
   const { project, moduleName } = ref;
   const record = readyRecord(ref, evidence);
   return withModuleWriter(project, moduleName, async () => {
+    const pipelineInfo = canonicalPipelineFileForProject(project, moduleName);
+    const pipeline = await readProducerPipeline(pipelineInfo);
+    const producer = producerState(ref, pipeline);
+    if (producer && (producer.creation.ns5TaskPk !== ref.ns5TaskPk || !producer.evidence
+      || JSON.stringify(producer.evidence) !== JSON.stringify(record.evidence))) {
+      throw new Error('[improve] NS5 readiness differs from the managed producer');
+    }
     const existing = await readReady(info);
     if (existing) {
       if (JSON.stringify(existing) !== JSON.stringify(record)) throw new Error('[improve] NS5 readiness receipt conflicts');
       return existing;
     }
-    const pipelineInfo = canonicalPipelineFileForProject(project, moduleName);
-    const [pipeline, oracle] = await Promise.all([
-      readJson<Ns5PipelineState>(pipelineInfo),
-      readJson<{ moduleName: string; finalStatus: string }>({ ...pipelineInfo, shortName: 'finalize-report' }),
-    ]);
+    const oracle = await readJson<{ moduleName: string; finalStatus: string }>({ ...pipelineInfo, shortName: 'finalize-report' });
     if (pipeline?.flowId !== 'agentNewSolution5' || pipeline.moduleName !== moduleName || pipeline.status !== 'complete'
         || pipeline.steps?.finalize80?.status !== 'approved' || pipeline.steps.finalize80.updatedAt !== record.evidence.finalizedAt
         || oracle?.moduleName !== moduleName || oracle.finalStatus !== 'passed'
@@ -261,6 +324,11 @@ export async function recordNs5ImproveReadyFromTask(
   const ref = { project, moduleName, ns5TaskPk };
   const oracleReportPath = `l4/${moduleName}/pipeline/finalize-report.json`;
   observedNs5Message(ref, oracleReportPath, observed);
+  const producer = await readNs5ImproveProducerState(ref);
+  if (producer) {
+    if (producer.creation.ns5TaskPk !== ns5TaskPk || !producer.evidence) throw new Error('[improve] NS5 producer completion is pending or conflicts');
+    return recordNs5ImproveReady(ref, producer.evidence);
+  }
   const existing = await readNs5ImproveCheckpoint(ref);
   if (existing) return existing;
   const pipeline = await readJson<Ns5PipelineState>(canonicalPipelineFileForProject(project, moduleName));

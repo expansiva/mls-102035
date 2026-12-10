@@ -1131,6 +1131,8 @@ export interface Ns5PipelineState {
    * One per module: `/rebuild all` keeps the value already stored. Token `^[A-Za-z0-9_.-]{1,100}$`.
    */
   messageThreadId?: string;
+  /** The original NS5 task and the B0 sealed with successful finalization. Absent on legacy pipelines. */
+  improveCreation?: { taskPk: string; finalizedBaseId?: string };
   /** Set when this pipeline was created by /rebuild all. */
   rebuildAll?: Ns5RebuildAllReport;
   /** Pool trace, appended by `tracePool`. Absent in pipelines written before the pool existed. */

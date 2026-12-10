@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/improve/initialHow.ts" enhancement="_blank" />
 import { readActiveL4Change, readCurrentL4ReleaseId, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readNs5ImproveAnalysisCompletion } from './analysisProgress.js';
-import { findNs5ImproveCheckpoint, readNs5ImproveProgress } from './initialCheckpoint.js';
+import { findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProducerState, readNs5ImproveProgress } from './initialCheckpoint.js';
 import { findImproveRoundsByRequest, readImproveRound, type ImproveRoundRef } from './round.js';
 
 export type InitialImproveHowGate =
@@ -27,11 +27,22 @@ export async function readInitialImproveApproval(ref: ImproveRoundRef): Promise<
 
 /** Reads durable L4 evidence only. Never dispatches or takes a writer. */
 export async function readInitialImproveHowGate(project: number, moduleName: string): Promise<InitialImproveHowGate> {
-  const lookup = await findNs5ImproveCheckpoint({ project, moduleName });
-  if (lookup.status === 'missing') return { status: 'legacy' };
-  if (lookup.status === 'ambiguous') throw new Error('l4.initial_improve_ambiguous_creation');
-  const ref = lookup.checkpoint.creation;
-  const baseId = lookup.checkpoint.evidence.baseId;
+  const producer = await readNs5ImproveProducerState({ project, moduleName });
+  let checkpoint;
+  if (producer) {
+    if (!producer.evidence) throw new Error('l4.initial_improve_pending');
+    checkpoint = await readNs5ImproveCheckpoint(producer.creation);
+    if (!checkpoint) throw new Error('l4.initial_improve_pending');
+    if (checkpoint.evidence.baseId !== producer.evidence.baseId
+      || checkpoint.evidence.finalizedAt !== producer.evidence.finalizedAt) throw new Error('l4.initial_improve_base_conflict');
+  } else {
+    const lookup = await findNs5ImproveCheckpoint({ project, moduleName });
+    if (lookup.status === 'missing') return { status: 'legacy' };
+    if (lookup.status === 'ambiguous') throw new Error('l4.initial_improve_ambiguous_creation');
+    checkpoint = lookup.checkpoint;
+  }
+  const ref = checkpoint.creation;
+  const baseId = checkpoint.evidence.baseId;
   const [analysis, progress] = await Promise.all([readNs5ImproveAnalysisCompletion(ref), readNs5ImproveProgress(ref)]);
   if (!analysis || !progress?.claim) throw new Error('l4.initial_improve_pending');
   if (progress.claim.status === 'skipped') {
