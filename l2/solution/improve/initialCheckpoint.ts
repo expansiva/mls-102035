@@ -2,6 +2,9 @@
 import { canonicalPipelineFileForProject, fileExists, readJson, writeJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import type { Ns5PipelineState } from '/_102035_/l2/solution/types.js';
+import { improveAutomaticEligibleIds } from '/_102035_/l2/solution/improve/model.js';
+import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
+import { readImproveRequestBinding, type ImproveRequestRef } from '/_102035_/l2/solution/improve/round.js';
 
 export interface Ns5ImproveCreationRef { project: number; moduleName: string; ns5TaskPk: string }
 export interface Ns5ImproveReadyEvidence { finalizedAt: string; baseId: string; oracleReportPath: string }
@@ -100,6 +103,133 @@ export async function recordNs5ImproveReady(ref: Ns5ImproveCreationRef, evidence
     await writeJson(info, record);
     const stored = await readReady(info);
     if (!stored || JSON.stringify(stored) !== JSON.stringify(record)) throw new Error('[improve] NS5 receipt write could not be verified');
+    return stored;
+  });
+}
+
+export interface Ns5ImproveTaskTerminal {
+  task: { PK?: string; status?: string; messageid_created?: string };
+  results: readonly string[];
+}
+
+export interface Ns5ImproveClaim {
+  status: 'reserved' | 'skipped';
+  origin: 'automatic';
+  selectedIds: string[];
+  ns5MessageId: string;
+}
+
+export interface Ns5ImproveCheckpointProgress {
+  checkpoint: Ns5ImproveCheckpoint;
+  claim: Ns5ImproveClaim | null;
+  requestRef: ImproveRequestRef | null;
+}
+
+function progressInfos(info: Ns5FileInfo) {
+  const folder = `${info.folder}/${info.shortName}`;
+  return { claim: { ...info, folder, shortName: 'claim' }, request: { ...info, folder, shortName: 'request' } };
+}
+
+function sameImproveRef(a: ImproveRequestRef, b: ImproveRequestRef): boolean {
+  return a.project === b.project && a.moduleName === b.moduleName && a.changeId === b.changeId
+    && a.requestRevisionId === b.requestRevisionId;
+}
+
+async function verifyNs5Request(progress: Ns5ImproveCheckpointProgress, requestRef: ImproveRequestRef): Promise<void> {
+  const { checkpoint, claim } = progress;
+  if (!requestRef || claim?.status !== 'reserved' || requestRef.project !== checkpoint.creation.project
+      || requestRef.moduleName !== checkpoint.creation.moduleName) throw new Error('[improve] NS5 request scope conflicts');
+  const binding = await readImproveRequestBinding(requestRef);
+  if (!binding || binding.baseRevision !== checkpoint.evidence.baseId || binding.origin !== 'automatic'
+      || JSON.stringify([...binding.selectedIds].sort()) !== JSON.stringify(claim.selectedIds)) {
+    throw new Error('[improve] NS5 request does not match its automatic reservation');
+  }
+}
+
+export async function readNs5ImproveProgress(ref: Ns5ImproveCreationRef): Promise<Ns5ImproveCheckpointProgress | null> {
+  const info = await checkpointInfo(ref);
+  const checkpoint = await readReady(info);
+  const infos = progressInfos(info);
+  const hasClaim = fileExists(infos.claim);
+  const hasRequest = fileExists(infos.request);
+  if (!checkpoint) {
+    if (hasClaim || hasRequest) throw new Error('[improve] NS5 progress without ready receipt');
+    return null;
+  }
+  const claim = hasClaim ? await readJson<Ns5ImproveClaim>(infos.claim) : null;
+  if (hasClaim && (!claim || claim.origin !== 'automatic' || (claim.status !== 'reserved' && claim.status !== 'skipped')
+      || typeof claim.ns5MessageId !== 'string' || !claim.ns5MessageId.includes('/')
+      || !Array.isArray(claim.selectedIds) || claim.selectedIds.some(id => typeof id !== 'string' || !id.trim())
+      || new Set(claim.selectedIds).size !== claim.selectedIds.length
+      || (claim.selectedIds.length === 0) !== (claim.status === 'skipped'))) {
+    throw new Error('[improve] NS5 reservation is corrupt');
+  }
+  const requestRef = hasRequest ? await readJson<ImproveRequestRef>(infos.request) : null;
+  const result = { checkpoint, claim, requestRef };
+  if (hasRequest) {
+    if (!requestRef) throw new Error('[improve] NS5 request binding is corrupt');
+    await verifyNs5Request(result, requestRef);
+  }
+  return result;
+}
+
+function observedNs5Message(ref: Ns5ImproveCreationRef, evidence: Ns5ImproveReadyEvidence, observed: Ns5ImproveTaskTerminal): string {
+  const task = observed?.task;
+  const message = task?.messageid_created;
+  if (task?.status !== 'done' || task.PK !== ref.ns5TaskPk || typeof message !== 'string' || !message.includes('/')
+      || !Array.isArray(observed.results) || !observed.results.every(value => typeof value === 'string')
+      || !observed.results.some(value => {
+        try {
+          const row = JSON.parse(value);
+          return row?.moduleName === ref.moduleName && row.completedStep === 'finalize80'
+            && Array.isArray(row.artifactPaths) && row.artifactPaths.includes(evidence.oracleReportPath);
+        } catch { return false; }
+      })) throw new Error('[improve] NS5 task completion could not be verified');
+  return message;
+}
+
+export async function claimNs5ImproveCheckpoint(
+  ref: Ns5ImproveCreationRef, observed: Ns5ImproveTaskTerminal,
+): Promise<{ claimed: boolean; progress: Ns5ImproveCheckpointProgress }> {
+  const info = await checkpointInfo(ref);
+  const { project, moduleName } = ref;
+  return withModuleWriter(project, moduleName, async () => {
+    const prior = await readNs5ImproveProgress(ref);
+    if (!prior) throw new Error('[improve] NS5 readiness receipt is missing');
+    const ns5MessageId = observedNs5Message(ref, prior.checkpoint.evidence, observed);
+    if (prior.claim) {
+      if (prior.claim.ns5MessageId !== ns5MessageId) throw new Error('[improve] NS5 task message conflicts');
+      return { claimed: false, progress: prior };
+    }
+    if (await readCurrentL4ReleaseId(project, moduleName) !== prior.checkpoint.evidence.baseId) {
+      throw new Error('[improve] NS5 creation base changed');
+    }
+    const artifact = await readImproveStore(project, moduleName);
+    const eligible = new Set(improveAutomaticEligibleIds(artifact));
+    const selectedIds = artifact.suggestions.filter(suggestion => eligible.has(suggestion.id)
+      && suggestion.baseRevision === prior.checkpoint.evidence.baseId).map(suggestion => suggestion.id).sort();
+    const claim: Ns5ImproveClaim = { status: selectedIds.length ? 'reserved' : 'skipped', origin: 'automatic', selectedIds, ns5MessageId };
+    await writeJson(progressInfos(info).claim, claim);
+    const progress = await readNs5ImproveProgress(ref);
+    if (!progress || JSON.stringify(progress.claim) !== JSON.stringify(claim)) throw new Error('[improve] NS5 reservation write could not be verified');
+    return { claimed: claim.status === 'reserved', progress };
+  });
+}
+
+export async function bindNs5ImproveRequest(ref: Ns5ImproveCreationRef, requestRef: ImproveRequestRef): Promise<Ns5ImproveCheckpointProgress> {
+  const info = await checkpointInfo(ref);
+  return withModuleWriter(ref.project, ref.moduleName, async () => {
+    const progress = await readNs5ImproveProgress(ref);
+    if (!progress) throw new Error('[improve] NS5 readiness receipt is missing');
+    await verifyNs5Request(progress, requestRef);
+    if (progress.requestRef) {
+      if (!sameImproveRef(progress.requestRef, requestRef)) throw new Error('[improve] NS5 request binding conflicts');
+      return progress;
+    }
+    const { project, moduleName, changeId, requestRevisionId } = requestRef;
+    await writeJson(progressInfos(info).request, { project, moduleName, changeId, requestRevisionId });
+    const stored = await readNs5ImproveProgress(ref);
+    if (!stored?.requestRef || !sameImproveRef(stored.requestRef, requestRef)) throw new Error('[improve] NS5 request write could not be verified');
     return stored;
   });
 }

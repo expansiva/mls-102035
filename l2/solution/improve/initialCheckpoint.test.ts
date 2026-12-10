@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
-import { findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, recordNs5ImproveReady } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
+import { prepareL4Change, readCurrentL4ReleaseId, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
+import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
+import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 
 const project = 102035;
 const moduleName = 'orders';
@@ -77,5 +79,79 @@ test('NS5 readiness preserves legacy absence and binds one receipt to the exact 
     const multi = await findNs5ImproveCheckpoint(scope);
     assert.equal(multi.status, 'ambiguous');
     if (multi.status === 'ambiguous') assert.deepEqual(new Set(multi.checkpoints), new Set([ready, other]));
+  } finally { host.restore(); }
+});
+
+function observedTask(evidence: { oracleReportPath: string }, pk = ref.ns5TaskPk) {
+  return { task: { PK: pk, status: 'done', messageid_created: 'thread-1/message-1' },
+    results: [JSON.stringify({ moduleName, completedStep: 'finalize80', artifactPaths: [evidence.oracleReportPath] })] };
+}
+
+async function recordReadyForClaim(host: ReturnType<typeof installFixture>) {
+  const evidence = { finalizedAt, baseId: await readCurrentL4ReleaseId(project, moduleName),
+    oracleReportPath: `l4/${moduleName}/pipeline/finalize-report.json` };
+  host.json('finalize-report', { moduleName, finalStatus: 'passed' });
+  await recordNs5ImproveReady(ref, evidence);
+  return evidence;
+}
+
+test('one NS5 creation reserves only the verified current Must and recovers the original R0', async () => {
+  const host = installFixture();
+  try {
+    const evidence = await recordReadyForClaim(host);
+    const observed = observedTask(evidence);
+    const common = { moduleName, requirement: 'r', target: 'field.x', motivation: 'proof',
+      proposedChange: 'Add X', priority: 'must' as const, classification: 'moduleGap' as const,
+      verificationStatus: 'verified' as const, seenAt: finalizedAt,
+      source: { producer: 'plannerL2', layer: 'L2', code: 'case', authorId: 'planner', evidenceRefs: ['proof:x'] },
+    };
+    const { artifact } = await writeImproveContribution(project, moduleName, [
+      { ...common, title: 'Current', cause: 'missing.x', baseRevision: evidence.baseId },
+      { ...common, title: 'Historical', cause: 'missing.y', baseRevision: 'base-old' },
+    ]);
+    const missingId = artifact.suggestions.find(item => item.title === 'Current')!.id;
+    const before = host.writes();
+    await assert.rejects(() => claimNs5ImproveCheckpoint(ref, observedTask(evidence, 'other')), /completion/);
+    assert.equal(host.writes(), before);
+    const results = await Promise.all([claimNs5ImproveCheckpoint(ref, observed), claimNs5ImproveCheckpoint(ref, observed)]);
+    assert.equal(results.filter(item => item.claimed).length, 1);
+    assert.deepEqual(results[0].progress.claim?.selectedIds, [missingId]);
+    assert.equal(results[0].progress.requestRef, null);
+    const afterClaim = host.writes();
+    assert.equal((await claimNs5ImproveCheckpoint(ref, observed)).claimed, false);
+    assert.equal(host.writes(), afterClaim);
+
+    await writeImproveDecision(project, moduleName, { id: 'automatic-selected', suggestionId: missingId,
+      action: 'selected', occurredAt: finalizedAt, actorId: 'ns5-automation', revisionRef: evidence.baseId, origin: 'automatic' });
+    const prepared = await prepareL4Change(project, moduleName);
+    const r0 = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, '- Add X\n');
+    const requestRef = { project, moduleName, changeId: r0.changeId, requestRevisionId: r0.revisionId };
+    const selection = { baseRevision: evidence.baseId, origin: 'automatic' as const, selectedIds: [missingId] };
+    await bindImproveRequest(requestRef, selection);
+    const linked = await bindNs5ImproveRequest(ref, requestRef);
+    assert.deepEqual(linked.requestRef, requestRef);
+    assert.deepEqual(await readNs5ImproveProgress(ref), linked);
+    const afterBind = host.writes();
+    assert.deepEqual(await bindNs5ImproveRequest(ref, requestRef), linked);
+    assert.equal(host.writes(), afterBind);
+    const next = await sealL4Revision(project, moduleName, r0.revisionId, '- Add X\n');
+    const otherRef = { ...requestRef, requestRevisionId: next.revisionId };
+    await bindImproveRequest(otherRef, selection);
+    await assert.rejects(() => bindNs5ImproveRequest(ref, otherRef), /binding conflicts/);
+    assert.deepEqual((await claimNs5ImproveCheckpoint(ref, observed)).progress.requestRef, requestRef);
+  } finally { host.restore(); }
+});
+
+test('skipped NS5 creation keeps its quota closed on a later retry', async () => {
+  const host = installFixture();
+  try {
+    const evidence = await recordReadyForClaim(host);
+    const observed = observedTask(evidence);
+    const skipped = await claimNs5ImproveCheckpoint(ref, observed);
+    assert.equal(skipped.claimed, false);
+    assert.equal(skipped.progress.claim?.status, 'skipped');
+    const writes = host.writes();
+    assert.deepEqual(await claimNs5ImproveCheckpoint(ref, observed), skipped);
+    assert.equal(host.writes(), writes);
   } finally { host.restore(); }
 });
