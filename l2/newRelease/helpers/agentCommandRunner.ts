@@ -130,15 +130,18 @@ function commandTarget(agent: string, payload: string, projectOverride?: number)
   return { project, moduleName: row.moduleName };
 }
 
+/** Legacy callers return void; a Promise is awaited before the next observation. */
+export type NewReleaseCommandProgress = (task: TaskData) => void | Promise<void>;
+
 export async function runNewReleaseRequest(moduleName: string, request: string,
-  progress: (task: TaskData) => void, dependencies: CommandDependencies = {}): Promise<{ task: TaskData; results: string[] }> {
+  progress: NewReleaseCommandProgress, dependencies: CommandDependencies = {}): Promise<{ task: TaskData; results: string[] }> {
   if (!request.trim()) throw new Error('new-release.request_empty');
   const payload: NewReleasePromptRequest = { moduleName, request };
   return runNewReleaseCommand('agentNewReleasePrompt', JSON.stringify(payload), progress, dependencies);
 }
 
 export async function runNewReleaseCommand(agent: 'agentNewReleasePrompt' | 'agentAddLanguage' | 'agentRemoveLanguage', payload: string,
-  progress: (task: TaskData) => void, dependencies: CommandDependencies = {}): Promise<{ task: TaskData; results: string[] }> {
+  progress: NewReleaseCommandProgress, dependencies: CommandDependencies = {}): Promise<{ task: TaskData; results: string[] }> {
   const user = await (dependencies.userId ?? ensureUserId)();
   if (!user) throw new Error('implementation.user_unavailable');
   let resolved: { threadId: string } | undefined;
@@ -179,7 +182,7 @@ export async function runNewReleaseCommand(agent: 'agentNewReleasePrompt' | 'age
   const messageId = task.messageid_created || `${context.message.threadId}/${context.message.orderAt || context.message.createAt}`;
   for (;;) {
     if (task.PK !== identity) throw new Error('implementation.task_mismatch');
-    progress(task);
+    await progress(task);
     if (['done', 'failed', 'paused'].includes(task.status)) return { task, results: taskResultTexts(task) };
     await (dependencies.wait ?? (() => new Promise<void>(resolve => setTimeout(resolve, 1500))))();
     task = await (dependencies.task ?? (async (userId, taskId, messageId) => {

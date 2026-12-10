@@ -248,6 +248,51 @@ test('l4_p4_204: the new room refused too ends in the error of the cm, with one 
   assert.deepEqual(fixture.created, ['20261128230001.1000'], 'only one room was created');
 });
 
+function requestDeps(execute: (agent: string, context: { task?: TaskData; message: { content: string } }) => Promise<void> | void, taskRead?: () => Promise<TaskData>) {
+  return {
+    userId: () => 'user', thread: async () => ({ threadId: 'thread' }),
+    context: (threadId: string, senderId: string, content: string) => ({ isTest: true, task: undefined,
+      message: { threadId, senderId, content, createAt: '', orderAt: '' } }),
+    execute, task: taskRead, wait: async () => {},
+  };
+}
+
+test('a pending progress callback blocks the next poll and a finished return', async () => {
+  let releasePoll: () => void = () => {};
+  let releaseReturn: () => void = () => {};
+  const holdPoll = new Promise<void>(resolve => { releasePoll = resolve; });
+  const holdReturn = new Promise<void>(resolve => { releaseReturn = resolve; });
+  let polls = 0;
+  let returned = false;
+  const running = runNewReleaseRequest('agendaClinica', 'Change', taskValue => {
+    if (taskValue.status === 'in progress') return holdPoll;
+    return holdReturn;
+  }, requestDeps(async (_agent, context) => { context.task = task('in progress'); }, async () => {
+    polls += 1;
+    return task('done');
+  })).then(outcome => { returned = true; return outcome; });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(polls, 0);
+  assert.equal(returned, false);
+  releasePoll();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(polls, 1);
+  assert.equal(returned, false);
+  releaseReturn();
+  const outcome = await running;
+  assert.equal(returned, true);
+  assert.equal(outcome.task.status, 'done');
+});
+
+test('a rejected progress callback propagates and does not send the agent again', async () => {
+  let executes = 0;
+  await assert.rejects(runNewReleaseRequest('agendaClinica', 'Change', async () => { throw new Error('receipt failed'); },
+    requestDeps(async (_agent, context) => { executes += 1; context.task = task('done'); }, async () => {
+      assert.fail('must not poll after a progress rejection');
+    })), /receipt failed/);
+  assert.equal(executes, 1);
+});
+
 test('l4_p4_204: a stored room the cm accepts is used as is, nothing is created; another refusal is not recovered', async () => {
   const fixture = threadFixture('20261119173344.1000', ['20261128230000.1000']);
   await fixture.run('agentRemoveLanguage', () => null);
