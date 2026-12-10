@@ -74,6 +74,11 @@ export type ImproveRequestProgress =
   | { status: 'attempted'; binding: ImproveRequestBinding; attempt: ImproveRequestAttempt }
   | { status: 'task'; binding: ImproveRequestBinding; attempt: ImproveRequestAttempt; task: ImproveRequestTask };
 
+export type ImproveRequestLookup =
+  | { status: 'missing'; candidates: [] }
+  | { status: 'found'; candidates: [ImproveRequestProgress] }
+  | { status: 'ambiguous'; candidates: ImproveRequestProgress[] };
+
 interface StoredAttempt extends ImproveRequestAttempt {
   ref: ImproveRequestRef;
   requestHash: string;
@@ -602,6 +607,56 @@ export async function readImproveRequestProgress(ref: ImproveRequestRef): Promis
   if (!taskPresent) return { status: 'attempted', binding, attempt };
   const task = taskOf(assertStoredTask(await readJson<unknown>(taskInfo), ref, binding.requestHash, attempt.attemptId));
   return { status: 'task', binding, attempt, task };
+}
+
+const REQUEST_MARKS = new Set(['binding', 'attempt', 'task']);
+
+/**
+ * Receipts under one change, addressed only by project, module and changeId.
+ * Each candidate keeps binding.ref. Several receipts stay ambiguous; none is chosen by date, title or the active revision.
+ */
+export async function findImproveRequestProgress(
+  scope: Pick<ImproveRequestRef, 'project' | 'moduleName' | 'changeId'>,
+): Promise<ImproveRequestLookup> {
+  if (!scope) throw new Error('invalid improve request project');
+  const { project, moduleName, changeId } = scope;
+  assertProject(project, 'request');
+  assertModule(moduleName, 'request');
+  assertSegment(changeId, 'request');
+  if (typeof mls === 'undefined' || !mls.stor?.files) throw new Error('improve request storage unavailable');
+  const prefix = `${moduleName}/pipeline/improve/requests/${changeId}/`;
+  const revisions = new Set<string>();
+  for (const file of Object.values(mls.stor.files)) {
+    if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted') continue;
+    if (file.extension !== '.json' || !file.shortName || !REQUEST_MARKS.has(file.shortName)) continue;
+    const folder = typeof file.folder === 'string' ? file.folder : '';
+    if (!folder.startsWith(prefix)) continue;
+    const requestRevisionId = folder.slice(prefix.length);
+    if (!SEGMENT.test(requestRevisionId)) {
+      throw new Error(`invalid improve request revision ${requestRevisionId || folder}`);
+    }
+    revisions.add(requestRevisionId);
+  }
+  const candidates: ImproveRequestProgress[] = [];
+  for (const requestRevisionId of [...revisions].sort()) {
+    const ref: ImproveRequestRef = {
+      project,
+      moduleName,
+      changeId,
+      requestRevisionId,
+    };
+    let progress: ImproveRequestProgress | null;
+    try {
+      progress = await readImproveRequestProgress(ref);
+    } catch (cause) {
+      throw new Error(`invalid improve request revision ${requestRevisionId}`, { cause });
+    }
+    if (!progress) throw new Error(`invalid improve request revision ${requestRevisionId}`);
+    candidates.push(progress);
+  }
+  if (candidates.length === 0) return { status: 'missing', candidates: [] };
+  if (candidates.length === 1) return { status: 'found', candidates: [candidates[0]] };
+  return { status: 'ambiguous', candidates };
 }
 
 /**

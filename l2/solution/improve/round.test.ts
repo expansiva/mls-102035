@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, sealL4Revision, deactivateL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, readImproveRequestBinding, readImproveRequestProgress, readImproveRoundBinding, recordImproveRequestTask } from '/_102035_/l2/solution/improve/round.js';
+import { bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, findImproveRequestProgress, readImproveRequestBinding, readImproveRequestProgress, readImproveRoundBinding, recordImproveRequestTask } from '/_102035_/l2/solution/improve/round.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -264,6 +264,62 @@ test('request attempt and task marks follow the sealed receipt after the active 
     await assert.rejects(() => readImproveRequestProgress(requestRef), /task/);
     host.contents.set(taskKey, taskBytes!);
     assert.equal((await readImproveRequestProgress(requestRef))?.status, 'task');
+
+    const scope = { project, moduleName, changeId: requestRef.changeId };
+    const writesBeforeLookup = host.writes();
+    const located = await findImproveRequestProgress(scope);
+    assert.equal(host.writes(), writesBeforeLookup);
+    assert.equal(located.status, 'found');
+    if (located.status !== 'found') return;
+    assert.deepEqual(located.candidates[0].binding.ref, requestRef);
+    assert.equal(located.candidates[0].status, 'task');
+    if (located.candidates[0].status !== 'task') return;
+    assert.deepEqual(located.candidates[0].task, callback);
+    assert.equal(located.candidates[0].binding.origin, 'human');
+    assert.deepEqual(await findImproveRequestProgress({ project: project + 1, moduleName, changeId: requestRef.changeId }), { status: 'missing', candidates: [] });
+    assert.deepEqual(await findImproveRequestProgress({ project, moduleName: 'othermod', changeId: requestRef.changeId }), { status: 'missing', candidates: [] });
+    assert.deepEqual(await findImproveRequestProgress({ project, moduleName, changeId: 'otherchange' }), { status: 'missing', candidates: [] });
+    await assert.rejects(() => findImproveRequestProgress({ project, moduleName, changeId: 'bad/id' }), /segment/);
+    await assert.rejects(() => findImproveRequestProgress({ project: 0, moduleName, changeId: requestRef.changeId }), /project/);
+    assert.equal(host.writes(), writesBeforeLookup);
+    // Restore the fixture pointer to model a new client with a later active seal.
+    host.json('pipeline/changes', 'active', { changeId: sealed.changeId });
+    const nextSeal = await sealL4Revision(project, moduleName, sealed.revisionId, callerText);
+    assert.notEqual(nextSeal.revisionId, requestRef.requestRevisionId);
+    assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, nextSeal.revisionId);
+    const writesAfterSeal = host.writes();
+    assert.deepEqual(await findImproveRequestProgress(scope), located);
+    assert.equal(host.writes(), writesAfterSeal);
+    const secondRef = { ...requestRef, requestRevisionId: nextSeal.revisionId };
+    await bindImproveRequest(secondRef, options);
+    await deactivateL4Change(project, moduleName);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
+    const both = await findImproveRequestProgress(scope);
+    assert.equal(both.status, 'ambiguous');
+    if (both.status !== 'ambiguous') return;
+    assert.equal(both.candidates.length, 2);
+    const refs = both.candidates.map(item => item.binding.ref.requestRevisionId).sort();
+    assert.deepEqual(refs, [requestRef.requestRevisionId, secondRef.requestRevisionId].sort());
+    assert.notEqual(both.candidates[0].binding.ref.requestRevisionId, both.candidates[1].binding.ref.requestRevisionId);
+    const writesAfterReceipts = host.writes();
+    host.add({
+      project, level: 4,
+      folder: `${moduleName}/pipeline/improve/requests/${requestRef.changeId}/orphanrev`,
+      shortName: 'attempt', extension: '.json',
+    }, JSON.stringify({ attemptId: 'orphan' }));
+    await assert.rejects(
+      () => findImproveRequestProgress(scope),
+      (error: Error & { cause?: Error }) => error.message.includes('orphanrev') && error.cause instanceof Error,
+    );
+    const orphanKey = `${project}:4:${moduleName}/pipeline/improve/requests/${requestRef.changeId}/orphanrev:attempt.json`;
+    delete (globalThis as { mls: { stor: { files: Record<string, unknown> } } }).mls.stor.files[orphanKey];
+    host.contents.set(taskKey, JSON.stringify({ ...storedTask, requestHash: `sha256:${'ab'.repeat(32)}` }));
+    await assert.rejects(
+      () => findImproveRequestProgress(scope),
+      (error: Error & { cause?: Error }) => error.message.includes(requestRef.requestRevisionId) && error.cause instanceof Error,
+    );
+    host.contents.set(taskKey, taskBytes!);
+    assert.equal(host.writes(), writesAfterReceipts);
   } finally { host.restore(); }
 });
 
