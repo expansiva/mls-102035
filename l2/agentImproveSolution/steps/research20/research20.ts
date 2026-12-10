@@ -6,10 +6,11 @@ import {
   serializeImproveInvocation,
   type ImproveInvocation,
 } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
-import { doneAnchorStep, errorText, intentBase, isRecord } from '/_102035_/l2/agentImproveSolution/helpers/intents.js';
+import { doneAnchorStep, errorText, intentBase, isRecord, readAnchorResult } from '/_102035_/l2/agentImproveSolution/helpers/intents.js';
 import { modelTraceLines, webRequestedIn } from '/_102035_/l2/agentImproveSolution/helpers/trace.js';
 import { createMoscow30Step } from '/_102035_/l2/agentImproveSolution/steps/moscow30/moscow30.js';
 import { moduleFile, readDefsJson, readSourceText, setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { assertImproveAnalysisInputs, readImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 
 export const IMPROVE_RESEARCH_PROMPT_FILE = {
@@ -70,6 +71,7 @@ export async function beforeImproveResearchStep(
   try {
     const invocation = parseImproveInvocation(String(step.prompt || ''), mls.actualProject || 0);
     const module = await readModule(invocation);
+    await assertImproveAnalysisInputs(readAnchorResult(context, 'context10-done'), () => readImproveAnalysisInputs(invocation.project, invocation.moduleName, invocation.direction));
     const systemPrompt = await readSourceText(IMPROVE_RESEARCH_PROMPT_FILE);
     return [{
       type: 'prompt_ready', ...base, hookSequential, args: String(step.prompt || ''),

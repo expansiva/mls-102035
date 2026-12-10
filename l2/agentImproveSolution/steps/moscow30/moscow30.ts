@@ -18,6 +18,7 @@ import { modelTraceLines } from '/_102035_/l2/agentImproveSolution/helpers/trace
 import { readImproveSuggestions } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
 import { createWrite40Step } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
 import { moduleFile, readDefsJson, readSourceText, setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { assertImproveAnalysisInputs, fingerprintImproveAnalysis } from '/_102035_/l2/solution/improve/analysisInputs.js';
 import { createStrictArtifactTool, unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 
@@ -91,6 +92,12 @@ export async function beforeImproveMoscowStep(
     setModuleRoot(invocation.moduleName, null);
     // The context is not in the task record (see the `contextRule` of the flow): it is built again from the canonical files.
     const artifacts = await loadImproveArtifacts(invocation.moduleName);
+    await assertImproveAnalysisInputs(readAnchorResult(context, 'context10-done'), async () => {
+      if (!artifacts.baseRevision || !artifacts.improveArtifact) {
+        throw new Error('moscow30 is missing the base revision or the improve artifact needed to check analysis inputs.');
+      }
+      return fingerprintImproveAnalysis(artifacts.baseRevision, invocation.direction, artifacts.improveArtifact, artifacts.confirmedIntent);
+    });
     const built = buildImproveContext(artifacts, { direction: invocation.direction });
     const [systemPrompt, tool] = await Promise.all([readSourceText(IMPROVE_MOSCOW_PROMPT_FILE), buildImproveSuggestionsTool()]);
     return [{

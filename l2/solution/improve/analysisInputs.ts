@@ -57,6 +57,24 @@ export function sameImproveAnalysisInputs(left: ImproveAnalysisInputs, right: Im
     && left.fingerprint === right.fingerprint;
 }
 
+/**
+ * Legacy anchors omit `analysisInputs` and are left alone. When the property is present it must be well formed
+ * and equal to the inputs the step is about to use.
+ */
+export async function assertImproveAnalysisInputs(
+  contextResult: Record<string, unknown> | null | undefined,
+  readCurrent: () => Promise<ImproveAnalysisInputs>,
+): Promise<void> {
+  if (!contextResult || !Object.prototype.hasOwnProperty.call(contextResult, 'analysisInputs')) return;
+  if (!isImproveAnalysisInputs(contextResult.analysisInputs)) {
+    throw new Error('Improve analysis inputs on the context anchor are malformed.');
+  }
+  const current = await readCurrent();
+  if (!sameImproveAnalysisInputs(contextResult.analysisInputs, current)) {
+    throw new Error('Improve analysis inputs diverged from the inputs this step is about to use.');
+  }
+}
+
 /** Hash a stable envelope. The returned proof keeps the base, the direction and the digest only. */
 export async function fingerprintImproveAnalysis(
   baseRevision: string,
