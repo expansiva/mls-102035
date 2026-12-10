@@ -30,7 +30,7 @@ import {
 } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import {
   readActiveL4Change,
-  readL4Release,
+  readConfirmedL4Release,
   readSealedL4Candidate,
   withModuleWriter,
 } from '/_102035_/l2/solution/candidate/moduleRevision.js';
@@ -139,9 +139,10 @@ export interface ImproveConfirmedRoundProof {
 /** Read the actual completed implementation outside its confirmation writer. */
 export async function verifyImproveRoundConfirmation(
   ref: ImproveRoundRef,
-  input: ImproveConfirmationInput,
+  input?: ImproveConfirmationInput,
 ): Promise<ImproveConfirmedRoundProof> {
-  if (!input || typeof input.releaseId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(input.releaseId)) {
+  if (input !== undefined && (!input || typeof input.releaseId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(input.releaseId)
+      || typeof input.outputRevisionId !== 'string' || typeof input.resultId !== 'string')) {
     throw new Error('[improve] invalid confirmation release');
   }
   const { readImproveRound } = await import('/_102035_/l2/solution/improve/round.js');
@@ -149,7 +150,7 @@ export async function verifyImproveRoundConfirmation(
   const calculation = round?.calculation;
   const verdict = round?.verdict;
   if (!round || !calculation || !verdict || !verdict.approvedIds.length
-      || calculation.outputRevisionId !== input.outputRevisionId || calculation.resultId !== input.resultId) {
+      || (input !== undefined && (calculation.outputRevisionId !== input.outputRevisionId || calculation.resultId !== input.resultId))) {
     throw new Error('[improve] confirmation does not match an approved round');
   }
 
@@ -161,9 +162,10 @@ export async function verifyImproveRoundConfirmation(
     readJson<{ changeId: string; revisionId: string; confirmedAt: string; confirmedBy: string }>(info),
     readJson<L4ImplementationRecord>({ ...info, shortName: 'implementation' }),
     readActiveL4Change(project, moduleName),
-    readL4Release(project, moduleName, input.releaseId),
+    readConfirmedL4Release(project, moduleName, changeId, revisionId),
     readSealedL4Candidate(project, moduleName, changeId, revisionId),
   ]);
+  if (input && release && input.releaseId !== release.baseId) throw new Error('[improve] confirmation release id conflicts');
   const confirmed = release?.confirmedRound;
   if (active?.changeId === changeId || !marker || marker.changeId !== changeId || marker.revisionId !== revisionId
       || typeof marker.confirmedAt !== 'string' || !Number.isFinite(Date.parse(marker.confirmedAt))
@@ -193,7 +195,7 @@ export async function verifyImproveRoundConfirmation(
     throw new Error('[improve] confirmation snapshot differs from the calculation');
   }
   return {
-    round: { ...round, calculation, verdict }, releaseId: input.releaseId,
+    round: { ...round, calculation, verdict }, releaseId: release.baseId,
     confirmedAt: marker.confirmedAt, confirmedBy: marker.confirmedBy, acceptedBy: record.acceptedBy,
   };
 }
@@ -259,7 +261,7 @@ export function buildImproveClosureSnapshot(
 
 export async function completeImproveRound(
   ref: ImproveRoundRef,
-  input: ImproveConfirmationInput,
+  input?: ImproveConfirmationInput,
 ): Promise<ImproveSnapshotWriteResult> {
   const { project, moduleName } = ref;
   return withModuleWriter(project, moduleName, async () => {

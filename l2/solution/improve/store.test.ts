@@ -513,7 +513,7 @@ async function prepareConfirmationFixture() {
   const snapshot = await captureConfirmedL4Release(project, moduleName, changeId, outputRevisionId, baseRevision, marker.confirmedAt, marker.confirmedBy);
   const putMarker = () => writeJson(info(changeFolder, 'confirmation'), marker);
   return {
-    ref, input: { releaseId: snapshot.baseId, outputRevisionId, resultId }, marker, suggestionId, selection,
+    ref, baseRevision, input: { releaseId: snapshot.baseId, outputRevisionId, resultId }, marker, suggestionId, selection,
     putRecord, putMarker, putCalculation,
   };
 }
@@ -536,6 +536,14 @@ test('confirmation proof requires real matching release, marker and completed im
     await assert.rejects(() => verifyImproveRoundConfirmation(setup.ref, { ...setup.input, resultId: 'other' }), /approved round/);
     const before = [...host.contents];
     const proof = await verifyImproveRoundConfirmation(setup.ref, setup.input);
+    const implicit = await verifyImproveRoundConfirmation(setup.ref);
+    assert.deepEqual(implicit, proof);
+    assert.deepEqual(await verifyImproveRoundConfirmation(setup.ref, setup.input), implicit);
+    const catalogKey = [...host.contents.keys()].find(key => key.includes('pipeline/releases') && key.endsWith('index.json'));
+    const catalog = JSON.parse(host.contents.get(catalogKey!) || '{}') as { releases: Array<{ baseId: string }> };
+    assert.ok(catalog.releases.some(entry => entry.baseId === setup.baseRevision));
+    assert.ok(catalog.releases.some(entry => entry.baseId === proof.releaseId));
+    assert.notEqual(proof.releaseId, setup.baseRevision);
     assert.equal(proof.releaseId, setup.input.releaseId);
     assert.equal(proof.confirmedAt, setup.marker.confirmedAt);
     assert.equal(proof.confirmedBy, setup.marker.confirmedBy);
@@ -630,7 +638,13 @@ test('closure writes the journal and snapshot once after confirmation', async ()
     await setup.putRecord();
     await deactivateL4Change(project, moduleName);
 
-    const closed = await completeImproveRound(setup.ref, setup.input);
+    const armed = host.writes();
+    await assert.rejects(() => completeImproveRound(setup.ref, { ...setup.input, releaseId: 'snap-not-the-producer' }), /release id conflicts/);
+    await assert.rejects(() => completeImproveRound(setup.ref, { ...setup.input, resultId: 'other' }), /approved round/);
+    await assert.rejects(() => completeImproveRound(setup.ref, { ...setup.input, outputRevisionId: `review-${'f'.repeat(32)}` }), /approved round/);
+    assert.equal(host.writes(), armed);
+
+    const closed = await completeImproveRound(setup.ref);
     assert.equal(closed.idempotent, false);
     assert.equal(closed.snapshot.verdict?.decisionId, 'verdict-1');
     const snapshotInfo = improveRevisionSnapshotInfo(project, moduleName, setup.input.outputRevisionId);
@@ -644,6 +658,23 @@ test('closure writes the journal and snapshot once after confirmation', async ()
     const replay = await completeImproveRound(setup.ref, setup.input);
     assert.equal(replay.idempotent, true);
     assert.deepEqual(replay.snapshot, closed.snapshot);
+    assert.equal(host.writes(), afterClose);
+  } finally { host.restore(); }
+});
+
+test('closure accepts the explicit signature first and replays without it', async () => {
+  const host = installStor();
+  try {
+    const setup = await prepareConfirmationFixture();
+    await setup.putMarker();
+    await setup.putRecord();
+    await deactivateL4Change(project, moduleName);
+    const closed = await completeImproveRound(setup.ref, setup.input);
+    const afterClose = host.writes();
+    const replay = await completeImproveRound(setup.ref);
+    assert.equal(replay.idempotent, true);
+    assert.deepEqual(replay.snapshot, closed.snapshot);
+    assert.equal(replay.snapshot.artifact?.suggestions.find(item => item.id === setup.suggestionId)?.status, 'implemented');
     assert.equal(host.writes(), afterClose);
   } finally { host.restore(); }
 });

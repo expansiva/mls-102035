@@ -288,6 +288,20 @@ export async function readActiveL4Change(project: number, moduleName: string): P
   return change;
 }
 
+async function confirmedL4ReleaseId(changeId: string): Promise<string> {
+  assertSegment(changeId);
+  return `snap-${(await sourceHash(changeId)).slice(7, 23)}`;
+}
+
+export async function readConfirmedL4Release(
+  project: number, moduleName: string, changeId: string, revisionId: string,
+): Promise<L4ReleaseManifest | null> {
+  assertSegment(revisionId);
+  const release = await readL4Release(project, moduleName, await confirmedL4ReleaseId(changeId));
+  const round = release?.confirmedRound;
+  return round?.changeId === changeId && round.revisionId === revisionId ? release : null;
+}
+
 export async function readL4Release(project: number, moduleName: string, baseId: string): Promise<L4ReleaseManifest | null> {
   const catalog = await readJson<L4ReleaseCatalog>(catalogInfo(project, moduleName));
   if (!catalog?.releases.some(entry => entry.baseId === baseId)) return null;
@@ -316,7 +330,7 @@ export async function captureConfirmedL4Release(project: number, moduleName: str
     || !sameHashes(await mapHash(paths, project, moduleName, 'asis'), sealed.manifest.files)) {
     throw new Error('l4.snapshot_current_mismatch');
   }
-  const baseId = `snap-${(await sourceHash(changeId)).slice(7, 23)}`;
+  const baseId = await confirmedL4ReleaseId(changeId);
   const existing = await readL4Release(project, moduleName, baseId);
   if (existing) {
     if (existing.confirmedRound?.revisionId !== revisionId || !sameHashes(existing.files, sealed.manifest.files)) {
