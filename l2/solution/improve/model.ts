@@ -649,7 +649,7 @@ export function improveSuggestionDismissed(artifact: ImproveArtifact, suggestion
 }
 
 /** Selection and calculation accept a verified module change, or an idea with no report. Won't never qualifies. */
-function l4SelectionBlock(artifact: ImproveArtifact, suggestion: ImproveSuggestion): string | undefined {
+export function l4SelectionBlock(artifact: ImproveArtifact, suggestion: ImproveSuggestion): string | undefined {
   if (suggestion.priority === 'wont') return 'a wont suggestion is not selectable or calculable';
   if (suggestion.reportIds.length === 0) return undefined;
   const reports = new Map(artifact.reports.map(report => [report.id, report]));
