@@ -117,6 +117,7 @@ function widget() {
   const review = element as unknown as Record<string, any>;
   review.project = 102035; review.moduleName = 'fixture'; review.version = 'asis';
   review.loading = false; review.hasRelease = false; review.initialPlan = setup().plan;
+  review.initialHowGate = 'legacy';
   review.data = { pipeline: { status: 'complete' }, validation: { ok: true }, diffs: [], changeId: null, revisionId: null };
   review.loadedFor = { project: review.project, moduleName: review.moduleName, version: review.version, data: review.data };
   review.t = (key: string) => key;
@@ -1786,4 +1787,52 @@ test('initial Apply reuses the exact promoted automatic revision', async () => {
   const record = await applyInitialReview(f.input, f.dependencies);
   assert.equal(record.revisionId, revisionId);
   assert.deepEqual(f.calls, ['plan', 'accept']);
+});
+
+test('s5bind initial action waits for canonical skip or promoted B1', () => {
+  const review = widget();
+  const action = () => review.actionPresentation(review.view(), true);
+  review.improveApplyClass = 'bound';
+  for (const gate of ['unknown', 'error', 'legacy'] as const) {
+    review.initialHowGate = gate;
+    assert.equal(action().disabled, true, gate);
+  }
+  for (const gate of ['skipped', 'evolved'] as const) {
+    review.initialHowGate = gate;
+    assert.equal(action().disabled, false, gate);
+  }
+  review.initialHowGate = 'legacy';
+  review.improveApplyClass = 'manual';
+  assert.equal(action().disabled, false);
+});
+
+test('s5bind reload reads the initial gate and keeps an unavailable gate blocked', async () => {
+  await withEmptyStor(async () => {
+    const skipped = widget();
+    skipped.readInitialHowGate = async () => ({ status: 'skipped', baseId: 'base1' });
+    await skipped.load();
+    assert.equal(skipped.initialHowGate, 'skipped');
+
+    const unavailable = widget();
+    unavailable.readInitialHowGate = async () => { throw new Error('l4.initial_improve_pending'); };
+    await unavailable.load();
+    assert.equal(unavailable.initialHowGate, 'error');
+    assert.equal(unavailable.initialImproveNeedsVerdict(), true);
+  });
+});
+
+test('s5bind ignores a late gate response from another module', async () => {
+  await withEmptyStor(async () => {
+    const review = widget();
+    let entered!: () => void;
+    let release!: (value: { status: 'evolved'; revisionId: string }) => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    review.readInitialHowGate = async () => new Promise(resolve => { release = resolve; entered(); });
+    const loading = review.load();
+    await started;
+    review.moduleName = 'another-module';
+    release({ status: 'evolved', revisionId: 'review-output' });
+    await loading;
+    assert.equal(review.initialHowGate, 'unknown');
+  });
 });

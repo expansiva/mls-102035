@@ -290,6 +290,8 @@ export class NewReleaseReview102035 extends StateLitElement {
   @state() private effortCurrent = false;
   @state() private effortRefreshPending = false;
   @state() private initialPlan: InitialImplementationPlan | null = null;
+  /** unknown and error block Apply. skipped and evolved release it. legacy defers to manual/legacy classification. */
+  @state() private initialHowGate: 'unknown' | 'error' | 'skipped' | 'evolved' | 'legacy' = 'unknown';
   @state() private selectedActor = '';
   @state() private selectedId = '';
   @state() private selectedScope: ReviewNodeScope = 'future';
@@ -369,6 +371,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.rememberImplementationPhase(project, moduleName, phase);
   } });
   private readonly initialApply = applyInitialReview;
+  private readonly readInitialHowGate = readInitialImproveHowGate;
   private readonly discardModule = discardModuleInStudio;
   @state() private discardBusy = false;
   @state() private discardError = '';
@@ -468,12 +471,15 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.confirmedRounds = [];
     this.publishFeedback = '';
     this.initialPlan = null;
+    this.initialHowGate = 'unknown';
     this.stopImplementationTimer();
     this.implementationDiff = null;
     this.implementationDiffError = false;
     this.implementationRestored = false;
     this.applicationCheckpoint = hasApplicationCheckpoint(this.project, this.moduleName);
     const context = { project: this.project, moduleName: this.moduleName, version: this.version, data: this.data };
+    const sameInitialContext = () => token === this.loadToken && context.project === this.project
+      && context.moduleName === this.moduleName && context.version === this.version && context.data === this.data;
     this.loadedFor = null;
     this.implementation = null;
     this.implementationHashes = { changeEffort: '' };
@@ -518,6 +524,16 @@ export class NewReleaseReview102035 extends StateLitElement {
       try { this.initialPlan = await readInitialImplementationPlan(context.project, context.moduleName); }
       catch (error) { console.error('[newRelease] initial planning unavailable', error); }
       if (token !== this.loadToken) return;
+      try {
+        const gate = await this.readInitialHowGate(context.project, context.moduleName);
+        if (!sameInitialContext()) return;
+        const status = gate.status;
+        this.initialHowGate = status === 'skipped' || status === 'evolved' || status === 'legacy' ? status : 'error';
+      } catch (error) {
+        if (!sameInitialContext()) return;
+        this.initialHowGate = 'error';
+        console.error('[newRelease] initial improve gate unavailable', error);
+      }
     }
     const candidateImplementation = implementation.value ?? (!context.data?.resultCurrent && !context.data?.diffs.some(diff => diff.entries.length)
       ? await readLatestCompletedL4Implementation(context.project, context.moduleName) : null);
@@ -1249,6 +1265,8 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   /** Initial Improve (bound, pending, or unlinked) is not applied on this screen. Legacy and manual keep their path. */
   private initialImproveNeedsVerdict(): boolean {
+    if (this.initialHowGate === 'skipped' || this.initialHowGate === 'evolved') return false;
+    if (this.initialHowGate !== 'legacy') return true;
     return this.improveApplyClass !== 'legacy' && this.improveApplyClass !== 'manual';
   }
 
@@ -2131,6 +2149,7 @@ export class NewReleaseReview102035 extends StateLitElement {
           || this.data?.pipeline?.status !== 'complete' || this.data?.validation.ok !== true || held,
         busy: this.actionBusy, error: this.actionError ? [this.tStoredReviewError(this.actionError), this.initialErrorDetail].filter(Boolean).join(': ') : '' };
       if (held) return initial;
+      if (this.initialHowGate === 'skipped' || this.initialHowGate === 'evolved') return initial;
       return this.presentImproveContinue(this.blockImproveContinue(initial));
     }
     const backend = buildBackendReview(this.backendRead, view.kind === 'pending', this.moduleName);
