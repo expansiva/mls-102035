@@ -31,6 +31,7 @@ import {
 import {
   readActiveL4Change,
   readConfirmedL4Release,
+  readCurrentL4ReleaseId,
   readSealedL4Candidate,
   withModuleWriter,
 } from '/_102035_/l2/solution/candidate/moduleRevision.js';
@@ -44,6 +45,8 @@ import type {
 import {
   applyImproveDecision,
   emptyImproveArtifact,
+  improveAutomaticEligibleIds,
+  improveSelectedIds,
   mergeImproveContributions,
   readImproveArtifact,
 } from '/_102035_/l2/solution/improve/model.js';
@@ -349,6 +352,57 @@ export async function writeImproveDecision(
     assertSafeArtifact(decided.artifact);
     const path = await persistArtifact(project, moduleName, decided.artifact);
     return { artifact: decided.artifact, applied: true, path };
+  });
+}
+
+export async function writeNs5ImproveSelection(
+  ref: import('/_102035_/l2/solution/improve/initialCheckpoint.js').Ns5ImproveCreationRef, actorId: string,
+): Promise<{ artifact: ImproveArtifact; baseId: string; selectedIds: string[] }> {
+  if (!actorId || actorId !== actorId.trim()) throw new Error('[improve] automatic selection actor is missing');
+  const { project, moduleName } = ref;
+  return withModuleWriter(project, moduleName, async () => {
+    const { checkpointInfo, readNs5ImproveProgress } = await import('/_102035_/l2/solution/improve/initialCheckpoint.js');
+    const { readNs5ImproveAnalysisCompletion } = await import('/_102035_/l2/solution/improve/analysisProgress.js');
+    const progress = await readNs5ImproveProgress(ref);
+    if (progress?.claim?.status !== 'reserved' || !await readNs5ImproveAnalysisCompletion(ref)) {
+      throw new Error('[improve] automatic selection requires analyzed and reserved NS5');
+    }
+    const baseId = progress.checkpoint.evidence.baseId;
+    if (await readCurrentL4ReleaseId(project, moduleName) !== baseId) throw new Error('[improve] automatic selection base changed');
+    const initial = await loadArtifact(project, moduleName);
+    const selectedIds = progress.claim.selectedIds;
+    const requested = new Set(selectedIds);
+    const eligible = new Set(improveAutomaticEligibleIds(initial));
+    const current = new Set(improveSelectedIds(initial));
+    if ([...current].some(id => !requested.has(id))
+      || selectedIds.some(id => !eligible.has(id) || initial.suggestions.find(item => item.id === id)?.baseRevision !== baseId)) {
+      throw new Error('[improve] automatic selection conflicts with current decisions');
+    }
+
+    const scope = (await checkpointInfo(ref)).shortName;
+    const occurredAt = new Date().toISOString();
+    let artifact = initial;
+    for (const suggestionId of selectedIds) {
+      const id = scope + '-selected-' + suggestionId;
+      const previous = initial.history.find(entry => entry.id === id);
+      if (previous) {
+        if (!current.has(suggestionId) || previous.suggestionId !== suggestionId || previous.action !== 'selected'
+          || previous.origin !== 'automatic' || previous.baseRevision !== baseId) {
+          throw new Error('[improve] automatic selection replay conflicts with current history');
+        }
+        continue;
+      }
+      const decided = applyImproveDecision(artifact, {
+        id, suggestionId, action: 'selected', occurredAt, actorId, revisionRef: baseId, baseRevision: baseId, origin: 'automatic',
+      });
+      if (!decided.applied) throw new Error(decided.reason ?? '[improve] automatic selection refused');
+      artifact = decided.artifact;
+    }
+    if (artifact !== initial) {
+      assertSafeArtifact(artifact);
+      await persistArtifact(project, moduleName, artifact);
+    }
+    return { artifact, baseId, selectedIds: [...selectedIds] };
   });
 }
 
