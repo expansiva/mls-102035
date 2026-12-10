@@ -16,8 +16,11 @@ import {
   type ImproveRunRecord,
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
 import { createWrite40Step, improveRunFiles } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
-import { moduleFile, setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { moduleFile, setModuleRoot, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 
+import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
+import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
+import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
 const DIRECTION = 'make the module complete';
 const INVOCATION = JSON.stringify({ moduleName: MODULE, direction: DIRECTION });
@@ -111,13 +114,18 @@ void test('writes the two files from an accepted list, and nothing else', async 
   const runId = deriveImproveRunId(TASK_PK, '');
   const after = Object.keys(files).sort();
   assert.deepEqual(after.filter(key => !before.includes(key)), [
+    `${PROJECT}_4_${MODULE}/improve.defs.ts`,
     `${PROJECT}_4_${FOLDER}/${runId}.json`,
     `${PROJECT}_4_${FOLDER}/${runId}.request.txt`,
   ].sort());
-  // Every stor call of the step is on one of those two files (a new file is created, then given its content): nothing of the module was rewritten.
+  // Pipeline receipts plus the improve contribution. Nothing else of the module was rewritten.
   const touched = [...new Set(storWrites.map(line => line.replace(/^(add|set) /u, '')))].sort();
-  assert.deepEqual(touched, [`${PROJECT}_4_${FOLDER}/${runId}.json`, `${PROJECT}_4_${FOLDER}/${runId}.request.txt`].sort());
-  assert.equal(storWrites.filter(line => line.startsWith('add ')).length, 2);
+  assert.deepEqual(touched, [
+    `${PROJECT}_4_${MODULE}/improve.defs.ts`,
+    `${PROJECT}_4_${FOLDER}/${runId}.json`,
+    `${PROJECT}_4_${FOLDER}/${runId}.request.txt`,
+  ].sort());
+  assert.ok(storWrites.filter(line => line.startsWith('add ')).length >= 2);
   for (const [key, content] of contentBefore) assert.equal(files[key].content, content, key);
 
   const record = JSON.parse(storedText(files, jsonInfo(runId))) as ImproveRunRecord;
@@ -132,13 +140,12 @@ void test('writes the two files from an accepted list, and nothing else', async 
   assert.deepEqual(record.suggestions, list, 'the whole list, equal to the input');
   assert.equal(record.suggestions.length, 4);
 
-  // Only the Musts of the list: the first two. The request line is the change, then the passage of the request when there is one.
+  // The request receipt stays empty, including when the list has Musts. buildMustRequest remains a historical proof below.
   const must = list.filter(item => item.priority === 'must');
   assert.equal(must.length, 2);
-  const expected = `- ${must[0].change} [request: "${must[0].requestQuote}"]\n- ${must[1].change}\n`;
-  assert.equal(storedText(files, requestInfo(runId)), expected);
   const text = storedText(files, requestInfo(runId));
-  assert.equal(text.trimEnd().split('\n').length, 2, 'one line per Must');
+  assert.equal(text, '');
+  assert.equal(text.includes('Must'), false);
   for (const other of list.filter(item => item.priority !== 'must')) {
     assert.equal(text.includes(other.change), false, other.title);
     assert.equal(text.includes(other.title), false, other.title);
@@ -151,14 +158,14 @@ void test('writes the two files from an accepted list, and nothing else', async 
   assert.equal(status.stepId, 9);
   assert.equal(status.hookSequential, 6);
   assert.equal(status.cleaner, 'input_output');
-  assert.match(String(status.traceMsg), new RegExp(`4 suggestions, 2 must; wrote l4/${FOLDER}/${runId}\\.json and l4/${FOLDER}/${runId}\\.request\\.txt`, 'u'));
+  assert.match(String(status.traceMsg), new RegExp(`4 suggestions, 0 must; receipts l4/${FOLDER}/${runId}\\.json and l4/${FOLDER}/${runId}\\.request\\.txt`, 'u'));
   const steps = planted(intents);
   assert.equal(steps.length, 1);
   assert.equal((steps[0] as mls.msg.AIResultStep).planning?.planId, 'write40-done');
   assert.deepEqual(JSON.parse((steps[0] as mls.msg.AIResultStep).result), {
     moduleName: MODULE, runId,
     files: { json: `l4/${FOLDER}/${runId}.json`, request: `l4/${FOLDER}/${runId}.request.txt` },
-    suggestions: 4, musts: 2,
+    suggestions: 4, musts: 0,
   });
 });
 
@@ -200,7 +207,7 @@ void test('the files land in the canonical folder even when a candidate root is 
   const files = installImproveHost();
   setModuleRoot(MODULE, `${MODULE}/tobe/plan`);
   await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(acceptedList())]), parent(), write40Step(), 6);
-  assert.ok(storWrites.length > 0 && storWrites.every(line => line.includes(`${PROJECT}_4_${FOLDER}/`)));
+  assert.ok(storWrites.length > 0 && storWrites.every(line => line.includes(`${PROJECT}_4_${FOLDER}/`) || line.includes(`${PROJECT}_4_${MODULE}/improve`)));
   assert.equal(Object.keys(files).some(key => key.includes('/tobe/')), false);
   const info = improveRunFiles(PROJECT, MODULE, 'rX');
   assert.equal(info.json.folder, FOLDER);
@@ -212,7 +219,7 @@ void test('the files land in the canonical folder even when a candidate root is 
   assert.equal(moduleFile(MODULE).folder, MODULE);
 });
 
-void test('a re-run in the same task overwrites its own two files; another task writes two others', async () => {
+void test('a re-run keeps its receipts and another task writes its own receipts', async () => {
   const files = installImproveHost();
   const ctx = taskContext([researchAnchor(), suggestAnchor(acceptedList())]);
   await beforePromptStep(META, ctx, parent(), write40Step(), 6);
@@ -282,4 +289,84 @@ void test('moscow30 plants write40 when its answer is read as a list; the chain 
   assert.equal(record.modelCalls.moscow30.length, 1);
   assert.ok(record.modelCalls.moscow30[0].startsWith('provider: collab-llm model:model-s alias:reasoning_max'));
   assert.equal(record.modelCalls.moscow30[0].includes('user:'), false, 'the user id is not kept');
+});
+
+test('retry after a store failure preserves the run and classified planner history', async () => {
+  const files = installImproveHost();
+  const baseRevision = await readCurrentL4ReleaseId(PROJECT, MODULE);
+  const first: ImproveContribution = {
+    moduleName: MODULE, requirement: 'r', target: 'field.x', cause: 'definition.omits.x',
+    source: { producer: 'plannerL1', layer: 'L1', code: 'test1', authorId: 'l1', evidenceRefs: ['evidence:x'] },
+    baseRevision, seenAt: '2026-12-03T10:00:00.000Z', title: 'Gap X', motivation: 'fixture',
+    proposedChange: 'Add X', priority: 'must', classification: 'moduleGap', verificationStatus: 'verified',
+  };
+  const { artifact } = await writeImproveContribution(PROJECT, MODULE, [
+    first,
+    { ...first, source: { ...first.source!, producer: 'plannerL2', layer: 'L2', code: 'test2', authorId: 'l2' } },
+    { ...first, target: 'field.y', cause: 'definition.omits.y', title: 'Gap Y' },
+  ]);
+  const x=artifact.suggestions.find(item=>item.title==='Gap X')!;
+  const y=artifact.suggestions.find(item=>item.title==='Gap Y')!;
+  await writeImproveDecision(PROJECT,MODULE,{
+    id:'dismiss-x', suggestionId:x.id, action:'dismissed', revisionRef:baseRevision, baseRevision,
+    origin:'human', actorId:'tester', occurredAt:'2026-12-03T10:01:00.000Z',
+  });
+  await writeImproveDecision(PROJECT,MODULE,{
+    id:'select-y', suggestionId:y.id, action:'selected', revisionRef:baseRevision, baseRevision,
+    origin:'human', actorId:'tester', occurredAt:'2026-12-03T10:02:00.000Z',
+  });
+  const original = await readImproveStore(PROJECT,MODULE);
+  const local = (globalThis as unknown as {mls:{stor:{localStor:{setContent: (file:{shortName:string},value:{content:string})=>Promise<void>}}}}).mls.stor.localStor;
+  const set = local.setContent;
+  let once = true;
+  local.setContent = async (file,value) => {
+    if (once && file.shortName==='improve') { once=false; throw new Error('simulate artifact failure'); }
+    return set(file,value);
+  };
+  const context = taskContext([researchAnchor(), suggestAnchor(acceptedList())]);
+  try {
+    const failed = await beforePromptStep(META,context,parent(),write40Step(),6);
+    assert.equal(lastStatus(failed).status,'failed');
+  } finally {
+    local.setContent = set;
+  }
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const receipt = storedText(files,jsonInfo(runId));
+  assert.equal(storedText(files,requestInfo(runId)),'');
+  const retry = await beforePromptStep(META,context,parent(),write40Step(),7);
+  assert.equal(lastStatus(retry).status,'completed');
+  assert.equal(storedText(files,jsonInfo(runId)), receipt);
+  const merged = await readImproveStore(PROJECT,MODULE);
+  assert.deepEqual(merged.suggestions,original.suggestions);
+  assert.deepEqual(merged.history,original.history);
+  const reports = merged.reports.filter(report=>report.source[0]?.producer==='moscow30');
+  assert.equal(reports.length,acceptedList().length);
+  assert.ok(reports.every(report=>report.classification==='unclassified' && report.verificationStatus==='notMeasured'));
+  const existing = merged.reports.find(report=>report.target==='field.x');
+  assert.equal(existing?.classification,'moduleGap');
+  assert.equal(existing?.source.length,2);
+  const again = await beforePromptStep(META,context,parent(),write40Step(),8);
+  assert.equal(lastStatus(again).status,'completed');
+  assert.deepEqual(await readImproveStore(PROJECT,MODULE),merged);
+});
+
+test('an existing v1 receipt and its historical request remain unchanged on replay', async () => {
+  const files = installImproveHost();
+  const context = taskContext([researchAnchor(), suggestAnchor(acceptedList())]);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const legacy: ImproveRunRecord = {
+    schemaVersion: IMPROVE_RUN_SCHEMA_VERSION, moduleName: MODULE, runId, direction: DIRECTION, userLanguage: 'pt-BR',
+    modelCalls: { research20: RESEARCH_CALLS, moscow30: SUGGEST_CALLS },
+    web: { requested: true, usedReportedByModel: false }, suggestions: acceptedList(),
+  };
+  await writeJson(jsonInfo(runId), legacy);
+  await writeSourceText(requestInfo(runId), buildMustRequest(legacy.suggestions));
+  const before = [storedText(files, jsonInfo(runId)), storedText(files, requestInfo(runId))];
+  const writes = storWrites.length;
+  const result = await beforePromptStep(META, context, parent(), write40Step(), 6);
+  assert.equal(lastStatus(result).status, 'completed');
+  assert.equal(JSON.parse((planted(result)[0] as mls.msg.AIResultStep).result).musts, 0);
+  assert.deepEqual([storedText(files, jsonInfo(runId)), storedText(files, requestInfo(runId))], before);
+  assert.equal(storWrites.length, writes);
+  assert.deepEqual((await readImproveStore(PROJECT, MODULE)).reports, []);
 });

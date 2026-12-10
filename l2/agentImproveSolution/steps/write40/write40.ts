@@ -8,11 +8,13 @@ import {
   IMPROVE_RUN_FOLDER,
   IMPROVE_RUN_JSON_EXTENSION,
   IMPROVE_RUN_SCHEMA_VERSION,
-  buildMustRequest,
   deriveImproveRunId,
+  improveRunObservations,
   type ImproveRunRecord,
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
-import { displayPath, normalizeModuleName, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import { readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { writeImproveContribution } from '/_102035_/l2/solution/improve/store.js';
+import { displayPath, fileExists, normalizeModuleName, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 
 export function createWrite40Step(prompt: string): mls.msg.AIAgentStep {
   return {
@@ -45,7 +47,35 @@ function textList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((line): line is string => typeof line === 'string') : [];
 }
 
-/** Writes the analysis and the Must request. Runs in the before hook: the step has no model, so it has no after hook. */
+type RunConsolidation = { baseRevision: string; seenAt: string };
+
+function assertRunReceipt(data: unknown, moduleName: string, runId: string): ImproveRunRecord & Record<string, unknown> {
+  if (!isRecord(data)) throw new Error('write40 receipt is not a record.');
+  if (data.schemaVersion !== IMPROVE_RUN_SCHEMA_VERSION) throw new Error('write40 receipt schema is not the current one.');
+  if (data.moduleName !== moduleName || data.runId !== runId) throw new Error('write40 receipt is outside this run scope.');
+  if (!readImproveSuggestions(data).ok) throw new Error('write40 receipt has no valid suggestion list.');
+  return data as ImproveRunRecord & Record<string, unknown>;
+}
+
+function consolidationOf(data: Record<string, unknown>): RunConsolidation | undefined {
+  if (!Object.prototype.hasOwnProperty.call(data, 'consolidation')) return undefined;
+  const consolidation = data.consolidation;
+  if (!isRecord(consolidation)
+    || typeof consolidation.baseRevision !== 'string' || !consolidation.baseRevision.trim()
+    || typeof consolidation.seenAt !== 'string' || !consolidation.seenAt.trim()) {
+    throw new Error('write40 receipt consolidation is not valid.');
+  }
+  return { baseRevision: consolidation.baseRevision, seenAt: consolidation.seenAt };
+}
+
+/** New runs and replays with consolidation keep an empty request. Historical bytes stay untouched. */
+async function confirmEmptyRequest(request: Ns5FileInfo): Promise<void> {
+  if (!fileExists(request)) await writeSourceText(request, '');
+  const text = await readSourceText(request);
+  if (text !== '') throw new Error('write40 keeps the request receipt empty.');
+}
+
+/** Save the run receipt, then merge its unmeasured observations through the common store. */
 export async function beforeImproveWriteStep(
   context: mls.msg.ExecutionContext,
   parentStep: mls.msg.AIAgentStep,
@@ -77,23 +107,49 @@ export async function beforeImproveWriteStep(
       },
       suggestions: read.suggestions,
     };
-    const request = buildMustRequest(read.suggestions);
-    const files = improveRunFiles(project, invocation.moduleName, runId);
-    const jsonPath = await writeJson(files.json, record);
-    await writeSourceText(files.request, request);
+    const moduleName = invocation.moduleName;
+    const files = improveRunFiles(project, moduleName, runId);
+    const saved = await withModuleWriter(project, moduleName, async () => {
+      if (!fileExists(files.json)) {
+        const raw = {
+          ...record,
+          consolidation: {
+            baseRevision: await readCurrentL4ReleaseId(project, moduleName),
+            seenAt: context.message.orderAt,
+          },
+        };
+        consolidationOf(raw);
+        await writeJson(files.json, raw);
+        if (JSON.stringify(await readJson(files.json)) !== JSON.stringify(raw)) {
+          throw new Error('write40 receipt write could not be verified.');
+        }
+      }
+      const raw = assertRunReceipt(await readJson(files.json), moduleName, runId);
+      const consolidation = consolidationOf(raw);
+      if (consolidation) await confirmEmptyRequest(files.request);
+      return { raw, consolidation };
+    });
+    if (saved.consolidation && saved.raw.suggestions.length) {
+      await writeImproveContribution(project, moduleName, improveRunObservations(saved.raw, {
+        ...saved.consolidation,
+        receiptRef: displayPath(files.json),
+      }));
+    }
+    const suggestions = saved.raw.suggestions.length;
+    const jsonPath = displayPath(files.json);
     const requestPath = displayPath(files.request);
-    const musts = request ? request.trimEnd().split('\n').length : 0;
+    const musts = 0;
 
     return [
       {
         type: 'add-step', ...base, step: doneAnchorStep('write40-done', 'Suggestions written', {
           moduleName: invocation.moduleName, runId, files: { json: jsonPath, request: requestPath },
-          suggestions: read.suggestions.length, musts,
+          suggestions, musts,
         }),
       },
       {
         type: 'update-status', ...base, stepId: step.stepId, hookSequential, status: 'completed', cleaner: 'input_output',
-        traceMsg: `write40: ${read.suggestions.length} suggestions, ${musts} must; wrote ${jsonPath} and ${requestPath}.`,
+        traceMsg: `write40: ${suggestions} suggestions, ${musts} must; receipts ${jsonPath} and ${requestPath}.`,
       },
     ];
   } catch (error) {
