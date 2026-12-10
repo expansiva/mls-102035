@@ -259,8 +259,14 @@ export type ImproveCalculationRunner = (
   dependencies: { project?: number },
 ) => Promise<unknown>;
 
+/** Final `{task, results}` from the runner. Results stay the producer strings; they are not rebuilt from UI text. */
+export interface ImproveCalculationRunOutcome {
+  task: ImproveCalculationTaskObservation;
+  results: string[];
+}
+
 export type ImproveCalculationSend =
-  | { ok: true; ref: ImproveRequestRef; task: ImproveRequestTask }
+  | { ok: true; ref: ImproveRequestRef; task: ImproveRequestTask; outcome: ImproveCalculationRunOutcome }
   | { ok: false; reason: string };
 
 function sameRequestRef(left: ImproveRequestRef, right: ImproveRequestRef): boolean {
@@ -305,11 +311,24 @@ function takeSendClaim(ref: ImproveRequestRef, attemptId: string): boolean {
   return true;
 }
 
+/** Accept only the runner's own final payload. A missing field or a non-string result is not an outcome. */
+function readRunOutcome(value: unknown): ImproveCalculationRunOutcome | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const body = value as { task?: unknown; results?: unknown };
+  if (!body.task || typeof body.task !== 'object' || Array.isArray(body.task)) return null;
+  if (!Array.isArray(body.results) || body.results.some(item => typeof item !== 'string')) return null;
+  const task = body.task as ImproveCalculationTaskObservation;
+  if (!taskIdentity(task)) return null;
+  return { task, results: [...body.results] };
+}
+
 /**
  * Send only a first claim whose progress is still `attempted` for that ref.
  * The logical claim is reserved synchronously before the first await, then progress is read again before the runner.
  * The awaited callback records PK, thread and message on the captured ref before the next poll.
- * A false claim, a copied receipt, a task already stored, or a missing identity does not execute again and does not retry.
+ * Success returns that runner's `{task, results}` only when the final task is the one the callback recorded.
+ * A missing or malformed outcome, or a final task that diverges from the record, is an error.
+ * The claim stays consumed, so none of those cases executes again.
  */
 export async function sendImproveCalculationRequest(
   receipt: ImproveCalculationReceipt,
@@ -345,7 +364,7 @@ export async function sendImproveCalculationRequest(
           : 'improve request is not awaiting a task',
       };
     }
-    await run(ref.moduleName, receipt.request, async (task) => {
+    const returned = await run(ref.moduleName, receipt.request, async (task) => {
       const identity = taskIdentity(task);
       if (!identity) throw new Error('improve request task identity missing');
       const recorded = await recordImproveRequestTask(ref, { attemptId, ...identity });
@@ -358,7 +377,16 @@ export async function sendImproveCalculationRequest(
     if (!progress || progress.status !== 'task' || !sameRequestRef(progress.binding.ref, ref) || progress.attempt.attemptId !== attemptId) {
       return { ok: false, reason: 'improve request task was not recorded' };
     }
-    return { ok: true, ref, task: progress.task };
+    const outcome = readRunOutcome(returned);
+    if (!outcome) return { ok: false, reason: 'improve request outcome is missing' };
+    const finalIdentity = taskIdentity(outcome.task);
+    if (!finalIdentity
+      || finalIdentity.taskId !== progress.task.taskId
+      || finalIdentity.threadId !== progress.task.threadId
+      || finalIdentity.messageId !== progress.task.messageId) {
+      return { ok: false, reason: 'improve request outcome task diverges' };
+    }
+    return { ok: true, ref, task: progress.task, outcome };
   } catch (error) {
     return refusal(error);
   }

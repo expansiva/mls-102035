@@ -412,6 +412,7 @@ test('send records the task on the captured ref before the next poll and does no
     assert.equal(receipt.claimed, true);
 
     const calls: Array<{ moduleName: string; request: string; project?: number }> = [];
+    const writtenResults = ['{"written":true,"files":["l4/orders/orders.defs.ts"],"fileStates":[{"path":"l4/orders/orders.defs.ts","state":"changed"}]}'];
     let displayed = moduleName;
     const runner: ImproveCalculationRunner = async (name, request, progress, dependencies) => {
       calls.push({ moduleName: name, request, project: dependencies.project });
@@ -426,6 +427,7 @@ test('send records the task on the captured ref before the next poll and does no
         assert.equal(mid.binding.ref.moduleName, moduleName);
       }
       await progress({ ...seen, status: 'done' });
+      return { task: { ...seen, status: 'done' }, results: writtenResults };
     };
     const sent = await sendImproveCalculationRequest(receipt, {
       run: runner,
@@ -442,6 +444,9 @@ test('send records the task on the captured ref before the next poll and does no
     assert.equal(sent.task.taskId, seen.PK);
     assert.equal(sent.task.threadId, 'thread-real');
     assert.equal(sent.task.messageId, seen.messageid_created);
+    assert.equal(sent.outcome.task.PK, seen.PK);
+    assert.equal(sent.outcome.task.messageid_created, seen.messageid_created);
+    assert.deepEqual(sent.outcome.results, writtenResults);
     assert.equal(displayed, 'billing');
     assert.equal((await readImproveRequestProgress(receipt.ref))?.status, 'task');
 
@@ -556,15 +561,18 @@ test('the same claimed receipt sends once, including two calls before the task i
     assert.equal(receipt.claimed, true);
 
     let calls = 0;
+    const onceResults = ['{"written":true,"files":[]}'];
     const runner: ImproveCalculationRunner = async (_name, _request, progress) => {
       calls += 1;
       const before = await readImproveRequestProgress(receipt.ref);
       assert.equal(before?.status, 'attempted');
       await progress(seen);
+      return { task: seen, results: onceResults };
     };
     const first = await sendImproveCalculationRequest(receipt, { run: runner });
     const second = await sendImproveCalculationRequest(receipt, { run: runner });
     assert.equal(first.ok, true);
+    if (first.ok) assert.deepEqual(first.outcome.results, onceResults);
     assert.equal(second.ok, false);
     if (second.ok) return;
     assert.match(second.reason, /already used/);
@@ -599,6 +607,7 @@ test('the same claimed receipt sends once, including two calls before the task i
       entered();
       await gate;
       await progress(seen);
+      return { task: seen, results: ['{"written":true,"files":[]}'] };
     };
     const pending = Promise.all([
       sendImproveCalculationRequest(raced, { run: slow }),
@@ -660,6 +669,7 @@ test('a copied receipt is the same claim, including a concurrent copy and a runn
       entered();
       await gate;
       await progress(seen);
+      return { task: seen, results: ['{"written":true,"files":[]}'] };
     };
     const first = sendImproveCalculationRequest(receipt, { run: slow });
     await started;
@@ -687,7 +697,9 @@ test('a copied receipt is the same claim, including a concurrent copy and a runn
     const parallel: ImproveCalculationRunner = async (_name, request, progress) => {
       racedCalls += 1;
       assert.equal(request, raced.request);
-      await progress({ ...seen, PK: 'task/#copy-race', messageid_created: 'thread-copy-race/20261210080001' });
+      const task = { ...seen, PK: 'task/#copy-race', messageid_created: 'thread-copy-race/20261210080001' };
+      await progress(task);
+      return { task, results: ['{"written":true,"files":[]}'] };
     };
     const left = copyOf(raced);
     const right = copyOf(raced);
@@ -850,6 +862,115 @@ test('resume reads R0 while R1 is active and does not seal or execute', async ()
     assert.equal((await readActiveL4Change(project, moduleName))?.activeRevisionId, later.revisionId);
     assert.deepEqual(new Set(stor.contents.keys()), keys);
     assert.equal([...keys].some(key => key.endsWith(':task.json')), false);
+  } finally {
+    stor.restore();
+  }
+});
+
+test('send returns the runner outcome and refuses a missing or divergent final task without a second execute', async () => {
+  const stor = installStor();
+  const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  async function claimed(name: string, attemptId: string) {
+    seedModule(stor, name);
+    const written = await writeImproveContribution(project, name, [contribution(name, `${name} window`)]);
+    const suggestionId = written.artifact.suggestions[0]?.id;
+    assert.ok(suggestionId);
+    await writeImproveDecision(project, name, {
+      id: `hist-${attemptId}`, suggestionId, action: 'selected', occurredAt: '2026-12-10T11:01:00.000Z',
+      actorId: 'person', revisionRef: `rev-${attemptId}`, origin: 'human',
+    });
+    const captured = await readImproveCalculationContext(project, name);
+    assert.equal(captured.ok, true);
+    if (!captured.ok) throw new Error('context');
+    const receipt = await prepareImproveCalculationReceipt(
+      captured.context,
+      { changeId: null, revisionId: null },
+      { attemptId, occurredAt: '2026-12-10T11:00:00.000Z' },
+    );
+    assert.equal(receipt.ok, true);
+    if (!receipt.ok) throw new Error('receipt');
+    return receipt;
+  }
+  const recorded: ImproveCalculationTaskObservation = {
+    PK: 'task/#outcome', messageid_created: 'thread-outcome/20261210110000', status: 'done',
+  };
+  try {
+    const receipt = await claimed(moduleName, 'attempt-outcome');
+    const results = ['{"written":true,"files":["l4/orders/orders.defs.ts"]}'];
+    let calls = 0;
+    const runner: ImproveCalculationRunner = async (_name, request, progress) => {
+      calls += 1;
+      assert.equal(request, receipt.request);
+      assert.equal(request.endsWith('\n'), true);
+      await progress(recorded);
+      return { task: recorded, results };
+    };
+    const sent = await sendImproveCalculationRequest(receipt, { run: runner });
+    assert.equal(sent.ok, true);
+    if (!sent.ok) return;
+    assert.equal(calls, 1);
+    assert.deepEqual(sent.outcome.results, results);
+    assert.equal(sent.outcome.task.PK, recorded.PK);
+    assert.equal(sent.task.taskId, recorded.PK);
+    assert.equal(sent.task.threadId, 'thread-outcome');
+    assert.equal(sent.task.messageId, recorded.messageid_created);
+    const stored = await readImproveRequestProgress(receipt.ref);
+    assert.equal(stored?.status, 'task');
+    if (stored?.status === 'task') {
+      assert.equal(stored.task.taskId, recorded.PK);
+      assert.equal(stored.binding.request, receipt.request);
+    }
+    const again = await sendImproveCalculationRequest(copyOf(receipt), { run: runner });
+    assert.equal(again.ok, false);
+    assert.equal(calls, 1);
+
+    const missing = await claimed('billing', 'attempt-outcome-missing');
+    let missingCalls = 0;
+    const silent: ImproveCalculationRunner = async (_name, request, progress) => {
+      missingCalls += 1;
+      assert.equal(request, missing.request);
+      await progress(recorded);
+      return { task: recorded };
+    };
+    const refused = await sendImproveCalculationRequest(missing, { run: silent });
+    assert.equal(refused.ok, false);
+    if (refused.ok) return;
+    assert.match(refused.reason, /outcome is missing/);
+    assert.equal(missingCalls, 1);
+    const missingStored = await readImproveRequestProgress(missing.ref);
+    assert.equal(missingStored?.status, 'task');
+    if (missingStored?.status === 'task') assert.equal(missingStored.task.taskId, recorded.PK);
+    const missingRetry = await sendImproveCalculationRequest(copyOf(missing), { run: silent });
+    assert.equal(missingRetry.ok, false);
+    if (missingRetry.ok) return;
+    assert.match(missingRetry.reason, /already used/);
+    assert.equal(missingCalls, 1);
+
+    const divergent = await claimed('catalog', 'attempt-outcome-diverge');
+    let divergentCalls = 0;
+    const other: ImproveCalculationRunner = async (_name, request, progress) => {
+      divergentCalls += 1;
+      assert.equal(request, divergent.request);
+      await progress(recorded);
+      return {
+        task: { PK: 'task/#other-final', messageid_created: 'thread-other/20261210110001', status: 'done' },
+        results,
+      };
+    };
+    const conflict = await sendImproveCalculationRequest(divergent, { run: other });
+    assert.equal(conflict.ok, false);
+    if (conflict.ok) return;
+    assert.match(conflict.reason, /diverges/);
+    assert.equal(divergentCalls, 1);
+    const divergentStored = await readImproveRequestProgress(divergent.ref);
+    assert.equal(divergentStored?.status, 'task');
+    if (divergentStored?.status === 'task') assert.equal(divergentStored.task.taskId, recorded.PK);
+    assert.equal(divergentStored?.binding.request, divergent.request);
+    const divergentRetry = await sendImproveCalculationRequest(copyOf(divergent), { run: other });
+    assert.equal(divergentRetry.ok, false);
+    if (divergentRetry.ok) return;
+    assert.match(divergentRetry.reason, /already used/);
+    assert.equal(divergentCalls, 1);
   } finally {
     stor.restore();
   }
