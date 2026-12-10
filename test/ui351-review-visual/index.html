@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UI351 Review lote</title>
+  <link rel="stylesheet" href="/review.css">
+  <style>
+    body { margin: 0; background: #0d1117; color: #d0d8e8; }
+    main { padding: 1rem; max-width: 880px; }
+    h1, p { font-family: Inter, system-ui, sans-serif; }
+    h1 { margin: 0 0 .4rem; font-size: 1.05rem; }
+    .limits { margin: 0 0 1rem; font-size: .78rem; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <h1>Revisão · cópia UI351</h1>
+    <p id="limits" class="limits"></p>
+    <!-- Bancada isolada: não cobre o fluxo do produto (store, veredito, nove abas, F5, piloto). -->
+  </main>
+  <script type="module">
+    import { createNewReleaseTranslator, loadNewReleaseMessages } from '/bundle.js';
+
+    const pageErrors = [];
+    window.addEventListener('error', event => {
+      pageErrors.push({ kind: 'error', message: String(event.message) });
+    });
+    window.addEventListener('unhandledrejection', event => {
+      pageErrors.push({ kind: 'rejection', message: String(event.reason?.message || event.reason) });
+    });
+    const previousError = console.error.bind(console);
+    console.error = (...args) => {
+      pageErrors.push({ kind: 'console', message: args.map(item => String(item)).join(' ') });
+      previousError(...args);
+    };
+
+    const fixture = await (await fetch('/fixture.json')).json();
+    const bundles = await loadNewReleaseMessages(0, document.documentElement.lang || 'pt-BR');
+    const t = createNewReleaseTranslator(bundles);
+    document.getElementById('limits').textContent = fixture.limits.join(' ');
+
+    const element = document.createElement('new-release--widgets--review-102035');
+    element.t = t;
+    element.load = async () => {};
+    element.render = function renderFixtureLot() {
+      return this.renderImproveLot();
+    };
+    document.getElementById('app').append(element);
+    await element.updateComplete;
+    element.improveLot = fixture.ids;
+    element.improveSealedRequest = fixture.request;
+    element.improveVerdictKey = fixture.verdictKey;
+    element.improveLotError = '';
+    element.requestUpdate();
+    await element.updateComplete;
+
+    function box(node) {
+      if (!node) return null;
+      const rect = node.getBoundingClientRect();
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+      };
+    }
+
+    function summarize() {
+      const host = document.querySelector('new-release--widgets--review-102035');
+      const details = host?.querySelector('details.nr-review__lot-ids') ?? null;
+      const root = document.documentElement;
+      return {
+        coversProductFlow: false,
+        host: box(host),
+        block: box(host?.querySelector('.nr-review__improve-lot') ?? null),
+        pre: box(host?.querySelector('.nr-review__sealed-request') ?? null),
+        details: details ? { ...box(details), open: details.open } : null,
+        overflowX: root.scrollWidth > root.clientWidth,
+        scrollWidth: root.scrollWidth,
+        clientWidth: root.clientWidth,
+        innerWidth: window.innerWidth,
+        console: pageErrors.slice(),
+      };
+    }
+
+    window.__ui351ReviewVisual = { summarize, errors: pageErrors, summary: summarize() };
+  </script>
+</body>
+</html>

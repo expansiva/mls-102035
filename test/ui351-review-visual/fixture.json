@@ -1,0 +1,17 @@
+{
+  "kind": "controlled-fixture",
+  "backing": "none",
+  "verdictKey": "review.improveLot.verdict.pending",
+  "limits": [
+    "A fixture não é o store, o disco nem o fluxo do produto.",
+    "O harness monta só o custom element Review e o tradutor real pt-BR.",
+    "load e render da instância são sobrepostos antes do attach para não ler o Studio.",
+    "Não há veredito gravado, nove abas, F5, persistência nem piloto."
+  ],
+  "request": "Conferir o recebimento antes de liberar o pagamento do fornecedor.\nPreservar a quantidade conferida quando a nota chega em duas vias.\nRegistrar a divergência sem reabrir o pedido já selado.\nTokenSemEspacoParaQuebra-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz\nA linha seguinte continua o pedido selado com quebra explícita e texto longo o bastante para ocupar a largura estreita da bancada sem substituir o conteúdo por um resumo.",
+  "ids": [
+    "sug-7f3a9c2e1b84d056a0c1e9f27d4b83aa11c0",
+    "sug-b19e04d77c2a58f6e0d3a9416cb87520ffee",
+    "sug-04ac88e1d2b7469f0a15c3d8e7b69012aa44"
+  ]
+}
