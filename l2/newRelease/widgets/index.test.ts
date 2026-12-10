@@ -479,6 +479,53 @@ test('openOriginTask opens the module thread', async () => {
   assert.equal(index.mutationError, 'request.threadInvalid:not a token');
 });
 
+test('Improve opens before Review as its own empty panel and keeps artifact text', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const { NewReleaseImprove102035 } = await import('./improve/improve.ts');
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  index.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'pt'));
+  index.project = 1;
+  index.moduleName = 'legacy';
+  index.loading = false;
+  index.data = { module: { moduleName: 'legacy' }, diffs: [], errors: [], artifacts: { all: [] } };
+  index.activeEditor = () => null;
+  await index.activateTab('improve');
+  assert.equal(index.activeTab, 'improve');
+  const tabs = templateText(index.renderTabs());
+  assert.match(tabs, /Melhorias/);
+  assert.ok(tabs.indexOf('Melhorias') < tabs.indexOf('Revisão'));
+  assert.doesNotMatch(tabs, /tab\.improve|>improve</);
+  assert.equal(templateText(index.renderCommonControls()), '');
+  for (const presentation of ['graph', 'text', 'prompt'] as const) {
+    index.presentation = presentation;
+    const view = templateText(index.render());
+    assert.match(view, /new-release--widgets--improve-102035/);
+    assert.doesNotMatch(view, /nr-common__text|id="nr-change-request"|\.artifact=/);
+  }
+  const panel = new NewReleaseImprove102035() as unknown as Record<string, any>;
+  panel.t = index.t;
+  panel.project = 1;
+  panel.moduleName = 'legacy';
+  panel.version = 'tobe';
+  assert.match(templateText(panel.render()), /Nenhuma sugestão de melhoria para este módulo/);
+  assert.doesNotMatch(templateText(panel.render()), /improve\.empty/);
+  panel.artifact = {
+    suggestions: [{ id: 'sug-1', title: 'Keep the invoice rule', priority: 'must', reportIds: ['rep-1'], status: 'open' }],
+    reports: [{ id: 'rep-1', classification: 'moduleGap', title: 'Invoice rule is missing' }],
+  };
+  const filled = templateText(panel.render());
+  assert.match(filled, /Keep the invoice rule/);
+  assert.match(filled, /Selecionar/);
+  assert.match(filled, /data-id=sug-1/);
+  assert.doesNotMatch(filled, /improve\.select|>sug-1</);
+  const english = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'en'));
+  assert.equal(english('tab.improve'), 'Improve');
+  assert.equal(english('improve.priority.wont'), "Won't");
+  assert.equal(english('improve.origin.automatic'), 'Automatic');
+  assert.equal(english('improve.verdict.approved'), 'Approved');
+  assert.equal(english('improve.history.calculated'), 'Calculated');
+});
+
 test('review shows its empty state only once', () => {
   const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
   index.activeTab = 'review';

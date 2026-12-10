@@ -57,11 +57,12 @@ import '/_102035_/l2/newRelease/widgets/ontology/ontology.js';
 import '/_102035_/l2/newRelease/widgets/rules/rules.js';
 import '/_102035_/l2/newRelease/widgets/workflows/workflows.js';
 import '/_102035_/l2/newRelease/widgets/integration/integration.js';
+import '/_102035_/l2/newRelease/widgets/improve/improve.js';
 import '/_102035_/l2/newRelease/widgets/review/review.js';
 
-type NewReleaseTab = 'general' | 'journeys' | 'ontology' | 'access' | 'rules' | 'workflows' | 'integration' | 'review';
+type NewReleaseTab = 'general' | 'journeys' | 'ontology' | 'access' | 'rules' | 'workflows' | 'integration' | 'improve' | 'review';
 
-const TABS: NewReleaseTab[] = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'review'];
+const TABS: NewReleaseTab[] = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'improve', 'review'];
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 @customElement('new-release--widgets--index-102035')
@@ -484,8 +485,12 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.querySelectorAll<HTMLElement>('[popover][data-nr-hint]:popover-open').forEach(hint => hint.hidePopover());
   };
 
+  private dedicatedPanel(tab: NewReleaseTab = this.activeTab) {
+    return tab === 'general' || tab === 'improve' || tab === 'review';
+  }
+
   private renderCommonControls() {
-    if (this.activeTab === 'general' || this.activeTab === 'review') return nothing;
+    if (this.dedicatedPanel()) return nothing;
     const editing = this.activeEditor()?.mode === 'edit';
     const nested = this.tabDetail || editing;
     return html`<div class="nr-common__toolbar">
@@ -864,6 +869,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       case 'rules': return common(svg`<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>`);
       case 'workflows': return common(svg`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8 13 15.5"/>`);
       case 'integration': return common(svg`<path d="M9 8 6.5 5.5a3.5 3.5 0 0 0-5 5L5 14a3.5 3.5 0 0 0 5 0l1-1M15 16l2.5 2.5a3.5 3.5 0 0 0 5-5L19 10a3.5 3.5 0 0 0-5 0l-1 1M8 12h8"/>`);
+      case 'improve': return common(svg`<path d="M12 3.5 13.8 8l4.7.4-3.6 3 1.1 4.6L12 13.6 8 16l1.1-4.6-3.6-3L10.2 8Z"/>`);
       case 'review': return common(svg`<path d="M7 5h13M7 12h13M7 19h9"/><circle cx="4" cy="5" r="1.4"/><circle cx="4" cy="12" r="1.4"/><circle cx="4" cy="19" r="1.4"/>`);
     }
   }
@@ -1066,6 +1072,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   }
 
   private renderDiffs() {
+    if (this.activeTab === 'improve') return nothing;
     const diffs = visibleDiffs(this.data?.diffs ?? [], this.activeTab);
     if (!diffs.length) return nothing;
     return html`
@@ -1203,6 +1210,18 @@ export class NewReleaseIndex102035 extends StateLitElement {
           .fitLoading=${this.integrationFitLoading}
           .refreshFit=${this.refreshIntegrationFit}
         ></new-release--widgets--integration-102035>
+      `;
+    }
+    if (this.activeTab === 'improve') {
+      return html`
+        <new-release--widgets--improve-102035
+          .project=${this.project}
+          .moduleName=${this.moduleName}
+          .version=${contentVersion}
+          .t=${this.t}
+          .implementationActive=${this.implementationActive}
+          .canEdit=${!this.revisionControlsDisabled}
+        ></new-release--widgets--improve-102035>
       `;
     }
     if (this.activeTab === 'review') {
@@ -1361,13 +1380,13 @@ export class NewReleaseIndex102035 extends StateLitElement {
             tabindex="0"
           ><fieldset class="nr-index__revision-content" ?disabled=${this.revisionControlsDisabled}>
             ${this.renderCommonControls()}
-            ${this.presentation === 'prompt' && !this.tabDetail && this.activeTab !== 'review' && this.activeTab !== 'general' && this.activeEditor()?.mode !== 'edit' ? this.renderRequest() : nothing}
-            <div class="nr-common__graph" ?hidden=${this.presentation !== 'graph' && !this.tabDetail && this.activeTab !== 'general' && this.activeTab !== 'review' && this.activeEditor()?.mode !== 'edit'}>
-              <div style=${`zoom: ${this.activeTab === 'general' || this.activeTab === 'review' || this.tabDetail || this.activeEditor()?.mode === 'edit' ? 1 : this.graphZoom}`}>
+            ${this.presentation === 'prompt' && !this.tabDetail && !this.dedicatedPanel() && this.activeEditor()?.mode !== 'edit' ? this.renderRequest() : nothing}
+            <div class="nr-common__graph" ?hidden=${this.presentation !== 'graph' && !this.tabDetail && !this.dedicatedPanel() && this.activeEditor()?.mode !== 'edit'}>
+              <div style=${`zoom: ${this.dedicatedPanel() || this.tabDetail || this.activeEditor()?.mode === 'edit' ? 1 : this.graphZoom}`}>
                 ${this.renderTabContent()}
               </div>
             </div>
-            ${this.presentation === 'text' && !this.tabDetail && this.activeTab !== 'general' && this.activeTab !== 'review' && this.activeEditor()?.mode !== 'edit' ? this.renderTextTree() : nothing}
+            ${this.presentation === 'text' && !this.tabDetail && !this.dedicatedPanel() && this.activeEditor()?.mode !== 'edit' ? this.renderTextTree() : nothing}
           </fieldset>
             ${this.activeTab === 'general' && this.revisionControlsDisabled
               ? keyed(JSON.stringify([this.project, this.moduleName]), html`<new-release--origin-panel-102035
