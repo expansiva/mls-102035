@@ -197,6 +197,8 @@ export async function claimNs5ImproveCheckpoint(
     const prior = await readNs5ImproveProgress(ref);
     if (!prior) throw new Error('[improve] NS5 readiness receipt is missing');
     const ns5MessageId = observedNs5Message(ref, prior.checkpoint.evidence.oracleReportPath, observed);
+    const { readNs5ImproveAnalysisCompletion } = await import('/_102035_/l2/solution/improve/analysisProgress.js');
+    if (!await readNs5ImproveAnalysisCompletion(ref)) throw new Error('[improve] NS5 analysis completion is required');
     if (prior.claim) {
       if (prior.claim.ns5MessageId !== ns5MessageId) throw new Error('[improve] NS5 task message conflicts');
       return { claimed: false, progress: prior };

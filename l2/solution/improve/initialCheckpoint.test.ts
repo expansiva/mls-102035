@@ -7,9 +7,10 @@ import { bindImproveRequest } from '/_102035_/l2/solution/improve/round.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { buildReservedImproveAnalysisCommand } from '/_102035_/l2/solution/improve/analysisCommand.js';
 import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
-import { bindNs5ImproveAnalysisTask, readNs5ImproveAnalysisClaim, readNs5ImproveAnalysisTask, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
+import { bindNs5ImproveAnalysisTask, readNs5ImproveAnalysisClaim, readNs5ImproveAnalysisTask, readNs5ImproveAnalysisCompletion, recordNs5ImproveAnalysisCompletion, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
 import { recoverReservedNs5ImproveAnalysis, startReservedNs5ImproveAnalysis } from '/_102035_/l2/solution/improve/analysisTransport.js';
 import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady, recordNs5ImproveReadyFromTask } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
+import { deriveImproveRunId, IMPROVE_RUN_SCHEMA_VERSION, improveRunFiles } from '/_102035_/l2/solution/improve/analysisRun.js';
 import type { ExecutionContext, Message, TaskData } from '/_102036_/l2/shared/interfaces.js';
 
 const project = 102035;
@@ -118,6 +119,7 @@ test('one NS5 creation reserves only the verified current Must and recovers the 
     const before = host.writes();
     await assert.rejects(() => claimNs5ImproveCheckpoint(ref, observedTask(evidence, 'other')), /completion/);
     assert.equal(host.writes(), before);
+    await recordReusedAnalysis();
     const results = await Promise.all([claimNs5ImproveCheckpoint(ref, observed), claimNs5ImproveCheckpoint(ref, observed)]);
     assert.equal(results.filter(item => item.claimed).length, 1);
     assert.deepEqual(results[0].progress.claim?.selectedIds, [missingId]);
@@ -182,6 +184,10 @@ test('skipped NS5 creation keeps its quota closed on a later retry', async () =>
   try {
     const evidence = await recordReadyForClaim(host);
     const observed = observedTask(evidence);
+    const before = host.writes();
+    await assert.rejects(() => claimNs5ImproveCheckpoint(ref, observed), /analysis completion is required/);
+    assert.equal(host.writes(), before);
+    await recordReusedAnalysis();
     const skipped = await claimNs5ImproveCheckpoint(ref, observed);
     assert.equal(skipped.claimed, false);
     assert.equal(skipped.progress.claim?.status, 'skipped');
@@ -461,5 +467,64 @@ test('NS5 analysis refuses two canonical matches before any bind and does not ex
     });
     assert.equal(pending.status, 'pending');
     assert.equal(executions, 0);
+  } finally { host.restore(); }
+});
+
+
+async function analysisOutcome(inputs: ImproveAnalysisInputs, analysisReservationId?: string) {
+  const messageId = analysisThreadId + '/' + analysisOrderAt;
+  const runIdentity = {
+    taskPk: analysisTaskPk,
+    messageId,
+    ...(analysisReservationId ? { analysisReservationId } : {}),
+  };
+  const runId = deriveImproveRunId(runIdentity.taskPk, undefined);
+  const files = improveRunFiles(project, moduleName, runId);
+  await writeSourceText(files.json, JSON.stringify({
+    schemaVersion: IMPROVE_RUN_SCHEMA_VERSION, runId, moduleName, direction: inputs.direction,
+    suggestions: [], analysisInputs: inputs, runIdentity,
+    consolidation: { baseRevision: inputs.baseRevision, seenAt: analysisOrderAt },
+  }));
+  await writeSourceText(files.request, '');
+  const task: TaskData = {
+    ...analysisTask(messageId), status: 'done',
+    iaCompressed: { longMemory: {}, queueBackEnd: [], queueFrontEnd: [], nextSteps: [{
+      type: 'result', stepId: 1, stepTitle: 'Analysis stored', interaction: null, nextSteps: [],
+      status: 'completed', planning: { planId: 'write40-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
+      result: JSON.stringify({ completedStep: 'write40', moduleName, runId, analysisInputs: inputs, runIdentity }),
+    }] },
+  };
+  return { inputs, runIdentity, task };
+}
+
+async function recordReusedAnalysis() {
+  const inputs = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
+  const { task, runIdentity } = await analysisOutcome(inputs);
+  return recordNs5ImproveAnalysisCompletion(ref, { source: 'reused', inputs, runIdentity }, task);
+}
+
+test('NS5 raw analysis does not open the quota until the linked task proves the write40 anchor', async () => {
+  const host = installFixture();
+  try {
+    const ready = await recordReadyForClaim(host);
+    const inputs = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
+    const id = crypto.randomUUID();
+    await reserveNs5ImproveAnalysis(ref, inputs, analysisReservation(inputs, id));
+    const { task, runIdentity } = await analysisOutcome(inputs, id);
+    await bindNs5ImproveAnalysisTask(ref, id, task);
+    const expected = { source: 'executed' as const, inputs, runIdentity };
+    const before = host.writes();
+    await assert.rejects(() => claimNs5ImproveCheckpoint(ref, observedTask(ready)), /analysis completion is required/);
+    await assert.rejects(() => recordNs5ImproveAnalysisCompletion(ref, expected, { ...task, iaCompressed: undefined }), /single write40-done/);
+    assert.equal(await readNs5ImproveAnalysisCompletion(ref), null);
+    assert.equal(host.writes(), before);
+    const completed = await recordNs5ImproveAnalysisCompletion(ref, expected, task);
+    assert.equal(completed.receipt.runIdentity.taskPk, task.PK);
+    assert.deepEqual(await readNs5ImproveAnalysisCompletion({ ...ref }), completed);
+    const after = host.writes();
+    assert.deepEqual(await recordNs5ImproveAnalysisCompletion(ref, expected, task), completed);
+    await assert.rejects(() => recordNs5ImproveAnalysisCompletion(ref, { ...expected, source: 'reused' }, task), /conflicts/);
+    assert.equal(host.writes(), after);
+    assert.equal((await claimNs5ImproveCheckpoint(ref, observedTask(ready))).progress.claim?.status, 'skipped');
   } finally { host.restore(); }
 });
