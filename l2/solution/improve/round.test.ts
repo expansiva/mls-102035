@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, prepareL4Change, readActiveL4Change, sealL4Revision, deactivateL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { bindImproveRound, readImproveRoundBinding } from '/_102035_/l2/solution/improve/round.js';
+import { bindImproveRequest, bindImproveRound, readImproveRequestBinding, readImproveRoundBinding } from '/_102035_/l2/solution/improve/round.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 
@@ -84,19 +84,81 @@ test('binding uses the exact effective decision and survives deactivation', asyn
       origin: 'human' as const, actorId: 'bob', occurredAt: '2026-12-10T12:04:00.000Z',
     };
     await writeImproveDecision(project, moduleName, chosen);
-    const sealed = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, '- Add X\n');
-    const ref = { project,moduleName,changeId:sealed.changeId,inputRevisionId:sealed.revisionId,runId:'test-run' };
-    const options = { baseRevision, selectedIds: [suggestionId], origin: 'human' as const };
-    assert.equal(await readImproveRoundBinding(ref), null);
+    const callerText = '- Add X\n';
+    const trimmed = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, callerText.trim());
+    const trimmedRef = { project, moduleName, changeId: trimmed.changeId, requestRevisionId: trimmed.revisionId };
+    await assert.rejects(() => bindImproveRequest(trimmedRef, {
+      baseRevision, selectedIds: [suggestionId], origin: 'human',
+    }), /request mismatch/);
+    assert.equal(await readImproveRequestBinding(trimmedRef), null);
+    const sealed = await sealL4Revision(project, moduleName, trimmed.revisionId, callerText);
+    const requestRef = { project, moduleName, changeId: sealed.changeId, requestRevisionId: sealed.revisionId };
+    const options = { baseRevision, selectedIds: [suggestionId], origin: 'human' as const, requestRevisionId: sealed.revisionId };
+    assert.equal(await readImproveRequestBinding(requestRef), null);
+    const receipt = await bindImproveRequest(requestRef, options);
+    assert.equal(receipt.request, callerText);
+    assert.equal(receipt.request.endsWith('\n'), true);
+    assert.equal(receipt.requestHash, sealed.requestHash);
+    assert.equal(receipt.requestHash, hash(callerText));
+    assert.deepEqual(receipt.selection, [chosen]);
+    assert.equal('runId' in receipt.ref, false);
+    const requestKey = `${project}:4:${moduleName}/pipeline/improve/requests/${requestRef.changeId}/${requestRef.requestRevisionId}:binding.json`;
+    assert.equal(host.contents.has(requestKey), true);
+    await assert.rejects(() => bindImproveRequest({ ...requestRef, requestRevisionId: String(sealed.requestRevision) }, options), /active change/);
+    const originalReceipt = host.contents.get(requestKey)!;
+    host.contents.set(requestKey, JSON.stringify({ ...receipt, request: '- different text' }));
+    await assert.rejects(() => readImproveRequestBinding(requestRef), /binding/);
+    host.contents.set(requestKey, originalReceipt);
+    const afterReceipt = host.writes();
+    await assert.rejects(() => bindImproveRequest(requestRef, { ...options, origin: 'automatic' }));
+    assert.equal(host.writes(), afterReceipt);
+    assert.deepEqual(await bindImproveRequest(requestRef, options), receipt);
+
+    await writeImproveDecision(project, moduleName, {
+      id: 'gap', suggestionId, action: 'deselected', revisionRef: baseRevision,
+      origin: 'human', actorId: 'carol', occurredAt: '2026-12-10T12:05:00.000Z',
+    });
+    const earlyRound = { project, moduleName, changeId: sealed.changeId, inputRevisionId: sealed.revisionId, runId: 'test-run' };
+    await assert.rejects(() => bindImproveRound(earlyRound, options), /request/);
+    assert.equal(await readImproveRoundBinding(earlyRound), null);
+
+    const rewritten = {
+      id: 'rewritten', suggestionId, action: 'selected' as const, revisionRef: baseRevision, baseRevision,
+      origin: 'human' as const, actorId: 'carol', occurredAt: '2026-12-10T12:06:00.000Z',
+    };
+    await writeImproveDecision(project, moduleName, rewritten);
+    const changedSeal = await sealL4Revision(project, moduleName, sealed.revisionId, '- Add X extra');
+    await assert.rejects(() => bindImproveRequest(
+      { ...requestRef, requestRevisionId: changedSeal.revisionId },
+      options,
+    ), /request/);
+    assert.equal(await readImproveRequestBinding({ ...requestRef, requestRevisionId: changedSeal.revisionId }), null);
+    const changedRound = { ...earlyRound, inputRevisionId: changedSeal.revisionId };
+    await assert.rejects(() => bindImproveRound(changedRound, options), /seal/);
+    assert.equal(await readImproveRoundBinding(changedRound), null);
+
+    const later = await sealL4Revision(project, moduleName, changedSeal.revisionId, callerText);
+    const laterRef = { ...requestRef, requestRevisionId: later.revisionId };
+    const laterReceipt = await bindImproveRequest(laterRef, options);
+    assert.notEqual(laterReceipt.ref.requestRevisionId, receipt.ref.requestRevisionId);
+    assert.equal(laterReceipt.request, callerText);
+    assert.deepEqual(await readImproveRequestBinding(requestRef), receipt);
+
+    const ref = { project, moduleName, changeId: later.changeId, inputRevisionId: later.revisionId, runId: 'test-run' };
     const bound = await bindImproveRound(ref, options);
     assert.deepEqual(bound.selection, [chosen]);
-    assert.equal(bound.requestHash, sealed.requestHash);
+    assert.equal(bound.selection[0].actorId, 'bob');
+    assert.equal(bound.requestRevisionId, sealed.revisionId);
+    assert.equal(bound.requestHash, receipt.requestHash);
     await deactivateL4Change(project, moduleName);
     assert.equal(await readActiveL4Change(project, moduleName), null);
     const before = host.writes();
+    assert.deepEqual(await readImproveRequestBinding(requestRef), receipt);
+    assert.deepEqual(await bindImproveRequest(requestRef, options), receipt);
     assert.deepEqual(await readImproveRoundBinding(ref), bound);
-    assert.deepEqual(await bindImproveRound(ref,options), bound);
-    await assert.rejects(() => bindImproveRound(ref,{ ...options, origin: 'automatic' }));
+    assert.deepEqual(await bindImproveRound(ref, options), bound);
+    await assert.rejects(() => bindImproveRound(ref, { ...options, origin: 'automatic' }));
+    await assert.rejects(() => bindImproveRound(ref, { ...options, requestRevisionId: later.revisionId }));
     assert.equal(host.writes(), before);
     const key = `${project}:4:${moduleName}/pipeline/improve/rounds/${ref.changeId}/${ref.inputRevisionId}/${ref.runId}:binding.json`;
     const invalid = { ...bound, selection: [{ ...chosen, suggestionId: 'sug:other' }] };
@@ -131,6 +193,13 @@ test('missing round binding is null and a bad segment throws', async () => {
       runId: 'run1',
     });
     assert.equal(binding, null);
+    const requestBinding = await readImproveRequestBinding({
+      project: 102035,
+      moduleName: 'orders',
+      changeId: 'change1',
+      requestRevisionId: 'request1',
+    });
+    assert.equal(requestBinding, null);
   } finally {
     (globalThis as { mls?: unknown }).mls = previous;
   }
