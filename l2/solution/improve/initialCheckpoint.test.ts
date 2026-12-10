@@ -1,16 +1,13 @@
 /// <mls fileReference="_102035_/l2/solution/improve/initialCheckpoint.test.ts" enhancement="_blank"/>
-import { createHash } from 'node:crypto';
-import { buildCandidateResult, buildCandidateSnapshot, candidateMarkResult, candidatePublish, candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
-import { sha256Tobe } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { finishInitialImproveDelivery } from '/_102035_/l2/solution/improve/initialDelivery.js';
 import {
-  bindImproveRequest, bindImproveRound, claimImproveRequestAttempt, readImproveRound, recordImproveRequestTask,
-  recordImproveRoundCalculated, recordImproveRoundVerdict, recordNs5ImproveAutomaticVerdict, sealImprovePostPromptRevision,
+  bindImproveRequest, claimImproveRequestAttempt, readImproveRound, recordImproveRequestTask,
+  recordImproveRoundCalculated, recordImproveRoundVerdict, recordNs5ImproveAutomaticVerdict,
 } from '/_102035_/l2/solution/improve/round.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-import { adoptL4ReviewResult, prepareL4Change, readCurrentL4ReleaseId, readSealedL4Candidate, sealL4InitialImproveRequest, sealL4Revision, writeL4OutputRevision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { writeSourceText } from '/_102035_/l2/solution/fs.js';
+import { adoptL4ReviewResult, prepareL4Change, readCurrentL4ReleaseId, readSealedL4Candidate, sealL4InitialImproveRequest, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readImproveStore, writeImproveContribution, writeImproveDecision, writeNs5ImproveSelection } from '/_102035_/l2/solution/improve/store.js';
 import { advanceNs5ImproveAfterFinalize, recoverNs5ImproveExecution } from '/_102035_/l2/autoImprove.js';
 import { readInitialImproveHowGate } from '/_102035_/l2/solution/improve/initialHow.js';
@@ -21,56 +18,12 @@ import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_
 import { bindNs5ImproveAnalysisTask, readNs5ImproveAnalysisClaim, readNs5ImproveAnalysisTask, readNs5ImproveAnalysisCompletion, recordNs5ImproveAnalysisCompletion, reserveNs5ImproveAnalysis, type ImproveAnalysisReservation } from '/_102035_/l2/solution/improve/analysisProgress.js';
 import { recoverReservedNs5ImproveAnalysis, startReservedNs5ImproveAnalysis } from '/_102035_/l2/solution/improve/analysisTransport.js';
 import { bindNs5ImproveRequest, claimNs5ImproveCheckpoint, findNs5ImproveCheckpoint, readNs5ImproveCheckpoint, readNs5ImproveProgress, recordNs5ImproveReady, recordNs5ImproveReadyFromTask } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
-import { deriveImproveRunId, IMPROVE_RUN_SCHEMA_VERSION, improveRunFiles } from '/_102035_/l2/solution/improve/analysisRun.js';
 import type { ExecutionContext, Message, TaskData } from '/_102036_/l2/shared/interfaces.js';
-
-const project = 102035;
-const moduleName = 'orders';
-const finalizedAt = '2026-12-10T12:00:00.000Z';
-const ref = { project, moduleName, ns5TaskPk: 'task/#20261210120000.1001' };
-
-function installFixture() {
-  const previous = (globalThis as { mls?: unknown }).mls;
-  const files: Record<string, Ns5FileInfo & { status: string }> = {};
-  const values = new Map<string, string>();
-  const key = (info: Ns5FileInfo) => `${info.project}:${info.level}:${info.folder}:${info.shortName}${info.extension}`;
-  function add(info: Ns5FileInfo, value = '') {
-    const at = key(info);
-    values.set(at, value);
-    return files[at] = { ...info, status: 'unchanged', versionRef: '1',
-      getContent: async () => values.get(at) ?? '',
-      getValueInfo: async () => ({ content: values.get(at) ?? '' }),
-    } as typeof files[string];
-  }
-  let writes = 0;
-  (globalThis as { mls?: unknown }).mls = { actualProject: project, stor: {
-    files, getKeyToFile: key, addOrUpdateFile: async (info: Ns5FileInfo) => add(info),
-    localStor: { setContent: async (info: Ns5FileInfo, value: { content: string }) => {
-      values.set(key(info), value.content);
-      writes++;
-      return true;
-    } },
-  } };
-  const definitions = {
-    module: { moduleName, schemaVersion: '2026-09-10-ns5-module-v2' },
-    'journeys/index': { schemaVersion: 'fixture', journeys: [] },
-    'ontology/index': { schemaVersion: 'fixture', entities: [] },
-    rules: { schemaVersion: 'fixture' },
-    workflows: { schemaVersion: 'fixture' },
-    access: { schemaVersion: 'fixture' },
-    integration: { schemaVersion: 'fixture' },
-  };
-  for (const [path, value] of Object.entries(definitions)) {
-    const split = path.lastIndexOf('/');
-    add({ project, level: 4, folder: split < 0 ? moduleName : `${moduleName}/${path.slice(0, split)}`,
-      shortName: path.slice(split + 1), extension: '.defs.ts' }, `export const value = ${JSON.stringify(value)} as const;\n`);
-  }
-  function json(name: string, value: object) {
-    return add({ project, level: 4, folder: `${moduleName}/pipeline`, shortName: name, extension: '.json' }, JSON.stringify(value));
-  }
-  json('pipeline', { moduleName, flowId: 'agentNewSolution5', status: 'complete', steps: { finalize80: { status: 'approved', updatedAt: finalizedAt } } });
-  return { writes: () => writes, json, restore: () => { (globalThis as { mls?: unknown }).mls = previous; } };
-}
+import {
+  analysisCreateAt, analysisOrderAt, analysisOutcome, analysisTask, analysisTaskPk, analysisThreadId, analysisUserId,
+  createCalculatedNs5ImproveFixture, finalizedAt, installFixture, moduleName, observedTask, prepareNs5ImproveFixtureQuota,
+  prepareNs5ImproveFixtureReview, project, recordReadyForClaim, recordReusedAnalysis, ref,
+} from '/_102035_/l2/solution/testing/ns5ImproveFixture.js';
 
 test('NS5 readiness preserves legacy absence and binds one receipt to the exact creation and B0', async () => {
   const host = installFixture();
@@ -98,19 +51,6 @@ test('NS5 readiness preserves legacy absence and binds one receipt to the exact 
     if (multi.status === 'ambiguous') assert.deepEqual(new Set(multi.checkpoints), new Set([ready, other]));
   } finally { host.restore(); }
 });
-
-function observedTask(evidence: { oracleReportPath: string }, pk = ref.ns5TaskPk) {
-  return { task: { PK: pk, status: 'done', messageid_created: 'thread-1/message-1' },
-    results: [JSON.stringify({ moduleName, completedStep: 'finalize80', artifactPaths: [evidence.oracleReportPath] })] };
-}
-
-async function recordReadyForClaim(host: ReturnType<typeof installFixture>) {
-  const evidence = { finalizedAt, baseId: await readCurrentL4ReleaseId(project, moduleName),
-    oracleReportPath: `l4/${moduleName}/pipeline/finalize-report.json` };
-  host.json('finalize-report', { moduleName, finalStatus: 'passed' });
-  await recordNs5ImproveReady(ref, evidence);
-  return evidence;
-}
 
 test('one NS5 creation reserves only the verified current Must and recovers the original R0', async () => {
   const host = installFixture();
@@ -293,26 +233,6 @@ test('NS5 analysis binds the real task once and recovers it without any write', 
   } finally { host.restore(); }
 });
 
-const analysisUserId = 'planner';
-const analysisThreadId = 'thread-1';
-const analysisCreateAt = '20261210120000.2002';
-const analysisOrderAt = '20261210120001.3003';
-const analysisTaskPk = 'task/#20261210123000.1001';
-
-function analysisTask(messageId: string): TaskData {
-  return {
-    PK: analysisTaskPk,
-    SK: 'metadata',
-    title: 'NS5 analysis',
-    owner: analysisUserId,
-    team: null,
-    status: 'in progress',
-    last_updated: 0,
-    last_update_log: null,
-    messageid_created: messageId,
-  };
-}
-
 test('lost NS5 analysis response keeps the claim and recovers the original message without a second execute', async () => {
   const host = installFixture();
   try {
@@ -482,38 +402,6 @@ test('NS5 analysis refuses two canonical matches before any bind and does not ex
 });
 
 
-async function analysisOutcome(inputs: ImproveAnalysisInputs, analysisReservationId?: string) {
-  const messageId = analysisThreadId + '/' + analysisOrderAt;
-  const runIdentity = {
-    taskPk: analysisTaskPk,
-    messageId,
-    ...(analysisReservationId ? { analysisReservationId } : {}),
-  };
-  const runId = deriveImproveRunId(runIdentity.taskPk, undefined);
-  const files = improveRunFiles(project, moduleName, runId);
-  await writeSourceText(files.json, JSON.stringify({
-    schemaVersion: IMPROVE_RUN_SCHEMA_VERSION, runId, moduleName, direction: inputs.direction,
-    suggestions: [], analysisInputs: inputs, runIdentity,
-    consolidation: { baseRevision: inputs.baseRevision, seenAt: analysisOrderAt },
-  }));
-  await writeSourceText(files.request, '');
-  const task: TaskData = {
-    ...analysisTask(messageId), status: 'done',
-    iaCompressed: { longMemory: {}, queueBackEnd: [], queueFrontEnd: [], nextSteps: [{
-      type: 'result', stepId: 1, stepTitle: 'Analysis stored', interaction: null, nextSteps: [],
-      status: 'completed', planning: { planId: 'write40-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
-      result: JSON.stringify({ completedStep: 'write40', moduleName, runId, analysisInputs: inputs, runIdentity }),
-    }] },
-  };
-  return { inputs, runIdentity, task };
-}
-
-async function recordReusedAnalysis() {
-  const inputs = await readImproveAnalysisInputs(project, moduleName, 'make the module complete');
-  const { task, runIdentity } = await analysisOutcome(inputs);
-  return recordNs5ImproveAnalysisCompletion(ref, { source: 'reused', inputs, runIdentity }, task);
-}
-
 test('NS5 raw analysis does not open the quota until the linked task proves the write40 anchor', async () => {
   const host = installFixture();
   try {
@@ -680,84 +568,19 @@ test('Studio observes a pending NS5 checkpoint and How only opens after proven s
 for (const manual of [false, true]) test(`NS5 automatic verdict checks the bound calculation (manual conflict=${manual})`, async () => {
   const host = installFixture();
   try {
-    const ready = await recordReadyForClaim(host);
-    const baseId = ready.baseId;
-    const { artifact } = await writeImproveContribution(project, moduleName, [{
-      moduleName, requirement: 'r', target: 'field.x', motivation: 'proof', proposedChange: 'Add X',
-      priority: 'must', classification: 'moduleGap', verificationStatus: 'verified', seenAt: finalizedAt,
-      title: 'Verified X', cause: 'missing.x', baseRevision: baseId,
-      source: { producer: 'plannerL2', layer: 'L2', code: 'case', authorId: 'planner', evidenceRefs: ['proof:x'] },
-    }]);
-    const suggestionId = artifact.suggestions[0].id;
-    const completion = observedTask(ready);
-    const observed = { ...completion, task: { ...completion.task, owner: 'owner-of-ns5' } };
-    await recordReusedAnalysis();
-    await claimNs5ImproveCheckpoint(ref, completion);
-    const claim = await claimNs5ImproveCheckpoint(ref, observed);
+    const { baseId, suggestionId, observed, claim } = await prepareNs5ImproveFixtureQuota(host);
     assert.equal(claim.claimed, false);
     assert.equal(claim.progress.claim?.ns5ActorId, observed.task.owner);
     await assert.rejects(() => claimNs5ImproveCheckpoint(ref, { ...observed, task:{...observed.task, owner:'other'} }), /actor conflicts/);
-    const prepared = await prepareNs5ImproveRequest(ref, observed.task.owner);
-    const { request, ref: requestRef, selectedIds } = prepared.binding;
-    const attemptId = 'attempt-1';
-    const taskId = 'prompt-task';
-    const threadId = 'thread-1';
-    const messageId = threadId + '/message-1';
-    const setupJson = (folder: string, shortName: string, value: unknown) =>
-      writeSourceText({ project, level:4, folder: moduleName + '/' + folder, shortName, extension:'.json' }, JSON.stringify(value));
-    const hash = (source: string) => 'sha256:' + createHash('sha256').update(source).digest('hex');
-    await claimImproveRequestAttempt(requestRef, { attemptId, occurredAt: finalizedAt });
-    await recordImproveRequestTask(requestRef, { attemptId, taskId, messageId, threadId });
-    await setupJson('tobe/operations', 'prompt-operation', { source:'prompt', taskId, request, changes:[{ file:'module.defs.ts' }] });
-    const late = await sealImprovePostPromptRevision(requestRef, {
-      expectedChangeId:requestRef.changeId, expectedRevisionId:requestRef.requestRevisionId, attemptId, expectedSelectedIds:selectedIds,
-      outcome:{ task:{ PK:taskId, messageid_created:messageId, status:'done' }, results:[JSON.stringify({
-        written:true, files:['l4/' + moduleName + '/tobe/operations/prompt-operation.json'], report:{ written:true, request },
-      })] },
-    });
-    const roundRef = { project, moduleName, changeId:late.changeId, inputRevisionId:late.revisionId, runId:'auto-review' };
-    await bindImproveRound(roundRef, { origin:'automatic', baseRevision:baseId, selectedIds, requestRevisionId:requestRef.requestRevisionId });
-    const inputSeal = await readSealedL4Candidate(project,moduleName,late.changeId,late.revisionId);
+    const { prepared, selectedIds, roundRef, inputSeal, late, published, marked, next, candidate, outputRevisionId,
+      run, pipeline, path, setupJson } = await prepareNs5ImproveFixtureReview(baseId, observed.task.owner);
     assert.ok(inputSeal);
     assert.ok(late.requestHash);
-    const inputSnapshot = await buildCandidateSnapshot({ baseId,requestRevision:late.requestRevision,request,sources:inputSeal.sources });
-    const published = await candidatePublish({ project, moduleName, changeId:late.changeId, revisionId:late.revisionId,
-      requestId:'publish-input', expectedRevisionId:null, snapshot:inputSnapshot });
-    assert.equal(published.status,'committed');
-    if (published.status !== 'committed') throw new Error('fixture input publication failed');
-    const resultRunId = 'result-2b9774db38c20e91680bb38a671c1588';
-    const outputRevisionId = 'review-2b9774db38c20e91680bb38a671c1588';
-    const outputSources = inputSeal.sources.map((file,index)=>index===0?{...file,source:file.source+'// review output\n'}:file);
-    const output = await writeL4OutputRevision(project,moduleName,{
-      changeId:late.changeId,revisionId:outputRevisionId,baseId,requestRevision:late.requestRevision,
-      requestHash:late.requestHash,changedPaths:['module.defs.ts'],sources:outputSources,
-    });
-    const outputSnapshot = await buildCandidateSnapshot({baseId,requestRevision:late.requestRevision,request,sources:outputSources});
-    const revision = {changeId:late.changeId,revisionId:outputRevisionId,baseId,manifestHash:await sha256Tobe(output.files)};
-    const reviewSeal = {schemaVersion:'2026-09-22-agent-review-planner-seal-v1',flowId:'agentReviewSolution',moduleName,
-      revision:{...revision,manifestHash:outputSnapshot.hash}};
-    const traceHash = hash(JSON.stringify(reviewSeal)).slice(7);
-    const manifest = {runId:resultRunId,taskId:'task-123',status:'completed' as const,
-      outputSnapshotHash:outputSnapshot.hash,artifacts:outputSnapshot.files.map(({path,sha256})=>({path,sha256})),traceHash};
-    const marked = await candidateMarkResult(await buildCandidateResult({
-      project,moduleName,expectedRevisionId:late.revisionId,expectedSnapshotHash:inputSnapshot.hash,
-      expectedRevisionNumber:published.pointer.revisionNumber,resultId:'result-one',result:manifest,outputSnapshot,
-    }));
-    assert.equal(marked.status,'marked');
-    if (marked.status !== 'marked') throw new Error('fixture result marking failed');
-    const next = await candidatePublish({project,moduleName,changeId:late.changeId,revisionId:outputRevisionId,
-      expectedRevisionId:late.revisionId,requestId:'publish-output',snapshot:outputSnapshot,permit:marked.permit});
-    assert.equal(next.status,'committed');
-    const candidate = await candidateRead({project,moduleName});
+    assert.equal(published.status, 'committed');
+    assert.equal(marked.status, 'marked');
+    assert.equal(next.status, 'committed');
     assert.ok(candidate.pointer);
     assert.ok(candidate.result);
-    const run = {runId:roundRef.runId,status:'ready',binding:{project,moduleName,changeId:late.changeId,baseId,
-      inputRevisionId:late.revisionId,requestHash:late.requestHash,inputSnapshotHash:`sha256:${inputSnapshot.hash}`},
-      candidateResult:{...candidate.result}};
-    const pipeline = {schemaVersion:'2026-09-22-agent-review-planner-pipeline-v1',flowId:'agentReviewSolution',moduleName,
-      status:'complete',revision,reviewSeal,reviewSealHash:traceHash};
-    const path = `pipeline/changes/${late.changeId}/revisions/${outputRevisionId}/l4/pipeline`;
-    await setupJson(path,'pipeline',pipeline);
     await assert.rejects(()=>recordImproveRoundCalculated(roundRef,run));
     assert.equal((await readImproveRound(roundRef))?.calculation, null);
     await assert.rejects(() => recordNs5ImproveAutomaticVerdict(ref, roundRef), /calculation/);
@@ -821,4 +644,19 @@ for (const manual of [false, true]) test(`NS5 automatic verdict checks the bound
     assert.deepEqual(await finishInitialImproveDelivery(roundRef, true), { status: 'evolved', revisionId: outputRevisionId });
     assert.equal(host.writes(), afterPromotion);
   } finally { host.restore(); }
+});
+
+test('the shared UI fixture stops at the real calculated round', async () => {
+  const previous = globalThis.mls;
+  const fixture = await createCalculatedNs5ImproveFixture();
+  try {
+    const { project, moduleName, roundRef, outputRevisionId, baseId, creationRef } = fixture;
+    assert.deepEqual(creationRef, ref);
+    const round = await readImproveRound(roundRef);
+    assert.equal(round?.calculation?.outputRevisionId, outputRevisionId);
+    assert.equal(round?.verdict, null);
+    assert.equal(await readCurrentL4ReleaseId(project, moduleName), baseId);
+    await assert.rejects(() => readInitialImproveHowGate(project, moduleName), /verdict_unproved/);
+  } finally { fixture.restore(); }
+  assert.equal(globalThis.mls, previous);
 });
