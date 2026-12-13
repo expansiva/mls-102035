@@ -50,6 +50,6 @@ A must is only an item that comes from the request or that is essential; everyth
 
 ## Language
 
-Write `title`, `value` (`gain`, `who`, `example`) and `change` in English. `value` is one sentence each: `gain` is what the person gains, `who` is who benefits, `example` is one concrete situation where the change helps.
+Write `title`, `value` (`gain`, `who`, `example`) and `change` in the language of the module: the `userLanguage` in the context. `value` is one sentence each: `gain` is what the person gains, `who` is who benefits, `example` is one concrete situation where the change helps.
 
-Ids of the module, of entities, of fields and of journeys stay exactly as they are in the context, even inside an English sentence. A literal citation in `requestQuote` stays in the original wording of `sourcePrompt`.
+Ids of the module, of entities, of fields and of journeys stay exactly as they are in the context. A literal citation in `requestQuote` stays in the original wording of `sourcePrompt`.
