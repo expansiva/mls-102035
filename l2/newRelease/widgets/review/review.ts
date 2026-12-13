@@ -17,7 +17,6 @@ import { IndexedDbReviewRunStore } from '/_102035_/l2/newRelease/helpers/reviewR
 import { readCandidateWorkerGate } from '/_102035_/l2/newRelease/helpers/candidateWorkerGate.js';
 import { buildCandidateSnapshot, candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
 import { adoptL4ReviewResult, originalL4FileInfo, promoteL4Revision, readSealedL4Candidate, prepareL4Change, sealL4Revision, readActiveL4Change, withModuleWriter, type L4SealedCandidateSnapshot } from '/_102035_/l2/solution/candidate/moduleRevision.js';
-import { readInitialImproveHowGate } from '/_102035_/l2/solution/improve/initialHow.js';
 import { executePreparedReviewStart, prepareReviewStartInput, type PreparedReviewStart } from '/_102035_/l2/newRelease/helpers/reviewStart.js';
 import { readJson, readSourceText, writeJson } from '/_102035_/l2/solution/fs.js';
 import { sealModuleLayers, sealModuleApplication, compactModuleApplication, restoreModuleApplication, restoreModuleFromSeals, diffModuleLayers, type ModuleApplicationSeal, type ModuleLayerDiff } from '/_102035_/l2/solution/candidate/moduleLayers.js';
@@ -144,7 +143,6 @@ export interface InitialReviewInput {
   project: number; moduleName: string; acceptedBy: string; changeId: string | null; revisionId: string | null;
 }
 export interface InitialReviewDependencies {
-  improveGate?: typeof readInitialImproveHowGate;
   plan?: typeof readInitialImplementationPlan;
   prepare?: typeof prepareL4Change;
   seal?: typeof sealL4Revision;
@@ -234,17 +232,8 @@ export async function applyInitialReview(input: InitialReviewInput, dependencies
   current();
   const { project, moduleName, acceptedBy } = input;
   if (!acceptedBy) throw new Error('implementation.user_unavailable');
-  const improve = await (dependencies.improveGate ?? readInitialImproveHowGate)(project, moduleName);
-  current();
   const plan = await (dependencies.plan ?? readInitialImplementationPlan)(project, moduleName);
   current();
-  if (improve.status === 'evolved') {
-    if ((input.changeId && input.changeId !== improve.roundRef.changeId)
-      || (input.revisionId && input.revisionId !== improve.revisionId)) throw new Error('l4.initial_improve_revision_conflict');
-    return (dependencies.accept ?? acceptL4Implementation)(project, moduleName, {
-      kind: 'initial', revisionId: improve.revisionId, acceptedBy, plan,
-    });
-  }
   const prepared = await (dependencies.prepare ?? prepareL4Change)(project, moduleName);
   if ((input.changeId ? prepared.change.changeId !== input.changeId : !prepared.created)
     || prepared.change.activeRevisionId !== input.revisionId) throw new Error('l4.implementation_conflict');
@@ -290,8 +279,6 @@ export class NewReleaseReview102035 extends StateLitElement {
   @state() private effortCurrent = false;
   @state() private effortRefreshPending = false;
   @state() private initialPlan: InitialImplementationPlan | null = null;
-  /** unknown and error block Apply. skipped and evolved release it. legacy defers to manual/legacy classification. */
-  @state() private initialHowGate: 'unknown' | 'error' | 'skipped' | 'evolved' | 'legacy' = 'unknown';
   @state() private selectedActor = '';
   @state() private selectedId = '';
   @state() private selectedScope: ReviewNodeScope = 'future';
@@ -371,7 +358,6 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.rememberImplementationPhase(project, moduleName, phase);
   } });
   private readonly initialApply = applyInitialReview;
-  private readonly readInitialHowGate = readInitialImproveHowGate;
   private readonly discardModule = discardModuleInStudio;
   @state() private discardBusy = false;
   @state() private discardError = '';
@@ -471,15 +457,12 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.confirmedRounds = [];
     this.publishFeedback = '';
     this.initialPlan = null;
-    this.initialHowGate = 'unknown';
     this.stopImplementationTimer();
     this.implementationDiff = null;
     this.implementationDiffError = false;
     this.implementationRestored = false;
     this.applicationCheckpoint = hasApplicationCheckpoint(this.project, this.moduleName);
     const context = { project: this.project, moduleName: this.moduleName, version: this.version, data: this.data };
-    const sameInitialContext = () => token === this.loadToken && context.project === this.project
-      && context.moduleName === this.moduleName && context.version === this.version && context.data === this.data;
     this.loadedFor = null;
     this.implementation = null;
     this.implementationHashes = { changeEffort: '' };
@@ -524,16 +507,6 @@ export class NewReleaseReview102035 extends StateLitElement {
       try { this.initialPlan = await readInitialImplementationPlan(context.project, context.moduleName); }
       catch (error) { console.error('[newRelease] initial planning unavailable', error); }
       if (token !== this.loadToken) return;
-      try {
-        const gate = await this.readInitialHowGate(context.project, context.moduleName);
-        if (!sameInitialContext()) return;
-        const status = gate.status;
-        this.initialHowGate = status === 'skipped' || status === 'evolved' || status === 'legacy' ? status : 'error';
-      } catch (error) {
-        if (!sameInitialContext()) return;
-        this.initialHowGate = 'error';
-        console.error('[newRelease] initial improve gate unavailable', error);
-      }
     }
     const candidateImplementation = implementation.value ?? (!context.data?.resultCurrent && !context.data?.diffs.some(diff => diff.entries.length)
       ? await readLatestCompletedL4Implementation(context.project, context.moduleName) : null);
@@ -1263,13 +1236,6 @@ export class NewReleaseReview102035 extends StateLitElement {
     this.improveLotError = '';
   }
 
-  /** Initial Improve (bound, pending, or unlinked) is not applied on this screen. Legacy and manual keep their path. */
-  private initialImproveNeedsVerdict(): boolean {
-    if (this.initialHowGate === 'skipped' || this.initialHowGate === 'evolved') return false;
-    if (this.initialHowGate !== 'legacy') return true;
-    return this.improveApplyClass !== 'legacy' && this.improveApplyClass !== 'manual';
-  }
-
   /** The normal Apply path records a verdict only for a calculated Improve round. Manual and legacy do not. */
   private implementationImproveNeedsVerdict(): boolean {
     return this.improveApplyClass === 'bound' || this.improveApplyClass === 'pending' || this.improveApplyClass === 'unlinked';
@@ -1582,7 +1548,6 @@ export class NewReleaseReview102035 extends StateLitElement {
   private async acceptInitialImplementation(): Promise<void> {
     if (this.actionBusy || !this.initialPlan || !this.isInitialGeneration() || !this.isCurrentLoad()
       || (this.version !== 'asis' && this.version !== 'tobe')) return;
-    if (this.initialImproveNeedsVerdict()) return;
     const { project, moduleName, version, data } = this;
     const token = this.loadToken;
     const current = () => this.isConnected && token === this.loadToken && this.project === project
@@ -2141,16 +2106,11 @@ export class NewReleaseReview102035 extends StateLitElement {
 
   private actionPresentation(view: ReviewView, current: boolean): ReviewPrimaryActionPresentation {
     if (this.isInitialGeneration() && (this.version === 'asis' || this.version === 'tobe')) {
-      const held = this.initialImproveNeedsVerdict();
-      const initial = { kind: 'continue' as const, labelKey: this.actionBusy ? 'review.actionBusy' : 'review.implementation.accept',
-        descriptionKey: held ? 'review.improveLot.initialHeld' : 'review.panels.fullGenerationBody',
-        availabilityKey: getUserId() ? '' : 'request.userUnavailable',
+      return { kind: 'continue', labelKey: this.actionBusy ? 'review.actionBusy' : 'review.implementation.accept',
+        descriptionKey: 'review.panels.fullGenerationBody', availabilityKey: getUserId() ? '' : 'request.userUnavailable',
         disabled: !current || this.loading || this.actionBusy || !this.initialPlan || !!this.implementation || !getUserId()
-          || this.data?.pipeline?.status !== 'complete' || this.data?.validation.ok !== true || held,
+          || this.data?.pipeline?.status !== 'complete' || this.data?.validation.ok !== true,
         busy: this.actionBusy, error: this.actionError ? [this.tStoredReviewError(this.actionError), this.initialErrorDetail].filter(Boolean).join(': ') : '' };
-      if (held) return initial;
-      if (this.initialHowGate === 'skipped' || this.initialHowGate === 'evolved') return initial;
-      return this.presentImproveContinue(this.blockImproveContinue(initial));
     }
     const backend = buildBackendReview(this.backendRead, view.kind === 'pending', this.moduleName);
     const effort = parseEffortSummary(this.effortRead, this.moduleName);

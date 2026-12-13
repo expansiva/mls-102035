@@ -160,9 +160,6 @@ export async function readInitialImplementationPlan(project: number, moduleName:
 }
 
 async function acceptInitialImplementation(project: number, moduleName: string, input: InitialImplementationInput): Promise<L4ImplementationRecord> {
-  const { readInitialImproveHowGate } = await import('/_102035_/l2/solution/improve/initialHow.js');
-  const improve = await readInitialImproveHowGate(project, moduleName);
-  if (improve.status === 'evolved' && input.revisionId !== improve.revisionId) throw new Error('l4.initial_improve_revision_conflict');
   const change = await readActiveL4Change(project, moduleName);
   if (!change || change.activeRevisionId !== input.revisionId || change.promotedRevisionId !== input.revisionId
     || !change.promotedAt || !Number.isFinite(Date.parse(change.promotedAt)) || !input.acceptedBy) throw new Error('l4.implementation_not_ready');

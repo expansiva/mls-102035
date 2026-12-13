@@ -49,7 +49,6 @@ function setup(edited = false, fresh = true) {
     createdAt: '', files: plan.l4Hashes, schemas: {}, provenance: { status: 'unverified', label: '' } };
   let accepted: L4ImplementationRecord | undefined;
   const dependencies: InitialReviewDependencies = {
-    improveGate: async () => ({ status: 'legacy' }),
     plan: async () => { calls.push('plan'); return plan; },
     prepare: async () => { calls.push('prepare'); return { change, release, created: !edited }; },
     seal: async (_project, _module, expected) => { calls.push('seal'); assert.equal(expected, change.activeRevisionId); return manifest; },
@@ -117,7 +116,6 @@ function widget() {
   const review = element as unknown as Record<string, any>;
   review.project = 102035; review.moduleName = 'fixture'; review.version = 'asis';
   review.loading = false; review.hasRelease = false; review.initialPlan = setup().plan;
-  review.initialHowGate = 'legacy';
   review.data = { pipeline: { status: 'complete' }, validation: { ok: true }, diffs: [], changeId: null, revisionId: null };
   review.loadedFor = { project: review.project, moduleName: review.moduleName, version: review.version, data: review.data };
   review.t = (key: string) => key;
@@ -1726,14 +1724,14 @@ test('s4b3c2 records the human verdict after fresh effort and before any seal', 
     initial.review.initialApply = async () => { initialApplies += 1; return { changeId: 'change1', revisionId: 'rev1', phases: [] }; };
     for (const applyClass of ['bound', 'pending', 'unlinked'] as const) {
       initial.review.improveApplyClass = applyClass;
-      const held = initial.review.actionPresentation(initial.review.view(), true);
-      assert.equal(held.disabled, true, applyClass);
-      assert.equal(held.descriptionKey, 'review.improveLot.initialHeld', applyClass);
+      const open = initial.review.actionPresentation(initial.review.view(), true);
+      assert.equal(open.disabled, false, applyClass);
+      assert.equal(open.descriptionKey, 'review.panels.fullGenerationBody', applyClass);
     }
     initial.review.improveApplyClass = 'bound';
     await initial.review.acceptInitialImplementation();
     assert.equal(initialWrites, 0);
-    assert.equal(initialApplies, 0);
+    assert.equal(initialApplies, 1);
 
     const initialBlocked = calculatedHarness();
     let initialBlockedApplies = 0;
@@ -1752,7 +1750,7 @@ test('s4b3c2 records the human verdict after fresh effort and before any seal', 
     initialBlocked.review.recordImproveVerdict = async () => { initialBlockedWrites += 1; };
     await initialBlocked.review.acceptInitialImplementation();
     assert.equal(initialBlockedWrites, 0);
-    assert.equal(initialBlockedApplies, 0);
+    assert.equal(initialBlockedApplies, 1);
     assert.equal(initialBlocked.review.actionError, '');
 
     const legacy = calculateReview();
@@ -1772,87 +1770,20 @@ test('s4b3c2 records the human verdict after fresh effort and before any seal', 
   } finally { window.dispatchEvent = previousDispatch; }
 });
 
-test('initial Apply cannot prepare or review a candidate while its NS5 checkpoint is pending', async () => {
-  const f = setup();
-  f.dependencies.improveGate = async () => { throw new Error('l4.initial_improve_pending'); };
-  await assert.rejects(applyInitialReview(f.input, f.dependencies), /initial_improve_pending/);
-  assert.deepEqual(f.calls, []);
-});
-
-test('initial Apply reuses the exact promoted automatic revision', async () => {
-  const f = setup();
-  const revisionId = 'review-output';
-  const roundRef = { project: f.input.project, moduleName: f.input.moduleName, changeId: f.change.changeId, inputRevisionId: 'r1', runId: 'run' };
-  f.dependencies.improveGate = async () => ({ status: 'evolved', roundRef, revisionId });
-  const record = await applyInitialReview(f.input, f.dependencies);
-  assert.equal(record.revisionId, revisionId);
-  assert.deepEqual(f.calls, ['plan', 'accept']);
-});
-
-test('s5bind initial action waits for canonical skip or promoted B1', () => {
-  const review = widget();
-  const action = () => review.actionPresentation(review.view(), true);
-  review.improveApplyClass = 'bound';
-  for (const gate of ['unknown', 'error', 'legacy'] as const) {
-    review.initialHowGate = gate;
-    assert.equal(action().disabled, true, gate);
-  }
-  for (const gate of ['skipped', 'evolved'] as const) {
-    review.initialHowGate = gate;
-    assert.equal(action().disabled, false, gate);
-  }
-  review.initialHowGate = 'legacy';
-  review.improveApplyClass = 'manual';
-  assert.equal(action().disabled, false);
-});
-
-test('s5bind reload reads the initial gate and keeps an unavailable gate blocked', async () => {
-  await withEmptyStor(async () => {
-    const skipped = widget();
-    skipped.readInitialHowGate = async () => ({ status: 'skipped', baseId: 'base1' });
-    await skipped.load();
-    assert.equal(skipped.initialHowGate, 'skipped');
-
-    const unavailable = widget();
-    unavailable.readInitialHowGate = async () => { throw new Error('l4.initial_improve_pending'); };
-    await unavailable.load();
-    assert.equal(unavailable.initialHowGate, 'error');
-    assert.equal(unavailable.initialImproveNeedsVerdict(), true);
-  });
-});
-
-test('s5bind ignores a late gate response from another module', async () => {
-  await withEmptyStor(async () => {
-    const review = widget();
-    let entered!: () => void;
-    let release!: (value: { status: 'evolved'; revisionId: string }) => void;
-    const started = new Promise<void>(resolve => { entered = resolve; });
-    review.readInitialHowGate = async () => new Promise(resolve => { release = resolve; entered(); });
-    const loading = review.load();
-    await started;
-    review.moduleName = 'another-module';
-    release({ status: 'evolved', revisionId: 'review-output' });
-    await loading;
-    assert.equal(review.initialHowGate, 'unknown');
-  });
-});
-
-test('s5compose calculated NS5 Apply accepts the promoted output without preparing or reviewing', async () => {
+test('s5compose calculated NS5 Apply accepts a finished pipeline that has no Improve analysis', async () => {
   const { createCalculatedNs5ImproveFixture } = require('../../../solution/testing/ns5ImproveFixture.ts') as typeof import('../../../solution/testing/ns5ImproveFixture.ts');
   const { readInitialImproveHowGate } = require('../../../solution/improve/initialHow.ts') as typeof import('../../../solution/improve/initialHow.ts');
-  const { recordNs5ImproveAutomaticVerdict } = require('../../../solution/improve/round.ts') as typeof import('../../../solution/improve/round.ts');
-  const { finishInitialImproveDelivery } = require('../../../solution/improve/initialDelivery.ts') as typeof import('../../../solution/improve/initialDelivery.ts');
   const { writeSourceText } = require('../../../solution/fs.ts') as typeof import('../../../solution/fs.ts');
+  const { readActiveL4Change } = require('../../../solution/candidate/moduleRevision.ts') as typeof import('../../../solution/candidate/moduleRevision.ts');
   const { INITIAL_PLAN_PATHS, readInitialImplementationPlan, readL4Implementation } = require('../../../solution/candidate/moduleImplementation.ts') as typeof import('../../../solution/candidate/moduleImplementation.ts');
   const fixture = await createCalculatedNs5ImproveFixture();
   const previousDispatch = window.dispatchEvent;
   window.dispatchEvent = () => true;
   try {
-    const { project, moduleName, creationRef, roundRef, outputRevisionId } = fixture;
+    const { project, moduleName } = fixture;
     await assert.rejects(readInitialImproveHowGate(project, moduleName), /l4\.initial_improve_/);
-    await recordNs5ImproveAutomaticVerdict(creationRef, roundRef);
-    assert.deepEqual(await finishInitialImproveDelivery(roundRef, true), { status: 'evolved', revisionId: outputRevisionId });
-    assert.deepEqual(await readInitialImproveHowGate(project, moduleName), { status: 'evolved', roundRef, revisionId: outputRevisionId });
+    const active = await readActiveL4Change(project, moduleName);
+    assert.ok(active?.activeRevisionId);
 
     const planFile = (path: string) => {
       const slash = path.lastIndexOf('/');
@@ -1876,46 +1807,38 @@ test('s5compose calculated NS5 Apply accepts the promoted output without prepari
     assert.match(plan.pipelines.l2, /^sha256:[0-9a-f]{64}$/u);
     assert.match(plan.l4Hashes['module.defs.ts'], /^sha256:[0-9a-f]{64}$/u);
 
-    const data = { pipeline: { status: 'complete' }, validation: { ok: true }, diffs: [], changeId: roundRef.changeId, revisionId: outputRevisionId };
+    const data = { pipeline: { status: 'complete' }, validation: { ok: true }, diffs: [], changeId: active!.changeId, revisionId: active!.activeRevisionId };
     const review = widget();
     review.project = project;
     review.moduleName = moduleName;
     review.data = data;
     Object.defineProperty(review, 'isConnected', { value: true });
     await review.load();
-    assert.equal(review.initialHowGate, 'evolved');
     assert.equal(review.initialPlan?.project, project);
     assert.equal(review.initialPlan?.moduleName, moduleName);
-    let prepareCalls = 0;
-    let sealCalls = 0;
-    let reviewCalls = 0;
+    await assert.rejects(readInitialImproveHowGate(project, moduleName), /l4\.initial_improve_/);
     review.initialApply = async (input: Parameters<typeof applyInitialReview>[0], dependencies: InitialReviewDependencies = {}) => applyInitialReview(input, {
       ...dependencies,
-      prepare: async () => { prepareCalls += 1; throw new Error('prepare called'); },
-      seal: async () => { sealCalls += 1; throw new Error('seal called'); },
-      review: async () => { reviewCalls += 1; throw new Error('review called'); },
+      review: async snapshot => snapshot,
     });
     const action = review.actionPresentation(review.view(), review.isCurrentLoad());
     assert.equal(action.kind, 'continue');
     assert.equal(action.disabled, false);
     await review.runReviewPrimaryAction();
     assert.equal(review.actionError, '');
-    assert.equal(review.implementation?.revisionId, outputRevisionId);
-    assert.equal((await readL4Implementation(project, moduleName))?.revisionId, outputRevisionId);
-    assert.equal(prepareCalls, 0);
-    assert.equal(sealCalls, 0);
-    assert.equal(reviewCalls, 0);
+    const acceptedRevisionId = review.implementation?.revisionId;
+    assert.ok(acceptedRevisionId);
+    assert.equal((await readL4Implementation(project, moduleName))?.revisionId, acceptedRevisionId);
 
     const again = widget();
     again.project = project;
     again.moduleName = moduleName;
-    again.data = data;
+    again.data = { ...data, revisionId: acceptedRevisionId };
     Object.defineProperty(again, 'isConnected', { value: true });
     const writesAfterAccept = fixture.writes();
     await again.load();
-    assert.equal(again.initialHowGate, 'evolved');
-    assert.equal(again.implementation?.revisionId, outputRevisionId);
-    assert.equal((await readL4Implementation(project, moduleName))?.revisionId, outputRevisionId);
+    assert.equal(again.implementation?.revisionId, acceptedRevisionId);
+    assert.equal((await readL4Implementation(project, moduleName))?.revisionId, acceptedRevisionId);
     assert.equal(fixture.writes(), writesAfterAccept);
   } finally {
     window.dispatchEvent = previousDispatch;
