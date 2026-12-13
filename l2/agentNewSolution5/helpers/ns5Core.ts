@@ -6,7 +6,6 @@ import {
   readPipeline,
   writePipeline,
 } from '/_102035_/l2/solution/fs.js';
-import { identifyNs5ImproveCreation } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
 import { removeModule } from '/_102035_/l2/solution/removeModule.js';
 import {
   NS5_PIPELINE_SCHEMA_VERSION,
@@ -218,19 +217,16 @@ export async function startNs5Pipeline(
   invocation: Ns5Invocation,
   rebuildAll: boolean,
   messageThreadId?: string,
-  ns5TaskPk?: string,
 ): Promise<Ns5PipelineState> {
   let rebuildReport: Ns5RebuildAllReport | undefined;
   let keptThreadId: string | undefined;
   if (rebuildAll) {
     const existing = await readPipeline(moduleName);
-    if (!ns5TaskPk || ns5TaskPk.trim() !== ns5TaskPk) throw new Error('[improve] NS5 rebuild task PK is missing');
-    if (existing?.moduleName === moduleName && existing.improveCreation?.taskPk === ns5TaskPk) return existing;
     keptThreadId = existing?.messageThreadId;
     const result = await removeModule(moduleName);
     rebuildReport = { deleted: result.deleted, edited: result.edited, at: new Date().toISOString() };
   }
-  let pipeline = createEmptyPipeline(
+  const pipeline = createEmptyPipeline(
     moduleName,
     sourcePrompt,
     invocation,
@@ -238,11 +234,7 @@ export async function startNs5Pipeline(
     resolveNs5MessageThreadId(keptThreadId, messageThreadId),
   );
   if (rebuildReport) pipeline.rebuildAll = rebuildReport;
-  if (ns5TaskPk !== undefined) pipeline = identifyNs5ImproveCreation(pipeline, ns5TaskPk);
   await writePipeline(pipeline);
-  if (ns5TaskPk !== undefined && (await readPipeline(moduleName))?.improveCreation?.taskPk !== ns5TaskPk) {
-    throw new Error('[improve] NS5 creation pipeline write could not be verified');
-  }
   return pipeline;
 }
 

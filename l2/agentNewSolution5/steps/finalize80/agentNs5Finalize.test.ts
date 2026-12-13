@@ -1,15 +1,14 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/finalize80/agentNs5Finalize.test.ts" enhancement="_blank"/>
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { createAgent } from '/_102035_/l2/agentNewSolution5/agentNewSolution5.js';
-import { markNs5Complete, nextNs5RunNn, startNs5Pipeline } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { markNs5Complete, nextNs5RunNn } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import { NS5_STEP_HOOKS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { loadNs5Defs, loadNs5FixtureJson, loadNs5OracleSources } from '/_102035_/l2/solution/testing/ns5RealFixtures.test.js';
 import { buildSolutionRegistryModuleBlock } from '/_102035_/l2/solution/lib.js';
@@ -41,13 +40,7 @@ import { formatNs5WorkflowsGate, validateNs5Workflows } from '/_102035_/l2/solut
 import { isNs5OntologyV3Entity, ns5OntologyEntityViews } from '/_102035_/l2/solution/ontologyView.js';
 import agendaClinicaConsulta from '/_102035_/l2/solution/fixtures/ontology30/agendaClinica-v3/Consulta.defs.js';
 import type { Ns5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
-import { canonicalPipelineFileForProject, ns5DefsOrphans, readPipeline, writePipeline, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-
-import { NS5_DEFS_WRITING_STEPS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
-import { readNs5ImproveCheckpoint } from '/_102035_/l2/solution/improve/initialCheckpoint.js';
-import { readInitialImproveHowGate } from '/_102035_/l2/solution/improve/initialHow.js';
-import { readNs5ImproveProducerState, recoverNs5ImproveExecution } from '/_102035_/l2/autoImprove.js';
-import { acceptL4Implementation } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { ns5DefsOrphans } from '/_102035_/l2/solution/fs.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1349,141 +1342,4 @@ void test('l4_p4_140: I14 charges an external catalog entity with no call, and s
     if (row.direction === 'call') row.entityRefs = [];
   }
   assert.deepEqual(i14(declared), []);
-});
-
-
-void test('finalize80 retains the same managed creation through pipeline/ready failures and disk reload', async () => {
-  const directory = mkdtempSync(path.join(tmpdir(), 'ns5-checkpoint-'));
-  const recording = path.join(directory, 'storage.json');
-  writeFileSync(recording, '{}');
-  type Stored = { info: Ns5FileInfo; content: string };
-  const globals = globalThis as { mls?: unknown };
-  const previous = globals.mls;
-  const project = 102035;
-  const sources = loadSources('comandaRestaurante.json');
-  const moduleName = sources.module.moduleName;
-  const ref = { project, moduleName, ns5TaskPk: 'task/#20261210204500.1001' };
-  const pipelineInfo = canonicalPipelineFileForProject(project, moduleName);
-  const key = (info: Ns5FileInfo) => [info.project, info.level, info.folder, info.shortName, info.extension].join('/');
-  let fail: (info: Ns5FileInfo, content: string) => boolean = () => false;
-  let writes = 0;
-  function reloadStorage() {
-    const stored: Record<string, Stored> = JSON.parse(readFileSync(recording, 'utf8'));
-    const files: Record<string, unknown> = {};
-    function add(info: Ns5FileInfo) {
-      const at = key(info);
-      return files[at] = { ...info, status: 'unchanged', versionRef: '1',
-        getContent: async () => stored[at]?.content ?? '',
-        getValueInfo: async () => ({ content: stored[at]?.content ?? '' }),
-      };
-    }
-    for (const { info } of Object.values(stored)) add(info);
-    globals.mls = { actualProject: project, stor: {
-      files, getKeyToFile: key, addOrUpdateFile: async (info: Ns5FileInfo) => add(info),
-      localStor: { setContent: async (file: Ns5FileInfo, { content }: { content: string }) => {
-        if (fail(file, content)) throw new Error('injected write cut');
-        const { project, level, folder, shortName, extension } = file;
-        stored[key(file)] = { info: { project, level, folder, shortName, extension }, content };
-        writeFileSync(recording, JSON.stringify(stored));
-        writes++;
-        return true;
-      } },
-    } };
-  }
-  const now = '2026-12-10T20:45:00.000Z';
-  const invocation = { fast: false, module: moduleName, rebuildAll: false };
-  async function assertHowBlocked() {
-    await assert.rejects(() => readInitialImproveHowGate(project, moduleName), /initial_improve_pending/);
-    const before = writes;
-    await assert.rejects(() => acceptL4Implementation(project, moduleName, {
-      kind: 'initial', revisionId: 'b0-test', acceptedBy: 'fixture',
-      plan: { project, moduleName, fresh: true, hashes: {
-        'pool/l2/web/menu.json': '', 'pool/l1/web/needs.json': '', 'pool/l2/web/backend.json': '', 'pool/l2/web/effort.json': '',
-      }, l4Hashes: {}, pipelines: { l1: '', l2: '' } },
-    }), /initial_improve_pending/);
-    assert.equal(writes, before);
-  }
-  const step: mls.msg.AIAgentStep = {
-    type: 'agent', stepId: 80, interaction: null, stepTitle: 'Finalize', status: 'waiting_human_input', nextSteps: [],
-    agentName: 'agentNewSolution5', prompt: JSON.stringify({ planId: 'finalize80', moduleName }), rags: [],
-    planning: { planId: 'finalize80', dependsOn: [], executionMode: 'sequential', executionHost: 'client' },
-  };
-  function runFinalize(pk = ref.ns5TaskPk) {
-    const parent = { ...step, stepId: 1, nextSteps: [step], planning: { ...step.planning!, planId: 'root' } };
-    const context = {
-      message: { orderAt: '20261210204500.1000', threadId: 'existing-thread', content: '' },
-      task: { PK: pk, iaCompressed: { nextSteps: [parent], longMemory: { moduleName } } },
-    } as mls.msg.ExecutionContext;
-    return beforeNs5FinalizePromptStep({ agentName: 'agentNewSolution5' } as IAgentMeta, context, parent, step, 1);
-  }
-  function done(intents: mls.msg.AgentIntent[]) {
-    return intents.some(intent => intent.type === 'add-step' && intent.step.planning?.planId === 'finalize80-done');
-  }
-  function assertFailed(intents: mls.msg.AgentIntent[]) {
-    assert.equal(done(intents), false);
-    assert.ok(intents.some(intent => intent.type === 'update-status' && intent.status === 'failed'));
-  }
-  try {
-    reloadStorage();
-    await writePipeline({ ...(await startNs5Pipeline('legacyModule', '', invocation, false)), status: 'complete' });
-    assert.deepEqual(await readInitialImproveHowGate(project, 'legacyModule'), { status: 'legacy' });
-    fail = file => key(file) === key(pipelineInfo);
-    await assert.rejects(() => startNs5Pipeline(moduleName, 'source', invocation, false, 'existing-thread', ref.ns5TaskPk), /injected write cut/);
-    reloadStorage();
-    assert.equal(await readPipeline(moduleName), null);
-    fail = () => false;
-    const started = await startNs5Pipeline(moduleName, 'source', invocation, false, 'existing-thread', ref.ns5TaskPk);
-    await writePipeline({ ...started, steps: Object.fromEntries(NS5_DEFS_WRITING_STEPS.map(id => [
-      id, { status: 'approved', updatedAt: now, compile: { status: 'clean', files: 1 } },
-    ])) });
-    const definitions: Array<[string, object]> = [
-      ['module', sources.module], ['journeys/index', sources.journeyIndex], ['ontology/index', sources.ontologyIndex],
-      ['rules', sources.rules], ['workflows', sources.workflows], ['access', sources.access], ['integration', sources.integration],
-      ...sources.journeys.map(j => ['journeys/' + j.journeyId, j] as [string, object]),
-      ...sources.entities.map(entity => ['ontology/' + entity.entityId, entity.source] as [string, object]),
-    ];
-    for (const [name, value] of definitions) {
-      const slash = name.lastIndexOf('/');
-      await writeSourceText({ project, level: 4, folder: slash < 0 ? moduleName : moduleName + '/' + name.slice(0, slash),
-        shortName: name.slice(slash + 1), extension: '.defs.ts' }, 'export const fixture = ' + JSON.stringify(value) + ' as const;\n');
-    }
-
-    fail = (file, content) => key(file) === key(pipelineInfo) && JSON.parse(content).status === 'complete';
-    assertFailed(await runFinalize());
-    reloadStorage();
-    assert.deepEqual(await readNs5ImproveProducerState({ project, moduleName }), { creation: ref, evidence: null });
-    assert.deepEqual(await recoverNs5ImproveExecution(ref), { status: 'pending', phase: 'finalization', ref });
-    await assertHowBlocked();
-
-    fail = file => file.folder === moduleName + '/pipeline/improve/creation';
-    assertFailed(await runFinalize());
-    reloadStorage();
-    const finalized = await readNs5ImproveProducerState({ project, moduleName });
-    assert.ok(finalized?.evidence);
-    assert.deepEqual(finalized.creation, ref);
-    assert.equal(await readNs5ImproveCheckpoint(ref), null);
-    await assertHowBlocked();
-    const before = writes;
-    await assert.rejects(() => recoverNs5ImproveExecution({ ...ref, ns5TaskPk: 'another-task' }), /does not match/);
-    assert.equal(writes, before);
-    assertFailed(await runFinalize('another-task'));
-    assert.deepEqual(await readNs5ImproveProducerState({ project, moduleName }), finalized);
-
-    fail = () => false;
-    assert.deepEqual(await recoverNs5ImproveExecution(ref), { status: 'pending', phase: 'analysis', ref });
-    const ready = await readNs5ImproveCheckpoint(ref);
-    assert.deepEqual(ready?.evidence, finalized.evidence);
-    reloadStorage();
-    const resumed = await runFinalize();
-    assert.equal(done(resumed), true, JSON.stringify(resumed));
-    assert.deepEqual(await readNs5ImproveCheckpoint(ref), ready);
-    reloadStorage();
-    await assertHowBlocked();
-    const afterReload = writes;
-    assert.deepEqual(await recoverNs5ImproveExecution(ref), { status: 'pending', phase: 'analysis', ref });
-    assert.equal(writes, afterReload);
-  } finally {
-    globals.mls = previous;
-    rmSync(directory, { recursive: true, force: true });
-  }
 });
