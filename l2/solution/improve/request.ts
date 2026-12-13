@@ -25,7 +25,7 @@ export type BuildImproveRequestResult =
   | { ok: true; baseRevision: string; selectedIds: string[]; request: string | null }
   | { ok: false; reason: string };
 
-function normalizeProposedChange(value: string): string {
+export function normalizeProposedChange(value: string): string {
   return value.replace(/\s*[\r\n\u2028\u2029]+\s*/gu, ' ').trim();
 }
 

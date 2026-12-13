@@ -83,10 +83,15 @@ Both go to `l4/<mod>/pipeline/improve/`, the canonical folder, and nothing else 
 - `<runId>.json`: `schemaVersion`, `runId`, `moduleName`, `direction`, `userLanguage`, `modelCalls`
   (trace lines of the two model steps: provider, model, alias, fallback), `web`
   (`requested`, `usedReportedByModel`) and the whole list in the order the model gave.
-- `<runId>.request.txt`: only the Must items, one line each: `- <change>` and, when there is a quote,
-  ` [request: "<requestQuote>"]`. Line breaks inside a field become spaces. Should, Could and Wont do
-  not enter. **No Must: the file is empty (0 bytes)**, so a "nothing to do" sentence is never sent as a
-  change request. The `.json` is written anyway.
+- `<runId>.request.txt`: after the run is consolidated into `improve.defs.ts`, one line per
+  automatic-eligible Must of the current revision, in file order: `- <proposedChange>` (line breaks
+  become spaces, same as `solution/improve/request.ts`). Eligibility is `improveAutomaticEligibleIds`
+  (must, not dismissed or implemented, every report `moduleGap` + `verified`). The model list does
+  not choose the lines: a measured report from another producer is enough, and a model Must without
+  that proof stays out. Observations of the run stay `unclassified`/`notMeasured` and never enter.
+  An eligible suggestion with an empty proposed change fails the step. **No eligible line: the file
+  is empty (0 bytes)**. A replay of the same task keeps a non-empty file. A receipt without
+  consolidation leaves the historical bytes untouched. The `.json` is written anyway.
 
 `runId` is the id of the task (`task/#<id>` without the prefix, only `[A-Za-z0-9]`, prefixed by `r`,
 at most 64 characters); without a task it uses `message.orderAt` cleaned the same way; without both
@@ -102,8 +107,9 @@ The cleaner `input_output` removes the model trace of a completed step, so `rese
 
 ## Sending the Must items
 
-The agent does not send anything. To implement the Must items, read `<runId>.request.txt` and send it
-as the `request` of `@@agentNewReleasePrompt {"moduleName":"<mod>","request":"..."}` in its own task.
+The agent does not send anything. To implement the Must items, read `<runId>.request.txt` (the eligible
+measured gaps of the current `improve.defs.ts`, not the model list) and send it as the `request` of
+`@@agentNewReleasePrompt {"moduleName":"<mod>","request":"..."}` in its own task.
 An empty file means there is nothing to send.
 
 ## Known risks (for the proof with a model, s5)

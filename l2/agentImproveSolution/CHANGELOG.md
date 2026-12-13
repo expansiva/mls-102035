@@ -1,5 +1,12 @@
 # agentImproveSolution
 
+## 2026-12-13 (l4_p4_359 s1)
+
+- `write40` writes `<runId>.request.txt` from `improve.defs.ts` after consolidation: eligible Musts of
+  the current revision (`improveAutomaticEligibleIds` + `baseRevision`), one `- <proposedChange>` line
+  each. Model observations stay out. Empty proposed change fails the step. No eligible line keeps 0 bytes.
+  A non-empty file of the same run is kept. Historical receipts without consolidation stay untouched.
+
 ## 2026-12-03 (l4_p4_267 s4)
 
 - `readme.md` and `CHANGELOG.md`: invocation, the five steps, models, schema, files written, runId, the known risks of the proof with a model, and the proof without a model (focal tests, l2 suite equal to the baseline, NS5 replay intact, tsc, diff only in this folder).

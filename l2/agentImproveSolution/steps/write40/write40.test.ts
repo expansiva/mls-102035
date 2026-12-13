@@ -140,7 +140,7 @@ void test('writes the two files from an accepted list, and nothing else', async 
   assert.deepEqual(record.suggestions, list, 'the whole list, equal to the input');
   assert.equal(record.suggestions.length, 4);
 
-  // The request receipt stays empty, including when the list has Musts. buildMustRequest remains a historical proof below.
+  // Model Musts without a verified moduleGap in the artifact do not enter the request.
   const must = list.filter(item => item.priority === 'must');
   assert.equal(must.length, 2);
   const text = storedText(files, requestInfo(runId));
@@ -332,7 +332,7 @@ test('retry after a store failure preserves the run and classified planner histo
   }
   const runId = deriveImproveRunId(TASK_PK, '');
   const receipt = storedText(files,jsonInfo(runId));
-  assert.equal(storedText(files,requestInfo(runId)),'');
+  assert.equal(files[`${PROJECT}_4_${FOLDER}/${runId}.request.txt`], undefined);
   const retry = await beforePromptStep(META,context,parent(),write40Step(),7);
   assert.equal(lastStatus(retry).status,'completed');
   assert.equal(storedText(files,jsonInfo(runId)), receipt);
@@ -348,6 +348,8 @@ test('retry after a store failure preserves the run and classified planner histo
   const again = await beforePromptStep(META,context,parent(),write40Step(),8);
   assert.equal(lastStatus(again).status,'completed');
   assert.deepEqual(await readImproveStore(PROJECT,MODULE),merged);
+  assert.equal(storedText(files, requestInfo(runId)), '- Add X\n');
+  assert.equal(JSON.parse((planted(retry)[0] as mls.msg.AIResultStep).result).musts, 1);
 });
 
 test('an existing v1 receipt and its historical request remain unchanged on replay', async () => {
@@ -369,4 +371,108 @@ test('an existing v1 receipt and its historical request remain unchanged on repl
   assert.deepEqual([storedText(files, jsonInfo(runId)), storedText(files, requestInfo(runId))], before);
   assert.equal(storWrites.length, writes);
   assert.deepEqual((await readImproveStore(PROJECT, MODULE)).reports, []);
+});
+
+async function measuredMust(extra: Partial<ImproveContribution> = {}): Promise<ImproveContribution> {
+  const baseRevision = await readCurrentL4ReleaseId(PROJECT, MODULE);
+  return {
+    moduleName: MODULE, requirement: 'r', target: extra.target ?? 'field.km', cause: extra.cause ?? 'definition.omits.km',
+    source: { producer: 'plannerL1', layer: 'L1', code: extra.cause ?? 'km', authorId: 'l1', evidenceRefs: ['evidence:km'] },
+    baseRevision, seenAt: '2026-12-13T19:00:00.000Z', title: extra.title ?? 'Keep km',
+    motivation: 'fixture', proposedChange: extra.proposedChange ?? 'Keep the current km on the vehicle.',
+    priority: 'must', classification: 'moduleGap', verificationStatus: 'verified',
+    ...extra,
+  };
+}
+
+void test('a verified must from another producer becomes the request even when the model list is empty', async () => {
+  const files = installImproveHost();
+  const plantedGap = await measuredMust();
+  await writeImproveContribution(PROJECT, MODULE, [plantedGap]);
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor([])]), parent(), write40Step(), 6);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  assert.equal(lastStatus(intents).status, 'completed');
+  assert.equal(storedText(files, requestInfo(runId)), '- Keep the current km on the vehicle.\n');
+  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 1);
+  assert.match(String(lastStatus(intents).traceMsg), /1 must/u);
+});
+
+void test('a model must without a measured report still writes an empty request', async () => {
+  const files = installImproveHost();
+  const list = acceptedList().filter(item => item.priority === 'must');
+  assert.ok(list.length > 0);
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(list)]), parent(), write40Step(), 6);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  assert.equal(storedText(files, requestInfo(runId)), '');
+  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 0);
+});
+
+void test('dismissed, implemented, other revision and unmeasured reports stay out of the request', async () => {
+  const files = installImproveHost();
+  const baseRevision = await readCurrentL4ReleaseId(PROJECT, MODULE);
+  const dismissed = await measuredMust({ target: 'field.a', cause: 'definition.omits.a', title: 'A', proposedChange: 'Change A' });
+  const implemented = await measuredMust({ target: 'field.b', cause: 'definition.omits.b', title: 'B', proposedChange: 'Change B' });
+  const otherRev = await measuredMust({
+    target: 'field.c', cause: 'definition.omits.c', title: 'C', proposedChange: 'Change C', baseRevision: 'other-rev',
+  });
+  const unmeasured: ImproveContribution = {
+    moduleName: MODULE, requirement: 'r', target: 'field.d', cause: 'definition.omits.d',
+    source: { producer: 'plannerL1', layer: 'L1', code: 'd', authorId: 'l1', evidenceRefs: ['e'] },
+    baseRevision, seenAt: '2026-12-13T19:00:00.000Z', title: 'D', motivation: 'fixture',
+    proposedChange: 'Change D', priority: 'must', classification: 'unclassified', verificationStatus: 'notMeasured',
+  };
+  const { artifact } = await writeImproveContribution(PROJECT, MODULE, [dismissed, implemented, otherRev, unmeasured]);
+  const a = artifact.suggestions.find(item => item.title === 'A')!;
+  const b = artifact.suggestions.find(item => item.title === 'B')!;
+  await writeImproveDecision(PROJECT, MODULE, {
+    id: 'dismiss-a', suggestionId: a.id, action: 'dismissed', revisionRef: baseRevision, baseRevision,
+    origin: 'human', actorId: 'tester', occurredAt: '2026-12-13T19:01:00.000Z',
+  });
+  await writeImproveDecision(PROJECT, MODULE, {
+    id: 'impl-b', suggestionId: b.id, action: 'implemented', revisionRef: baseRevision, baseRevision,
+    origin: 'human', actorId: 'tester', occurredAt: '2026-12-13T19:02:00.000Z', implementationReceipt: 'rel-1',
+  });
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor([])]), parent(), write40Step(), 6);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  assert.equal(storedText(files, requestInfo(runId)), '');
+  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 0);
+});
+
+void test('two eligible suggestions become two lines in file order; a line break becomes a space', async () => {
+  const files = installImproveHost();
+  await writeImproveContribution(PROJECT, MODULE, [
+    await measuredMust({ target: 'field.one', cause: 'definition.omits.one', title: 'One', proposedChange: 'First.\nStill first.' }),
+    await measuredMust({ target: 'field.two', cause: 'definition.omits.two', title: 'Two', proposedChange: 'Second.' }),
+  ]);
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor([])]), parent(), write40Step(), 6);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  assert.equal(storedText(files, requestInfo(runId)), '- First. Still first.\n- Second.\n');
+  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 2);
+});
+
+void test('an eligible suggestion with an empty proposed change fails the step', async () => {
+  installImproveHost();
+  await writeImproveContribution(PROJECT, MODULE, [
+    await measuredMust({ proposedChange: '  \n  ' }),
+  ]);
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor([])]), parent(), write40Step(), 6);
+  assert.equal(lastStatus(intents).status, 'failed');
+  assert.match(String(lastStatus(intents).traceMsg), /empty proposed change/u);
+});
+
+void test('a replay of the same task keeps a non-empty request', async () => {
+  const files = installImproveHost();
+  await writeImproveContribution(PROJECT, MODULE, [await measuredMust({ proposedChange: 'Keep this line.' })]);
+  const ctx = taskContext([researchAnchor(), suggestAnchor([])]);
+  const first = await beforePromptStep(META, ctx, parent(), write40Step(), 6);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  assert.equal(storedText(files, requestInfo(runId)), '- Keep this line.\n');
+  await writeImproveContribution(PROJECT, MODULE, [
+    await measuredMust({ target: 'field.other', cause: 'definition.omits.other', title: 'Other', proposedChange: 'Would overwrite.' }),
+  ]);
+  const second = await beforePromptStep(META, ctx, parent(), write40Step(), 7);
+  assert.equal(lastStatus(second).status, 'completed');
+  assert.equal(storedText(files, requestInfo(runId)), '- Keep this line.\n');
+  assert.equal(JSON.parse((planted(first)[0] as mls.msg.AIResultStep).result).musts, 1);
+  assert.equal(JSON.parse((planted(second)[0] as mls.msg.AIResultStep).result).musts, 1);
 });

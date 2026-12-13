@@ -17,7 +17,9 @@ import {
   sameImproveAnalysisRunIdentity,
   type ImproveAnalysisRunIdentity,
 } from '/_102035_/l2/solution/improve/analysisRun.js';
-import { writeImproveContribution } from '/_102035_/l2/solution/improve/store.js';
+import { improveAutomaticEligibleIds } from '/_102035_/l2/solution/improve/model.js';
+import { normalizeProposedChange } from '/_102035_/l2/solution/improve/request.js';
+import { readImproveStore, writeImproveContribution } from '/_102035_/l2/solution/improve/store.js';
 import { displayPath, fileExists, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 
 export { improveRunFiles } from '/_102035_/l2/solution/improve/analysisRun.js';
@@ -62,11 +64,37 @@ function consolidationOf(data: Record<string, unknown>): RunConsolidation | unde
   return { baseRevision: consolidation.baseRevision, seenAt: consolidation.seenAt };
 }
 
-/** New runs and replays with consolidation keep an empty request. Historical bytes stay untouched. */
-async function confirmEmptyRequest(request: Ns5FileInfo): Promise<void> {
-  if (!fileExists(request)) await writeSourceText(request, '');
-  const text = await readSourceText(request);
-  if (text !== '') throw new Error('write40 keeps the request receipt empty.');
+/**
+ * After the round is in the artifact, the request is the eligible Must lines of the current revision.
+ * A non-empty file already written for this run stays as it is. No eligible line keeps 0 bytes.
+ */
+async function writeRequestFromArtifact(
+  project: number,
+  moduleName: string,
+  request: Ns5FileInfo,
+  currentBaseRevision: string,
+): Promise<number> {
+  if (fileExists(request)) {
+    const existing = await readSourceText(request);
+    if (existing !== '') {
+      return existing.split('\n').filter(line => line.startsWith('- ')).length;
+    }
+  }
+  const artifact = await readImproveStore(project, moduleName);
+  const suggestions = new Map(artifact.suggestions.map(item => [item.id, item]));
+  const lines: string[] = [];
+  for (const id of improveAutomaticEligibleIds(artifact)) {
+    const suggestion = suggestions.get(id);
+    if (!suggestion) throw new Error(`write40 eligible suggestion ${id} is not in the artifact.`);
+    if (suggestion.baseRevision !== currentBaseRevision) continue;
+    const change = normalizeProposedChange(suggestion.proposedChange);
+    if (!change) throw new Error(`write40 suggestion ${id} has an empty proposed change.`);
+    lines.push(`- ${change}`);
+  }
+  const text = lines.length ? `${lines.join('\n')}\n` : '';
+  await writeSourceText(request, text);
+  if (await readSourceText(request) !== text) throw new Error('write40 request write could not be verified.');
+  return lines.length;
 }
 
 /** Save the run receipt, then merge its unmeasured observations through the common store. */
@@ -163,7 +191,6 @@ export async function beforeImproveWriteStep(
         throw new Error('write40 receipt runIdentity does not match this run.');
       }
       const consolidation = consolidationOf(raw);
-      if (consolidation) await confirmEmptyRequest(files.request);
       return { raw, consolidation };
     });
     if (saved.consolidation && saved.raw.suggestions.length) {
@@ -172,10 +199,15 @@ export async function beforeImproveWriteStep(
         receiptRef: displayPath(files.json),
       }));
     }
+    let musts = 0;
+    if (saved.consolidation) {
+      musts = await withModuleWriter(project, moduleName, () => writeRequestFromArtifact(
+        project, moduleName, files.request, saved.consolidation!.baseRevision,
+      ));
+    }
     const suggestions = saved.raw.suggestions.length;
     const jsonPath = displayPath(files.json);
     const requestPath = displayPath(files.request);
-    const musts = 0;
     const analysisInputs = isImproveAnalysisInputs(saved.raw.analysisInputs) ? saved.raw.analysisInputs : undefined;
     const savedIdentity = isImproveAnalysisRunIdentity(saved.raw.runIdentity) ? saved.raw.runIdentity : undefined;
 
