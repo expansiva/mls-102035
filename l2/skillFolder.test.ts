@@ -1,0 +1,123 @@
+/// <mls fileReference="_102035_/l2/skillFolder.test.ts" enhancement="_blank"/>
+
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/** Agent folders that do not have skill/README.md yet. The planner writes those later. */
+const NO_SKILL_YET = [
+  'agentChangeSolution', // still without a skill; the planner writes it later
+  'agentExportSolution', // still without a skill; the planner writes it later
+  'agentIntegrationScan', // still without a skill; the planner writes it later
+] as const;
+
+const READ_SKILL_SINGLE = "readAgentText('skill'";
+const READ_SKILL_DOUBLE = 'readAgentText("skill"';
+const SKILL_PATH = '/skill/';
+
+function agentFolderNames(l2Root: string): string[] {
+  const names: string[] = [];
+  for (const entry of readdirSync(l2Root, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name.startsWith('agent')) names.push(entry.name);
+  }
+  names.sort();
+  return names;
+}
+
+function collectSourceFiles(dir: string, out: string[]): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === 'fixtures') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectSourceFiles(full, out);
+      continue;
+    }
+    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts')) continue;
+    out.push(full);
+  }
+}
+
+/**
+ * True when `/skill/` sits in a ', " or ` string.
+ * Text inside ${} and comments does not count. Nested templates are not handled.
+ */
+function stringMentionsSkillPath(source: string): boolean {
+  let i = 0;
+  let quote: "'" | '"' | '`' | '' = '';
+  while (i < source.length) {
+    const ch = source[i];
+    if (quote === '') {
+      if (ch === '/' && source[i + 1] === '/') {
+        const nl = source.indexOf('\n', i);
+        i = nl === -1 ? source.length : nl + 1;
+        continue;
+      }
+      if (ch === '/' && source[i + 1] === '*') {
+        const end = source.indexOf('*/', i + 2);
+        i = end === -1 ? source.length : end + 2;
+        continue;
+      }
+      if (ch === '\'' || ch === '"' || ch === '`') {
+        quote = ch;
+        i += 1;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (quote === '`' && ch === '$' && source[i + 1] === '{') {
+      const close = source.indexOf('}', i + 2);
+      i = close === -1 ? source.length : close + 1;
+      continue;
+    }
+    if (ch === quote) {
+      quote = '';
+      i += 1;
+      continue;
+    }
+    if (source.startsWith(SKILL_PATH, i)) return true;
+    i += 1;
+  }
+  return false;
+}
+
+void test('each agent folder has skill/README.md unless named in NO_SKILL_YET', () => {
+  const names = agentFolderNames(HERE);
+  const exempt = new Set<string>(NO_SKILL_YET);
+  for (const name of names) {
+    const skillReadme = path.join(HERE, name, 'skill', 'README.md');
+    const present = existsSync(skillReadme);
+    if (exempt.has(name)) {
+      assert.equal(
+        present,
+        false,
+        `${name} is listed in NO_SKILL_YET but already has skill/README.md; drop the exception`,
+      );
+    } else {
+      assert.equal(present, true, `${name} is missing skill/README.md`);
+    }
+  }
+});
+
+void test('no production ts file under l2 reads the skill folder', () => {
+  const files: string[] = [];
+  collectSourceFiles(HERE, files);
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    const rel = path.relative(HERE, file);
+    assert.equal(
+      source.includes(READ_SKILL_SINGLE) || source.includes(READ_SKILL_DOUBLE),
+      false,
+      `${rel} calls readAgentText on the skill folder`,
+    );
+    assert.equal(stringMentionsSkillPath(source), false, `${rel} mentions /skill/ in a string`);
+  }
+});
