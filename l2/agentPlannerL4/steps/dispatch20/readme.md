@@ -13,9 +13,9 @@ whose `diff20` already wrote `l4diff.json`.
 
 ## Output
 
-- `l4/<mod>/pool/l2/<stamp>_<thread>_1.json` and `pool/l1/...` — two equal messages except `to`,
-  both tagged `mode: estimate`. This step never writes `mode: implement`.
-- `pipeline.json` pool trace: two `delivered` lines.
+- `l4/<mod>/pool/l2/<stamp>_<thread>_1.json` — one `l4→l2` message tagged `mode: estimate`. `pool/l1`
+  gets no message here (L1 reads `l4diff.json` off disk). This step never writes `mode: implement`.
+- `pipeline.json` pool trace: one `delivered` line (the `l2` message).
 - Step `l2-r1`. Prompt `{ moduleName, thread, file, candidate }`.
 - `dispatch20-done` result: module, thread, artifact count, invoke count.
 

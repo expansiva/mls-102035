@@ -26,7 +26,7 @@ Release: sending the request is a separate `send`, which makes its own task.
 | `context10` | none | Builds the analysis context in code and records its size. Plants `research20`. |
 | `research20` | `reasoning_max`, web search asked | Short working notes (English, no product, brand or company name) on what market systems of this kind have that matters for the request. |
 | `moscow30` | `reasoning_max`, tool `submitImproveSuggestions`, strict | Compares request, market notes and module; returns at most 10 suggestions. |
-| `write40` | none | Writes the two files of the run and plants nothing else. |
+| `write40` | none | Writes the two files of the run and consolidates the run's observations into `improve.defs.ts`; plants nothing else. |
 
 ### Context (context10)
 
@@ -78,7 +78,7 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
 
 ### Files written (write40)
 
-Both go to `l4/<mod>/pipeline/improve/`, the canonical folder, and nothing else is written.
+Both go to `l4/<mod>/pipeline/improve/`, the canonical folder. Besides them, `write40` records the run's observations in `l4/<mod>/improve.defs.ts` through `writeImproveContribution`.
 
 - `<runId>.json`: `schemaVersion`, `runId`, `moduleName`, `direction`, `userLanguage`, `modelCalls`
   (trace lines of the two model steps: provider, model, alias, fallback), `web`
