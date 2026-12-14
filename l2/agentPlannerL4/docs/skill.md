@@ -1,0 +1,54 @@
+# agentPlannerL4: o que o agente é, para quem não leu o código
+
+Conferido contra `mls-102035@3065ce90` (14/12/2026). Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
+
+Regra de manutenção: o commit que muda um passo, uma conferência ou um tipo deste agente muda também este arquivo, ou diz na mensagem "skill sem mudança" e por quê.
+
+## 1. O que recebe e o que escreve
+
+**Recebe:** o nome de um módulo que já existe em `l4/` e está completo (`pipeline.status: complete`). Com `/candidate`, lê a versão em edição (`l4/<módulo>/tobe/plan`) ou uma revisão selada, no lugar do L4 vigente.
+
+**Escreve:**
+
+| arquivo | o que guarda | quem lê depois |
+|---|---|---|
+| `l4/<módulo>/pool/l2/web/l4diff.json` e `pool/l1/web/l4diff.json` | a diferença entre a versão selada e a candidata | planejador do L2 (`mls-102020`) e do L1 (`mls-102021`) |
+| `l4/<módulo>/pool/l4/changeEffort.json` | o esforço da mudança, item a item e por master (com `/candidate`); só é gravado se a conferência aceitar | New Release (a tela e o `/apply`), os planejadores |
+| mensagens em `l4/<módulo>/pool/{l1,l2,l4}/` | a caixa de correio do planejamento, sempre com `mode: estimate` | os planejadores do L2 e do L1, e o próprio agente (`pool/l4`) |
+| `l4/<módulo>/pipeline/pipeline.json` | o que foi apagado do pool, a rodada, o rastro das mensagens | diagnóstico e o New Release |
+| `l5/config.json` | acrescenta `102020` e `102021` às dependências, se faltam | o projeto |
+
+Os arquivos `pool/l2/web/menu.json`, `backend.json` e `pool/l1/web/needs.json` **não são dele**: quem escreve é o planejador do L2.
+
+## 2. Os conceitos
+
+**Pool.** A pasta `l4/<módulo>/pool/`, com a caixa de correio entre as camadas e os arquivos de planejamento. É derivada do L4: cada rodada nova apaga e planeja de novo. *Não é* fonte de verdade e *não é* onde o módulo é implementado; nada em `l1/` ou `l2/` nasce durante o planejamento. Tipos em `solution/pool.ts`.
+
+**Esforço (`estimate`).** O quanto custa a mudança. Com `/candidate`, cada item do `l4diff` é respondido por cada *master* do projeto (declarados em `l5/project.json`; cada master tem uma função de descrever o esforço) e a união vira `changeEffort.json`; só abre a conversa com os planejadores do L2 e do L1 quando a resposta pede contrato ou mexe em definições do L2. Sem `/candidate`, o esforço vem só da conversa entre os planejadores, em resposta à mensagem. Todo o laço deste agente só escreve e lê `mode: estimate`. `mode: implement` é escrito em outro lugar, pelo aceite do New Release.
+
+**`l4diff`.** A comparação, por código, entre a versão selada do módulo e a candidata. É o que diz ao L2 e ao L1 o que mudou.
+
+**Candidata, revisão, vigente.** Vigente é `l4/<módulo>/` como está. Candidata é a versão em edição em `tobe/plan`. Revisão selada é uma cópia imutável em `pipeline/changes/<mudança>/revisions/<revisão>/l4`.
+
+**Rodada.** Uma volta L2 → L1 → L2. Segunda e terceira só se chegar mensagem nova com rodada maior. Terceira rodada com a caixa ainda cheia é `disputed`.
+
+## 3. Os passos
+
+| passo | o que faz | código ou modelo |
+|---|---|---|
+| `entry10` | lê o comando, recusa o que não pode, **apaga o pool do módulo**, ajusta `l5/config.json` | código |
+| `diff20` | escreve os dois `l4diff.json` | código |
+| `dispatch20` | lista os artefatos e escreve a mensagem `l4→l2` (nenhuma para o L1: ele lê o `l4diff.json` do disco); com `/candidate`, antes disso calcula o esforço dos masters e grava `changeEffort.json` | código; modelo só quando um master pede |
+| `loop30` | chama os planejadores do L2 e do L1 como passos da mesma tarefa, em rodadas, e esvazia `pool/l4` | código |
+
+O agente não chama modelo por conta própria. A única chamada é a do esforço de manutenção, no `dispatch20`, quando um master pede o modelo (tool `submitEffort`). Os planejadores que ele chama é que usam modelo.
+
+**Comandos de fechamento, sem a tela do New Release:** `/adopt` torna ativa a revisão que a revisão automática marcou; `/apply` aplica a revisão ao L4 vigente (o botão "Aplicar"); `/implemented` lista os comandos de L2 e L1 que ficaram pendentes, e com `/confirm` fecha a mudança. Nenhum dos três planeja, apaga o pool ou roda agente do L2 ou do L1.
+
+## 4. O que o agente não faz, e de quem é
+
+- Não lê a ontologia para opinar e não confere o conteúdo do L4.
+- Não escreve menu, necessidades nem contrato: é do planejador do L2 (`mls-102020`).
+- Não gera L2 nem L1: os materializadores são outros agentes, chamados por quem opera.
+- Não cria módulo (`agentNewSolution5`) nem edita o L4 (`agentNewReleasePrompt`).
+- Uma rodada nova invalida o aceite anterior: mensagem `implement` não consumida é apagada junto com o pool.
