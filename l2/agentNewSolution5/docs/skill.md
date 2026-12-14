@@ -1,0 +1,83 @@
+# agentNewSolution5 (NS5): o que o agente é, para quem não leu o código
+
+Conferido contra `mls-102035@3065ce90` (14/12/2026). Este arquivo é documentação para pessoas e para agentes de outras filas. **Nenhum código o lê.** O que o modelo lê fica em `skills/` e em `steps/<passo>/prompt.md`.
+
+Regra de manutenção: o commit que muda um passo, um prompt, uma conferência ou um tipo deste agente muda também este arquivo, ou diz na mensagem "skill sem mudança" e por quê.
+
+## 1. O que recebe e o que escreve
+
+**Recebe:** o pedido em texto do dono do módulo (`sourcePrompt`) e, opcional, o nome do módulo. Lê também os catálogos da plataforma em `mls-102034/l4/ontology/` e, quando existem, os atores e os módulos irmãos da organização.
+
+**Escreve o L4 do módulo**, em `l4/<módulo>/`:
+
+| arquivo | o que guarda | quem lê depois |
+|---|---|---|
+| `module.defs.ts` | nome, idioma, o pedido original, os atores | todos os passos seguintes; o Improve; o New Release |
+| `journeys/<id>.defs.ts` + `journeys/index.defs.ts` | as jornadas: o que cada ator faz | planejador do L2 (menu e necessidades), New Release, Improve |
+| `ontology/<Entidade>.defs.ts` + `ontology/index.defs.ts` (a lista de entidades e de ligações) | entidades, campos, relacionamentos, capacidades, estados | planejador do L2, agentes do L1 (backend), New Release |
+| `rules.defs.ts` | as regras, um nome e uma frase cada | L1 (implementa a regra), New Release |
+| `workflows.defs.ts` | processos que andam sozinhos ou por tempo | L1, New Release |
+| `access.defs.ts` | quem pode o quê e o que vê | L2 e L1 (autorização), New Release |
+| `integration.defs.ts` | o que entra e sai do módulo, sistemas de fora | L1, New Release |
+| `l4/<outro módulo>/tobe/integration/<este>--<evento>.defs.ts` | pedido a um módulo irmão que ainda não publica um evento que este módulo espera (conferência I11) | o NS5 daquele módulo, o New Release |
+| `pipeline/*.json` | rascunho de cada passo, estado e recibo da rodada | só diagnóstico; não é fonte |
+
+Não escreve o `pool/` (é do `agentPlannerL4`), nem L2, nem L1.
+
+## 2. Os conceitos
+
+Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem lê por modelo.
+
+**Jornada.** O que uma pessoa faz para chegar a um resultado: um ator, um objetivo, passos. *Não é* tela nem lista de cadastros. Escreve: `journeys20` (modelo), só com o pedido e os atores, antes de existir ontologia. Lê por código: o planejador do L2 (as gravações de cada página saem dos passos `act`), o `judge35`, o `finalize80`. Lê por modelo: os passos seguintes do NS5 e o Improve.
+
+**Passo de jornada.** Tem um tipo: `locate`, `inspect`, `act`, `decide`, `handoff`, `explain`. Só `act` grava, e diz o efeito: `create`, `update` ou `transition`. `explain` só explica, não lê nem grava. *Não é* uma operação do backend.
+
+**Entidade.** Uma coisa do negócio que o módulo guarda. Três formas: `role`, um papel sobre um cadastro mestre da plataforma (pessoa, veículo, produto), que guarda só o ramo `details.<módulo>`; `entity`, uma tabela do próprio módulo (`core`, `event` ou `supporting`); e `external`, um registro que mora fora do módulo, identificado por um id do catálogo de conexões, sem tabela local. Escreve: `ontology30`.
+
+**Capacidade.** A função de acesso aos dados de uma entidade. O identificador vem de um catálogo fechado da plataforma: `mdm.defs.ts` (cadastro mestre), `tdm.defs.ts` (tabela do módulo, 18 ids como `read.byId`, `locate.byColumn`, `listByForeignKey`, `create`, `update`) e `ddm.defs.ts` (o que é recalculado). O catálogo diz o que cada id promete e se a plataforma já entrega. O NS5 escolhe os ids e escreve uma frase por entidade; a conferência recusa id fora do catálogo (`NS5_ONTOLOGY_CAPABILITY_UNKNOWN`). O módulo pode ter capacidade própria, com o nome do módulo na frente. ***Não é* a lista do que a pessoa faz** (isso são as jornadas) e *não diz* quem pode usar (isso são os acessos). O código das camadas seguintes lê o id; a frase é para leitura.
+
+**`writer`.** Quem grava a entidade: `journey` (um ato de jornada), `crud` (cadastro mantido por formulário, sem jornada) ou `inbound` (chega de fora). Também conta o filho gravado junto com o pai e o cadastro mestre anexado por um ato de criar. É o que a conferência I10 usa para garantir que toda entidade tem quem a grave.
+
+**Campo `derived` e `filledBy`.** `derived: true` é valor calculado ao ler, nunca guardado; a descrição diz a conta. `filledBy: system` é valor que o sistema preenche e a pessoa não envia. *Não é* garantia de que os dados da conta existem: nada confere isso.
+
+**Coluna e `details`.** Numa tabela do módulo, um campo só é coluna (`indexed: true`) quando algo filtra, ordena ou busca por ele. O resto vai em `details`. As colunas indexadas são o que `locate.byColumn` pode filtrar.
+
+**Relacionamento.** A ligação entre duas entidades, com a chave (`via`) e se é obrigatório. É o que dá a chave de `listByForeignKey` e a ordem de dependência entre cadastros.
+
+**Estados e transição.** Só existem quando há um `act` com efeito `transition` ou um `decide`. A transição diz de onde, para onde e quem (`by`). Uma condição que decorre dos dados não é estado: é campo `derived`.
+
+**Regra.** Um nome e uma frase. *Não é* estrutura: nada lê a frase por código. A entidade reserva o nome da regra; o `rules40` escreve a frase depois.
+
+**Acesso (grant).** Um ator, as entidades, o alcance dos dados (toda a organização, só os próprios, sob medida) e o que é mostrado. É a única fonte de "quem pode".
+
+**Processo (workflow).** Algo que anda por gatilho de tempo ou de evento, com etapas humanas, mecânicas, de modelo ou de espera. *Não é* cópia dos passos da jornada nem a máquina de estados da entidade.
+
+**Integração.** O que entra e sai: evento para módulo irmão, chegada, sistema de fora (`externalSystems`, com as configurações que o admin informa e quais são segredo) e conexões do catálogo da plataforma.
+
+## 3. Os passos
+
+Ordem: `module10 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → finalize80` (`docs/flow.json` é o contrato).
+
+| passo | o que decide | código ou modelo |
+|---|---|---|
+| `module10` | nome, idioma e atores | modelo, uma chamada |
+| `journeys20` | as jornadas, só com o pedido e os atores | modelo, uma chamada |
+| `workflows50` | os processos; só roda se houver sinal de tempo ou evento | modelo, quando roda |
+| `ontology30` | primeiro um plano (lista de entidades, uma frase de cada, relacionamentos), depois uma chamada por entidade, que recebe a frase do plano já fechada | modelo; fechamento por código |
+| `judge35` | se falta jornada para uma transição que a ontologia deu a uma pessoa; manda consertar (uma rodada de ontologia e até duas de jornadas); nunca reprova a rodada | a lista de candidatos por código; o veredito por modelo, só se a lista não for vazia |
+| `rules40` | a frase de cada regra; recebe o pedido, as jornadas e a ontologia inteira | modelo |
+| `access60` | os acessos por ator | modelo |
+| `integration70` | integrações; só roda se houver sinal | modelo, quando roda |
+| `finalize80` | conferências de integridade (I1 a I7, I9 a I12 e I14; I8 e I13 não existem mais), registro da organização, `l5`, fim da rodada | código, sem modelo; erro de conferência reprova a rodada, aviso não |
+
+Cada passo com modelo tem uma conferência por código depois da resposta; reprovada, o passo pede reparo ao modelo.
+
+## 4. O que o agente não faz, e de quem é
+
+- Não confere se a capacidade de alterar ou apagar tem jornada que a use, nem se um campo que "fica vazio até…" tem quem o preencha. Só transição declarada é conferida (`judge35`).
+- Não confere se a frase de uma regra cita dados que existem.
+- Não pergunta nada ao dono do módulo durante a geração.
+- Não dá o mesmo resultado em duas rodadas do mesmo pedido: o que o pedido escreve com verbo se repete; o resto varia (medido em 14/12/2026).
+- Não muda módulo pronto: isso é do New Release (`agentNewReleasePrompt`). Regerar um módulo existente só com `/rebuild all`, que apaga o módulo.
+- Não escreve o `pool/` de planejamento (`agentPlannerL4`), nem páginas e contratos (planejador e materializador do L2, `mls-102020`), nem backend (`mls-102021`).
+- Não roda fora do navegador do Studio; o envio por linha de comando simula o navegador.
