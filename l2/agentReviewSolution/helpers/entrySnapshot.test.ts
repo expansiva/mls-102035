@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { L4_REVISION_SCHEMA, type L4CandidateManifest, type L4ChangeRecord, type L4ReleaseManifest } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import {
+  assertTemporaryInventory,
   freezeReviewEntry,
   readReviewInventories,
   type ReviewEntrySnapshot,
@@ -144,6 +145,27 @@ test('p4_81 s3 inventory reads an added journey from the candidate only', async 
   });
   assert.equal(result.base['journeys/newJourney.defs.ts'], undefined);
   assert.equal((result.candidate['journeys/newJourney.defs.ts'] as { journeyId: string }).journeyId, 'newJourney');
+});
+
+test('temporary inventory ignores improve.defs.ts at tobe/plan root', () => {
+  assert.doesNotThrow(() => assertTemporaryInventory(
+    ['module.defs.ts', 'improve.defs.ts'],
+    { 'module.defs.ts': 'sha256:edited' },
+  ));
+});
+
+test('temporary inventory rejects unknown root defs', () => {
+  assert.throws(
+    () => assertTemporaryInventory(['zzOutro.defs.ts'], { 'module.defs.ts': 'sha256:edited' }),
+    /Unsupported tobe artifact path: zzOutro\.defs\.ts/,
+  );
+});
+
+test('temporary inventory rejects a valid path missing from the revision', () => {
+  assert.throws(
+    () => assertTemporaryInventory(['rules.defs.ts'], { 'module.defs.ts': 'sha256:edited' }),
+    /Unexpected temporary L4 artifact: rules\.defs\.ts/,
+  );
 });
 
 function defsSource(value: unknown): string {

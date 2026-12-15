@@ -1,12 +1,12 @@
 # agentReviewSolution: o que o agente é, para quem não leu o código
 
-Conferido contra `mls-102035@3065ce90` (14/12/2026), a partir de `docs/flow.json`, dos `readme.md` dos passos, de `agentReviewSolution.ts`, de `helpers/reviewByModule.ts` e de `steps/review20/` (código e prompt). Os passos `reconcile30`, `validate40`, `correction45` e `finalize50` foram conferidos pelo `flow.json` e pelos `readme.md`, não linha a linha. Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
+Conferido contra `mls-102035@d032f08a` (15/12/2026), a partir de `docs/flow.json`, dos `readme.md` dos passos, de `agentReviewSolution.ts`, de `helpers/reviewByModule.ts` e de `steps/review20/` (código e prompt). Os passos `reconcile30`, `validate40`, `correction45` e `finalize50` foram conferidos pelo `flow.json` e pelos `readme.md`, não linha a linha. Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
 
 Regra de manutenção: o commit que muda um passo, um prompt, uma conferência ou um tipo deste agente muda também este arquivo, ou diz na mensagem "skill sem mudança" e por quê.
 
 ## 1. O que recebe e o que escreve
 
-**Recebe:** o módulo, o caminho da versão de base selada (`l4/<módulo>/pipeline/releases/<base>/l4`), o caminho da versão em edição (`l4/<módulo>/tobe/plan`) e o pedido que originou a mudança. Pela tela, recebe também a revisão esperada. Há uma forma curta, `@@agentReviewSolution <módulo>`: o agente acha sozinho a mudança ativa e a revisão selada ativa, usa o pedido gravado nela e recusa (`review.no_active_change`, `review.no_sealed_revision`, `review.no_request_text`) se faltar algum.
+**Recebe:** o módulo, o caminho da versão de base selada (`l4/<módulo>/pipeline/releases/<base>/l4`), o caminho da versão em edição (`l4/<módulo>/tobe/plan`) e o pedido que originou a mudança. Pela tela, recebe também a revisão esperada. Há uma forma curta, `@@agentReviewSolution <módulo>`: o agente acha sozinho a mudança ativa e a revisão selada ativa, usa o pedido gravado nela e recusa (`review.no_active_change`, `review.no_sealed_revision`, `review.no_request_text`) se faltar algum. Na entrada, o inventário de `tobe/plan` ignora `catalog.defs.ts` e `improve.defs.ts`: não são artefatos de negócio.
 
 **Escreve:** uma **revisão de saída** em `l4/<módulo>/pipeline/changes/<mudança>/revisions/<review-…>/l4`, e devolve o caminho dela. Antes do último passo, os rascunhos ficam só no estado privado da tarefa.
 
