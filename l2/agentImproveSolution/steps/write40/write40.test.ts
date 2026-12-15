@@ -435,7 +435,14 @@ void test('dismissed, implemented, other revision and unmeasured reports stay ou
   const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor([])]), parent(), write40Step(), 6);
   const runId = deriveImproveRunId(TASK_PK, '');
   assert.equal(storedText(files, requestInfo(runId)), '');
-  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 0);
+  const anchor = JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result);
+  assert.equal(anchor.musts, 0);
+  assert.equal(anchor.staleBase.count, 1);
+  assert.deepEqual(anchor.staleBase.bases, ['other-rev']);
+  assert.match(String(lastStatus(intents).traceMsg), new RegExp(
+    `1 eligible suggestion left out: recorded on other-rev, current is ${baseRevision}\\.`,
+    'u',
+  ));
 });
 
 void test('two eligible suggestions become two lines in file order; a line break becomes a space', async () => {

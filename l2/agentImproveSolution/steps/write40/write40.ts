@@ -73,20 +73,27 @@ async function writeRequestFromArtifact(
   moduleName: string,
   request: Ns5FileInfo,
   currentBaseRevision: string,
-): Promise<number> {
+): Promise<{ musts: number; staleBase: { count: number; bases: string[] } }> {
+  const none = { count: 0, bases: [] as string[] };
   if (fileExists(request)) {
     const existing = await readSourceText(request);
     if (existing !== '') {
-      return existing.split('\n').filter(line => line.startsWith('- ')).length;
+      return { musts: existing.split('\n').filter(line => line.startsWith('- ')).length, staleBase: none };
     }
   }
   const artifact = await readImproveStore(project, moduleName);
   const suggestions = new Map(artifact.suggestions.map(item => [item.id, item]));
   const lines: string[] = [];
+  const bases: string[] = [];
+  let leftOut = 0;
   for (const id of improveAutomaticEligibleIds(artifact)) {
     const suggestion = suggestions.get(id);
     if (!suggestion) throw new Error(`write40 eligible suggestion ${id} is not in the artifact.`);
-    if (suggestion.baseRevision !== currentBaseRevision) continue;
+    if (suggestion.baseRevision !== currentBaseRevision) {
+      leftOut += 1;
+      if (!bases.includes(suggestion.baseRevision)) bases.push(suggestion.baseRevision);
+      continue;
+    }
     const change = normalizeProposedChange(suggestion.proposedChange);
     if (!change) throw new Error(`write40 suggestion ${id} has an empty proposed change.`);
     lines.push(`- ${change}`);
@@ -94,7 +101,7 @@ async function writeRequestFromArtifact(
   const text = lines.length ? `${lines.join('\n')}\n` : '';
   await writeSourceText(request, text);
   if (await readSourceText(request) !== text) throw new Error('write40 request write could not be verified.');
-  return lines.length;
+  return { musts: lines.length, staleBase: { count: leftOut, bases } };
 }
 
 /** Save the run receipt, then merge its unmeasured observations through the common store. */
@@ -200,10 +207,13 @@ export async function beforeImproveWriteStep(
       }));
     }
     let musts = 0;
+    let staleBase = { count: 0, bases: [] as string[] };
     if (saved.consolidation) {
-      musts = await withModuleWriter(project, moduleName, () => writeRequestFromArtifact(
+      const written = await withModuleWriter(project, moduleName, () => writeRequestFromArtifact(
         project, moduleName, files.request, saved.consolidation!.baseRevision,
       ));
+      musts = written.musts;
+      staleBase = written.staleBase;
     }
     const suggestions = saved.raw.suggestions.length;
     const jsonPath = displayPath(files.json);
@@ -216,13 +226,17 @@ export async function beforeImproveWriteStep(
         type: 'add-step', ...base, step: doneAnchorStep('write40-done', 'Suggestions written', {
           moduleName: invocation.moduleName, runId, files: { json: jsonPath, request: requestPath },
           suggestions, musts,
+          ...(staleBase.count > 0 ? { staleBase } : {}),
           ...(analysisInputs ? { analysisInputs } : {}),
           ...(savedIdentity ? { completedStep: 'write40' as const, runIdentity: savedIdentity } : {}),
         }),
       },
       {
         type: 'update-status', ...base, stepId: step.stepId, hookSequential, status: 'completed', cleaner: 'input_output',
-        traceMsg: `write40: ${suggestions} suggestions, ${musts} must; receipts ${jsonPath} and ${requestPath}.`,
+        traceMsg: `write40: ${suggestions} suggestions, ${musts} must; receipts ${jsonPath} and ${requestPath}.`
+          + (staleBase.count > 0
+            ? ` ${staleBase.count} eligible suggestion${staleBase.count === 1 ? '' : 's'} left out: recorded on ${staleBase.bases.join(', ')}, current is ${saved.consolidation!.baseRevision}.`
+            : ''),
       },
     ];
   } catch (error) {

@@ -28,7 +28,7 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 
 **Observação.** O que a análise do próprio agente escreve: relatos `unclassified` + `notMeasured`, um por item da lista do modelo. Ficam anotados, **não viram sugestão e não entram no pedido**. Cada rodada cria observações novas (a identidade leva o número da rodada).
 
-**Elegível automático.** Sugestão `must`, não descartada nem implementada, com todos os relatos `moduleGap` + `verified`. Só estas viram linha no pedido. Na prática, o pedido só tem linha quando **outro produtor** mediu uma falta; a lista do modelo sozinha não põe nada.
+**Elegível automático.** Sugestão `must`, não descartada nem implementada, com todos os relatos `moduleGap` + `verified`. Só as elegíveis da base vigente viram linha no pedido. A rodada conta e diz as que ficaram de fora por base velha. Na prática, o pedido só tem linha quando **outro produtor** mediu uma falta; a lista do modelo sozinha não põe nada.
 
 **Histórico.** As decisões sobre cada sugestão (escolhida, descartada, reaberta, calculada, implementada), com quem e quando. Descartar só existe pela tela do New Release, com a pessoa logada como autora. Uma análise nova não reabre o que foi descartado.
 
