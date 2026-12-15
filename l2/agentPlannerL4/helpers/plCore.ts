@@ -455,7 +455,7 @@ export function listPlArtifacts(moduleName: string): string[] {
     const top = topSegmentAfterModule(folder, root);
     if ((PL_EXCLUDED_TOP as readonly string[]).includes(top)) return;
     const rel = artifactRelPath(file, root);
-    if (rel && rel !== 'catalog.defs.ts') found.set(rel, true);
+    if (rel && rel !== 'catalog.defs.ts' && rel !== 'improve.defs.ts') found.set(rel, true);
   };
 
   for (const file of Object.values(files)) {

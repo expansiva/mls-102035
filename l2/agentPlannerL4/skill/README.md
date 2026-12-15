@@ -1,6 +1,6 @@
 # agentPlannerL4: o que o agente é, para quem não leu o código
 
-Conferido contra `mls-102035@3065ce90` (14/12/2026). Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
+Conferido contra `mls-102035@d032f08a` (15/12/2026). Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
 
 Regra de manutenção: o commit que muda um passo, uma conferência ou um tipo deste agente muda também este arquivo, ou diz na mensagem "skill sem mudança" e por quê.
 
@@ -26,7 +26,7 @@ Os arquivos `pool/l2/web/menu.json`, `backend.json` e `pool/l1/web/needs.json` *
 
 **Esforço (`estimate`).** O quanto custa a mudança. Com `/candidate`, cada item do `l4diff` é respondido por cada *master* do projeto (declarados em `l5/project.json`; cada master tem uma função de descrever o esforço) e a união vira `changeEffort.json`; só abre a conversa com os planejadores do L2 e do L1 quando a resposta pede contrato ou mexe em definições do L2. Sem `/candidate`, o esforço vem só da conversa entre os planejadores, em resposta à mensagem. Todo o laço deste agente só escreve e lê `mode: estimate`. `mode: implement` é escrito em outro lugar, pelo aceite do New Release.
 
-**`l4diff`.** A comparação, por código, entre a versão selada do módulo e a candidata. É o que diz ao L2 e ao L1 o que mudou.
+**`l4diff`.** A comparação, por código, entre a versão selada do módulo e a candidata. É o que diz ao L2 e ao L1 o que mudou. A lista de artefatos (`listPlArtifacts`) e o diff do manifesto ignoram `catalog.defs.ts` e `improve.defs.ts`: não são artefatos de negócio.
 
 **Candidata, revisão, vigente.** Vigente é `l4/<módulo>/` como está. Candidata é a versão em edição em `tobe/plan`. Revisão selada é uma cópia imutável em `pipeline/changes/<mudança>/revisions/<revisão>/l4`.
 

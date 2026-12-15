@@ -570,6 +570,27 @@ void test('p4_242: an unchanged sealed revision adds no module.defs.ts item', as
   }
 });
 
+void test('a changed Improve card generates no implementation item', async () => {
+  const files = loadFixtureFiles();
+  files.set('improve.defs.ts', 'export const definition = {"title": "Old improve"};');
+  const { host, sealed, root } = await sealFromCanonical(files, current => {
+    seedTree(current, `${MODULE}/tobe/plan`, new Map([
+      ['improve.defs.ts', 'export const definition = {"title": "New improve"};'],
+    ]));
+  });
+  const manifest = host.files[keyOf({
+    project: PROJECT, level: 4, folder: `${MODULE}/pipeline/changes/${sealed.changeId}/revisions/${sealed.revisionId}`,
+    shortName: 'manifest', extension: '.json',
+  })]!;
+  manifest.content = JSON.stringify({ ...JSON.parse(manifest.content), changedPaths: ['improve.defs.ts'] });
+  try {
+    setModuleRoot(MODULE, root);
+    assert.equal((await runPlDiff(MODULE)).items.some(item => item.changeId === 'artifact:improve.defs.ts'), false);
+  } finally {
+    setModuleRoot(MODULE, null);
+  }
+});
+
 void test('a changed catalog card generates no implementation item', async () => {
   const files = loadFixtureFiles();
   files.set('catalog.defs.ts', 'export const definition = {"title": "Old title"};');

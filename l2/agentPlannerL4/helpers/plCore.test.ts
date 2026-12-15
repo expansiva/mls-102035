@@ -276,6 +276,14 @@ void test('listPlArtifacts excludes pipeline/, tobe/, pool/ and the catalog card
   ]);
 });
 
+void test('listPlArtifacts excludes the Improve card', () => {
+  const host = installHost();
+  seed(host, { level: 4, folder: 'mensalidadesAcademia', shortName: 'module', extension: '.defs.ts' }, '');
+  seed(host, { level: 4, folder: 'mensalidadesAcademia', shortName: 'improve', extension: '.defs.ts' }, '');
+  seed(host, { level: 4, folder: 'mensalidadesAcademia', shortName: 'catalog', extension: '.defs.ts' }, '');
+  assert.deepEqual(listPlArtifacts('mensalidadesAcademia'), ['module.defs.ts']);
+});
+
 void test('listPlArtifacts under /candidate lists the override root and leaves canonical files out', () => {
   const host = installHost();
   seed(host, { level: 4, folder: 'mensalidadesAcademia', shortName: 'module', extension: '.defs.ts' }, 'canonical');
