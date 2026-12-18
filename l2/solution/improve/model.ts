@@ -4,6 +4,7 @@ import {
   IMPROVE_CLASSIFICATIONS,
   IMPROVE_DECISION_ORIGINS,
   IMPROVE_HISTORY_ACTIONS,
+  IMPROVE_BASES,
   IMPROVE_PRIORITIES,
   IMPROVE_SCHEMA_VERSION,
   IMPROVE_SUGGESTION_STATUSES,
@@ -78,7 +79,11 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? value as T : fallback;
+  return optionalOneOf(value, allowed) ?? fallback;
+}
+
+function optionalOneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? value as T : undefined;
 }
 
 function stringList(value: unknown): string[] {
@@ -156,7 +161,7 @@ function readSuggestion(value: unknown, reasons: string[], index: number): Impro
     reasons.push(`suggestions[${index}]: missing id`);
     return undefined;
   }
-  return {
+  const suggestion: ImproveSuggestion = {
     id: record.id,
     reportIds: stringList(record.reportIds),
     priority: oneOf(record.priority, IMPROVE_PRIORITIES, 'could'),
@@ -166,6 +171,9 @@ function readSuggestion(value: unknown, reasons: string[], index: number): Impro
     status: oneOf(record.status, IMPROVE_SUGGESTION_STATUSES, 'proposed'),
     baseRevision: typeof record.baseRevision === 'string' ? record.baseRevision : '',
   };
+  const basis = optionalOneOf(record.basis, IMPROVE_BASES);
+  if (basis) suggestion.basis = basis;
+  return suggestion;
 }
 
 function readHistory(value: unknown, reasons: string[], index: number): ImproveHistoryEntry | undefined {
@@ -410,7 +418,7 @@ function upsertIdea(artifact: ImproveArtifact, contribution: ImproveContribution
   const previous = ideaSeenAt.get(id);
   const replace = previous === undefined || contribution.seenAt >= previous;
   if (replace) ideaSeenAt.set(id, contribution.seenAt);
-  upsertSuggestion(artifact, {
+  const suggestion: ImproveSuggestion = {
     id,
     reportIds: [],
     priority: oneOf(contribution.priority, IMPROVE_PRIORITIES, 'could'),
@@ -419,7 +427,10 @@ function upsertIdea(artifact: ImproveArtifact, contribution: ImproveContribution
     proposedChange: contribution.proposedChange ?? '',
     status: 'proposed',
     baseRevision: contribution.baseRevision,
-  }, replace);
+  };
+  const basis = optionalOneOf(contribution.basis, IMPROVE_BASES);
+  if (basis) suggestion.basis = basis;
+  upsertSuggestion(artifact, suggestion, replace);
 }
 
 function upsertSuggestion(artifact: ImproveArtifact, incoming: ImproveSuggestion, replaceProse: boolean): void {
@@ -430,11 +441,15 @@ function upsertSuggestion(artifact: ImproveArtifact, incoming: ImproveSuggestion
   }
   const current = artifact.suggestions[index];
   if (!replaceProse) return;
-  artifact.suggestions[index] = {
+  const next: ImproveSuggestion = {
     ...incoming,
     reportIds: unionRefs(current.reportIds, incoming.reportIds),
     status: current.status,
   };
+  const basis = incoming.basis ?? current.basis;
+  if (basis) next.basis = basis;
+  else delete next.basis;
+  artifact.suggestions[index] = next;
 }
 
 function byTime(left: ImproveHistoryEntry, right: ImproveHistoryEntry): number {

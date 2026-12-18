@@ -52,31 +52,39 @@ export function buildMustRequest(suggestions: readonly ImproveSuggestion[]): str
 }
 
 /**
- * One observation per suggestion, in list order. The proposal and the receipt evidence the observation.
- * They are not proof of a gap: no priority check, no quote check, no ideaKey, no selection, no write.
+ * Stable theme id until the tool asks for `key` (s3). Same title, same key; the idea path then keeps one suggestion.
+ */
+function ideaKeyFromTitle(title: string): string {
+  const words = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/g);
+  if (!words?.length) return 'item';
+  return words.map((word, index) => index === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1)).join('');
+}
+
+/**
+ * One idea per suggestion, in list order. Priority, basis and the receipt go with the idea.
+ * This is not a measured report: no requirement, no target, no cause, no unclassified occurrence.
  * The same record and inputs always return the same list.
  */
 export function improveRunObservations(
   record: ImproveRunRecord,
   input: { baseRevision: string; receiptRef: string; seenAt: string },
 ): ImproveContribution[] {
-  return record.suggestions.map((item, index) => {
-    const n = index + 1;
+  return record.suggestions.map(item => {
+    const ideaKey = ideaKeyFromTitle(item.title);
     return {
       moduleName: record.moduleName,
       baseRevision: input.baseRevision,
       seenAt: input.seenAt,
-      requirement: 'improve-analysis',
-      target: record.runId,
-      cause: `observation-${n}`,
+      ideaKey,
       title: item.title,
       motivation: item.value.gain,
-      classification: 'unclassified',
-      verificationStatus: 'notMeasured',
+      priority: item.priority,
+      basis: item.basis,
+      proposedChange: item.change,
       source: {
         producer: 'moscow30',
         layer: 'L4',
-        code: `${record.runId}/${n}`,
+        code: ideaKey,
         authorId: 'agentImproveSolution',
         evidenceRefs: [input.receiptRef],
         proposedChange: item.change,

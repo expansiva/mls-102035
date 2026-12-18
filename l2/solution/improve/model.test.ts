@@ -15,7 +15,7 @@ import {
   readImproveArtifact,
   readImproveRevisionDecisions,
 } from '/_102035_/l2/solution/improve/model.js';
-import type { ImproveContribution, ImproveHistoryEntry, ImproveSource } from '/_102035_/l2/solution/improve/types.js';
+import { IMPROVE_SCHEMA_VERSION, type ImproveContribution, type ImproveHistoryEntry, type ImproveSource } from '/_102035_/l2/solution/improve/types.js';
 
 const MODULE = 'orders';
 const REQUIREMENT = 'req.ship.window';
@@ -210,6 +210,63 @@ test('a market idea with no report keeps its id when the wording changes', () =>
   assert.equal(second.suggestions[0].id, id);
   assert.equal(second.reports.length, 0);
   assert.deepEqual(improveAutomaticEligibleIds(second), []);
+});
+
+test('an idea keeps basis and priority, the same key stays one suggestion, and dismissed stays dismissed', () => {
+  const idea = (seenAt: string, title: string): ImproveContribution => ({
+    moduleName: MODULE,
+    ideaKey: 'keepWindow',
+    seenAt,
+    baseRevision: 'B0',
+    title,
+    motivation: 'Asked.',
+    priority: 'should',
+    basis: 'request',
+    proposedChange: 'Keep the window field.',
+  });
+  const first = mergeImproveContributions(undefined, [idea('2026-12-10T12:00:00.000Z', 'Keep the window')]).artifact;
+  assert.equal(first.reports.length, 0);
+  assert.equal(first.suggestions.length, 1);
+  assert.equal(first.suggestions[0].priority, 'should');
+  assert.equal(first.suggestions[0].basis, 'request');
+  const again = mergeImproveContributions(first, [idea('2026-12-11T12:00:00.000Z', 'Keep the window, rewritten')]).artifact;
+  assert.equal(again.suggestions.length, 1);
+  assert.equal(again.suggestions[0].id, first.suggestions[0].id);
+  assert.equal(again.suggestions[0].basis, 'request');
+  assert.equal(again.reports.length, 0);
+  const dismissed = applyImproveDecision(again, decision({
+    id: 'h-dismiss-idea',
+    suggestionId: again.suggestions[0].id,
+    action: 'dismissed',
+    occurredAt: '2026-12-11T13:00:00.000Z',
+  }));
+  const third = mergeImproveContributions(dismissed.artifact, [idea('2026-12-12T12:00:00.000Z', 'Keep the window, once more')]).artifact;
+  assert.equal(third.suggestions.length, 1);
+  assert.equal(third.suggestions[0].status, 'dismissed');
+  assert.equal(third.suggestions[0].basis, 'request');
+});
+
+test('a suggestion written before basis still reads', () => {
+  const read = readImproveArtifact({
+    schemaVersion: IMPROVE_SCHEMA_VERSION,
+    moduleName: MODULE,
+    reports: [],
+    suggestions: [{
+      id: improveIdeaSuggestionId(MODULE, 'keepWindow'),
+      reportIds: [],
+      priority: 'could',
+      title: 'Keep the window',
+      motivation: 'Asked.',
+      proposedChange: 'Keep the window field.',
+      status: 'proposed',
+      baseRevision: 'B0',
+    }],
+    history: [],
+  }, MODULE);
+  assert.equal(read.reasons.length, 0);
+  assert.equal(read.artifact.suggestions.length, 1);
+  assert.equal(read.artifact.suggestions[0].basis, undefined);
+  assert.equal(read.artifact.suggestions[0].priority, 'could');
 });
 
 test('absence is an empty artifact and private payload fields are not stored', () => {

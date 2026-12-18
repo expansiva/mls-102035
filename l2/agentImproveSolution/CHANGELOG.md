@@ -1,5 +1,10 @@
 # agentImproveSolution
 
+## 2026-12-18 (l4_p4_371 s2)
+
+- `write40/record.ts`: each item of the analysis is recorded as a suggestion through `upsertIdea`, with `priority`, `basis`, `proposedChange` and the receipt; no `unclassified` report is created any more. `ideaKey` is derived from the title until the tool asks for `key`.
+- `solution/improve`: `ImproveSuggestion` and `ImproveContribution` carry an optional `basis` (`request`, `essential`, `idea`); an older file without it is still read.
+
 ## 2026-12-13 (l4_p4_359 s1)
 
 - `write40` writes `<runId>.request.txt` from `improve.defs.ts` after consolidation: eligible Musts of

@@ -26,13 +26,13 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 
 **Sugestão.** Uma proposta de mudança no L4, com prioridade `must`, `should`, `could` ou `wont`. Só nasce de um relato `moduleGap` + `verified`, ou de uma ideia sem relato. *Não é* decisão: a decisão fica no histórico.
 
-**Observação.** O que a análise do próprio agente escreve: relatos `unclassified` + `notMeasured`, um por item da lista do modelo. Ficam anotados, **não viram sugestão e não entram no pedido**. Cada rodada cria observações novas (a identidade leva o número da rodada).
+**Item da análise.** O que a análise do próprio agente escreve: uma sugestão por item da lista do modelo, com `priority`, `basis` (`request`, `essential` ou `idea`), a mudança proposta e a referência do recibo, pelo caminho de ideia (`upsertIdea`). Não cria mais relato `unclassified` (l4_p4_371). A chave do tema (`ideaKey`) é derivada do título até o agente passar a pedi-la ao modelo; a mesma chave em duas rodadas dá uma sugestão só, e uma sugestão `dismissed` ou `implemented` não volta a `proposed`. Esta sugestão não vem de relato verificado, então **não é elegível automática** e não entra no pedido.
 
 **Elegível automático.** Sugestão `must`, não descartada nem implementada, com todos os relatos `moduleGap` + `verified`. Só as elegíveis da base vigente viram linha no pedido. A rodada conta e diz as que ficaram de fora por base velha. Na prática, o pedido só tem linha quando **outro produtor** mediu uma falta; a lista do modelo sozinha não põe nada.
 
 **Histórico.** As decisões sobre cada sugestão (escolhida, descartada, reaberta, calculada, implementada), com quem e quando. Descartar só existe pela tela do New Release, com a pessoa logada como autora. Uma análise nova não reabre o que foi descartado.
 
-**Produtor.** Quem escreve relatos no `improve.defs.ts`: este agente (observações, com o produtor `moscow30`) e agentes de outras camadas, como o do backend, pela função `writeImproveContribution` (`solution/improve/store.ts`).
+**Produtor.** Quem escreve relatos no `improve.defs.ts`: este agente (só os itens da análise vão como ideia, sem relato) e agentes de outras camadas, como o do backend, pela função `writeImproveContribution` (`solution/improve/store.ts`).
 
 ## 3. Os passos
 
@@ -42,7 +42,7 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 | `context10` | monta o contexto: pedido original, L4 inteiro, jornadas resumidas, relatos e decisões que já existem | código |
 | `research20` | notas curtas, em inglês e sem nome de produto, sobre o que sistemas desse tipo costumam ter; pede busca na web (o pedido não prova que houve busca: a plataforma só liga a busca se o modelo da vez a aceita) | modelo |
 | `moscow30` | compara pedido, notas e módulo; devolve até 10 sugestões com prioridade | modelo |
-| `write40` | grava a análise, junta as observações no `improve.defs.ts` e escreve o pedido a partir dos elegíveis | código |
+| `write40` | grava a análise, grava cada item como sugestão no `improve.defs.ts` e escreve o pedido a partir dos elegíveis | código |
 
 Não há conferência do conteúdo da lista do modelo, nem reparo: o limite de 10 é só o esquema, a citação do pedido (`requestQuote`) é só um campo que ninguém compara com o pedido, e a regra de prioridade é uma frase do prompt. O que existe é a leitura do formato (`moscow30/gate.ts`): resposta que não é uma lista de sugestões legível reprova a tarefa e nada é gravado; lista vazia vale.
 

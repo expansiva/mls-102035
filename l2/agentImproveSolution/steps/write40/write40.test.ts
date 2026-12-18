@@ -13,12 +13,14 @@ import {
   IMPROVE_RUN_SCHEMA_VERSION,
   buildMustRequest,
   deriveImproveRunId,
+  improveRunObservations,
   type ImproveRunRecord,
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
 import { createWrite40Step, improveRunFiles } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
 import { moduleFile, setModuleRoot, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 
 import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
+import { mergeImproveContributions } from '/_102035_/l2/solution/improve/model.js';
 import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
@@ -337,11 +339,12 @@ test('retry after a store failure preserves the run and classified planner histo
   assert.equal(lastStatus(retry).status,'completed');
   assert.equal(storedText(files,jsonInfo(runId)), receipt);
   const merged = await readImproveStore(PROJECT,MODULE);
-  assert.deepEqual(merged.suggestions,original.suggestions);
   assert.deepEqual(merged.history,original.history);
-  const reports = merged.reports.filter(report=>report.source[0]?.producer==='moscow30');
-  assert.equal(reports.length,acceptedList().length);
-  assert.ok(reports.every(report=>report.classification==='unclassified' && report.verificationStatus==='notMeasured'));
+  const added = merged.suggestions.filter(item => !original.suggestions.some(previous => previous.id === item.id));
+  assert.equal(added.length, acceptedList().length);
+  assert.ok(added.every(item => item.priority && item.basis));
+  assert.equal(merged.reports.filter(report => report.source.some(item => item.producer === 'moscow30')).length, 0);
+  assert.equal(merged.suggestions.find(item => item.title === 'Gap X')?.status, 'dismissed');
   const existing = merged.reports.find(report=>report.target==='field.x');
   assert.equal(existing?.classification,'moduleGap');
   assert.equal(existing?.source.length,2);
@@ -395,6 +398,32 @@ void test('a verified must from another producer becomes the request even when t
   assert.equal(storedText(files, requestInfo(runId)), '- Keep the current km on the vehicle.\n');
   assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 1);
   assert.match(String(lastStatus(intents).traceMsg), /1 must/u);
+});
+
+void test('a round of four items becomes four suggestions with priority and basis and no new report', () => {
+  const list = acceptedList();
+  assert.equal(list.length, 4);
+  const record: ImproveRunRecord = {
+    schemaVersion: IMPROVE_RUN_SCHEMA_VERSION, moduleName: MODULE, runId: 'r1', direction: DIRECTION, userLanguage: 'pt-BR',
+    modelCalls: { research20: [], moscow30: [] },
+    web: { requested: false, usedReportedByModel: null }, suggestions: list,
+  };
+  const input = { baseRevision: 'B0', receiptRef: 'l4/improve/r1.json', seenAt: '2026-12-18T12:00:00.000Z' };
+  const first = improveRunObservations(record, input);
+  assert.equal(first.length, 4);
+  assert.ok(first.every(item => item.ideaKey && item.priority && item.basis && item.proposedChange && item.source?.evidenceRefs.includes(input.receiptRef)));
+  assert.ok(first.every(item => !item.requirement && !item.target && !item.cause));
+  const stored = mergeImproveContributions(undefined, first).artifact;
+  assert.equal(stored.reports.length, 0);
+  assert.equal(stored.suggestions.length, 4);
+  assert.deepEqual(stored.suggestions.map(item => item.priority), list.map(item => item.priority));
+  assert.deepEqual(stored.suggestions.map(item => item.basis), list.map(item => item.basis));
+  const second = mergeImproveContributions(stored, improveRunObservations(
+    { ...record, runId: 'r2' },
+    { ...input, receiptRef: 'l4/improve/r2.json', seenAt: '2026-12-18T13:00:00.000Z' },
+  )).artifact;
+  assert.equal(second.suggestions.length, 4);
+  assert.equal(second.reports.length, 0);
 });
 
 void test('a model must without a measured report still writes an empty request', async () => {

@@ -23,6 +23,10 @@ export type ImproveVerificationStatus = (typeof IMPROVE_VERIFICATION_STATUSES)[n
 export const IMPROVE_PRIORITIES = ['must', 'should', 'could', 'wont'] as const;
 export type ImprovePriority = (typeof IMPROVE_PRIORITIES)[number];
 
+/** Where a suggestion came from. Absent on an older file and on a contribution that has no basis. */
+export const IMPROVE_BASES = ['request', 'essential', 'idea'] as const;
+export type ImproveBasis = (typeof IMPROVE_BASES)[number];
+
 export const IMPROVE_HISTORY_ACTIONS = ['selected', 'deselected', 'dismissed', 'reopened', 'calculated', 'implemented'] as const;
 export type ImproveHistoryAction = (typeof IMPROVE_HISTORY_ACTIONS)[number];
 
@@ -88,6 +92,8 @@ export interface ImproveSuggestion {
   proposedChange: string;
   status: ImproveSuggestionStatus;
   baseRevision: string;
+  /** Absent on a file written before this field, and on a contribution that did not state one. */
+  basis?: ImproveBasis;
 }
 
 export interface ImproveHistoryEntry {
@@ -127,6 +133,7 @@ export interface ImproveContribution {
   title: string;
   motivation: string;
   priority?: ImprovePriority;
+  basis?: ImproveBasis;
   proposedChange?: string;
   verificationStatus?: ImproveVerificationStatus;
   classification?: ImproveClassification;

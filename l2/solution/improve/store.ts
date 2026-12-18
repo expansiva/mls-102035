@@ -535,7 +535,7 @@ function canonicalReport(report: ImproveReport): ImproveReport {
 }
 
 function canonicalSuggestion(suggestion: ImproveSuggestion): ImproveSuggestion {
-  return {
+  const next: ImproveSuggestion = {
     id: suggestion.id,
     reportIds: [...suggestion.reportIds],
     priority: suggestion.priority,
@@ -545,6 +545,8 @@ function canonicalSuggestion(suggestion: ImproveSuggestion): ImproveSuggestion {
     status: suggestion.status,
     baseRevision: suggestion.baseRevision,
   };
+  if (suggestion.basis) next.basis = suggestion.basis;
+  return next;
 }
 
 function canonicalHistory(entry: ImproveHistoryEntry): ImproveHistoryEntry {
