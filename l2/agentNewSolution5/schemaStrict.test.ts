@@ -69,11 +69,13 @@ void test('the alternatives that were oneOf stay disjoint by their own discrimin
   const entity = load('ontology-entity.schema.json');
   const by = ((entity.$defs as Record<string, Json>).transitionBy.anyOf as Json[]).map(item => item.type);
   assert.deepEqual(by, ['string', 'array']);
-  // l4_p4_264: a field (and a `derived[]` item) is an enum, which carries `values`, or any other type; `type` tells them apart.
+  // l4_p4_264: a `derived[]` item is an enum, which carries `values`, or any other type; `type` tells them apart.
+  // l4_p4_372: a field is one of three. `fieldPlain` and `fieldGroup` both use `type: object`; they stay exclusive
+  // because one requires `filledBy` and forbids `fields`, and the other requires `fields` and forbids `filledBy`.
   const v3 = (load('ontology-entity-v3.schema.json').$defs as Record<string, Json>);
-  for (const name of ['field', 'derivedField']) {
-    const variants = (v3[name].anyOf as Array<{ $ref: string }>).map(item => v3[item.$ref.split('/').pop() as string]);
-    assert.equal(variants.length, 2);
-    assertDisjoint(discriminators(variants, 'type'), `${name}.type`);
-  }
+  const derived = (v3.derivedField.anyOf as Array<{ $ref: string }>).map(item => v3[item.$ref.split('/').pop() as string]);
+  assert.equal(derived.length, 2);
+  assertDisjoint(discriminators(derived, 'type'), 'derivedField.type');
+  const fieldRefs = (v3.field.anyOf as Array<{ $ref: string }>).map(item => item.$ref.split('/').pop());
+  assert.deepEqual(fieldRefs, ['fieldPlain', 'fieldEnum', 'fieldGroup']);
 });

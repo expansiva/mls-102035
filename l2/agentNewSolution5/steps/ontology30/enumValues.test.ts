@@ -58,8 +58,56 @@ const entity = (fields: Json[], derived: Json[] = []): Json => ({
 const DOMAIN = [{ value: 'open', title: 'Open' }, { value: 'closed', title: 'Closed' }];
 const accepted = (payload: Json, schema: Json = SCHEMA): string[] => validate(schema, schema, payload);
 
+function missingPropertyDescriptions(node: unknown, at: string, missing: string[]): void {
+  if (!isRecord(node)) return;
+  const properties = node.properties;
+  if (isRecord(properties)) {
+    for (const [key, child] of Object.entries(properties)) {
+      const where = `${at}.properties.${key}`;
+      if (!isRecord(child) || typeof child.description !== 'string' || child.description.trim() === '') missing.push(where);
+      missingPropertyDescriptions(child, where, missing);
+    }
+  }
+  const items = node.items;
+  if (Array.isArray(items)) items.forEach((item, index) => missingPropertyDescriptions(item, `${at}.items[${index}]`, missing));
+  else missingPropertyDescriptions(items, `${at}.items`, missing);
+  if (Array.isArray(node.anyOf)) node.anyOf.forEach((item, index) => missingPropertyDescriptions(item, `${at}.anyOf[${index}]`, missing));
+  const defs = node.$defs;
+  if (isRecord(defs)) {
+    for (const [name, def] of Object.entries(defs)) missingPropertyDescriptions(def, `${at}.$defs.${name}`, missing);
+  }
+}
+
+void test('l4_p4_372: every property of the entity tool schema has a description', () => {
+  const missing: string[] = [];
+  missingPropertyDescriptions(SCHEMA, '$', missing);
+  assert.deepEqual(missing, []);
+  const defs = SCHEMA.$defs as Json;
+  const filledBy = 'Who writes this value. `module`: the module\'s own flow writes it and the person never sends it. `person`: the person fills it (the file keeps no mark). Only on a field, never on a group: each field inside a group says it.';
+  const payload = 'The fields the person fills in or chooses when doing this action. What the action only shows, or what the system records as a result, is not listed here.';
+  for (const name of ['fieldPlain', 'fieldEnum']) {
+    assert.equal((((defs[name] as Json).properties as Json).filledBy as Json).description, filledBy);
+  }
+  assert.equal((defs.fieldGroup as Json).description, 'A group of fields does not say who fills it; each field inside says it.');
+  assert.equal('filledBy' in ((defs.fieldGroup as Json).properties as Json), false);
+  assert.equal((((defs.transition as Json).properties as Json).payload as Json).description, payload);
+});
+
+void test('l4_p4_372: the entity tool refuses filledBy on a group and accepts a group whose leaves say who fills them', () => {
+  const leaf = (id: string, filledBy: string): Json => ({ id, type: 'text', required: true, filledBy });
+  const group = { id: 'details', type: 'object', required: true, fields: [leaf('qty', 'module'), leaf('note', 'person')] };
+  assert.deepEqual(accepted(entity([group])), []);
+  assert.notDeepEqual(accepted(entity([{ ...group, filledBy: 'module' }])), [], 'a group that says who fills it');
+  const address = { id: 'place', type: 'object', required: true, filledBy: 'person', of: 'Address' };
+  assert.deepEqual(accepted(entity([address])), [], 'an object with of and no fields stays a leaf');
+  const trimmed = ns5EntityToolSchemaFor(SCHEMA, { kind: 'external' });
+  const bare = (id: string): Json => ({ id, type: 'text', required: true });
+  assert.deepEqual(accepted(entity([{ id: 'details', type: 'object', required: true, fields: [bare('qty'), bare('note')] }]), trimmed), []);
+  assert.equal('filledBy' in ((trimmed.$defs as Record<string, Json>).fieldGroup as Json).properties as object, false);
+});
+
 void test('l4_p4_264: the entity tool refuses an enum without values on a column, inside details and in derived[]', () => {
-  const nested = (inner: Json): Json => ({ id: 'details', type: 'object', title: 'Details', required: true, filledBy: 'person', fields: [inner] });
+  const nested = (inner: Json): Json => ({ id: 'details', type: 'object', title: 'Details', required: true, fields: [inner] });
   // The control: the same payloads with `values` are accepted, so the refusals below come from `values` and nothing else.
   assert.deepEqual(accepted(entity([column({ values: DOMAIN })])), []);
   assert.deepEqual(accepted(entity([nested(column({ values: DOMAIN }))])), []);

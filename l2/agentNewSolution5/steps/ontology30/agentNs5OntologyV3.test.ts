@@ -723,10 +723,12 @@ void test('the v3 tool schemas are provider-clean and the field schema is self-r
   assert.equal(entity.function.name, 'submitNs5Entity');
   assert.equal(lintToolSchema(JSON.stringify(plan.function.parameters)), null);
   assert.equal(lintToolSchema(JSON.stringify(entity.function.parameters)), null);
-  // The recursion the spec asks about: each variant of the field points `fields` back at the field (l4_p4_264: an enum, and every other type).
+  // l4_p4_372: only a group points `fields` back at the field. A leaf (plain or enum) does not carry `fields`.
   const defs = (entity.function.parameters as { $defs: Record<string, { properties: Record<string, { items?: { $ref?: string } }> }> }).$defs;
-  assert.equal(defs.fieldPlain.properties.fields.items?.$ref, '#/$defs/field');
-  assert.equal(defs.fieldEnum.properties.fields.items?.$ref, '#/$defs/field');
+  assert.equal(defs.fieldGroup.properties.fields.items?.$ref, '#/$defs/field');
+  assert.equal('fields' in defs.fieldPlain.properties, false);
+  assert.equal('fields' in defs.fieldEnum.properties, false);
+  assert.equal('filledBy' in defs.fieldGroup.properties, false);
   // l4_p4_263: `filledBy` is a required two-value choice on a table column, and the tool of a role, an external record and a `ddm` table does not offer it.
   type FieldVariant = { required: string[]; properties: Record<string, { enum?: string[] }> };
   const fieldDefs = (schema: Record<string, unknown>): FieldVariant[] => {

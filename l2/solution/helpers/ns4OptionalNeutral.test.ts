@@ -93,9 +93,11 @@ void test('l4_p4_247: the mounted tool gains "none" only on an optional for real
   const journey = artifactOf(journeyTool);
   const integration = mount('integration.schema.json');
   // l4_p4_264: `of` sits on both variants of the field (an enum, and every other type), so it is widened once in each.
+  // l4_p4_372: `fieldGroup` is a third field shape and carries `of` and `display` as well, so each list is widened once more.
   const ofWithNone = ['Address', 'GeoPoint', 'PrivacyConsent', 'ContactSummary', 'none'];
-  assert.deepEqual(enumsNamed(entity, 'of'), [ofWithNone, ofWithNone]);
-  assert.deepEqual(enumsNamed(entity, 'display'), [['normal', 'onRequest', 'never'], ['normal', 'onRequest', 'never']]);
+  const displayValues = ['normal', 'onRequest', 'never'];
+  assert.deepEqual(enumsNamed(entity, 'of'), [ofWithNone, ofWithNone, ofWithNone]);
+  assert.deepEqual(enumsNamed(entity, 'display'), [displayValues, displayValues, displayValues]);
   for (const [name, artifact] of [['plan', plan], ['journey', journey], ['integration', integration]] as const) {
     assert.equal(JSON.stringify(artifact).includes('"none"'), false, `${name} tool has no none (class, subtype and effect are required when they apply)`);
   }

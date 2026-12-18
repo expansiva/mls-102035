@@ -5,33 +5,35 @@
   "additionalProperties": false,
   "required": ["entityId", "record", "relationships", "capabilities", "rules"],
   "properties": {
-    "entityId": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+    "entityId": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$", "description": "Name of this entity. Other entities and grants cite it." },
     "record": {
       "type": "object",
       "additionalProperties": false,
       "required": ["fields"],
+      "description": "What a row of this entity stores.",
       "properties": {
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "Fields stored on the row." }
       }
     },
-    "uniqueKeys": { "type": "array", "items": { "$ref": "#/$defs/uniqueKey" } },
+    "uniqueKeys": { "type": "array", "items": { "$ref": "#/$defs/uniqueKey" }, "description": "Sets of field ids that are unique together. Each set names columns only." },
     "timeField": {
       "type": "string",
       "description": "Only on a timeSeries table: the id of one of its own required timestamp fields, the time of the fact each row records (given by whoever writes the row). Required for uniqueKeys on a timeSeries table; every key includes it. Absent = the time the row was written."
     },
-    "lifecycleStates": { "type": "array", "items": { "$ref": "#/$defs/lifecycleState" } },
-    "initialState": { "type": "string" },
-    "transitions": { "type": "array", "items": { "$ref": "#/$defs/transition" } },
-    "derived": { "type": "array", "items": { "$ref": "#/$defs/derivedField" } },
-    "relationships": { "type": "array", "items": { "$ref": "#/$defs/link" } },
-    "capabilities": { "type": "array", "items": { "$ref": "#/$defs/capability" } },
-    "rules": { "type": "array", "items": { "type": "string" } }
+    "lifecycleStates": { "type": "array", "items": { "$ref": "#/$defs/lifecycleState" }, "description": "States somebody moves the record through. A condition over data is a derived field, not a state." },
+    "initialState": { "type": "string", "description": "The state a new record is written in. Required when more than one state has no entering transition." },
+    "transitions": { "type": "array", "items": { "$ref": "#/$defs/transition" }, "description": "Moves from one state to another." },
+    "derived": { "type": "array", "items": { "$ref": "#/$defs/derivedField" }, "description": "Values calculated when the row is read. They are never stored." },
+    "relationships": { "type": "array", "items": { "$ref": "#/$defs/link" }, "description": "Named links from this entity to other records." },
+    "capabilities": { "type": "array", "items": { "$ref": "#/$defs/capability" }, "description": "What this entity can do. Each id is a catalog capability or one of this module, and the sentence says what it does." },
+    "rules": { "type": "array", "items": { "type": "string" }, "description": "Ids of the rules that apply to this entity." }
   },
   "$defs": {
     "field": {
       "anyOf": [
         { "$ref": "#/$defs/fieldPlain" },
-        { "$ref": "#/$defs/fieldEnum" }
+        { "$ref": "#/$defs/fieldEnum" },
+        { "$ref": "#/$defs/fieldGroup" }
       ]
     },
     "fieldPlain": {
@@ -39,31 +41,31 @@
       "additionalProperties": false,
       "required": ["id", "type", "required", "filledBy"],
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "description": "Stable name of the field. Grants and rules cite it." },
         "type": {
           "type": "string",
           "enum": [
             "string", "text", "integer", "number", "money", "boolean", "date", "timestamp", "uuid",
             "object", "record"
-          ]
+          ],
+          "description": "Storage form of the value."
         },
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "required": { "type": "boolean" },
-        "collection": { "type": "boolean" },
-        "indexed": { "type": "boolean" },
-        "unique": { "type": "boolean" },
-        "derived": { "type": "boolean" },
-        "filledBy": { "type": "string", "enum": ["module", "person"] },
-        "secret": { "type": "boolean" },
-        "display": { "type": "string", "enum": ["normal", "onRequest", "never"] },
-        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"] },
-        "to": { "type": "array", "items": { "type": "string" } },
-        "pattern": { "type": "string" },
-        "maxLength": { "type": "integer" },
-        "min": { "type": "number" },
-        "max": { "type": "number" },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+        "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
+        "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
+        "required": { "type": "boolean", "description": "Whether a write must supply this value." },
+        "collection": { "type": "boolean", "description": "Whether the value is a list of the declared type." },
+        "indexed": { "type": "boolean", "description": "Whether a real index backs this field. A column with no index is refused." },
+        "unique": { "type": "boolean", "description": "Whether this value is unique on its own. Never the identity field." },
+        "derived": { "type": "boolean", "description": "Calculated when the row is read, and never stored." },
+        "filledBy": { "type": "string", "enum": ["module", "person"], "description": "Who writes this value. `module`: the module's own flow writes it and the person never sends it. `person`: the person fills it (the file keeps no mark). Only on a field, never on a group: each field inside a group says it." },
+        "secret": { "type": "boolean", "description": "A password or access key used only inside the call and never returned. Never together with display, and never on the id or a derived field." },
+        "display": { "type": "string", "enum": ["normal", "onRequest", "never"], "description": "When the screen shows the value and whether the server returns it. onRequest shows it hidden until asked; never accepts a new value and never returns the stored one. Never together with secret." },
+        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"], "description": "Reusable value type this field stores." },
+        "to": { "type": "array", "items": { "type": "string" }, "description": "Record types this field may point at." },
+        "pattern": { "type": "string", "description": "Pattern a string value must match." },
+        "maxLength": { "type": "integer", "description": "Most characters a string value may have." },
+        "min": { "type": "number", "description": "Inclusive lower bound of a number." },
+        "max": { "type": "number", "description": "Inclusive upper bound of a number." }
       }
     },
     "fieldEnum": {
@@ -71,26 +73,51 @@
       "additionalProperties": false,
       "required": ["id", "type", "required", "filledBy", "values"],
       "properties": {
-        "id": { "type": "string" },
-        "type": { "type": "string", "const": "enum" },
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "required": { "type": "boolean" },
-        "collection": { "type": "boolean" },
-        "indexed": { "type": "boolean" },
-        "unique": { "type": "boolean" },
-        "derived": { "type": "boolean" },
-        "filledBy": { "type": "string", "enum": ["module", "person"] },
-        "secret": { "type": "boolean" },
-        "display": { "type": "string", "enum": ["normal", "onRequest", "never"] },
-        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"] },
-        "to": { "type": "array", "items": { "type": "string" } },
-        "values": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/value" } },
-        "pattern": { "type": "string" },
-        "maxLength": { "type": "integer" },
-        "min": { "type": "number" },
-        "max": { "type": "number" },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+        "id": { "type": "string", "description": "Stable name of the field. Grants and rules cite it." },
+        "type": { "type": "string", "const": "enum", "description": "Storage form of the value. An enum always carries values." },
+        "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
+        "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
+        "required": { "type": "boolean", "description": "Whether a write must supply this value." },
+        "collection": { "type": "boolean", "description": "Whether the value is a list of the declared type." },
+        "indexed": { "type": "boolean", "description": "Whether a real index backs this field. A column with no index is refused." },
+        "unique": { "type": "boolean", "description": "Whether this value is unique on its own. Never the identity field." },
+        "derived": { "type": "boolean", "description": "Calculated when the row is read, and never stored." },
+        "filledBy": { "type": "string", "enum": ["module", "person"], "description": "Who writes this value. `module`: the module's own flow writes it and the person never sends it. `person`: the person fills it (the file keeps no mark). Only on a field, never on a group: each field inside a group says it." },
+        "secret": { "type": "boolean", "description": "A password or access key used only inside the call and never returned. Never together with display, and never on the id or a derived field." },
+        "display": { "type": "string", "enum": ["normal", "onRequest", "never"], "description": "When the screen shows the value and whether the server returns it. onRequest shows it hidden until asked; never accepts a new value and never returns the stored one. Never together with secret." },
+        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"], "description": "Reusable value type this field stores." },
+        "to": { "type": "array", "items": { "type": "string" }, "description": "Record types this field may point at." },
+        "values": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/value" }, "description": "Closed set of codes this field accepts. The code is stored; the title is the label." },
+        "pattern": { "type": "string", "description": "Pattern a string value must match." },
+        "maxLength": { "type": "integer", "description": "Most characters a string value may have." },
+        "min": { "type": "number", "description": "Inclusive lower bound of a number." },
+        "max": { "type": "number", "description": "Inclusive upper bound of a number." }
+      }
+    },
+    "fieldGroup": {
+      "description": "A group of fields does not say who fills it; each field inside says it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "required", "fields"],
+      "properties": {
+        "id": { "type": "string", "description": "Stable name of the field. Grants and rules cite it." },
+        "type": { "type": "string", "const": "object", "description": "Storage form of the value. A group is an object whose children are fields." },
+        "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
+        "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
+        "required": { "type": "boolean", "description": "Whether a write must supply this value." },
+        "collection": { "type": "boolean", "description": "Whether the value is a list of the declared type." },
+        "indexed": { "type": "boolean", "description": "Whether a real index backs this field. A column with no index is refused." },
+        "unique": { "type": "boolean", "description": "Whether this value is unique on its own. Never the identity field." },
+        "derived": { "type": "boolean", "description": "Calculated when the row is read, and never stored." },
+        "secret": { "type": "boolean", "description": "A password or access key used only inside the call and never returned. Never together with display, and never on the id or a derived field." },
+        "display": { "type": "string", "enum": ["normal", "onRequest", "never"], "description": "When the screen shows the value and whether the server returns it. onRequest shows it hidden until asked; never accepts a new value and never returns the stored one. Never together with secret." },
+        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"], "description": "Reusable value type this field stores." },
+        "to": { "type": "array", "items": { "type": "string" }, "description": "Record types this field may point at." },
+        "pattern": { "type": "string", "description": "Pattern a string value must match." },
+        "maxLength": { "type": "integer", "description": "Most characters a string value may have." },
+        "min": { "type": "number", "description": "Inclusive lower bound of a number." },
+        "max": { "type": "number", "description": "Inclusive upper bound of a number." },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "Fields inside this group. Each one says who fills it." }
       }
     },
     "value": {
@@ -98,9 +125,9 @@
       "additionalProperties": false,
       "required": ["value", "title"],
       "properties": {
-        "value": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z][A-Za-z0-9-]*$" },
-        "title": { "type": "string" },
-        "description": { "type": "string" }
+        "value": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z][A-Za-z0-9-]*$", "description": "Code stored for this choice." },
+        "title": { "type": "string", "description": "Label shown for this code." },
+        "description": { "type": "string", "description": "What this code means." }
       }
     },
     "uniqueKey": {
@@ -108,7 +135,7 @@
       "additionalProperties": false,
       "required": ["fields"],
       "properties": {
-        "fields": { "type": "array", "items": { "type": "string" } }
+        "fields": { "type": "array", "items": { "type": "string" }, "description": "Field ids that are unique together." }
       }
     },
     "lifecycleState": {
@@ -116,8 +143,8 @@
       "additionalProperties": false,
       "required": ["state", "reachedBy"],
       "properties": {
-        "state": { "type": "string" },
-        "reachedBy": { "type": "string", "enum": ["actor", "command"] }
+        "state": { "type": "string", "description": "Name of the state." },
+        "reachedBy": { "type": "string", "enum": ["actor", "command"], "description": "Who reaches this state: an actor, or a command." }
       }
     },
     "derivedField": {
@@ -131,17 +158,18 @@
       "additionalProperties": false,
       "required": ["id", "type", "title", "description", "ruleRefs"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the calculated value." },
         "type": {
           "type": "string",
           "enum": [
             "string", "text", "integer", "number", "money", "boolean", "date", "timestamp", "uuid",
             "object", "record"
-          ]
+          ],
+          "description": "Form of the calculated value."
         },
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "ruleRefs": { "type": "array", "items": { "type": "string" } }
+        "title": { "type": "string", "description": "Label of the calculated value." },
+        "description": { "type": "string", "description": "The calculation, in the user's language." },
+        "ruleRefs": { "type": "array", "items": { "type": "string" }, "description": "Rules that state the calculation." }
       }
     },
     "derivedFieldEnum": {
@@ -149,12 +177,12 @@
       "additionalProperties": false,
       "required": ["id", "type", "title", "description", "ruleRefs", "values"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-        "type": { "type": "string", "const": "enum" },
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "ruleRefs": { "type": "array", "items": { "type": "string" } },
-        "values": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/value" } }
+        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the calculated value." },
+        "type": { "type": "string", "const": "enum", "description": "Form of the calculated value. An enum always carries values." },
+        "title": { "type": "string", "description": "Label of the calculated value." },
+        "description": { "type": "string", "description": "The calculation, in the user's language." },
+        "ruleRefs": { "type": "array", "items": { "type": "string" }, "description": "Rules that state the calculation." },
+        "values": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/value" }, "description": "Closed set of codes the calculated value may take." }
       }
     },
     "transition": {
@@ -162,13 +190,13 @@
       "additionalProperties": false,
       "required": ["transitionId", "from", "to", "by", "description"],
       "properties": {
-        "transitionId": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-        "from": { "type": "array", "items": { "type": "string" } },
-        "to": { "type": "string" },
-        "by": { "type": "array", "items": { "type": "string" } },
-        "description": { "type": "string" },
-        "payload": { "type": "array", "items": { "type": "string" } },
-        "ruleRefs": { "type": "array", "items": { "type": "string" } }
+        "transitionId": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the move." },
+        "from": { "type": "array", "items": { "type": "string" }, "description": "States the record may be in before the move." },
+        "to": { "type": "string", "description": "State the record is in after the move." },
+        "by": { "type": "array", "items": { "type": "string" }, "description": "Actor ids who may make the move. Empty when a process owns it." },
+        "description": { "type": "string", "description": "What the move does." },
+        "payload": { "type": "array", "items": { "type": "string" }, "description": "The fields the person fills in or chooses when doing this action. What the action only shows, or what the system records as a result, is not listed here." },
+        "ruleRefs": { "type": "array", "items": { "type": "string" }, "description": "Rules the move cites." }
       }
     },
     "link": {
@@ -176,14 +204,14 @@
       "additionalProperties": false,
       "required": ["name", "relationshipId", "to", "cardinality", "title"],
       "properties": {
-        "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-        "relationshipId": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-        "to": { "type": "string" },
-        "cardinality": { "type": "string", "enum": ["1:1", "1:N", "N:1", "N:N"] },
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "requiredWhen": { "type": "string" },
-        "role": { "type": "string" }
+        "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the link on this entity." },
+        "relationshipId": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Id of the same link in the module index. The index is the source." },
+        "to": { "type": "string", "description": "Entity or subtype this link points at." },
+        "cardinality": { "type": "string", "enum": ["1:1", "1:N", "N:1", "N:N"], "description": "How many records sit on each end of the link." },
+        "title": { "type": "string", "description": "Label of the link." },
+        "description": { "type": "string", "description": "What the link is." },
+        "requiredWhen": { "type": "string", "description": "When the link must exist. Absent when the link is not required." },
+        "role": { "type": "string", "description": "Role of this end of the link." }
       }
     },
     "capability": {
@@ -191,8 +219,8 @@
       "additionalProperties": false,
       "required": ["id", "sentence"],
       "properties": {
-        "id": { "type": "string" },
-        "sentence": { "type": "string" }
+        "id": { "type": "string", "description": "Capability id, from the catalog or from this module." },
+        "sentence": { "type": "string", "description": "What the capability does, in one sentence." }
       }
     }
   }

@@ -203,3 +203,73 @@ void test('l4_p4_370: a role over Company and one over Product copy platform fie
   assert.equal(table.record.fields.number?.filledBy, 'module');
   assert.equal(table.record.fields.opened?.filledBy, 'system');
 });
+
+// --- l4_p4_372: a group does not say who fills it ---------------------------
+
+const GROUP_FILLED_BY = 'a group does not say who fills it; each field inside does';
+
+function groupIssues(fields: Record<string, unknown>[]) {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'Bots',
+    entities: [{ entityId: 'Bot', kind: 'entity', class: 'core', storageKind: 'relational', title: 'Bot', description: 'x', displayField: 'name', writer: 'journey' }],
+    relationships: [],
+  } as never, 'bots');
+  const entity = normalizeNs5OntologyEntityV3({
+    record: { fields: [{ id: 'name', type: 'string', title: 'Name', indexed: true }, ...fields] },
+    relationships: [], capabilities: [], rules: [], entityId: 'Bot',
+  } as never, 'Bot', { moduleName: 'bots', mdm, plan }, [])!;
+  return validateNs5OntologyEntityV3(entity, plan, { moduleName: 'bots', mdm, tdm, ddm }).issues
+    .filter(issue => issue.code === 'NS5_ONTOLOGY_GROUP_FILLED_BY');
+}
+
+void test('l4_p4_372: a marked group is refused, including one nested inside details', () => {
+  const refused = groupIssues([
+    { id: 'details', type: 'object', title: 'Details', filledBy: 'module', fields: [
+      { id: 'options', type: 'object', title: 'Options', filledBy: 'module', fields: [
+        { id: 'label', type: 'string', title: 'Label', filledBy: 'person' },
+      ] },
+    ] },
+  ]);
+  assert.equal(refused.length, 2);
+  assert.deepEqual(refused.map(issue => issue.message), [GROUP_FILLED_BY, GROUP_FILLED_BY]);
+  assert.deepEqual(refused.map(issue => issue.path), [
+    'entities.Bot.record.fields.details',
+    'entities.Bot.record.fields.details.fields.options',
+  ]);
+});
+
+void test('l4_p4_372: an unmarked group with marked leaves passes', () => {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'Bots',
+    entities: [{ entityId: 'Bot', kind: 'entity', class: 'core', storageKind: 'relational', title: 'Bot', description: 'x', displayField: 'name', writer: 'journey' }],
+    relationships: [],
+  } as never, 'bots');
+  const entity = normalizeNs5OntologyEntityV3({
+    record: { fields: [
+      { id: 'name', type: 'string', title: 'Name', indexed: true },
+      { id: 'details', type: 'object', title: 'Details', fields: [
+        { id: 'stamp', type: 'timestamp', title: 'Stamp', filledBy: 'module' },
+        { id: 'memo', type: 'text', title: 'Memo', filledBy: 'person' },
+      ] },
+    ] },
+    relationships: [], capabilities: [], rules: [], entityId: 'Bot',
+  } as never, 'Bot', { moduleName: 'bots', mdm, plan }, [])!;
+  assert.equal(entity.record.fields.details?.filledBy, undefined);
+  assert.equal(entity.record.fields.details?.fields?.stamp?.filledBy, 'module');
+  assert.equal('filledBy' in entity.record.fields.details!.fields!.memo!, false);
+  assert.deepEqual(groupIssues([
+    { id: 'details', type: 'object', title: 'Details', fields: [
+      { id: 'stamp', type: 'timestamp', title: 'Stamp', filledBy: 'module' },
+      { id: 'memo', type: 'text', title: 'Memo', filledBy: 'person' },
+    ] },
+  ]), []);
+});
+
+void test('l4_p4_372: an older entity whose groups carry no mark passes', () => {
+  assert.deepEqual(groupIssues([
+    { id: 'opened', type: 'timestamp', title: 'Opened', filledBy: 'system' },
+    { id: 'details', type: 'object', title: 'Details', fields: [
+      { id: 'note', type: 'text', title: 'Note' },
+    ] },
+  ]), []);
+});

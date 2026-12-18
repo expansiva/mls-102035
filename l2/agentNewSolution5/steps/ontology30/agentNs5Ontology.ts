@@ -171,7 +171,7 @@ export function ns5EntityToolSchemaFor(
   if (entity.kind === 'entity' && ns5FamilyOfV3(entity) !== 'ddm') return schema;
   type FieldVariant = { required?: string[]; properties?: Record<string, unknown> };
   const out = structuredClone(schema) as { $defs?: Record<string, FieldVariant | undefined> };
-  // l4_p4_264: a field is one of two variants (an enum, which carries `values`, and every other type).
+  // l4_p4_264 / l4_p4_372: a leaf is an enum (it carries `values`) or any other type. A group (`fieldGroup`) has no `filledBy`.
   for (const name of ['fieldPlain', 'fieldEnum']) {
     const field = out.$defs?.[name];
     if (field?.properties) delete field.properties.filledBy;

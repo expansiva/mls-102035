@@ -1,5 +1,11 @@
 # ontology30
 
+## 2026-12-18 (l4_p4_372)
+
+- Tool schema: `field` is `anyOf` of `fieldPlain`, `fieldEnum` and `fieldGroup`; the group (`type: object` with `fields`) has no `filledBy`, and a leaf no longer takes `fields`. `promptEntity`: one sentence, a field that groups others does not say who fills it; each field inside does.
+- Tool schema: every property has a short, general `description` (payload, `filledBy`, the group, the field attributes and the lifecycle), taken from the type and the readers; a test walks the whole schema, `$defs` included, and fails on a property with no description. The s2 sentence about groups leaves `promptEntity.md`: the meaning lives in the `filledBy` and `fieldGroup` descriptions (l4_p4_372 s5).
+- `gateV3 checkTableRecord`: new error `NS5_ONTOLOGY_GROUP_FILLED_BY` when a field with `fields` carries `filledBy`, at every nesting level. The normalizer is unchanged (it keeps what came).
+
 ## 2026-12-18 (l4_p4_370 s1-s3)
 
 - `filledBy` says who writes a stored value: `platform` (the platform), `module` (the module's own flow) or, legacy, `system` (read only, never produced). Absent = a person fills it.

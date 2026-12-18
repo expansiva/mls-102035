@@ -912,6 +912,8 @@ function checkTableRecord(
   const fields = entity.record.fields;
   const known = new Set(plan.entities.map(item => item.entityId));
   for (const [id, field] of Object.entries(fields)) {
+    // A group has no writer of its own: each field inside says who fills it (l4_p4_372).
+    issues.push(...checkGroupFilledBy(field, `${path}.record.fields.${id}`));
     if (id === 'details') continue;
     const where = `${path}.record.fields.${id}`;
     // `version` is the optimistic-concurrency counter the engine bumps; nothing ever filters by it,
@@ -991,6 +993,26 @@ function checkTableRecord(
     }
   }
   issues.push(...checkComposedChildren(entity, plan, path));
+  return issues;
+}
+
+const GROUP_FILLED_BY = 'a group does not say who fills it; each field inside does';
+
+/** A node with `fields` is a group. `filledBy` on it is refused, and the same check walks every nested group. */
+function checkGroupFilledBy(field: Ns5OntologyFieldV3, where: string): Ns5OntologyV3Issue[] {
+  const issues: Ns5OntologyV3Issue[] = [];
+  if (!field.fields) return issues;
+  if (field.filledBy !== undefined) {
+    issues.push({
+      severity: 'error',
+      code: 'NS5_ONTOLOGY_GROUP_FILLED_BY',
+      message: GROUP_FILLED_BY,
+      path: where,
+    });
+  }
+  for (const [id, child] of Object.entries(field.fields)) {
+    issues.push(...checkGroupFilledBy(child, `${where}.fields.${id}`));
+  }
   return issues;
 }
 
