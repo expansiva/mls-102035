@@ -1,5 +1,9 @@
 # judge35
 
+## 2026-12-18 (l4_p4_370 s2b)
+
+- `filledBy` on the field view is `platform`, `module` or legacy `system`. The value is copied as it came. `isWrittenSwitch` skips any mark: a person does not fill it.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - `failOpenDecide` records `codes` (`NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH`) in `steps.judge35` next to `error`; `Ns5JudgeDecideIssue` and the `fail` action carry them.

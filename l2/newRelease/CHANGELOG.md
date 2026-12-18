@@ -1,5 +1,10 @@
 # newRelease
 
+## 2026-12-18 (l4_p4_370 s2b)
+
+- Ontology panel: any `filledBy` (`platform`, `module` or legacy `system`) is read only. `filledBy` stays a protected property.
+- The New Release comparator treats a legacy `system` as equal to `platform` on a role and to `module` on a module table.
+
 ## 2026-12-03 (l4_p4_262 s2b)
 
 - Dropped the leftovers of oracle checks I8 and I13: the `oracle.I8` and `oracle.I13` texts, their tab and issue filters in the general, access and journeys models; the oracle title reads I1-I14.

@@ -169,13 +169,13 @@ function walkRequired(fields: Ns5OntologyFieldsV3 | undefined, parent: string, e
     if (field.fields) walkRequired(field.fields, path, entityId, out);
     if (!parent && (id === 'id' || id === 'version')) continue;
     if (field.type === 'object') continue;
-    if (!field.required || field.derived || field.filledBy === 'system') continue;
+    if (!field.required || field.derived || field.filledBy) continue;
     out.push({ field: `${entityId}.${path}`, description: (field.description || '').trim() });
   }
 }
 
 /**
- * The fields the arrival has to fill: required, not `derived`, not `filledBy: 'system'`, leaf of each entity it creates.
+ * The fields the arrival has to fill: required, not `derived`, with no `filledBy` (`platform`, `module` or legacy `system`), leaf of each entity it creates.
  * Only an ontology v3 entity is read; an older flat entity gives no need.
  * A `role` the arrival creates gives no need of its own: it is the MDM record, and what points at it is the foreign
  * key of a sibling entity, which is already a need. (Known gap: an arrival that creates ONLY a role has no person need.)

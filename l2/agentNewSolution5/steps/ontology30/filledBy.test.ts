@@ -86,7 +86,7 @@ void test('l4_p4_268: a role inherits filledBy from the platform field and a mod
   // The module writes the field plainly, or tries to say a person fills it: the platform's mark is restored.
   for (const marks of [{}, { filledBy: 'person' }]) {
     const status = buildRole(platform, marks).record.fields.details!.fields!.identification.fields!.status;
-    assert.equal(status.filledBy, 'system');
+    assert.equal(status.filledBy, 'platform');
     assert.equal('derived' in status, false, 'the platform field is not derived, so the role does not say it is');
   }
   // The restored role is clean for the gate; the same role with the mark taken off is refused, with the same message.
@@ -113,20 +113,41 @@ void test('l4_p4_268: a role inherits filledBy from the platform field and a mod
   assert.equal(refused[0].path.endsWith('identification.status.derived'), true);
 });
 
+void test('l4_p4_370: a role marked platform over a platform field marked system is not loosened', () => {
+  const platform = platformWithFilledBy();
+  const role = buildRole(platform, {});
+  const status = role.record.fields.details!.fields!.identification.fields!.status;
+  assert.equal(platform.groups.identification.fields.status.filledBy, 'system');
+  assert.equal(status.filledBy, 'platform');
+  const loosened = validateNs5OntologyEntityV3(role, rolePlan(), { moduleName: 'clinic', mdm: platform, tdm, ddm }).issues
+    .filter(issue => issue.code === 'NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED');
+  assert.deepEqual(loosened, []);
+});
+
+void test('l4_p4_370: a role marked module over a platform field is loosened', () => {
+  const platform = platformWithFilledBy();
+  const role = buildRole(platform, {});
+  role.record.fields.details!.fields!.identification.fields!.status.filledBy = 'module';
+  const loosened = validateNs5OntologyEntityV3(role, rolePlan(), { moduleName: 'clinic', mdm: platform, tdm, ddm }).issues
+    .filter(issue => issue.code === 'NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED' && issue.path.endsWith('identification.status.derived'));
+  assert.equal(loosened.length, 1);
+  assert.equal(loosened[0].message, 'The engine writes this field; a module cannot make it writable.');
+});
+
 void test('l4_p4_268: the platform record the model reads shows filledBy next to derived', () => {
   const lines = formatNs5PlatformStartingPoint(resolvePlatformEntity(platformWithFilledBy(), 'Person', 'clinic'), 'Person')
     .split('\n').map(line => line.trim());
   const status = lines.find(line => line.startsWith('- details.identification.status'))!;
-  assert.match(status, /required · filledBy system\+indexed · /u);
+  assert.match(status, /required · filledBy platform\+indexed · /u);
   const subtype = lines.find(line => line.startsWith('- details.identification.subtype'))!;
-  assert.match(subtype, /required · filledBy system\+indexed · /u);
+  assert.match(subtype, /required · filledBy platform\+indexed · /u);
 });
 
 void test('l4_p4_268: the id and the version of a role follow the platform record', () => {
   // Today's platform: both are filled by the system.
   const today = buildRole(mdm as unknown as MdmOntology, {}).record.fields;
   for (const key of ['id', 'version']) {
-    assert.equal(today[key].filledBy, 'system', key);
+    assert.equal(today[key].filledBy, 'platform', key);
     assert.equal(today[key].derived, undefined, key);
     assert.equal(today[key].required, true, key);
   }
@@ -139,9 +160,46 @@ void test('l4_p4_268: the id and the version of a role follow the platform recor
   }
   const moved = buildRole(wide as unknown as MdmOntology, {}).record.fields;
   for (const key of ['id', 'version']) {
-    assert.equal(moved[key].filledBy, 'system', key);
+    assert.equal(moved[key].filledBy, 'platform', key);
     assert.equal('derived' in moved[key], false, key);
     assert.equal(moved[key].required, true, key);
   }
   assert.equal(moved.version.writePrecondition, true);
+});
+
+function roleOver(subtype: 'Company' | 'Product', entityId: string) {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'Trade',
+    entities: [{ entityId, kind: 'role', subtype, title: entityId, description: 'x', displayField: 'name', writer: 'journey' }],
+    relationships: [],
+  } as never, 'trade');
+  return normalizeNs5OntologyEntityV3({
+    entityId,
+    record: { fields: [{ id: 'details', type: 'object', fields: [
+      { id: 'identification', type: 'object', fields: [
+        { id: 'subtype', type: 'enum', required: true, title: 'Subtype' },
+        { id: 'status', type: 'enum', required: true, title: 'Status' },
+        { id: 'tags', type: 'string', required: true, title: 'Tags' },
+      ] },
+    ] }] },
+    relationships: [], capabilities: [], rules: [],
+  } as never, entityId, { moduleName: 'trade', mdm, plan }, [])! as Ns5OntologyRoleV3;
+}
+
+void test('l4_p4_370: a role over Company and one over Product copy platform fields as platform; a table keeps module and legacy system', () => {
+  for (const [subtype, entityId] of [['Company', 'Supplier'], ['Product', 'Item']] as const) {
+    const fields = roleOver(subtype, entityId).record.fields;
+    assert.equal(fields.id.filledBy, 'platform', `${subtype} id`);
+    assert.equal(fields.version.filledBy, 'platform', `${subtype} version`);
+    const identification = fields.details!.fields!.identification.fields!;
+    assert.equal(identification.subtype.filledBy, 'platform', `${subtype} subtype`);
+    assert.equal(identification.status.filledBy, 'platform', `${subtype} status`);
+    assert.equal(identification.tags.filledBy, 'platform', `${subtype} tags`);
+  }
+  const table = build([
+    { id: 'number', type: 'integer', title: 'Number', filledBy: 'module' },
+    { id: 'opened', type: 'timestamp', title: 'Opened', filledBy: 'system' },
+  ]);
+  assert.equal(table.record.fields.number?.filledBy, 'module');
+  assert.equal(table.record.fields.opened?.filledBy, 'system');
 });

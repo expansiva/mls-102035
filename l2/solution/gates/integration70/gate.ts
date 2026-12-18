@@ -323,7 +323,7 @@ function validateMaps(
       error(
         issues,
         'NS5_INTEGRATION_MAPS_FIELD',
-        `maps field ${value.field} is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform. Use a field listed as required.`,
+        `maps field ${value.field} is not a need of this arrival: id, version, derived, filledBy (platform or module) and role fields are filled by the platform. Use a field listed as required.`,
         `${at}.field`,
       );
     }

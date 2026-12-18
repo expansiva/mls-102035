@@ -38,7 +38,7 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 **`writer`.** Quem grava a entidade: `journey` (um ato de jornada), `crud` (cadastro mantido por formulário, sem jornada) ou `inbound` (chega de fora). Também conta o filho gravado junto com o pai e o cadastro mestre anexado por um ato de criar. É o que a conferência I10 usa para garantir que toda entidade tem quem a grave.
 
-**Campo `derived` e `filledBy`.** `derived: true` é valor calculado ao ler, nunca guardado; a descrição diz a conta. `filledBy: system` é valor que o sistema preenche e a pessoa não envia. *Não é* garantia de que os dados da conta existem: nada confere isso.
+**Campo `derived` e `filledBy`.** `derived: true` é valor calculado ao ler, nunca guardado; a descrição diz a conta. `filledBy` diz quem grava um valor guardado: `platform` é a plataforma (campos copiados do papel, como `subtype` e `status`); `module` é o fluxo do próprio módulo, e a pessoa nunca envia (a `description` diz quando); sem marca, uma pessoa preenche. O modelo só escolhe `module` ou `person`; `platform` vem da cópia do catálogo (`fromPlatform`). `system` é legado (L4 escrito antes de 18/12/2026): só é lido, nunca produzido. Qualquer marca tira o campo das necessidades da chegada e o deixa somente leitura; só `module` conta como escrito pelo módulo (I10 do finalize). *Não é* garantia de que os dados da conta existem: nada confere isso.
 
 **Coluna e `details`.** Numa tabela do módulo, um campo só é coluna (`indexed: true`) quando algo filtra, ordena ou busca por ele. O resto vai em `details`. As colunas indexadas são o que `locate.byColumn` pode filtrar.
 

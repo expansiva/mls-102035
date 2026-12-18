@@ -851,6 +851,28 @@ function timed(timeField?: string, uniqueKeys?: string[][]): L4DiffSnapshot {
   });
 }
 
+function markedPlace(kind: 'role' | 'entity', filledBy: string): L4DiffSnapshot {
+  const entity = {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1',
+    entityId: 'Party',
+    kind,
+    record: { fields: { status: { type: 'string', title: 'Status', filledBy } } },
+    transitions: [],
+  } as unknown as Ns5OntologyAnyEntity;
+  return snapshotFromParsed({
+    entities: [{ entity, source: 'ontology/Party.defs.ts' }],
+    rules: null, access: null, workflows: null, integration: null,
+  });
+}
+
+void test('l4_p4_370: legacy system against platform on a role is zero items', () => {
+  assert.deepEqual(diffL4Snapshots(markedPlace('role', 'system'), markedPlace('role', 'platform')), []);
+  assert.deepEqual(diffL4Snapshots(markedPlace('entity', 'system'), markedPlace('entity', 'module')), []);
+  const crossed = diffL4Snapshots(markedPlace('entity', 'system'), markedPlace('entity', 'platform'));
+  assert.equal(crossed.length, 1);
+  assert.equal(crossed[0].kind, 'field');
+});
+
 void test('p4_158: timeField and uniqueKeys of a series are each one entity item; the same on both sides is none', () => {
   const byTime = diffL4Snapshots(timed(), timed('writtenAt'));
   assert.equal(byTime.length, 1);

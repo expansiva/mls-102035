@@ -278,7 +278,9 @@ function viewOfV3(entity: Ns5OntologyEntityV3): Ns5OntologyEntityViewItem {
 }
 
 /**
- * ns5_54 (l4_p4_263: a `filledBy: 'system'` column is filled by the system and is not written by the module either).
+ * ns5_54 / l4_p4_370. Any `filledBy` means a person does not fill the field.
+ * `module`: the module flow writes it, so it counts as written (finalize80 I10 still needs a writer).
+ * `platform` and legacy `system` are written outside the module and do not count.
  * A `derived: true` field is written by the engine, never by the module: `id` and `version` of every
  * table, a column or a `details` branch the model marked, and — on a `ddm` — the whole record, which
  * `contractsV3 markDerived` flags. So a derived node is NOT a written field on either level, and a `ddm`
@@ -287,7 +289,7 @@ function viewOfV3(entity: Ns5OntologyEntityV3): Ns5OntologyEntityViewItem {
 function writtenFieldIdsV3(entity: Ns5OntologyEntityV3): string[] {
   const branches = entity.record.fields.details?.fields ?? {};
   const written = (fields: Ns5OntologyFieldsV3): string[] =>
-    Object.entries(fields).filter(([, field]) => field.derived !== true && field.filledBy !== 'system').map(([id]) => id);
+    Object.entries(fields).filter(([, field]) => field.derived !== true && field.filledBy !== 'platform' && field.filledBy !== 'system').map(([id]) => id);
   // An external record is not written by this module. A non-empty list makes finalize80 I10
   // demand a writer ("written fields but no writer").
   if (entity.kind === 'external') return [];

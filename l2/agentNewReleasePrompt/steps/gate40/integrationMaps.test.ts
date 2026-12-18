@@ -294,7 +294,7 @@ void test('a maps row of id or version is refused: a fresh NS5_INTEGRATION_MAPS_
   const human = promptOf(await gate(cursorOf('controleEstoque', ['integration'], stockWithSystemRows())));
   assert.match(human, /^Kind: integration/u);
   for (const index of [0, 1]) {
-    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/${index}/field: maps field StockMovement\\.(id|version) is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform`));
+    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/${index}/field: maps field StockMovement\\.(id|version) is not a need of this arrival: id, version, derived, filledBy \\(platform or module\\) and role fields are filled by the platform`));
   }
   assert.equal((human.match(/NS5_INTEGRATION_MAPS_FIELD/g) || []).length, 2, 'only the two system rows');
   assert.ok(human.includes(SECTION));

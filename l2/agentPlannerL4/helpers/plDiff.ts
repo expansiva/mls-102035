@@ -248,7 +248,11 @@ function enumLabels(field: { values?: unknown; enum?: unknown }): unknown[] | un
   });
 }
 
-function fieldSlice(fieldId: string, field: object, derived: boolean): FieldSlice {
+/**
+ * A legacy `system` mark equals the value that place writes now (l4_p4_370):
+ * `platform` on a role, `module` on a module table. The file on disk is unchanged.
+ */
+function fieldSlice(fieldId: string, field: object, derived: boolean, kind?: string): FieldSlice {
   const record = field as Record<string, unknown>;
   const slice: FieldSlice = {
     fieldId,
@@ -270,14 +274,16 @@ function fieldSlice(fieldId: string, field: object, derived: boolean): FieldSlic
   const values = enumLabels(field);
   if (values) slice.values = values;
   else delete slice.values;
+  if (slice.filledBy === 'system' && kind === 'role') slice.filledBy = 'platform';
+  if (slice.filledBy === 'system' && kind === 'entity') slice.filledBy = 'module';
   return slice;
 }
 
-function walkV3Fields(fields: Record<string, Ns5OntologyFieldV3> | undefined, parent: string, out: Record<string, FieldSlice>): void {
+function walkV3Fields(fields: Record<string, Ns5OntologyFieldV3> | undefined, parent: string, out: Record<string, FieldSlice>, kind: string): void {
   for (const [id, field] of Object.entries(fields || {})) {
     const fieldId = parent ? `${parent}.${id}` : id;
-    out[fieldId] = fieldSlice(fieldId, field, field.derived === true);
-    if (field.fields) walkV3Fields(field.fields as Record<string, Ns5OntologyFieldV3>, fieldId, out);
+    out[fieldId] = fieldSlice(fieldId, field, field.derived === true, kind);
+    if (field.fields) walkV3Fields(field.fields as Record<string, Ns5OntologyFieldV3>, fieldId, out, kind);
   }
 }
 
@@ -312,7 +318,7 @@ function entitySlice(entity: Ns5OntologyAnyEntity, source: string): EntitySlice 
   const fields: Record<string, FieldSlice> = {};
   const transitions: Record<string, TransitionSlice> = {};
   if (isNs5OntologyEntityV3(entity)) {
-    walkV3Fields(entity.record?.fields as Record<string, Ns5OntologyFieldV3> | undefined, '', fields);
+    walkV3Fields(entity.record?.fields as Record<string, Ns5OntologyFieldV3> | undefined, '', fields, entity.kind);
     for (const row of entity.transitions || []) transitions[row.transitionId] = transitionSlice(row, true);
   } else {
     for (const field of entity.fields || []) {

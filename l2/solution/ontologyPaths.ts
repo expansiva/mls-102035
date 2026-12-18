@@ -22,7 +22,7 @@
  * enumerating the shape of a contact.
  *
  * `derived` DOES NOT EXCLUDE. ns5_40 T1 asks for `derived` to be filtered out; it must not be, and the
- * spec's own T2 and T4 prove it. `derived` is a WRITE-side mark — `resolveMdmEntity.ts:34-35`, "the engine
+ * spec's own T2 and T4 prove it. `derived` is a WRITE-side mark — `resolveMdmEntity.ts:34-38`, "the engine
  * owns it, so no form may offer it" — while a disclosure is about READING. Concretely: `Paciente.id` is
  * `derived` (`Paciente.defs.ts:19-25`), so filtering it would make T2's `NS5_ACCESS_DISCLOSURE_IDS_ONLY`
  * unreachable; and `Paciente.details.base.contacts` is `derived` (`Paciente.defs.ts:176-183`), which T4

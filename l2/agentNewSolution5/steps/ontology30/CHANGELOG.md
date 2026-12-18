@@ -1,5 +1,10 @@
 # ontology30
 
+## 2026-12-18 (l4_p4_370 s1-s3)
+
+- `filledBy` says who writes a stored value: `platform` (the platform), `module` (the module's own flow) or, legacy, `system` (read only, never produced). Absent = a person fills it.
+- Tool schema: `filledBy` enum is `["module", "person"]`; `fromPlatform` stores `platform` for every field the platform marks. Readers: any mark means a person does not fill it; only `module` counts as written by the module.
+
 ## 2026-12-08 (l4_p4_341 s1)
 
 - `promptEntity`: removed the sentence that a record a person maintains "usually has eight or more" capabilities. The capabilities rule keeps "aim for everything the journeys and the request really need", so capabilities are declared for use, not for a count. No gate, type or tool schema changes.

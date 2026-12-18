@@ -407,7 +407,7 @@ export function isNs5OntologyV3Version(value: unknown): value is Ns5OntologySche
 export type Ns5OntologyValueV3 = string | { value: string; title?: string; description?: string };
 
 /** One field of a v3 record. The platform grammar, widened where a module needs it (see above). */
-export interface Ns5OntologyFieldV3 extends Omit<MdmDefField, 'to' | 'values' | 'fields' | 'groups'> {
+export interface Ns5OntologyFieldV3 extends Omit<MdmDefField, 'to' | 'values' | 'fields' | 'groups' | 'filledBy'> {
   /** MDM subtypes AND entity ids of this module. */
   to?: readonly string[];
   values?: readonly Ns5OntologyValueV3[];
@@ -431,11 +431,14 @@ export interface Ns5OntologyFieldV3 extends Omit<MdmDefField, 'to' | 'values' | 
    */
   display?: 'onRequest' | 'never';
   /**
-   * The system fills it; the user never sends it. Open to other values in the future (l4_p4_263).
-   * `derived` = calculated when the row is read, never stored; `filledBy` = who fills a stored value.
-   * Absent = a person fills it. Only a table of the module carries it, never a role or an external record.
+   * Who writes a stored value (l4_p4_370).
+   * `platform`: the platform writes it.
+   * `module`: the module's own flow writes it, and the user never sends it.
+   * `system`: legacy, written before 2026-12-18. Only read, never produced.
+   * Absent: a person fills it.
+   * `derived` = calculated when the row is read, never stored.
    */
-  filledBy?: 'system';
+  filledBy?: 'platform' | 'module' | 'system';
 }
 
 /**

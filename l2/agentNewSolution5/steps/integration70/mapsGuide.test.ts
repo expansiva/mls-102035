@@ -20,13 +20,13 @@ import {
 import { normalizeNs5IntegrationPayload } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import { validateNs5Integration } from '/_102035_/l2/solution/gates/integration70/gate.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
-import { checkIntegrationFit, type IntegrationFitModule } from '/_102035_/l2/solution/integrationFit.js';
+import { checkIntegrationFit, requiredNeedsOfEntities, type IntegrationFitModule } from '/_102035_/l2/solution/integrationFit.js';
 import {
   formatIntegrationMapsGuide,
   integrationMapsGateContext,
   integrationMapsGuide,
 } from '/_102035_/l2/solution/integrationMapsGuide.js';
-import type { Ns5IntegrationItem } from '/_102035_/l2/solution/types.js';
+import type { Ns5IntegrationItem, Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODULES = ['comandaRestaurante', 'compras', 'controleEstoque', 'financeiro', 'mensalidadesAcademia', 'ordenServicio'] as const;
@@ -261,7 +261,33 @@ void test('the prompt asks for maps on a sibling arrival, with the rule of from,
   assert.doesNotMatch(prompt, /comanda|garcom|waiter|stock|stripe|financeiro|pagador|titulo/i);
 });
 
-const NOT_A_NEED = /is not a need of this arrival: id, version, derived, filledBy system and role fields are filled by the platform/;
+const NOT_A_NEED = /is not a need of this arrival: id, version, derived, filledBy \(platform or module\) and role fields are filled by the platform/;
+
+void test('l4_p4_370: any filledBy drops the field from the arrival needs; an unmarked required field stays', () => {
+  const fields: Record<string, { type: 'string'; required: true; title: string; filledBy?: 'platform' | 'module' | 'system' }> = {
+    aberto: { type: 'string', required: true, title: 'Aberto' },
+    numero: { type: 'string', required: true, title: 'Número', filledBy: 'module' },
+    status: { type: 'string', required: true, title: 'Status', filledBy: 'platform' },
+    carimbo: { type: 'string', required: true, title: 'Carimbo', filledBy: 'system' },
+  };
+  const entity = {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1',
+    moduleName: 'buyer',
+    entityId: 'Item',
+    kind: 'table',
+    title: 'Item',
+    description: '',
+    displayField: 'aberto',
+    record: { fields },
+    relationships: {},
+    capabilities: {},
+    rules: [],
+  } as Ns5OntologyAnyEntity;
+  assert.deepEqual(
+    requiredNeedsOfEntities(['Item'], [entity]).map(need => need.field),
+    ['Item.aberto'],
+  );
+});
 
 /** The controleEstoque arrival of the fixture with the two rows the model added in the second measurement (id and version). */
 function stockArrivalWithSystemRows(): Ns5IntegrationItem[] {

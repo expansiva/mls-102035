@@ -191,6 +191,20 @@ void test('aggregate is true only when a v3 entity declares an aggregate.* capab
   assert.ok(v2.every(view => view.aggregate === false));
 });
 
+void test('l4_p4_370: a module field counts as written by the module; platform and system do not', () => {
+  const table = clone(CONSULTA);
+  writable(table.record).fields.numero = { type: 'string', required: true, title: 'Número', filledBy: 'module' };
+  writable(table.record).fields.statusPlataforma = { type: 'string', title: 'Status', filledBy: 'platform' };
+  writable(table.record).fields.carimbo = { type: 'string', title: 'Carimbo', filledBy: 'system' };
+  writable(table.record.fields.details!).fields.situacao = { type: 'string', title: 'Situação', filledBy: 'module' };
+  const ids = ns5OntologyEntityView(table).writtenFieldIds;
+  assert.ok(ids.includes('numero'));
+  assert.ok(ids.includes('details.situacao'));
+  assert.ok(!ids.includes('statusPlataforma'));
+  assert.ok(!ids.includes('carimbo'));
+  assert.ok(ids.includes('pacienteId'));
+});
+
 test('an external entity has no written fields: this module does not write the row (l4_p4_107 p2f)', () => {
   const external = {
     schemaVersion: '2026-09-15-ns5-ontology-v3', moduleName: 'agents',

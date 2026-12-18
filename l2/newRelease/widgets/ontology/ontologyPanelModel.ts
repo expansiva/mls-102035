@@ -10,12 +10,12 @@ export function ontologyPanelFields(entity: Ns5OntologyAnyEntity, view?: Ontolog
  const out: OntologyPanelField[] = [];
  if (!isOntologyV3Entity(entity)) return [...(entity.fieldsBase || []), ...entity.fields].map(field => ({entityId: entity.entityId, path: field.fieldId, parent: '', title: field.title || field.fieldId, type: field.type, readOnly: !!entity.fieldsBase?.includes(field), value: field}));
  const walk = (fields: Readonly<Record<string,Ns5OntologyFieldV3>>, parent: string, inherited: boolean) => {
-  for (const [key,value] of Object.entries(fields)) { const path = parent ? `${parent}.${key}` : key; const readOnly = inherited || value.owner === 'platform' || value.owner === 'organization' || value.derived === true || value.filledBy === 'system';
+  for (const [key,value] of Object.entries(fields)) { const path = parent ? `${parent}.${key}` : key; const readOnly = inherited || value.owner === 'platform' || value.owner === 'organization' || value.derived === true || !!value.filledBy;
    out.push({entityId: entity.entityId,path,parent,title:value.title || key,type:value.type,readOnly,value}); if(value.fields) walk(value.fields,path,readOnly);
   }
  }; walk(entity.record.fields,'',entity.kind === 'role' && !view);
  const resolved = (nodes: readonly OntologyNode[]) => { for(const node of nodes) {
-  const existing = out.find(field => field.path === node.path); const readOnly = node.origin === 'platform' || node.owner === 'platform' || node.owner === 'organization' || node.derived || !!node.conflict;
+  const existing = out.find(field => field.path === node.path); const readOnly = node.origin === 'platform' || node.owner === 'platform' || node.owner === 'organization' || node.derived || !!node.filledBy || !!node.conflict;
   if(existing) existing.readOnly ||= readOnly;
   else out.push({entityId:entity.entityId,path:node.path,parent:node.path.includes('.') ? node.path.slice(0,node.path.lastIndexOf('.')) : '',title:node.title,type:node.type,readOnly:true,value:{type:node.type as Ns5OntologyFieldV3['type'],title:node.title,description:node.description,...(node.derived ? {derived:true} : {})}});
   if(node.children) resolved(node.children);

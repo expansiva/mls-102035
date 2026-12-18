@@ -453,6 +453,35 @@ void test('written switch match is folded id and title, not raw fieldId in accen
   assert.deepEqual(switchLabels(none), []);
 });
 
+void test('l4_p4_370: filledBy platform, module and system are copied, and any mark is not a written switch', () => {
+  const source = {
+    record: { fields: {
+      open: { type: 'boolean', title: 'Open' },
+      byPlatform: { type: 'boolean', title: 'By platform', filledBy: 'platform' },
+      byModule: { type: 'boolean', title: 'By module', filledBy: 'module' },
+      bySystem: { type: 'boolean', title: 'By system', filledBy: 'system' },
+    } },
+  };
+  const { fields } = ns5JudgeFieldsOf(source);
+  assert.deepEqual(fields.map(field => [field.fieldId, field.filledBy]), [
+    ['open', undefined],
+    ['byPlatform', 'platform'],
+    ['byModule', 'module'],
+    ['bySystem', 'system'],
+  ]);
+  const rule = [{ ruleId: 'mentions', description: 'The flag decides.' }];
+  const marked = (filledBy?: 'platform' | 'module' | 'system') => collectNs5JudgeCandidates([], [{
+    entityId: 'Item',
+    transitions: [],
+    lifecycleStates: [],
+    fields: [{ fieldId: 'flag', title: 'Flag', type: 'boolean', ...(filledBy ? { filledBy } : {}) }],
+  }], [], [], rule);
+  assert.deepEqual(switchLabels(marked()), ['Item.flag']);
+  for (const mark of ['platform', 'module', 'system'] as const) {
+    assert.deepEqual(switchLabels(marked(mark)), [], mark);
+  }
+});
+
 void test('a written switch on an entity that already has a lifecycle is not a candidate', () => {
   const candidates = collectNs5JudgeCandidates([], [{
     entityId: 'Equipamento',

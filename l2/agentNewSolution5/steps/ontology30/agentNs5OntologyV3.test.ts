@@ -605,7 +605,7 @@ void test('normalize builds the five branches and fills in the platform structur
   );
   // The platform structure is restored whatever the model wrote or omitted.
   const status = built.record.fields.details!.fields!.identification.fields!.status;
-  assert.equal(status.filledBy, 'system');
+  assert.equal(status.filledBy, 'platform');
   assert.equal(status.derived, undefined);
   assert.equal(status.indexed, true);
   assert.deepEqual(status.values, ['Active', 'Inactive', 'Merged', 'Blocked']);
@@ -683,7 +683,7 @@ void test('normalize of a role keeps the platform filledBy, whatever the model w
     rules: [],
   }, 'Paciente', { moduleName: 'agendaClinica', mdm, plan }, [])!;
   const identification = built.record.fields.details!.fields!.identification.fields!;
-  assert.equal(identification.status.filledBy, 'system', 'platform filledBy is restored');
+  assert.equal(identification.status.filledBy, 'platform', 'platform filledBy is restored');
   assert.equal(identification.status.derived, undefined, 'platform filledBy is restored');
   assert.equal(identification.name.derived, undefined, 'the model cannot mark a platform field derived');
 });
@@ -735,7 +735,7 @@ void test('the v3 tool schemas are provider-clean and the field schema is self-r
   };
   const full = loadSchema('ontology-entity-v3.schema.json');
   for (const variant of fieldDefs(full)) {
-    assert.deepEqual(variant.properties.filledBy?.enum, ['system', 'person']);
+    assert.deepEqual(variant.properties.filledBy?.enum, ['module', 'person']);
     assert.ok(variant.required.includes('filledBy'));
   }
   assert.equal(ns5EntityToolSchemaFor(full, { kind: 'entity' }), full);
@@ -1055,7 +1055,7 @@ void test('ns5_46: a table starts from the catalog of its family, in the project
   assert.match(starting, /family tdm · storage relational · table agendaclinica_consulta/u);
   // The capability that would have saved the ordenServicio run, with its measured status.
   assert.match(starting, /sequence\.next · platform · .* · platform: partial/u);
-  assert.match(starting, /- id · uuid · required · filledBy system\+indexed · /u);
+  assert.match(starting, /- id · uuid · required · filledBy platform\+indexed · /u);
   assert.ok(starting.includes('### How a table of this family is written'));
   // Evidence is for whoever reviews the catalog, never for the prompt.
   assert.equal(starting.includes('moduleDataRuntime.ts:77'), false, 'the projection must not carry evidence');

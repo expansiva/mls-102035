@@ -1,5 +1,10 @@
 # agentNewSolution5
 
+## 2026-12-18 (l4_p4_370 s1-s3)
+
+- `filledBy` says who writes a stored value: `platform` (the platform), `module` (the module's own flow) or, legacy, `system` (read only, never produced). Absent = a person fills it.
+- Tool schema: `filledBy` enum is `["module", "person"]`; `fromPlatform` stores `platform` for every field the platform marks. Readers: any mark means a person does not fill it; only `module` counts as written by the module.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - `helpers/ns5Core.ts`: `ns5IssueCodes`, `ns5CodesField`, `ns5CheckFailure` and `ns5ErrorCodes`; `Ns5PipelineStepState.codes?: string[]` (absent when no check failed, never `[]`). The `update-status` intent of the task has no field but `traceMsg`, so the codes are recorded in `pipeline.json` only.

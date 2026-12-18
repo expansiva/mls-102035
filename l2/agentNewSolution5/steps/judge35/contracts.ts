@@ -71,8 +71,11 @@ export interface Ns5JudgeFieldView {
   title: string;
   type: string;
   derived?: boolean;
-  /** l4_p4_263: the system fills a stored value; not a calculated field and not a written switch. */
-  filledBy?: 'system';
+  /**
+   * Present means a person does not fill the value (l4_p4_370).
+   * `platform` and `system` (legacy, only read) are not a written switch; `module` is the module flow, also not a switch.
+   */
+  filledBy?: 'platform' | 'module' | 'system';
   owner?: string;
   values?: string[];
   description?: string;
@@ -306,7 +309,9 @@ function walkV3Fields(
       title: text(field.title),
       type: text(field.type) || (Array.isArray(field.values) ? 'enum' : ''),
       ...(field.derived === true ? { derived: true } : {}),
-      ...(field.filledBy === 'system' ? { filledBy: 'system' as const } : {}),
+      ...(field.filledBy === 'platform' || field.filledBy === 'module' || field.filledBy === 'system'
+        ? { filledBy: field.filledBy }
+        : {}),
       ...(text(field.owner) ? { owner: text(field.owner) } : {}),
       ...(Array.isArray(field.values) ? { values: enumValuesOf(field.values) } : {}),
       ...(text(field.description) ? { description: text(field.description) } : {}),
@@ -351,7 +356,7 @@ export function ns5JudgeFieldsOf(source: unknown): { fields: Ns5JudgeFieldView[]
 }
 
 function isWrittenSwitch(field: Ns5JudgeFieldView): field is Ns5JudgeFieldView & { type: 'boolean' | 'enum' } {
-  if (field.derived || field.filledBy === 'system') return false;
+  if (field.derived || field.filledBy) return false;
   if (field.owner === 'platform' || field.owner === 'organization') return false;
   if (field.fieldId === 'id' || field.fieldId === 'version' || field.fieldId === 'details') return false;
   if (field.type === 'boolean') return true;
