@@ -8,6 +8,7 @@ import {
 import { compactModuleApplication, diffModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
 import { readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { completeL4Implementation } from '/_102035_/l2/solution/candidate/tobeCompletion.js';
+import { closeConfirmedImproveRound } from '/_102035_/l2/solution/improve/closeConfirmed.js';
 import { existingModuleName } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 
 export interface PlImplementedDependencies {
@@ -23,6 +24,8 @@ export interface PlImplementedDependencies {
   diff?: typeof diffModuleLayers;
   compact?: typeof compactModuleApplication;
   complete?: typeof completeL4Implementation;
+  /** Same Improve closure the screen runs after the change is confirmed. No linked round leaves history unchanged. */
+  closeImprove?: typeof closeConfirmedImproveRound;
 }
 
 function localUser(): string | null {
@@ -81,6 +84,7 @@ export async function plImplementedText(moduleToken: string, confirm: boolean, d
     });
     await (dependencies.compact ?? compactModuleApplication)(project, moduleName, record.changeId, record.revisionId);
     await (dependencies.complete ?? completeL4Implementation)(project, moduleName, record.changeId, record.revisionId, by);
+    await (dependencies.closeImprove ?? closeConfirmedImproveRound)(project, moduleName, record.changeId, record.revisionId);
     return `implemented: ${JSON.stringify({ moduleName, changeId: record.changeId, revisionId: record.revisionId, confirmedBy: by, recorded: pending, completed: true })}`;
   } catch (error) {
     console.error('[agentPlannerL4] implemented refused', error);

@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-18 (l4_p4_371 s3)
+
+- The suggestions tool asks for `key` (lowerCamel, unique in the round). `write40` records that key as `ideaKey`. The context shows one line per stored suggestion: key, title, priority, status. The prompt tells the model to reuse the key, to skip `dismissed` and `implemented`, and that an open theme may change priority.
+
 ## 2026-12-18 (l4_p4_371 s2)
 
 - `write40/record.ts`: each item of the analysis is recorded as a suggestion through `upsertIdea`, with `priority`, `basis`, `proposedChange` and the receipt; no `unclassified` report is created any more. `ideaKey` is derived from the title until the tool asks for `key`.

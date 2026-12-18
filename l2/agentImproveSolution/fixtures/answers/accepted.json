@@ -16,7 +16,8 @@
         },
         "basis": "request",
         "requestQuote": "ISSO  dá entrada no ESTOQUE dos produtos recebidos",
-        "change": "Entidade MovimentoEstoque criada na jornada de recebimento, com produto, quantidade e pedido de origem."
+        "change": "Entidade MovimentoEstoque criada na jornada de recebimento, com produto, quantidade e pedido de origem.",
+        "key": "stockOnReceive"
       },
       {
         "priority": "must",
@@ -28,7 +29,8 @@
         },
         "basis": "essential",
         "requestQuote": "",
-        "change": "Campo abertaPor na solicitacao de compra, preenchido pelo sistema com o ator da jornada de abertura."
+        "change": "Campo abertaPor na solicitacao de compra, preenchido pelo sistema com o ator da jornada de abertura.",
+        "key": "openedBy"
       },
       {
         "priority": "should",
@@ -40,7 +42,8 @@
         },
         "basis": "request",
         "requestQuote": "o comprador e o gerente pesquisam  solicitações e pedidos por produto, fornecedor, situação e período",
-        "change": "Campo situacao da solicitacao e do pedido marcado como pesquisavel, com filtro por periodo."
+        "change": "Campo situacao da solicitacao e do pedido marcado como pesquisavel, com filtro por periodo.",
+        "key": "searchByStatus"
       },
       {
         "priority": "could",
@@ -52,7 +55,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo anexo opcional na solicitacao de compra, com o arquivo da cotacao do fornecedor."
+        "change": "Campo anexo opcional na solicitacao de compra, com o arquivo da cotacao do fornecedor.",
+        "key": "requestAttachment"
       }
     ]
   }

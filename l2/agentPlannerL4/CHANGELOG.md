@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-18 (l4_p4_371 s4)
+
+- `helpers/plImplemented.ts`: `/implemented /confirm` now also runs `closeConfirmedImproveRound` (the same Improve closure the screen runs) after the revision is confirmed. With no Improve round linked to the revision, nothing changes in the Improve file.
+
 ## 2026-11-26 (l4_p4_178)
 
 - `/implemented /confirm` no longer retires `pool/l2/web/menu.json` (nor does the New Release screen): the pool menu keeps the organisms, authorities and menuSchema that `agentDefsL2` and `agentDefsL1` read, so the next adjustment needs it. `solution/candidate/poolMenuRetire.ts` was removed; `barrier`/`initialFile` went back into `newRelease/helpers/implementationRunner.ts`.

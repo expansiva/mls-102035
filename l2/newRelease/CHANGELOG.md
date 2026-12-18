@@ -1,5 +1,9 @@
 # newRelease
 
+## 2026-12-18 (l4_p4_371 s4)
+
+- `tobe.ts`: `closeConfirmedImproveRound` is exported; the planner's `/implemented /confirm` command calls it, so a change confirmed by command marks what it met as `implemented` in `improve.defs.ts` like the screen does.
+
 ## 2026-12-18 (l4_p4_370 s2b)
 
 - Ontology panel: any `filledBy` (`platform`, `module` or legacy `system`) is read only. `filledBy` stays a protected property.

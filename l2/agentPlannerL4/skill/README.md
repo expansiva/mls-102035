@@ -43,7 +43,7 @@ Os arquivos `pool/l2/web/menu.json`, `backend.json` e `pool/l1/web/needs.json` *
 
 O agente não chama modelo por conta própria. A única chamada é a do esforço de manutenção, no `dispatch20`, quando um master pede o modelo (tool `submitEffort`). Os planejadores que ele chama é que usam modelo.
 
-**Comandos de fechamento, sem a tela do New Release:** `/adopt` torna ativa a revisão que a revisão automática marcou; `/apply` aplica a revisão ao L4 vigente (o botão "Aplicar"); `/implemented` lista os comandos de L2 e L1 que ficaram pendentes, e com `/confirm` fecha a mudança. Nenhum dos três planeja, apaga o pool ou roda agente do L2 ou do L1.
+**Comandos de fechamento, sem a tela do New Release:** `/adopt` torna ativa a revisão que a revisão automática marcou; `/apply` aplica a revisão ao L4 vigente (o botão "Aplicar"); `/implemented` lista os comandos de L2 e L1 que ficaram pendentes, e com `/confirm` fecha a mudança. Nenhum dos três planeja, apaga o pool ou roda agente do L2 ou do L1. Ao confirmar a revisão, o `/implemented /confirm` também fecha a rodada do Improve ligada a ela (marca o atendido no `improve.defs.ts`, como a tela); sem rodada ligada, nada muda lá.
 
 ## 4. O que o agente não faz, e de quem é
 

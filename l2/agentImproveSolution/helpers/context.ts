@@ -48,7 +48,8 @@ type ImproveContextReport = Pick<ImproveReport,
   | 'title' | 'motivation' | 'evidenceRefs' | 'owner'> & { source: ImproveContextSource[] };
 
 type ImproveContextSuggestion = Pick<ImproveSuggestion,
-  'id' | 'reportIds' | 'status' | 'priority' | 'title' | 'motivation' | 'proposedChange'>;
+  'id' | 'reportIds' | 'status' | 'priority' | 'title' | 'motivation' | 'proposedChange'>
+  & { key?: string };
 
 /** The recorded action remains separate from the revision outcome. */
 type ImproveContextHistory = Pick<ImproveHistoryEntry,
@@ -67,6 +68,8 @@ export interface ImproveContextConfirmedIntent {
 export interface ImproveContextImprove {
   reports: ImproveContextReport[];
   suggestions: ImproveContextSuggestion[];
+  /** One line per suggestion already stored: key, title, priority, status. */
+  suggestionLines: string[];
   history: ImproveContextHistory[];
   confirmedIntent?: ImproveContextConfirmedIntent;
 }
@@ -160,6 +163,23 @@ function projectReport(report: ImproveReport): ImproveContextReport {
   };
 }
 
+/** Theme key stored inside an idea suggestion id (`sug:idea:<module>:<key>`). Absent for any other id. */
+export function improveThemeKey(id: string): string | undefined {
+  const parts = id.split(':');
+  if (parts.length < 4 || parts[0] !== 'sug' || parts[1] !== 'idea') return undefined;
+  try {
+    const key = decodeURIComponent(parts.slice(3).join(':'));
+    return key || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function suggestionLine(suggestion: ImproveSuggestion): string {
+  const key = improveThemeKey(suggestion.id) ?? '';
+  return `${key} | ${suggestion.title} | ${suggestion.priority} | ${suggestion.status}`;
+}
+
 function projectSuggestion(suggestion: ImproveSuggestion): ImproveContextSuggestion {
   return {
     id: suggestion.id,
@@ -169,6 +189,7 @@ function projectSuggestion(suggestion: ImproveSuggestion): ImproveContextSuggest
     title: suggestion.title,
     motivation: suggestion.motivation,
     proposedChange: suggestion.proposedChange,
+    ...whenDefined({ key: improveThemeKey(suggestion.id) }),
   };
 }
 
@@ -233,6 +254,7 @@ function projectImprove(artifacts: ImproveArtifacts): ImproveContextImprove | un
   return {
     reports: (artifact?.reports ?? []).map(projectReport),
     suggestions: (artifact?.suggestions ?? []).map(projectSuggestion),
+    suggestionLines: (artifact?.suggestions ?? []).map(suggestionLine),
     history: (artifact?.history ?? []).map(projectHistory),
     ...(artifacts.confirmedIntent ? { confirmedIntent: projectConfirmedIntent(artifacts.confirmedIntent) } : {}),
   };

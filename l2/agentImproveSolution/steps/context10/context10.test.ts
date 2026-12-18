@@ -434,4 +434,43 @@ void test('legacy artifacts omit improve and baseRevision; a store projects repo
   assert.equal(Object.hasOwn(legacyIntent ?? {}, 'outcome'), false);
   assert.equal(Object.hasOwn(legacyIntent ?? {}, 'decisions'), false);
   assert.deepEqual(JSON.parse(withoutSnapshot.text), withoutSnapshot.context);
+  assert.deepEqual(improve.suggestionLines, [
+    ' | dismiss me | should | dismissed',
+    ' | ship me | must | implemented',
+  ]);
+});
+
+void test('the context lists one line per stored suggestion, with the theme key when the id is an idea', async () => {
+  installHost();
+  const artifacts = await loadImproveArtifacts(MODULE);
+  const improveArtifact: ImproveArtifact = {
+    schemaVersion: SCHEMA,
+    moduleName: MODULE,
+    reports: [],
+    suggestions: [
+      {
+        id: 'sug:idea:compras:stockOnReceive', reportIds: [], priority: 'must', title: 'Entrada',
+        motivation: 'm', proposedChange: 'p', status: 'proposed', baseRevision: 'b',
+      },
+      {
+        id: 'sug:idea:compras:openedBy', reportIds: [], priority: 'should', title: 'Quem',
+        motivation: 'm', proposedChange: 'p', status: 'dismissed', baseRevision: 'b',
+      },
+      {
+        id: 'sug-plain', reportIds: ['r'], priority: 'could', title: 'Sem chave',
+        motivation: 'm', proposedChange: 'p', status: 'implemented', baseRevision: 'b',
+      },
+    ],
+    history: [],
+  };
+  const built = buildImproveContext({ ...artifacts, improveArtifact }, { direction: 'closer' });
+  assert.deepEqual(built.context.improve?.suggestionLines, [
+    'stockOnReceive | Entrada | must | proposed',
+    'openedBy | Quem | should | dismissed',
+    ' | Sem chave | could | implemented',
+  ]);
+  assert.equal(built.context.improve?.suggestions[0].key, 'stockOnReceive');
+  assert.equal(Object.hasOwn(built.context.improve?.suggestions[2] ?? {}, 'key'), false);
+  assert.equal(built.text.includes('stockOnReceive | Entrada | must | proposed'), true);
+  assert.equal(built.text.includes('openedBy | Quem | should | dismissed'), true);
 });

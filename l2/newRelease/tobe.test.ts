@@ -9,8 +9,10 @@ import { L4_IMPLEMENTATION_SCHEMA } from '/_102035_/l2/solution/candidate/module
 import { bindImproveRequest, bindImproveRound, recordImproveRoundVerdict } from '/_102035_/l2/solution/improve/round.js';
 import { buildImproveRequest } from '/_102035_/l2/solution/improve/request.js';
 import { readImproveRevisionSnapshot, readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
+import { improveAutomaticEligibleIds, improveSelectedIds } from '/_102035_/l2/solution/improve/model.js';
 import { readConfigModuleLanguages } from '/_102020_/l2/aura/helpers/moduleLanguages.js';
 import { plLanguagesText } from '/_102035_/l2/agentPlannerL4/helpers/plLanguages.js';
+import { plImplementedText } from '/_102035_/l2/agentPlannerL4/helpers/plImplemented.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadNs5Entities, loadNs5OracleSources } from '/_102035_/l2/solution/testing/ns5RealFixtures.test.js';
@@ -1150,7 +1152,7 @@ void test('l4_p4_202: /languages of the planner leaves the same list in l5/confi
   assert.deepEqual(await readConfigModuleLanguages(project, moduleName), ['en']);
 });
 
-async function armImproveConfirmation(options?: { extraRound?: boolean; corruptCalculation?: boolean }) {
+async function armImproveConfirmation(options?: { extraRound?: boolean; corruptCalculation?: boolean; skipRound?: boolean }) {
   const project = 102047;
   const moduleName = 'ordenServicio5';
   const fixture = installStorFixture(project, moduleName);
@@ -1183,7 +1185,7 @@ async function armImproveConfirmation(options?: { extraRound?: boolean; corruptC
   const late = await sealL4Revision(project, moduleName, early.revisionId, request);
   const outputRevisionId = `review-${'ab'.repeat(16)}`;
   const ref = { project, moduleName, changeId: early.changeId, inputRevisionId: late.revisionId, runId: 'run-1' };
-  await bindImproveRound(ref, {
+  if (!options?.skipRound) await bindImproveRound(ref, {
     baseRevision: baseId, selectedIds: [suggestionId], origin: 'human', requestRevisionId: early.revisionId,
   });
   if (options?.extraRound) {
@@ -1218,8 +1220,8 @@ async function armImproveConfirmation(options?: { extraRound?: boolean; corruptC
     outputSnapshotHash: snapshot.hash,
     pipelineSnapshotHash: `sha256:${'c'.repeat(64)}`, taskId: 'task-1',
   };
-  if (options?.corruptCalculation) await writeJson({ project, level: 4, folder: roundFolder, shortName: 'calculation', extension: '.json' }, { broken: true });
-  else {
+  if (!options?.skipRound && options?.corruptCalculation) await writeJson({ project, level: 4, folder: roundFolder, shortName: 'calculation', extension: '.json' }, { broken: true });
+  else if (!options?.skipRound) {
     await writeJson({ project, level: 4, folder: roundFolder, shortName: 'calculation', extension: '.json' }, calculation);
     await recordImproveRoundVerdict(ref, {
       outputRevisionId, resultId: 'result-1', decisionId: 'verdict-1', occurredAt: '2026-12-10T12:40:00.000Z',
@@ -1236,7 +1238,18 @@ async function armImproveConfirmation(options?: { extraRound?: boolean; corruptC
     }
   }
   const confirmation = fixture.keyOf({ project, level: 4, folder: changeInfo.folder, shortName: 'confirmation', extension: '.json' });
-  return { project, moduleName, changeId: early.changeId, outputRevisionId, fixture, confirmation };
+  return { project, moduleName, changeId: early.changeId, outputRevisionId, suggestionId, fixture, confirmation };
+}
+
+/** Confirm by `/implemented /confirm`. Compact and diff stay out: this fixture has no application seal. */
+async function confirmImproveByCommand(armed: { project: number; moduleName: string }) {
+  (globalThis as any).mls.actualProject = armed.project;
+  return plImplementedText(armed.moduleName, true, {
+    ownerId: 'dono',
+    project: armed.project,
+    diff: async () => [],
+    compact: async () => {},
+  });
 }
 
 function watchTobeVersion() {
@@ -1252,6 +1265,29 @@ function watchTobeVersion() {
     restore: () => { if (previousWindow) browserGlobal.window = previousWindow; else delete browserGlobal.window; },
   };
 }
+
+test('l4_p4_371 s4 /implemented /confirm marks the approved must implemented and drops it from selection', async () => {
+  const armed = await armImproveConfirmation();
+  const text = await confirmImproveByCommand(armed);
+  assert.match(text, /^implemented:/);
+  const artifact = await readImproveStore(armed.project, armed.moduleName);
+  const history = artifact.history.filter(entry => entry.action === 'implemented');
+  assert.equal(history.length, 1);
+  assert.equal(history[0].revisionRef, armed.outputRevisionId);
+  assert.ok(history[0].implementationReceipt);
+  assert.equal(artifact.suggestions.find(item => item.id === armed.suggestionId)?.status, 'implemented');
+  assert.equal(improveSelectedIds(artifact).includes(armed.suggestionId), false);
+  assert.equal(improveAutomaticEligibleIds(artifact).includes(armed.suggestionId), false);
+});
+
+test('l4_p4_371 s4 /implemented /confirm without a linked improve round leaves history unchanged', async () => {
+  const armed = await armImproveConfirmation({ skipRound: true });
+  const before = JSON.stringify((await readImproveStore(armed.project, armed.moduleName)).history);
+  const text = await confirmImproveByCommand(armed);
+  assert.match(text, /^implemented:/);
+  assert.equal(JSON.stringify((await readImproveStore(armed.project, armed.moduleName)).history), before);
+  assert.equal((await readImproveStore(armed.project, armed.moduleName)).history.some(entry => entry.action === 'implemented'), false);
+});
 
 test('ui351 s5b1 confirmed improve round writes the photo and history before the success announcement', async () => {
   const armed = await armImproveConfirmation();

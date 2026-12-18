@@ -412,6 +412,7 @@ void test('a round of four items becomes four suggestions with priority and basi
   const first = improveRunObservations(record, input);
   assert.equal(first.length, 4);
   assert.ok(first.every(item => item.ideaKey && item.priority && item.basis && item.proposedChange && item.source?.evidenceRefs.includes(input.receiptRef)));
+  assert.deepEqual(first.map(item => item.ideaKey), list.map(item => item.key));
   assert.ok(first.every(item => !item.requirement && !item.target && !item.cause));
   const stored = mergeImproveContributions(undefined, first).artifact;
   assert.equal(stored.reports.length, 0);

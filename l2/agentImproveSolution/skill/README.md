@@ -26,7 +26,7 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 
 **Sugestão.** Uma proposta de mudança no L4, com prioridade `must`, `should`, `could` ou `wont`. Só nasce de um relato `moduleGap` + `verified`, ou de uma ideia sem relato. *Não é* decisão: a decisão fica no histórico.
 
-**Item da análise.** O que a análise do próprio agente escreve: uma sugestão por item da lista do modelo, com `priority`, `basis` (`request`, `essential` ou `idea`), a mudança proposta e a referência do recibo, pelo caminho de ideia (`upsertIdea`). Não cria mais relato `unclassified` (l4_p4_371). A chave do tema (`ideaKey`) é derivada do título até o agente passar a pedi-la ao modelo; a mesma chave em duas rodadas dá uma sugestão só, e uma sugestão `dismissed` ou `implemented` não volta a `proposed`. Esta sugestão não vem de relato verificado, então **não é elegível automática** e não entra no pedido.
+**Item da análise.** O que a análise do próprio agente escreve: uma sugestão por item da lista do modelo, com `key` (o tema em lowerCamel), `priority`, `basis` (`request`, `essential` ou `idea`), a mudança proposta e a referência do recibo, pelo caminho de ideia (`upsertIdea`). Não cria mais relato `unclassified` (l4_p4_371). A mesma `key` em duas rodadas dá uma sugestão só, e uma sugestão `dismissed` ou `implemented` não volta a `proposed`. O contexto mostra uma linha por sugestão já gravada (`key`, título, prioridade, situação). Esta sugestão não vem de relato verificado, então **não é elegível automática** e não entra no pedido.
 
 **Elegível automático.** Sugestão `must`, não descartada nem implementada, com todos os relatos `moduleGap` + `verified`. Só as elegíveis da base vigente viram linha no pedido. A rodada conta e diz as que ficaram de fora por base velha. Na prática, o pedido só tem linha quando **outro produtor** mediu uma falta; a lista do modelo sozinha não põe nada.
 
@@ -39,7 +39,7 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 | passo | o que faz | código ou modelo |
 |---|---|---|
 | `entry10` | confere o comando e que o módulo existe | código |
-| `context10` | monta o contexto: pedido original, L4 inteiro, jornadas resumidas, relatos e decisões que já existem | código |
+| `context10` | monta o contexto: pedido original, L4 inteiro, jornadas resumidas, relatos, decisões e uma linha por sugestão já gravada | código |
 | `research20` | notas curtas, em inglês e sem nome de produto, sobre o que sistemas desse tipo costumam ter; pede busca na web (o pedido não prova que houve busca: a plataforma só liga a busca se o modelo da vez a aceita) | modelo |
 | `moscow30` | compara pedido, notas e módulo; devolve até 10 sugestões com prioridade | modelo |
 | `write40` | grava a análise, grava cada item como sugestão no `improve.defs.ts` e escreve o pedido a partir dos elegíveis | código |

@@ -11,7 +11,12 @@ export const IMPROVE_BASES = ['request', 'essential', 'idea'] as const;
 export type ImprovePriority = typeof IMPROVE_PRIORITIES[number];
 export type ImproveBasis = typeof IMPROVE_BASES[number];
 
+/** Theme id the tool asks for: lowerCamel, non-empty. The gate checks the shape, not the wording. */
+export const IMPROVE_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*$/u;
+
 export interface ImproveSuggestion {
+  /** Stable theme id. The same theme keeps the same key across rounds. */
+  key: string;
   priority: ImprovePriority;
   title: string;
   value: { gain: string; who: string; example: string };
@@ -42,9 +47,11 @@ export function readImproveSuggestions(payload: unknown): ImproveRead {
     return notReadable('The answer is not an object with a `suggestions` list.');
   }
   const suggestions: ImproveSuggestion[] = [];
+  const seenKeys = new Set<string>();
   for (const [index, raw] of payload.suggestions.entries()) {
     const where = `Item ${index + 1}`;
     if (!isRecord(raw) || !isRecord(raw.value)) return notReadable(`${where} is not an object with a \`value\` object.`);
+    const key = asText(raw.key);
     const priority = oneOf(raw.priority, IMPROVE_PRIORITIES);
     const basis = oneOf(raw.basis, IMPROVE_BASES);
     const title = asText(raw.title);
@@ -53,12 +60,15 @@ export function readImproveSuggestions(payload: unknown): ImproveRead {
     const who = asText(raw.value.who);
     const example = asText(raw.value.example);
     const quote = asText(raw.requestQuote);
+    if (!key || !IMPROVE_KEY_PATTERN.test(key)) return notReadable(`${where}: key must be lowerCamel and non-empty.`);
+    if (seenKeys.has(key)) return notReadable(`${where}: key \`${key}\` is repeated in this round.`);
+    seenKeys.add(key);
     if (!priority) return notReadable(`${where}: priority must be one of ${IMPROVE_PRIORITIES.join(', ')}.`);
     if (!basis) return notReadable(`${where}: basis must be one of ${IMPROVE_BASES.join(', ')}.`);
     if (title === null || change === null || gain === null || who === null || example === null || quote === null) {
       return notReadable(`${where}: title, value (gain, who, example), requestQuote and change must all be text.`);
     }
-    suggestions.push({ priority, title, value: { gain, who, example }, basis, requestQuote: quote, change });
+    suggestions.push({ key, priority, title, value: { gain, who, example }, basis, requestQuote: quote, change });
   }
   return { ok: true, suggestions };
 }

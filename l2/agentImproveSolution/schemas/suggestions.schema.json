@@ -12,8 +12,14 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["priority", "title", "value", "basis", "requestQuote", "change"],
+        "required": ["key", "priority", "title", "value", "basis", "requestQuote", "change"],
         "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z][a-zA-Z0-9]*$",
+            "description": "Theme id in lowerCamel, short and stable. The same theme uses the same key."
+          },
           "priority": {
             "type": "string",
             "enum": ["must", "should", "could", "wont"],

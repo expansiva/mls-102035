@@ -13,6 +13,7 @@ Call the tool `submitImproveSuggestions` once. Do not write Markdown around the 
 - Market notes: the research receipt, short working notes on what systems of this kind usually have. They can be empty. Use them as notes, not as a second request.
 - Context: JSON with the module, the ontology (entities and fields), the rules, the access matrix, the workflows, the integration and the journeys. Journeys come as a summary: each step reads `kind:entity:effect`, and the effect segment is empty when the step has none.
 - Standing decisions, when the context carries them: confirmed intention for this L4, items already done, and items dismissed. Read them as intention. Do not suggest again what is already done or already dismissed.
+- Current suggestions, when the context carries them: one line each, `key`, title, priority and status. A line with an empty key is not a theme key.
 
 ## What to suggest
 
@@ -39,6 +40,14 @@ Priority is a proposal. It does not implement the change. Two sets stay separate
   - `wont`: considered and left out on purpose for now. It stays on the list so the person sees it.
 
 A must is only an item that comes from the request or that is essential; everything else is should, could or wont.
+
+## Theme key
+
+Each suggestion has a `key`: the theme, in lowerCamel, short and stable.
+
+- The same theme uses the same `key`.
+- Do not propose again what is `dismissed` or `implemented`.
+- You may change the priority of a theme that is still open.
 
 ## The list
 

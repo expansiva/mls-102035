@@ -164,6 +164,24 @@ void test('an answer that is not a list of suggestions fails the step with a pla
   assert.equal(readImproveSuggestions({ suggestions: [{ priority: 'urgent' }] }).ok, false);
 });
 
+void test('the gate accepts a lowerCamel key and refuses an empty key, a key that is not lowerCamel, and a key repeated in the round', () => {
+  const item = {
+    priority: 'could', title: 'Anexo', basis: 'idea', requestQuote: '', change: 'Campo anexo.',
+    value: { gain: 'Menos.', who: 'Comprador', example: 'Uma cotacao.' },
+  };
+  const read = readImproveSuggestions({ suggestions: [{ ...item, key: 'requestAttachment' }, { ...item, key: 'openedBy', title: 'Quem' }] });
+  assert.equal(read.ok, true);
+  if (read.ok) assert.deepEqual(read.suggestions.map(entry => entry.key), ['requestAttachment', 'openedBy']);
+  for (const key of ['', '  ', 'RequestAttachment', 'request-attachment', '1request', 'request_attachment']) {
+    const refused = readImproveSuggestions({ suggestions: [{ ...item, key }] });
+    assert.equal(refused.ok, false, key);
+    if (!refused.ok) assert.match(refused.message, /lowerCamel/u);
+  }
+  const repeated = readImproveSuggestions({ suggestions: [{ ...item, key: 'openedBy' }, { ...item, key: 'openedBy' }] });
+  assert.equal(repeated.ok, false);
+  if (!repeated.ok) assert.match(repeated.message, /repeated/u);
+});
+
 void test('an empty list is a valid answer', async () => {
   installImproveHost();
   const empty = await afterPromptStep(META, taskContext(), parent(), answered(attempt0(), recordedAnswer('empty_list')), 4);
@@ -225,7 +243,8 @@ void test('the assembled tool schema passes the strict converter of collab-llm, 
 
   const item = (((parameters.properties as Json).result as Json).properties as Json).suggestions as Json;
   const itemProps = ((item.items as Json).properties as Json);
-  assert.deepEqual(Object.keys(itemProps).sort(), ['basis', 'change', 'priority', 'requestQuote', 'title', 'value']);
+  assert.deepEqual(Object.keys(itemProps).sort(), ['basis', 'change', 'key', 'priority', 'requestQuote', 'title', 'value']);
+  assert.equal((itemProps.key as Json).pattern, '^[a-z][a-zA-Z0-9]*$');
   assert.deepEqual((itemProps.priority as Json).enum, ['must', 'should', 'could', 'wont']);
   assert.deepEqual((itemProps.basis as Json).enum, ['request', 'essential', 'idea']);
   assert.equal('minLength' in (itemProps.requestQuote as Json), false, 'requestQuote may be empty');

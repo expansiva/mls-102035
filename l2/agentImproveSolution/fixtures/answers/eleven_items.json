@@ -16,7 +16,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 1 no L4."
+        "change": "Campo novo numero 1 no L4.",
+        "key": "stockEntry"
       },
       {
         "priority": "could",
@@ -28,7 +29,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 2 no L4."
+        "change": "Campo novo numero 2 no L4.",
+        "key": "openedBy"
       },
       {
         "priority": "could",
@@ -40,7 +42,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 3 no L4."
+        "change": "Campo novo numero 3 no L4.",
+        "key": "stageMoments"
       },
       {
         "priority": "could",
@@ -52,7 +55,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 4 no L4."
+        "change": "Campo novo numero 4 no L4.",
+        "key": "searchableStatus"
       },
       {
         "priority": "could",
@@ -64,7 +68,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 5 no L4."
+        "change": "Campo novo numero 5 no L4.",
+        "key": "textLimits"
       },
       {
         "priority": "could",
@@ -76,7 +81,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 6 no L4."
+        "change": "Campo novo numero 6 no L4.",
+        "key": "warehouseAccess"
       },
       {
         "priority": "could",
@@ -88,7 +94,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 7 no L4."
+        "change": "Campo novo numero 7 no L4.",
+        "key": "inactiveSupplier"
       },
       {
         "priority": "could",
@@ -100,7 +107,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 8 no L4."
+        "change": "Campo novo numero 8 no L4.",
+        "key": "priceHistory"
       },
       {
         "priority": "could",
@@ -112,7 +120,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 9 no L4."
+        "change": "Campo novo numero 9 no L4.",
+        "key": "attachments"
       },
       {
         "priority": "could",
@@ -124,7 +133,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 10 no L4."
+        "change": "Campo novo numero 10 no L4.",
+        "key": "delayNotice"
       },
       {
         "priority": "could",
@@ -136,7 +146,8 @@
         },
         "basis": "idea",
         "requestQuote": "",
-        "change": "Campo novo numero 11 no L4."
+        "change": "Campo novo numero 11 no L4.",
+        "key": "orderCurrency"
       }
     ]
   }

@@ -52,16 +52,8 @@ export function buildMustRequest(suggestions: readonly ImproveSuggestion[]): str
 }
 
 /**
- * Stable theme id until the tool asks for `key` (s3). Same title, same key; the idea path then keeps one suggestion.
- */
-function ideaKeyFromTitle(title: string): string {
-  const words = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/g);
-  if (!words?.length) return 'item';
-  return words.map((word, index) => index === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1)).join('');
-}
-
-/**
- * One idea per suggestion, in list order. Priority, basis and the receipt go with the idea.
+ * One idea per suggestion, in list order. The theme key is the one the tool asked for.
+ * Priority, basis and the receipt go with the idea.
  * This is not a measured report: no requirement, no target, no cause, no unclassified occurrence.
  * The same record and inputs always return the same list.
  */
@@ -70,7 +62,7 @@ export function improveRunObservations(
   input: { baseRevision: string; receiptRef: string; seenAt: string },
 ): ImproveContribution[] {
   return record.suggestions.map(item => {
-    const ideaKey = ideaKeyFromTitle(item.title);
+    const ideaKey = item.key;
     return {
       moduleName: record.moduleName,
       baseRevision: input.baseRevision,
