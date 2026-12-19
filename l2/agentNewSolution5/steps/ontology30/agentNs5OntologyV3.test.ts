@@ -1055,8 +1055,11 @@ void test('ns5_46: a table starts from the catalog of its family, in the project
   const starting = formatNs5FamilyStartingPoint(tdm, table);
   assert.match(starting, /## Starting point \(the tdm catalog/u);
   assert.match(starting, /family tdm · storage relational · table agendaclinica_consulta/u);
-  // The capability that would have saved the ordenServicio run, with its measured status.
-  assert.match(starting, /sequence\.next · platform · .* · platform: partial/u);
+  // The capability that would have saved the ordenServicio run, with its measured status: the status the catalog
+  // itself carries, so a change of that status in the catalog is not a defect of the projection (l4_p4_373).
+  const sequenceStatus = tdm.capabilities['sequence.next']?.platform;
+  assert.ok(sequenceStatus, 'the catalog gives sequence.next a platform status');
+  assert.match(starting, new RegExp(`sequence\\.next · platform · .* · platform: ${sequenceStatus}`, 'u'));
   assert.match(starting, /- id · uuid · required · filledBy platform\+indexed · /u);
   assert.ok(starting.includes('### How a table of this family is written'));
   // Evidence is for whoever reviews the catalog, never for the prompt.
