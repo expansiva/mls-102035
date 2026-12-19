@@ -171,3 +171,61 @@ test('explicit selectedIds can clear a persisted selected status', () => {
   const kept = presentImprove(persisted, { version: 'tobe', selectedIds: ['sug-pay'] });
   assert.deepEqual(kept.selectedIds, ['sug-pay']);
 });
+
+test('an implemented suggestion stays listed, is not selectable, and carries the latest release and date', () => {
+  const view = presentImprove({
+    reports: artifact.reports,
+    suggestions: [{
+      id: 'sug-done',
+      reportIds: ['gap-payment'],
+      priority: 'must',
+      title: 'Add payment journey',
+      status: 'implemented',
+    }],
+    history: [
+      { suggestionId: 'sug-done', action: 'implemented', occurredAt: '2026-11-01T00:00:00Z', releaseRef: 'rel-old' },
+      { suggestionId: 'sug-done', action: 'selected', occurredAt: '2026-12-02T00:00:00Z', releaseRef: 'rel-ignore' },
+      { suggestionId: 'sug-done', action: 'implemented', occurredAt: '2026-12-01T00:00:00Z', releaseRef: 'rel-new' },
+    ],
+  }, { version: 'tobe', canEdit: true, selectedIds: ['sug-done'] });
+  assert.equal(view.rows.length, 1);
+  const row = view.rows[0];
+  assert.equal(row.id, 'sug-done');
+  assert.equal(row.status, 'implemented');
+  assert.equal(row.selectable, false);
+  assert.equal(row.calculable, false);
+  assert.equal(row.selected, false);
+  assert.equal(row.implemented?.releaseRef, 'rel-new');
+  assert.equal(row.implemented?.occurredAt, '2026-12-01T00:00:00Z');
+  assert.deepEqual(view.selectedIds, []);
+  assert.deepEqual(view.calculableIds, []);
+  assert.deepEqual(toggleImproveSelection(view, 'sug-done'), []);
+});
+
+test('a stated basis is projected beside the suggestion', () => {
+  const view = presentImprove({
+    reports: artifact.reports,
+    suggestions: [{
+      id: 'sug-base',
+      reportIds: ['gap-payment'],
+      priority: 'should',
+      title: 'State the basis',
+      basis: 'essential',
+    }],
+  });
+  assert.equal(view.rows.find(row => row.id === 'sug-base')?.basis, 'essential');
+});
+
+test('a suggestion without basis projects no basis, even when the text names one', () => {
+  const view = presentImprove({
+    reports: artifact.reports,
+    suggestions: [{
+      id: 'sug-plain',
+      reportIds: ['gap-payment'],
+      priority: 'should',
+      title: 'request essential idea',
+      motivation: 'This reads like a request',
+    }],
+  });
+  assert.equal(view.rows.find(row => row.id === 'sug-plain')?.basis, undefined);
+});

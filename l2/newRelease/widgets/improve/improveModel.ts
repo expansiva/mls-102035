@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/newRelease/widgets/improve/improveModel.ts" enhancement="_blank" />
 
 export type ImprovePriority = 'must' | 'should' | 'could' | 'wont';
+export type ImproveBasis = 'request' | 'essential' | 'idea';
 export type ImproveClassification = 'moduleGap' | 'generatorDefect' | 'unclassified';
 export type ImproveDecisionAction = 'selected' | 'dismissed' | 'reopened';
 export type ImproveOriginKind = 'automatic' | 'human';
@@ -32,6 +33,8 @@ export interface ImproveSuggestionInput {
   motivation?: string;
   proposedChange?: string;
   status?: string;
+  /** Copied only when the artifact states one of the three bases. Never inferred from text. */
+  basis?: ImproveBasis;
   value?: string | { gain?: string; who?: string; example?: string };
 }
 
@@ -42,6 +45,7 @@ export interface ImproveHistoryInput {
   occurredAt?: string;
   actorId?: string;
   revisionRef?: string;
+  releaseRef?: string;
 }
 
 export interface ImproveFrozenDecisionInput {
@@ -84,6 +88,11 @@ export interface ImproveRowView {
   snapshotOrigin?: ImproveOriginKind;
   snapshotVerdict?: ImproveSnapshotVerdict;
   snapshotResult?: string;
+  basis?: ImproveBasis;
+  /** Set when the suggestion status is `implemented`. The row stays visible and is not selectable. */
+  status?: string;
+  /** Latest history entry whose action is `implemented`. */
+  implemented?: ImproveHistoryInput;
 }
 
 export interface ImproveView {
@@ -100,6 +109,7 @@ export interface ImproveDecisionIntent {
 }
 
 const PRIORITIES = new Set<ImprovePriority>(['must', 'should', 'could', 'wont']);
+const BASES = new Set<ImproveBasis>(['request', 'essential', 'idea']);
 
 export function canDecideImprove(options: ImprovePresentOptions = {}): boolean {
   if (options.implementationActive) return false;
@@ -151,6 +161,16 @@ function originFor(suggestion: ImproveSuggestionInput, reports: Map<string, Impr
   return formatImproveOrigin(sources);
 }
 
+function basisFor(suggestion: ImproveSuggestionInput): ImproveBasis | undefined {
+  return suggestion.basis && BASES.has(suggestion.basis) ? suggestion.basis : undefined;
+}
+
+function latestImplemented(entries: ImproveHistoryInput[]): ImproveHistoryInput | undefined {
+  const implemented = entries.filter(entry => entry.action === 'implemented');
+  if (!implemented.length) return undefined;
+  return implemented.reduce((latest, entry) => (entry.occurredAt || '') >= (latest.occurredAt || '') ? entry : latest);
+}
+
 export function presentImprove(
   artifact: ImproveArtifactInput | null | undefined,
   options: ImprovePresentOptions = {},
@@ -172,7 +192,9 @@ export function presentImprove(
   const rows: ImproveRowView[] = suggestions.map(suggestion => {
     const priority = PRIORITIES.has(suggestion.priority as ImprovePriority) ? suggestion.priority as ImprovePriority : 'could';
     const classification = classificationFor(suggestion, reports);
-    const selectable = classification === 'moduleGap' && priority !== 'wont';
+    const rowHistory = history.filter(entry => entry.suggestionId === suggestion.id);
+    const implemented = suggestion.status === 'implemented';
+    const selectable = !implemented && classification === 'moduleGap' && priority !== 'wont';
     const snapshot = frozen?.get(suggestion.id);
     const dismissed = frozen
       ? snapshot?.verdict === 'rejected'
@@ -191,7 +213,7 @@ export function presentImprove(
       value: formatImproveValue(suggestion.value) || suggestion.motivation || suggestion.proposedChange || '',
       origin: originFor(suggestion, reports),
       evidence: evidenceFor(suggestion, reports),
-      history: history.filter(entry => entry.suggestionId === suggestion.id),
+      history: rowHistory,
       classification,
       selectable,
       calculable,
@@ -200,6 +222,9 @@ export function presentImprove(
       snapshotOrigin: snapshot?.origin,
       snapshotVerdict: snapshot?.verdict,
       snapshotResult: snapshot?.result,
+      basis: basisFor(suggestion),
+      status: implemented ? 'implemented' : undefined,
+      implemented: implemented ? latestImplemented(rowHistory) : undefined,
     };
   });
 
