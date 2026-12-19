@@ -170,13 +170,14 @@ test('mr39 s10: materialization precedes the returned language command', async (
       `@@agentDefsL1 ${MODULE} /stage 6`,
       '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
       `@@agentMaterializeL2 ${MODULE}`,
+      languageCommand,
     ]);
     assert.equal(record.phases[4]?.name, 'runAgents:4');
     assert.equal(record.phases[5]?.agent, 'agentMaterializeL2');
     assert.equal(record.phases[6]?.name, 'runAgents:6');
     assert.equal(record.phases[6]?.agent, 'agentAddLanguage');
-    assert.equal(record.phases[6]?.status, 'failed');
-    assert.equal(record.phases[6]?.error, 'review.implementation.error.missingCommand');
+    // The language command goes out after MaterializeL2 (the producer rule of the effort is proved in implementationReadiness.test.ts).
+    assert.equal(record.phases[6]?.status, 'done');
   });
 });
 
@@ -398,6 +399,7 @@ test('ui_mr_53 s4: tarefas applies, undoes the complete last batch, and applies 
       let sequence = 0;
       const runner = createImplementationRunner({
         userId: () => 'ensaio', thread: async () => ({ threadId: 'thread-tarefas' }),
+        readiness: async () => ({ state: 'done', verified: false }),
         context: (threadId, senderId, content) => ({ isTest: true,
           message: { threadId, senderId, content, createAt: `message-${pass}-${++sequence}`, orderAt: '' } }),
         execute: async (_agent, context) => {

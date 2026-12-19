@@ -7,6 +7,7 @@ import { msgGetMessage, msgGetTaskUpdate } from '/_102036_/l2/shared/api.js';
 import type { ExecutionContext, Message, TaskData } from '/_102036_/l2/shared/interfaces.js';
 import { getTemporaryContext, ensureUserId } from '/_102025_/l2/collabMessagesHelper.js';
 import { implementationCommands, implementationPhaseCommand, withL4ImplementationWriter, readInitialImplementationPlan, INITIAL_PLAN_PATHS, type InitialImplementationPlan, type L4ImplementationRecord, type L4ImplementationPhase } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { implementationReadiness, type ReadinessInput, type ReadinessVerdict } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
 import { readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { diffModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
@@ -24,6 +25,8 @@ export interface ImplementationRunnerDependencies {
   onTask?: (project: number, moduleName: string, phaseName: string, task: TaskData) => void;
   onPhase?: (project: number, moduleName: string, phase: L4ImplementationPhase) => void;
   onTaskChange?: (listener: (context: ExecutionContext) => void) => () => void;
+  /** Pipeline-file verdict for `commandList === 2`. Default: `implementationReadiness`. */
+  readiness?: (input: ReadinessInput) => Promise<ReadinessVerdict>;
 }
 
 const taskId = (value: string) => value.replace(/^task(?:\/#?|#)/u, '');
@@ -154,7 +157,9 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
     return result.success ? result.response?.message ?? null : null;
   });
 
-  async function observed(project: number, moduleName: string, phase: L4ImplementationPhase, value: TaskData, record: L4ImplementationRecord): Promise<L4ImplementationPhase> {
+  const readiness = dependencies.readiness ?? implementationReadiness;
+
+  async function observed(project: number, moduleName: string, phase: L4ImplementationPhase, value: TaskData, record: L4ImplementationRecord): Promise<{ phase: L4ImplementationPhase; repeatNewRelease?: string }> {
     const id = taskId(value.PK);
     if (!id || (phase.taskId && phase.taskId !== id)) throw new Error('implementation.task_mismatch');
     dependencies.onTask?.(project, moduleName, phase.name, value);
@@ -173,6 +178,7 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
     if (status === 'done' && (refusal || missingReport)) status = 'failed';
     let plan = phase.plan;
     let barrierError = '';
+    let repeatNewRelease = '';
     if (status === 'done' && record.initial) {
       try { plan = await initialBarrier(project, moduleName, record, phase); }
       catch (error) {
@@ -181,21 +187,35 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
         report = [report, error instanceof Error ? error.message : String(error)].filter(Boolean).join('\n');
       }
     }
-    return { ...phase, ...(plan ? { plan } : {}), ...(changedDefs ? { changedDefs } : {}), taskId: id, messageId: value.messageid_created || phase.messageId, status,
+    if (status === 'done' && !record.initial && record.commandList === 2) {
+      const index = Number(phase.name.slice('runAgents:'.length));
+      const verdict = await readiness({ project, moduleName, record, index });
+      if (verdict.state === 'done') {
+        if (verdict.verified) report = [report, 'verified by the pipeline file'].filter(Boolean).join('\n');
+      } else if (verdict.state === 'repeat' && phase.agent === 'agentDefsL1' && phase.command.endsWith(' /stage newRelease')) {
+        repeatNewRelease = verdict.reason;
+        status = 'running';
+      } else {
+        status = 'failed';
+        barrierError = 'review.implementation.error.run';
+        report = [report, verdict.reason].filter(Boolean).join('\n');
+      }
+    }
+    return { repeatNewRelease: repeatNewRelease || undefined, phase: { ...phase, ...(plan ? { plan } : {}), ...(changedDefs ? { changedDefs } : {}), taskId: id, messageId: value.messageid_created || phase.messageId, status,
       ...(status === 'running' ? {} : { endedAt: now() }),
       ...(report ? { report } : {}),
       ...(status === 'failed' ? { error: refusal || barrierError || (missingReport ? 'review.implementation.error.missingReport' : value.last_update_log ?? undefined) } : {}),
-    };
+    } };
   }
 
   async function dispatch(project: number, moduleName: string, name: L4ImplementationPhase['name'], command: { agent: string; command: string },
     attempt: 1 | 2, record: L4ImplementationRecord, save: (phase: L4ImplementationPhase) => Promise<void>,
-    previousAttempts?: L4ImplementationPhase['previousAttempts']) {
+    previousAttempts?: L4ImplementationPhase['previousAttempts'], repeats?: number) {
     const user = await userId();
     if (!user) throw new Error('implementation.user_unavailable');
     const resolved = await thread(project, moduleName);
     const ctx = context(resolved.threadId, user, command.command);
-    const phase: L4ImplementationPhase = { name, ...command, attempt, ...(previousAttempts ? { previousAttempts } : {}), taskId: '', threadId: resolved.threadId,
+    const phase: L4ImplementationPhase = { name, ...command, attempt, ...(previousAttempts ? { previousAttempts } : {}), ...(repeats ? { repeats } : {}), taskId: '', threadId: resolved.threadId,
       messageId: `${ctx.message.threadId}/${ctx.message.orderAt || ctx.message.createAt}`, status: 'running', startedAt: now() };
     if (record.initial) {
       try {
@@ -240,13 +260,13 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
     } catch (error) {
       await firstPersist;
       // The server may already have created a task: keep its identity for observation.
-      if (ctx.task?.PK) await save(await observed(project, moduleName, phase, ctx.task, record));
+      if (ctx.task?.PK) await save((await observed(project, moduleName, phase, ctx.task, record)).phase);
       else await save({ ...phase, status: 'failed', endedAt: now(), error: error instanceof Error ? error.message : String(error) });
       throw error;
     } finally {
       unsubscribe();
     }
-    if (ctx.task?.PK) await save(await observed(project, moduleName, phase, ctx.task, record));
+    if (ctx.task?.PK) await save((await observed(project, moduleName, phase, ctx.task, record)).phase);
   }
 
   return {
@@ -270,7 +290,18 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
             if (!found?.taskId) return record; // A persisted reservation must never dispatch twice.
             phase = { ...phase, taskId: taskId(found.taskId) };
           }
-          await save(await observed(project, moduleName, phase, await task(user, phase.taskId, phase.messageId), record));
+          const seen = await observed(project, moduleName, phase, await task(user, phase.taskId, phase.messageId), record);
+          if (seen.repeatNewRelease) {
+            const nextRepeats = (phase.repeats ?? 0) + 1;
+            if (nextRepeats > 8) {
+              await save({ ...seen.phase, status: 'failed', endedAt: now(), error: 'review.implementation.error.repeatLimit', report: seen.repeatNewRelease });
+              return record;
+            }
+            const { previousAttempts, ...previous } = phase;
+            await dispatch(project, moduleName, name, command, 1, record, save, [...(previousAttempts ?? []), previous], nextRepeats);
+            return record;
+          }
+          await save(seen.phase);
           return record;
         }
         const structural = commands.length > record.merged.runAgents.length;
@@ -282,11 +313,14 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
             return record;
           }
         }
-        if (!record.initial && record.commandList === 2 && command.agent === 'agentAddLanguage') {
-          await save({ name, ...command, attempt: 1, taskId: '', threadId: '', messageId: '',
-            status: 'failed', startedAt: now(), endedAt: now(), error: 'review.implementation.error.missingCommand',
-            report: 'the producer rule of this command is not defined for command list 2 yet' });
-          return record;
+        if (!record.initial && record.commandList === 2 && index >= commands.length - record.merged.runAgents.length) {
+          const verdict = await readiness({ project, moduleName, record, index });
+          if (verdict.state === 'failed') {
+            await save({ name, ...command, attempt: 1, taskId: '', threadId: '', messageId: '',
+              status: 'failed', startedAt: now(), endedAt: now(), error: 'review.implementation.error.missingCommand', report: verdict.reason });
+            return record;
+          }
+          if (verdict.state === 'repeat') return record;
         }
         await dispatch(project, moduleName, name, command, 1, record, save);
         return record;

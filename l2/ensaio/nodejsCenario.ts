@@ -36,6 +36,8 @@ export function createSimulatedDefsHost(outcome: 'done' | 'failed' | 'running' =
   let sequence = 0;
   const dependencies: ImplementationRunnerDependencies = {
     userId: () => 'ensaio', thread: async () => ({ threadId: 'thread-defs-ensaio' }),
+    // The rehearsal host writes no pipeline files; the reading of those files has its own tests (implementationReadiness).
+    readiness: async () => ({ state: 'done', verified: false }),
     context: (threadId, senderId, content) => ({ isTest: true, task: undefined,
       message: { threadId, senderId, content, createAt: `message-${++sequence}`, orderAt: '' } }),
     execute: async (name, context) => {

@@ -23,6 +23,8 @@ export interface L4ImplementationPhase {
   endedAt?: string;
   error?: string;
   report?: string;
+  /** Times `/stage newRelease` was sent again after the pipeline file said `repeat`. Absent means none. */
+  repeats?: number;
   /** Planner output or the immutable planning identity consumed by this phase. */
   plan?: InitialImplementationPlan;
 }

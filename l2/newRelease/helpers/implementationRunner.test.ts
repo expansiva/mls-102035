@@ -384,7 +384,7 @@ test('p4_375 s2b: command list 2 dispatches MaterializeL1 without a producer', a
   try {
     const accepted = await f.accept(2);
     f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
-    const runner = createImplementationRunner(f.dependencies);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
     let record = accepted;
     for (let index = 0; index < 5; index++) record = await runner.runNext(project, moduleName);
     assert.equal(record.phases[4].agent, 'agentMaterializeL1');
@@ -399,7 +399,7 @@ test('p4_375 s2b: command list 2 phase order runAgents:0 through 5 matches the l
   try {
     const accepted = await f.accept(2);
     f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
-    const runner = createImplementationRunner(f.dependencies);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
     let record = accepted;
     for (let index = 0; index < 6; index++) record = await runner.runNext(project, moduleName);
     const live = implementationCommands(accepted, project, moduleName);
@@ -409,22 +409,124 @@ test('p4_375 s2b: command list 2 phase order runAgents:0 through 5 matches the l
   } finally { f.restore(); }
 });
 
-test('p4_375 s2b: command list 2 fails AddLanguage closed until the producer rule exists', async () => {
-  const f = fixture('both');
+test('p4_375 s3c: a done task and a done verdict mark the phase done and the next run advances', async () => {
+  const f = fixture('materialize');
   try {
     await f.accept(2);
-    f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
-    const runner = createImplementationRunner(f.dependencies);
-    for (let index = 0; index < 6; index++) await runner.runNext(project, moduleName);
-    const before = f.dispatched.length;
-    const record = await runner.runNext(project, moduleName);
-    assert.equal(record.phases[6].status, 'failed');
-    assert.equal(record.phases[6].agent, 'agentAddLanguage');
-    assert.equal(record.phases[6].error, 'review.implementation.error.missingCommand');
-    assert.equal(record.phases[6].report, 'the producer rule of this command is not defined for command list 2 yet');
-    assert.equal(f.dispatched.length, before);
-    await assert.rejects(runner.retryPhase(project, moduleName, 'runAgents:6'), /implementation.retry_not_allowed/u);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
+    const first = await runner.runNext(project, moduleName);
+    assert.equal(first.phases[0].status, 'done');
+    assert.match(first.phases[0].report || '', /verified by the pipeline file/u);
+    const second = await runner.runNext(project, moduleName);
+    assert.equal(second.phases[1].agent, 'agentDefsL1');
+    assert.equal(second.phases[1].status, 'done');
+    assert.equal(f.dispatched.length, 2);
   } finally { f.restore(); }
+});
+
+test('p4_375 s3c: repeat on /stage newRelease dispatches again and the 9th try stops at the repeat limit', async () => {
+  const f = fixture('materialize');
+  try {
+    await f.accept(2);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async ({ index }) => (
+      index === 1 ? { state: 'repeat', reason: 'the recorded diff is of another change' } : { state: 'done', verified: true }
+    ) });
+    await runner.runNext(project, moduleName);
+    const sent = await runner.runNext(project, moduleName);
+    assert.equal(sent.phases[1].status, 'running');
+    assert.equal(sent.phases[1].command.endsWith(' /stage newRelease'), true);
+    const before = f.dispatched.length;
+    const again = await runner.runNext(project, moduleName);
+    assert.equal(again.phases[1].repeats, 1);
+    assert.equal(again.phases[1].status, 'running');
+    assert.equal(f.dispatched.length, before + 1);
+    assert.equal(f.dispatched.at(-1), again.phases[1].command);
+    await recordL4ImplementationPhase(project, moduleName, { ...again.phases[1], repeats: 8 });
+    const stopped = f.dispatched.length;
+    const limited = await runner.runNext(project, moduleName);
+    assert.equal(limited.phases[1].status, 'failed');
+    assert.equal(limited.phases[1].error, 'review.implementation.error.repeatLimit');
+    assert.match(limited.phases[1].report || '', /the recorded diff is of another change/u);
+    assert.equal(f.dispatched.length, stopped);
+  } finally { f.restore(); }
+});
+
+test('p4_375 s3c: repeat on a command other than /stage newRelease fails with the reason', async () => {
+  const f = fixture('materialize');
+  try {
+    await f.accept(2);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'repeat', reason: 'pipeline.json is still open' }) });
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases[0].status, 'failed');
+    assert.equal(record.phases[0].error, 'review.implementation.error.run');
+    assert.match(record.phases[0].report || '', /pipeline.json is still open/u);
+    await runner.runNext(project, moduleName);
+    assert.equal(f.dispatched.length, 1);
+  } finally { f.restore(); }
+});
+
+test('p4_375 s3c: a failed verdict fails the phase with the reason', async () => {
+  const f = fixture('materialize');
+  try {
+    await f.accept(2);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'failed', reason: 'l4_stale_defs: pool/l4/menu.json' }) });
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases[0].status, 'failed');
+    assert.equal(record.phases[0].error, 'review.implementation.error.run');
+    assert.match(record.phases[0].report || '', /l4_stale_defs: pool\/l4\/menu.json/u);
+    assert.equal(f.dispatched.length, 1);
+  } finally { f.restore(); }
+});
+
+async function doneThrough(last: number) {
+  const current = await readL4Implementation(project, moduleName);
+  const commands = implementationCommands(current!, project, moduleName);
+  for (let index = 0; index <= last; index += 1) {
+    await recordL4ImplementationPhase(project, moduleName, {
+      name: `runAgents:${index}`, attempt: 1, agent: commands[index].agent, command: commands[index].command,
+      taskId: `task-${index}`, threadId: 'thread', messageId: `thread/task-${index}`, status: 'done',
+      startedAt: '2026-10-08T00:00:00.000Z', endedAt: '2026-10-08T00:00:00.000Z',
+    });
+  }
+}
+
+test('p4_375 s3c: AddLanguage dispatches when the l2 effort is ready, refuses when the line is missing, and waits while MaterializeL2 is open', async () => {
+  const ready = fixture('both');
+  try {
+    await ready.accept(2);
+    await doneThrough(5);
+    const runner = createImplementationRunner({ ...ready.dependencies, readiness: async () => ({ state: 'done', verified: false }) });
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases[6].agent, 'agentAddLanguage');
+    assert.equal(record.phases[6].status, 'done');
+    assert.equal(ready.dispatched.length, 1);
+    assert.equal((record.phases[6].report || '').includes('verified by the pipeline file'), false);
+  } finally { ready.restore(); }
+
+  const missing = fixture('both');
+  try {
+    await missing.accept(2);
+    await doneThrough(5);
+    const runner = createImplementationRunner({ ...missing.dependencies, readiness: async () => ({ state: 'failed', reason: 'review.implementation.error.missingCommand' }) });
+    const before = (await readL4Implementation(project, moduleName))!.phases.length;
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases.length, before + 1);
+    assert.equal(record.phases[6].status, 'failed');
+    assert.equal(record.phases[6].error, 'review.implementation.error.missingCommand');
+    assert.match(record.phases[6].report || '', /review.implementation.error.missingCommand/u);
+    assert.equal(missing.dispatched.length, 0);
+  } finally { missing.restore(); }
+
+  const waiting = fixture('both');
+  try {
+    await waiting.accept(2);
+    await doneThrough(5);
+    const before = JSON.stringify((await readL4Implementation(project, moduleName))!.phases);
+    const runner = createImplementationRunner({ ...waiting.dependencies, readiness: async () => ({ state: 'repeat', reason: 'agentMaterializeL2 is not done yet' }) });
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(JSON.stringify(record.phases), before);
+    assert.equal(waiting.dispatched.length, 0);
+  } finally { waiting.restore(); }
 });
 
 test('mr39 s10: a missing returned command is persisted and cannot be dispatched by retry', async () => {

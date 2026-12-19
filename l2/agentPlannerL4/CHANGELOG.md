@@ -1,5 +1,10 @@
 # agentPlannerL4
 
+## 2026-12-19 (l4_p4_375 s3)
+
+- `/implemented /confirm` on a `commandList: 2` record reads the pipeline file of each pending command before it records anything (`solution/candidate/implementationReadiness.ts`): `DefsL2` complete and approved with the sources equal to the applied revision; `/stage newRelease` with `newRelease.state: done` and the diff of this change's `l4diff.json`; `/stage 5` and `/stage 6` recorded in `stages.json`; `MaterializeL1` `complete`; `MaterializeL2` `complete` with `notApproved` and `problems` empty. Anything else is `refused: l4.implemented_not_ready: …` with nothing written. Older records keep the declaration.
+- The runner of the screen (`newRelease/helpers/implementationRunner.ts`) uses the same reading to decide a phase is done, sends `/stage newRelease` again while the file says `repeat` (up to 8 times, then `repeatLimit`), and dispatches `agentAddLanguage` only when its line is in an answer of the l2 master of the effort and `MaterializeL2` is done.
+
 ## 2026-12-19 (l4_p4_375 s2)
 
 - The maintenance list that `/apply` leaves pending depends on `commandList` of the `implementation.json` record (`solution/candidate/moduleImplementation.ts`). Absent: the 5 old commands. `2` (written by every new acceptance): `agentDefsL2`, `agentDefsL1 /stage newRelease`, `/stage 5`, `/stage 6`, `agentMaterializeL1`, `agentMaterializeL2`. `/implemented` still declares them done; the reading of the pipeline files comes in the next step. In the runner, `agentAddLanguage` of a list-2 record fails closed (`missingCommand`) until its producer rule exists.
