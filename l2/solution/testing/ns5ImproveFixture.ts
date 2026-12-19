@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/testing/ns5ImproveFixture.ts" enhancement="_blank"/>
 import { createHash } from 'node:crypto';
 import { buildCandidateResult, buildCandidateSnapshot, candidateMarkResult, candidatePublish, candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
-import { adoptL4ReviewResult, readCurrentL4ReleaseId, readSealedL4Candidate, writeL4OutputRevision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { adoptL4ReviewResult, readCurrentL4ReleaseId, readSealedL4Candidate, writeL4OutputRevision, type L4CandidateManifest } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { sha256Tobe } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { readImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
@@ -144,27 +144,21 @@ export async function prepareNs5ImproveFixtureQuota(host: ReturnType<typeof inst
   return { baseId, suggestionId, observed, claim };
 }
 
-export async function prepareNs5ImproveFixtureReview(baseId: string, actorId: string) {
-  const prepared = await prepareNs5ImproveRequest(ref, actorId);
-  const { request, ref: requestRef, selectedIds } = prepared.binding;
-  const attemptId = 'attempt-1';
-  const taskId = 'prompt-task';
-  const threadId = 'thread-1';
-  const messageId = threadId + '/message-1';
-  const setupJson = (folder: string, shortName: string, value: unknown) =>
-    writeSourceText({ project, level:4, folder: moduleName + '/' + folder, shortName, extension:'.json' }, JSON.stringify(value));
+export function ns5ImproveFixtureSetupJson(): (folder: string, shortName: string, value: unknown) => Promise<void> {
+  return async (folder, shortName, value) => {
+    await writeSourceText({ project, level:4, folder: moduleName + '/' + folder, shortName, extension:'.json' }, JSON.stringify(value));
+  };
+}
+
+export async function publishNs5ImproveFixtureCandidate(input: {
+  baseId: string;
+  late: L4CandidateManifest;
+  request: string;
+  runId: string;
+  setupJson: (folder: string, shortName: string, value: unknown) => Promise<void>;
+}) {
+  const { baseId, late, request, runId, setupJson } = input;
   const hash = (source: string) => 'sha256:' + createHash('sha256').update(source).digest('hex');
-  await claimImproveRequestAttempt(requestRef, { attemptId, occurredAt: finalizedAt });
-  await recordImproveRequestTask(requestRef, { attemptId, taskId, messageId, threadId });
-  await setupJson('tobe/operations', 'prompt-operation', { source:'prompt', taskId, request, changes:[{ file:'module.defs.ts' }] });
-  const late = await sealImprovePostPromptRevision(requestRef, {
-    expectedChangeId:requestRef.changeId, expectedRevisionId:requestRef.requestRevisionId, attemptId, expectedSelectedIds:selectedIds,
-    outcome:{ task:{ PK:taskId, messageid_created:messageId, status:'done' }, results:[JSON.stringify({
-      written:true, files:['l4/' + moduleName + '/tobe/operations/prompt-operation.json'], report:{ written:true, request },
-    })] },
-  });
-  const roundRef = { project, moduleName, changeId:late.changeId, inputRevisionId:late.revisionId, runId:'auto-review' };
-  await bindImproveRound(roundRef, { origin:'automatic', baseRevision:baseId, selectedIds, requestRevisionId:requestRef.requestRevisionId });
   const inputSeal = await readSealedL4Candidate(project,moduleName,late.changeId,late.revisionId);
   if (!inputSeal || !late.requestHash) throw new Error('fixture input seal missing');
   const inputSnapshot = await buildCandidateSnapshot({ baseId,requestRevision:late.requestRevision,request,sources:inputSeal.sources });
@@ -195,14 +189,37 @@ export async function prepareNs5ImproveFixtureReview(baseId: string, actorId: st
   if (next.status !== 'committed') throw new Error('fixture output publication failed');
   const candidate = await candidateRead({project,moduleName});
   if (!candidate.pointer || !candidate.result) throw new Error('fixture candidate missing');
-  const run = {runId:roundRef.runId,status:'ready',binding:{project,moduleName,changeId:late.changeId,baseId,
+  const run = {runId,status:'ready',binding:{project,moduleName,changeId:late.changeId,baseId,
     inputRevisionId:late.revisionId,requestHash:late.requestHash,inputSnapshotHash:`sha256:${inputSnapshot.hash}`},
     candidateResult:{...candidate.result}};
   const pipeline = {schemaVersion:'2026-09-22-agent-review-planner-pipeline-v1',flowId:'agentReviewSolution',moduleName,
     status:'complete',revision,reviewSeal,reviewSealHash:traceHash};
   const path = `pipeline/changes/${late.changeId}/revisions/${outputRevisionId}/l4/pipeline`;
   await setupJson(path,'pipeline',pipeline);
-  return { prepared, selectedIds, roundRef, inputSeal, late, published, marked, next, candidate, outputRevisionId, run, pipeline, path, setupJson };
+  return { inputSeal, published, marked, next, candidate, outputRevisionId, run, pipeline, path };
+}
+
+export async function prepareNs5ImproveFixtureReview(baseId: string, actorId: string) {
+  const prepared = await prepareNs5ImproveRequest(ref, actorId);
+  const { request, ref: requestRef, selectedIds } = prepared.binding;
+  const attemptId = 'attempt-1';
+  const taskId = 'prompt-task';
+  const threadId = 'thread-1';
+  const messageId = threadId + '/message-1';
+  const setupJson = ns5ImproveFixtureSetupJson();
+  await claimImproveRequestAttempt(requestRef, { attemptId, occurredAt: finalizedAt });
+  await recordImproveRequestTask(requestRef, { attemptId, taskId, messageId, threadId });
+  await setupJson('tobe/operations', 'prompt-operation', { source:'prompt', taskId, request, changes:[{ file:'module.defs.ts' }] });
+  const late = await sealImprovePostPromptRevision(requestRef, {
+    expectedChangeId:requestRef.changeId, expectedRevisionId:requestRef.requestRevisionId, attemptId, expectedSelectedIds:selectedIds,
+    outcome:{ task:{ PK:taskId, messageid_created:messageId, status:'done' }, results:[JSON.stringify({
+      written:true, files:['l4/' + moduleName + '/tobe/operations/prompt-operation.json'], report:{ written:true, request },
+    })] },
+  });
+  const roundRef = { project, moduleName, changeId:late.changeId, inputRevisionId:late.revisionId, runId:'auto-review' };
+  await bindImproveRound(roundRef, { origin:'automatic', baseRevision:baseId, selectedIds, requestRevisionId:requestRef.requestRevisionId });
+  const publishedCandidate = await publishNs5ImproveFixtureCandidate({ baseId, late, request, runId: roundRef.runId, setupJson });
+  return { prepared, selectedIds, roundRef, late, ...publishedCandidate, setupJson };
 }
 
 export async function createCalculatedNs5ImproveFixture() {

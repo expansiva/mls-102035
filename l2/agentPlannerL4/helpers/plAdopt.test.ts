@@ -24,5 +24,11 @@ void test('l4_p4_165: /adopt answers adopted or refused with the reason, and ref
     assert.match(adopted, /^adopted: \{"moduleName":"telegram".*"outputRevisionId":"review-x"/);
     assert.equal(await plAdoptText('telegram', { adopt: async () => { throw new Error('l4.result_stale'); } }), 'refused: l4.result_stale');
     assert.match(await plAdoptText('semModulo'), /^refused: module "semModulo" does not exist/);
+    assert.equal(
+      await plAdoptText('telegram', { adopt: async () => { throw new Error('adopt.improve_unbound: improve review active change mismatch'); } }),
+      'refused: adopt.improve_unbound: improve review active change mismatch',
+    );
+    const again = await plAdoptText('telegram', { adopt: async (_p, moduleName) => ({ changeId: 'c', inputRevisionId: 'i', outputRevisionId: 'review-x', outputSnapshotHash: 'h', alreadyAdopted: true, moduleName } as never) });
+    assert.match(again, /^adopted: \{"moduleName":"telegram".*"alreadyAdopted":true/);
   } finally { (globalThis as any).mls = previous; }
 });

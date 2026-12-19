@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { candidateRead } from '/_102035_/l2/solution/candidate/candidateGateway.js';
-import { L4_REVISION_SCHEMA, originalL4FileInfo, readActiveL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { L4_REVISION_SCHEMA, originalL4FileInfo, readActiveL4Change, readActiveSealedL4Candidate, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { setModuleRoot, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { parseReviewInvocation } from '/_102035_/l2/agentReviewSolution/helpers/invocation.js';
@@ -107,6 +107,21 @@ void test('l4_p4_165: the module form prepares the entry like the screen and ret
     // the candidate pointer the agent's final step marks is published
     const read = await candidateRead({ project, moduleName });
     assert.equal(read.pointer?.revisionId, change?.activeRevisionId);
+  } finally { fixture.restore(); }
+});
+
+void test('the command review seals an open improve request before it reads the active revision', async () => {
+  const fixture = await install();
+  try {
+    const order: string[] = [];
+    await reviewInvocationForModule(project, moduleName, 'wagner@example.test', {
+      sealImprove: async () => { order.push('seal'); return 'none'; },
+      activeSealed: async (currentProject, currentModule) => {
+        order.push('sealed');
+        return readActiveSealedL4Candidate(currentProject, currentModule);
+      },
+    });
+    assert.deepEqual(order, ['seal', 'sealed']);
   } finally { fixture.restore(); }
 });
 

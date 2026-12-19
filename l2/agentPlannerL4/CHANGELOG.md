@@ -1,5 +1,14 @@
 # agentPlannerL4
 
+## 2026-12-19 (l4_p4_375 s2)
+
+- The maintenance list that `/apply` leaves pending depends on `commandList` of the `implementation.json` record (`solution/candidate/moduleImplementation.ts`). Absent: the 5 old commands. `2` (written by every new acceptance): `agentDefsL2`, `agentDefsL1 /stage newRelease`, `/stage 5`, `/stage 6`, `agentMaterializeL1`, `agentMaterializeL2`. `/implemented` still declares them done; the reading of the pipeline files comes in the next step. In the runner, `agentAddLanguage` of a list-2 record fails closed (`missingCommand`) until its producer rule exists.
+
+## 2026-12-19 (l4_p4_374)
+
+- `/adopt` binds and calculates the Improve round of a command chain (`solution/improve/commandRound.ts`); `/apply` records the approval verdict of that round before applying (`solution/improve/commandVerdict.ts`). Both are no-ops without an Improve round. The binding helper moved to `solution/improve/reviewBinding.ts` (the screen imports it from there).
+- `agentNewReleasePrompt` takes `improve:[ids]`; `agentReviewSolution <m>` seals the open Improve request before reviewing. See their skills.
+
 ## 2026-12-18 (l4_p4_371 s4)
 
 - `helpers/plImplemented.ts`: `/implemented /confirm` now also runs `closeConfirmedImproveRound` (the same Improve closure the screen runs) after the revision is confirmed. With no Improve round linked to the revision, nothing changes in the Improve file.

@@ -1,10 +1,10 @@
 /// <mls fileReference="_102035_/l2/agentPlannerL4/helpers/plAdopt.ts" enhancement="_blank"/>
 
-import { adoptL4Output } from '/_102035_/l2/solution/candidate/moduleAdopt.js';
 import { existingModuleName } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
+import { adoptWithImproveRound } from '/_102035_/l2/solution/improve/commandRound.js';
 
 export interface PlAdoptDependencies {
-  adopt?: typeof adoptL4Output;
+  adopt?: typeof adoptWithImproveRound;
   project?: number;
 }
 
@@ -13,7 +13,7 @@ export async function plAdoptText(moduleToken: string, dependencies: PlAdoptDepe
   const moduleName = existingModuleName(moduleToken);
   if (!moduleName) return `refused: module "${moduleToken}" does not exist in l4/.`;
   try {
-    const result = await (dependencies.adopt ?? adoptL4Output)(dependencies.project ?? Number(mls.actualProject || 0), moduleName);
+    const result = await (dependencies.adopt ?? adoptWithImproveRound)(dependencies.project ?? Number(mls.actualProject || 0), moduleName);
     return `adopted: ${JSON.stringify({ moduleName, ...result })}`;
   } catch (error) {
     console.error('[agentPlannerL4] adopt refused', error);

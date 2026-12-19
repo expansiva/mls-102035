@@ -3,6 +3,7 @@
 import { getUserId } from '/_102025_/l2/collabMessagesHelper.js';
 import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
 import { existingModuleName } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
+import { approveImproveRoundForApply } from '/_102035_/l2/solution/improve/commandVerdict.js';
 
 export interface PlApplyDependencies {
   /** The sender of the message that brought the command, or the owner of its task: who ran the command. */
@@ -10,6 +11,7 @@ export interface PlApplyDependencies {
   /** The user id this session keeps locally. Read only when the command carries no owner. No network lookup. */
   localUserId?: () => string | null;
   apply?: typeof applyL4Revision;
+  approveImprove?: typeof approveImproveRoundForApply;
   project?: number;
 }
 
@@ -30,8 +32,10 @@ export async function plApplyText(moduleToken: string, dependencies: PlApplyDepe
   if (!moduleName) return `refused: module "${moduleToken}" does not exist in l4/.`;
   const acceptedBy = (dependencies.ownerId || '').trim() || ((dependencies.localUserId ?? localUser)() || '').trim();
   if (!acceptedBy) return 'refused: it was not possible to know who accepts: the command carries no owner and there is no local user id.';
+  const project = dependencies.project ?? Number(mls.actualProject || 0);
   try {
-    const result = await (dependencies.apply ?? applyL4Revision)(dependencies.project ?? Number(mls.actualProject || 0), moduleName, acceptedBy);
+    await (dependencies.approveImprove ?? approveImproveRoundForApply)(project, moduleName, acceptedBy);
+    const result = await (dependencies.apply ?? applyL4Revision)(project, moduleName, acceptedBy);
     return `applied: ${JSON.stringify({ moduleName, ...result })}`;
   } catch (error) {
     console.error('[agentPlannerL4] apply refused', error);

@@ -53,7 +53,7 @@ import {
   saveReviewRunLink,
   startReviewRun,
 } from '/_102035_/l2/newRelease/helpers/reviewRunStudioWorker.js';
-import { bindImproveReviewRun, type ImproveReviewRunIdentity } from '/_102035_/l2/newRelease/widgets/improve/improveReviewBinding.js';
+import { bindImproveReviewRun, type ImproveReviewRunIdentity } from '/_102035_/l2/solution/improve/reviewBinding.js';
 import { findImproveRequestProgress, readImproveRequestBinding, readImproveRound, readImproveRoundBinding, recordImproveRoundCalculated, recordImproveRoundVerdict, type ImproveRequestBinding, type ImproveRound, type ImproveRoundRef } from '/_102035_/l2/solution/improve/round.js';
 import {
   reviewImplementationVisible,

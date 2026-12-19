@@ -8,6 +8,8 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 
 **Recebe:** `{"moduleName": "...", "request": "..."}`. O pedido é texto livre de quem quer mudar um módulo pronto. Lê o L4 vigente do módulo.
 
+**Forma do Improve (l4_p4_374):** `{"moduleName": "...", "improve": ["<id da sugestão>", ...]}`, sem `request` (junto dele é recusado; 1 a 50 ids). O agente monta o texto com o mesmo `buildImproveRequest` da tela, seleciona no store os ids que faltam (origem `human`, ator = quem mandou) e **recusa** se o store já seleciona outro id (`improve.selection_differs`). Antes de qualquer passo grava os recibos que a tela grava (revisão do pedido, vínculo de origem `human`, reserva da tentativa) e, no `entry10`, a tarefa do pedido. O selo da revisão pós-prompt vem no começo de `@@agentReviewSolution <módulo>`. Sem `improve`, nada disso acontece e o pedido em texto livre segue como sempre.
+
 **Escreve:**
 
 | arquivo | o que guarda | quem lê depois |

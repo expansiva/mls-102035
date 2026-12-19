@@ -13,6 +13,7 @@ import { afterNrpTriageStep, beforeNrpTriageStep } from '/_102035_/l2/agentNewRe
 import { afterNrpEditStep, beforeNrpEditStep } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 import { afterNrpGateStep, beforeNrpGateStep } from '/_102035_/l2/agentNewReleasePrompt/steps/gate40/gate40.js';
 import { beforeNrpWriteStep } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
+import { prepareImproveCommandRequest } from '/_102035_/l2/solution/improve/commandRequest.js';
 
 export function createAgent(): IAgentAsync {
   return {
@@ -34,7 +35,25 @@ export async function beforePromptImplicit(
 ): Promise<mls.msg.AgentIntent[]> {
   try {
     const project = mls.actualProject || 0;
-    const invocation = parseNrpInvocation(userPrompt, project);
+    let invocation = parseNrpInvocation(userPrompt, project);
+    if (invocation.improve) {
+      const actorId = (context.message?.senderId || context.task?.owner || '').trim();
+      const prepared = await prepareImproveCommandRequest({
+        project, moduleName: invocation.moduleName, ids: invocation.improve, actorId,
+      });
+      if (!prepared.ok) return statusOnly(agent, context, `refused: ${prepared.reason}`);
+      invocation = {
+        project,
+        moduleName: invocation.moduleName,
+        request: prepared.request,
+        requestAttemptId: prepared.attemptId,
+        improveRef: {
+          changeId: prepared.ref.changeId,
+          requestRevisionId: prepared.ref.requestRevisionId,
+          attemptId: prepared.attemptId,
+        },
+      };
+    }
     const addMessage: mls.msg.AgentIntentAddMessageAI = {
       type: 'add-message-ai', skipRootLLM: true,
       request: {
