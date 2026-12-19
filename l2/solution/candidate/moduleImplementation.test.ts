@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { acceptL4Implementation, L4_IMPLEMENTATION_SCHEMA, readL4Implementation, readInitialImplementationPlan, implementationCommands, INITIAL_PLAN_PATHS, recordL4ImplementationPhase } from './moduleImplementation.js';
+import { acceptL4Implementation, L4_IMPLEMENTATION_SCHEMA, readL4Implementation, readInitialImplementationPlan, implementationCommands, listCompletedL4Implementations, INITIAL_PLAN_PATHS, recordL4ImplementationPhase, type L4ImplementationRecord } from './moduleImplementation.js';
 import { L4_REVISION_SCHEMA } from './moduleRevision.js';
 import type { Ns5FileInfo } from '../fs.js';
 
@@ -54,7 +54,7 @@ test('mr_10 s1 accepts the current result and persists the change record', async
   try {
     fixture.activate();
     const record = await acceptL4Implementation(project, moduleName, input);
-    assert.deepEqual(record, { schemaVersion: L4_IMPLEMENTATION_SCHEMA, changeId: 'change1', ...input, acceptedAt: record.acceptedAt, merged: golden.merged, phases: [] });
+    assert.deepEqual(record, { schemaVersion: L4_IMPLEMENTATION_SCHEMA, changeId: 'change1', ...input, acceptedAt: record.acceptedAt, merged: golden.merged, commandList: 2, phases: [] });
     assert.ok(Number.isFinite(Date.parse(record.acceptedAt)));
     assert.deepEqual(await readL4Implementation(project, moduleName), record);
     assert.ok(fixture.contents.has(`${project}:4:fixture/pipeline/changes/change1:implementation.json`));
@@ -235,6 +235,7 @@ test('mr41 s3a initial acceptance binds neutral promoted revision and four plans
     const request = { kind: 'initial' as const, revisionId: 'rev1', acceptedBy: 'reviewer', plan };
     const record = await acceptL4Implementation(project, moduleName, request);
     assert.equal(record.initial?.replan, false);
+    assert.equal(record.commandList, undefined);
     assert.equal(record.hashes.changeEffort, undefined);
     assert.deepEqual(record.hashes.plans, plan.hashes);
     assert.deepEqual(implementationCommands(record, project, moduleName).map(ref => ref.command), [
@@ -299,5 +300,46 @@ test('mr41 s3b implementation phase persists planner hashes for safe resume', as
       taskId: 'd2-task', threadId: 'thread', messageId: 'message', status: 'done' as const, startedAt: '2026-10-29T10:03:00.000Z', plan };
     await recordL4ImplementationPhase(project, moduleName, phase);
     assert.deepEqual((await readL4Implementation(project, moduleName))?.phases[0], phase);
+  } finally { fixture.restore(); }
+});
+
+test('p4_375 s2a maintenance command list follows commandList and completion counts the list in use', async () => {
+  const runAgents = [{ agent: 'agentAddLanguage', command: '@@agentAddLanguage fixture' }];
+  const structural = { create: [], regenerateDefs: [{ project: '102020', kind: 'page', id: 'page', path: 'l2/fixture/page.defs.ts' }], remove: [], materialize: [], runAgents: [], abend: [] };
+  const empty = { ...structural, regenerateDefs: [], runAgents };
+  const oldList = [
+    { agent: 'agentNewReleaseL2', command: '@@agentNewReleaseL2 fixture' },
+    { agent: 'agentNewReleaseL1', command: '@@agentNewReleaseL1 fixture' },
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /run' },
+    { agent: 'agentNewReleaseL1', command: '@@agentNewReleaseL1 fixture /compare' },
+    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
+  ];
+  const liveList = [
+    { agent: 'agentDefsL2', command: '@@agentDefsL2 fixture' },
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage newRelease' },
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage 5' },
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage 6' },
+    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
+    { agent: 'agentMaterializeL2', command: '@@agentMaterializeL2 fixture' },
+  ];
+  assert.deepEqual(implementationCommands({ merged: structural }, project, moduleName), oldList);
+  assert.deepEqual(implementationCommands({ merged: { ...structural, runAgents }, commandList: 2 }, project, moduleName), [...liveList, ...runAgents]);
+  assert.deepEqual(implementationCommands({ merged: empty, commandList: 2 }, project, moduleName), runAgents);
+
+  const fixture = installStorFixture();
+  try {
+    fixture.activate();
+    const accepted = await acceptL4Implementation(project, moduleName, input);
+    assert.equal(accepted.commandList, 2);
+    const base = { schemaVersion: L4_IMPLEMENTATION_SCHEMA, revisionId: 'rev1', acceptedBy: 'reviewer', hashes: {}, merged: structural };
+    const done = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `runAgents:${index}`, status: 'done' as const }));
+    const plant = (changeId: string, record: Partial<L4ImplementationRecord> & Pick<L4ImplementationRecord, 'acceptedAt' | 'phases'>) => {
+      fixture.add({ project, level: 4, folder: `${moduleName}/pipeline/changes/${changeId}`, shortName: 'implementation', extension: '.json' },
+        JSON.stringify({ ...base, changeId, ...record }));
+    };
+    plant('old-change', { acceptedAt: '2026-10-01T00:00:00.000Z', phases: done(5) as L4ImplementationRecord['phases'] });
+    plant('new-change', { acceptedAt: '2026-10-02T00:00:00.000Z', commandList: 2, phases: done(5) as L4ImplementationRecord['phases'] });
+    const completed = (await listCompletedL4Implementations(project, moduleName)).map(record => record.changeId);
+    assert.deepEqual(completed, ['old-change']);
   } finally { fixture.restore(); }
 });

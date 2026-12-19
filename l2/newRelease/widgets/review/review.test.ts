@@ -179,6 +179,7 @@ test('confirmed snapshot shows its own effort and tasks without edit actions', (
     changeId: 'change1', revisionId: 'rev1', acceptedBy: 'reviewer', acceptedAt: '', hashes: {},
     merged: { create: [], regenerateDefs: [], materialize: [], remove: [],
       runAgents: [{ agent: 'agentAddLanguage', command: '@@agentAddLanguage [{"languages":[],"moduleName":"fixture","projectId":102035}]' }], abend: [] },
+    // Old record: no commandList, so the stored phase keeps the previous agent.
     phases: [{ name: 'runAgents:0', agent: 'agentNewReleaseL2', command: '@@agentNewReleaseL2 fixture',
       attempt: 1, taskId: 'task1', threadId: 'thread1', messageId: 'thread1/message1', status: 'done', startedAt: '' }],
   };
@@ -403,6 +404,10 @@ test('planned Apply tasks show all commands before running, then hide when stale
     items: [{ item: { kind: 'entity', op: 'changed', entity: 'Order', id: 'item1' }, answers: [] }],
     merged: { create: [{ kind: 'l1', id: 'Order', path: 'l1/Order.ts', project: '102035' }], regenerateDefs: [], materialize: [], remove: [],
       runAgents: [{ agent: 'agentDefsL1', command: '@@agentDefsL1 fixture' }], abend: [] } };
+  // Old list: the preview record has no commandList, so the fixed prefix stays the previous 5.
+  const listed = implementationCommands({ merged: plan.merged }, 102035, 'fixture');
+  assert.deepEqual(listed.slice(0, 5).map(ref => ref.agent), ['agentNewReleaseL2', 'agentNewReleaseL1', 'agentDefsL1', 'agentNewReleaseL1', 'agentMaterializeL1']);
+  assert.equal(listed[3].command, '@@agentNewReleaseL1 fixture /compare');
   const ready = templateText(review.renderPlannedImplementation(plan));
   assert.match(ready, /review\.implementation\.details/);
   assert.match(ready, /agentNewReleaseL2/);
@@ -486,6 +491,7 @@ test('Apply embeds the live task card, follows updates and replaces a retried ta
 test('Apply mounts the card when the running phase receives its persisted task ID', () => {
   const review = widget();
   review.version = 'tobe';
+  // Old record: no commandList; the running phase still names the previous agent.
   const phase = { name: 'runAgents:0', agent: 'agentNewReleaseL2', command: '@@agentNewReleaseL2 fixture',
     attempt: 1, taskId: '', threadId: 'thread1', messageId: 'thread1/message1', status: 'running', startedAt: '' } as const;
   const record: L4ImplementationRecord = { schemaVersion: '2026-10-08-nr-module-implementation-v1',

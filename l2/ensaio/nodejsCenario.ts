@@ -39,12 +39,18 @@ export function createSimulatedDefsHost(outcome: 'done' | 'failed' | 'running' =
     context: (threadId, senderId, content) => ({ isTest: true, task: undefined,
       message: { threadId, senderId, content, createAt: `message-${++sequence}`, orderAt: '' } }),
     execute: async (name, context) => {
+      const materialize = '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE });
       const allowed = [expected, ...(structural ? [
         { agent: 'agentNewReleaseL2', command: `@@agentNewReleaseL2 ${MODULE}` },
         { agent: 'agentNewReleaseL1', command: `@@agentNewReleaseL1 ${MODULE}` },
         { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /run` },
         { agent: 'agentNewReleaseL1', command: `@@agentNewReleaseL1 ${MODULE} /compare` },
-        { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }) },
+        { agent: 'agentMaterializeL1', command: materialize },
+        { agent: 'agentDefsL2', command: `@@agentDefsL2 ${MODULE}` },
+        { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /stage newRelease` },
+        { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /stage 5` },
+        { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /stage 6` },
+        { agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${MODULE}` },
       ] : [])];
       assert.ok(allowed.some(ref => ref.agent === name && ref.command === context.message.content));
       dispatched.push(context.message.content);

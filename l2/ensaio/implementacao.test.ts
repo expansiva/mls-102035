@@ -50,6 +50,16 @@ async function withEffort<T>(mode: 'rule' | 'agent' | 'both' | 'l1only', run: ()
   }
 }
 
+/** Drops `commandList` on disk so a rehearsal keeps the old maintenance list. */
+async function keepOldCommandList(record: L4ImplementationRecord) {
+  const info = { project: PROJECT, level: 4, folder: `${MODULE}/pipeline/changes/${record.changeId}`, shortName: 'implementation', extension: '.json' };
+  const file = mls.stor.files[mls.stor.getKeyToFile(info)];
+  const stored = JSON.parse(await file.getContent()) as L4ImplementationRecord;
+  delete stored.commandList;
+  await mls.stor.localStor.setContent(file, { content: JSON.stringify(stored) });
+  delete record.commandList;
+}
+
 const qaRecords: Record<string, { record: L4ImplementationRecord; changeEffort: string }> = {};
 function captureQa(name: string, record: L4ImplementationRecord, changeEffort: string) {
   const copy = structuredClone(record);
@@ -107,13 +117,23 @@ test('mr39 s10: accepted rule keeps materialization list and runs the ordered ch
     const golden = JSON.parse(readFileSync(new URL('../solution/fixtures/changeEffort/agendaClinica-regra-anotacao/changeEffort.json', import.meta.url), 'utf8')) as ChangeEffortFile;
     assert.deepEqual(accepted.merged.materialize, golden.merged.materialize);
     assert.deepEqual(accepted.merged.runAgents, []);
+    assert.equal(accepted.commandList, 2);
     const host = createSimulatedDefsHost('done', true);
     captureQa('implementation-materialize', accepted, changeEffort);
     const runner = createImplementationRunner(host.dependencies);
     let record = accepted;
-    for (let index = 0; index < 5; index++) record = await runner.runNext(PROJECT, MODULE);
-    assert.deepEqual(record.phases.map(phase => phase.status), Array(5).fill('done'));
-    assert.deepEqual(host.dispatched, [`@@agentNewReleaseL2 ${MODULE}`, `@@agentNewReleaseL1 ${MODULE}`, `@@agentDefsL1 ${MODULE} /run`, `@@agentNewReleaseL1 ${MODULE} /compare`, '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE })]);
+    const live = [
+      `@@agentDefsL2 ${MODULE}`,
+      `@@agentDefsL1 ${MODULE} /stage newRelease`,
+      `@@agentDefsL1 ${MODULE} /stage 5`,
+      `@@agentDefsL1 ${MODULE} /stage 6`,
+      '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
+      `@@agentMaterializeL2 ${MODULE}`,
+    ];
+    for (let index = 0; index < live.length; index++) record = await runner.runNext(PROJECT, MODULE);
+    assert.deepEqual(record.phases.map(phase => phase.status), Array(live.length).fill('done'));
+    assert.deepEqual(record.phases.map(phase => phase.name), live.map((_, index) => `runAgents:${index}`));
+    assert.deepEqual(host.dispatched, live);
     assert.deepEqual(await readL4Implementation(PROJECT, MODULE), record);
     const events = mls.events;
     const dispatch = window.dispatchEvent;
@@ -128,7 +148,7 @@ test('mr39 s10: accepted rule keeps materialization list and runs the ordered ch
       assert.equal(history?.changeId, record.changeId);
       assert.equal(reviewImplementationVisible(history, { changeId: reloaded.changeId, revisionId: reloaded.revisionId, diffs: reloaded.diffs, resultCurrent: false }), true);
       await assert.rejects(completeTobeImplementation(PROJECT, MODULE, record.changeId, record.revisionId), /l4.implementation_conflict/u);
-      assert.equal(host.dispatched.length, 5);
+      assert.equal(host.dispatched.length, 6);
     } finally { mls.events = events; window.dispatchEvent = dispatch; }
   });
 });
@@ -137,19 +157,35 @@ test('mr39 s10: materialization precedes the returned language command', async (
   await acceptedScenario('both', async (accepted, changeEffort) => {
     assert.equal(accepted.merged.materialize.length, 4);
     assert.deepEqual(accepted.merged.runAgents, [{ agent: 'agentAddLanguage', command: languageCommand }]);
+    assert.equal(accepted.commandList, 2);
     const host = createSimulatedDefsHost('done', true);
     captureQa('implementation-materialize-agent', accepted, changeEffort);
     const runner = createImplementationRunner(host.dependencies);
-    for (let index = 0; index < 6; index++) await runner.runNext(PROJECT, MODULE);
-    assert.equal(host.dispatched.length, 6);
-    assert.equal(host.dispatched[4], '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }));
-    assert.equal(host.dispatched[5], languageCommand);
+    let record = accepted;
+    for (let index = 0; index < 7; index++) record = await runner.runNext(PROJECT, MODULE);
+    assert.deepEqual(host.dispatched, [
+      `@@agentDefsL2 ${MODULE}`,
+      `@@agentDefsL1 ${MODULE} /stage newRelease`,
+      `@@agentDefsL1 ${MODULE} /stage 5`,
+      `@@agentDefsL1 ${MODULE} /stage 6`,
+      '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
+      `@@agentMaterializeL2 ${MODULE}`,
+    ]);
+    assert.equal(record.phases[4]?.name, 'runAgents:4');
+    assert.equal(record.phases[5]?.agent, 'agentMaterializeL2');
+    assert.equal(record.phases[6]?.name, 'runAgents:6');
+    assert.equal(record.phases[6]?.agent, 'agentAddLanguage');
+    assert.equal(record.phases[6]?.status, 'failed');
+    assert.equal(record.phases[6]?.error, 'review.implementation.error.missingCommand');
   });
 });
 
 for (const outcome of ['done', 'failed', 'running'] as const) {
   test(`accepted simulated language instruction ${outcome}`, async () => {
     await acceptedScenario('agent', async (accepted, changeEffort) => {
+      // Old record: without commandList the language phase still runs. List 2 refuses it until s3.
+      await keepOldCommandList(accepted);
+      assert.equal(implementationCommands(accepted, PROJECT, MODULE).length, accepted.merged.runAgents.length);
       assert.deepEqual(accepted.merged.materialize, []);
       assert.deepEqual(accepted.merged.runAgents, [{ agent: 'agentAddLanguage', command: languageCommand }]);
       assert.deepEqual(accepted.phases, []);
@@ -264,6 +300,12 @@ test('l4_p4_96 s4: a module with no plan is refused by the real agentNewReleaseL
 test('l4_p4_96: effort with L1 items and no L2 page: the real agentNewReleaseL2 answers "done: nothing to apply", the phase is done and the runner goes on to agentNewReleaseL1', async () => {
   await acceptedScenario('l1only', async accepted => {
     assert.ok(accepted.merged.materialize.length > 0 && accepted.merged.materialize.every(unit => unit.project === '102021'), 'the accepted effort has only L1 items');
+    // Old record: without commandList the fixed prefix stays the previous 5, so this rehearsal still runs the real agents.
+    await keepOldCommandList(accepted);
+    const commands = implementationCommands(accepted, PROJECT, MODULE);
+    const fixed = commands.slice(0, commands.length - accepted.merged.runAgents.length);
+    assert.equal(fixed.length, 5);
+    assert.deepEqual(fixed.map(item => item.agent), ['agentNewReleaseL2', 'agentNewReleaseL1', 'agentDefsL1', 'agentNewReleaseL1', 'agentMaterializeL1']);
     const base = createSimulatedDefsHost('done', true);
     let l2Text = '';
     const texts = new Map<string, string[]>();

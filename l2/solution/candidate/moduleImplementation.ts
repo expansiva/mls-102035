@@ -46,7 +46,7 @@ export function implementationPhaseCommand(ref: EffortAgentRef, project: number,
 export interface MaterializeL1Request { scope: string }
 
 /** Ordered phases from accepted maintenance effort or an initial generation plan. */
-export function implementationCommands(record: Pick<L4ImplementationRecord, 'merged' | 'initial'>, project: number, moduleName: string): EffortAgentRef[] {
+export function implementationCommands(record: Pick<L4ImplementationRecord, 'merged' | 'initial' | 'commandList'>, project: number, moduleName: string): EffortAgentRef[] {
   if (record.initial) {
     const materialize: MaterializeL1Request = { scope: moduleName };
     return [
@@ -59,13 +59,20 @@ export function implementationCommands(record: Pick<L4ImplementationRecord, 'mer
   }
   const structural = record.merged.create.length || record.merged.regenerateDefs.length || record.merged.remove.length || record.merged.materialize.length;
   const materialize: MaterializeL1Request = { scope: moduleName };
-  const commands: EffortAgentRef[] = structural ? [
+  const commands: EffortAgentRef[] = !structural ? [] : record.commandList === 2 ? [
+    { agent: 'agentDefsL2', command: `@@agentDefsL2 ${moduleName}` },
+    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /stage newRelease` },
+    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /stage 5` },
+    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /stage 6` },
+    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify(materialize) },
+    { agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${moduleName}` },
+  ] : [
     { agent: 'agentNewReleaseL2', command: `@@agentNewReleaseL2 ${moduleName}` },
     { agent: 'agentNewReleaseL1', command: `@@agentNewReleaseL1 ${moduleName}` },
     { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /run` },
     { agent: 'agentNewReleaseL1', command: `@@agentNewReleaseL1 ${moduleName} /compare` },
     { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify(materialize) },
-  ] : [];
+  ];
   return [...commands, ...record.merged.runAgents];
 }
 
@@ -83,6 +90,8 @@ export interface L4ImplementationRecord {
   hashes: L4ImplementationHashes;
   /** Empty for initial generation; no maintenance effort was accepted. */
   merged: ChangeEffortMerged;
+  /** Absent = the old maintenance list of 5. */
+  commandList?: 2;
   initial?: { plan: InitialImplementationPlan; replan: boolean; promotedAt: string };
   phases: L4ImplementationPhase[];
 }
@@ -282,6 +291,7 @@ export async function acceptL4Implementation(
       acceptedAt: new Date().toISOString(),
       hashes: { changeEffort: hash },
       merged: checked.file.merged,
+      commandList: 2,
       phases: [],
     };
     await writeJson(info, record);

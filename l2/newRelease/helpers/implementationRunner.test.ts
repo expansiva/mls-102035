@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createImplementationRunner } from './implementationRunner.js';
-import { acceptL4Implementation, readL4Implementation, recordL4ImplementationPhase, readInitialImplementationPlan, INITIAL_PLAN_PATHS } from '../../solution/candidate/moduleImplementation.js';
+import { acceptL4Implementation, implementationCommands, readL4Implementation, recordL4ImplementationPhase, readInitialImplementationPlan, INITIAL_PLAN_PATHS } from '../../solution/candidate/moduleImplementation.js';
 import type { Ns5FileInfo } from '../../solution/fs.js';
 import type { ExecutionContext, TaskData } from '/_102036_/l2/shared/interfaces.js';
 import { mergeChangeEffort } from '../../solution/gates/changeEffort/gate.js';
@@ -57,8 +57,18 @@ function fixture(work: 'materialize' | 'both' | 'agents' | 'twoAgents' | 'unknow
   const effortSource = JSON.stringify(effort);
   json('pipeline/changes/change1/revisions/rev1/l4/pool/l4', 'changeEffort', effort);
   json('pipeline/releases/base1', 'layers', { schemaVersion: '2026-10-08-module-layers-v1', project, moduleName, baseId: 'base1', files: [] });
-  const accept = () => acceptL4Implementation(project, moduleName, { revisionId: 'rev1', acceptedBy: 'user',
-    hashes: { changeEffort: `sha256:${createHash('sha256').update(effortSource).digest('hex')}` } });
+  const accept = async (list: 'legacy' | 2 = 'legacy') => {
+    const record = await acceptL4Implementation(project, moduleName, { revisionId: 'rev1', acceptedBy: 'user',
+      hashes: { changeEffort: `sha256:${createHash('sha256').update(effortSource).digest('hex')}` } });
+    if (list === 'legacy') {
+      const info = { project, level: 4, folder: `${moduleName}/pipeline/changes/change1`, shortName: 'implementation', extension: '.json' };
+      const stored = JSON.parse(contents.get(key(info))!);
+      delete stored.commandList;
+      contents.set(key(info), JSON.stringify(stored));
+      delete record.commandList;
+    }
+    return record;
+  };
   const dispatched: string[] = [];
   const threadCalls: Array<[number, string]> = [];
   const reads: string[][] = [];
@@ -366,6 +376,54 @@ test('confirmation requires an intact sealed snapshot even after all implementat
     const history = await readL4Implementation(project, moduleName);
     assert.equal(history?.phases.length, 6);
     assert.ok(history?.phases[0].report);
+  } finally { f.restore(); }
+});
+
+test('p4_375 s2b: command list 2 dispatches MaterializeL1 without a producer', async () => {
+  const f = fixture('materialize');
+  try {
+    const accepted = await f.accept(2);
+    f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
+    const runner = createImplementationRunner(f.dependencies);
+    let record = accepted;
+    for (let index = 0; index < 5; index++) record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases[4].agent, 'agentMaterializeL1');
+    assert.equal(record.phases[4].status, 'done');
+    assert.equal(f.dispatched[4], '@@agentMaterializeL1 {"scope":"fixture"}');
+    assert.equal((record.phases[3].report ?? '').split('\n').includes(record.phases[4].command), false);
+  } finally { f.restore(); }
+});
+
+test('p4_375 s2b: command list 2 phase order runAgents:0 through 5 matches the live list', async () => {
+  const f = fixture('materialize');
+  try {
+    const accepted = await f.accept(2);
+    f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
+    const runner = createImplementationRunner(f.dependencies);
+    let record = accepted;
+    for (let index = 0; index < 6; index++) record = await runner.runNext(project, moduleName);
+    const live = implementationCommands(accepted, project, moduleName);
+    assert.deepEqual(record.phases.map(phase => phase.name), ['runAgents:0', 'runAgents:1', 'runAgents:2', 'runAgents:3', 'runAgents:4', 'runAgents:5']);
+    assert.deepEqual(record.phases.map(phase => phase.command), live.map(item => item.command));
+    assert.deepEqual(f.dispatched, live.map(item => item.command));
+  } finally { f.restore(); }
+});
+
+test('p4_375 s2b: command list 2 fails AddLanguage closed until the producer rule exists', async () => {
+  const f = fixture('both');
+  try {
+    await f.accept(2);
+    f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
+    const runner = createImplementationRunner(f.dependencies);
+    for (let index = 0; index < 6; index++) await runner.runNext(project, moduleName);
+    const before = f.dispatched.length;
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases[6].status, 'failed');
+    assert.equal(record.phases[6].agent, 'agentAddLanguage');
+    assert.equal(record.phases[6].error, 'review.implementation.error.missingCommand');
+    assert.equal(record.phases[6].report, 'the producer rule of this command is not defined for command list 2 yet');
+    assert.equal(f.dispatched.length, before);
+    await assert.rejects(runner.retryPhase(project, moduleName, 'runAgents:6'), /implementation.retry_not_allowed/u);
   } finally { f.restore(); }
 });
 

@@ -274,13 +274,19 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
           return record;
         }
         const structural = commands.length > record.merged.runAgents.length;
-        if (!record.initial && structural && (command.agent === 'agentMaterializeL1' || command.agent === 'agentAddLanguage')) {
+        if (!record.initial && structural && record.commandList !== 2 && (command.agent === 'agentMaterializeL1' || command.agent === 'agentAddLanguage')) {
           const producer = command.agent === 'agentMaterializeL1' ? 'runAgents:3' : 'runAgents:0';
           if (!record.phases.find(item => item.name === producer && item.status === 'done')?.report?.split('\n').includes(command.command)) {
             await save({ name, ...command, attempt: 1, taskId: '', threadId: '', messageId: '',
               status: 'failed', startedAt: now(), endedAt: now(), error: 'review.implementation.error.missingCommand' });
             return record;
           }
+        }
+        if (!record.initial && record.commandList === 2 && command.agent === 'agentAddLanguage') {
+          await save({ name, ...command, attempt: 1, taskId: '', threadId: '', messageId: '',
+            status: 'failed', startedAt: now(), endedAt: now(), error: 'review.implementation.error.missingCommand',
+            report: 'the producer rule of this command is not defined for command list 2 yet' });
+          return record;
         }
         await dispatch(project, moduleName, name, command, 1, record, save);
         return record;
