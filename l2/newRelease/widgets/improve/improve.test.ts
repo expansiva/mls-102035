@@ -107,6 +107,45 @@ test('empty, selected and dismissed states use localized labels and keep artifac
   assert.doesNotMatch(english, /Imprescindível|Selecionada/);
 });
 
+test('an implemented suggestion shows the attended label, release and date, and no select action', async () => {
+  const implemented = {
+    ...artifact,
+    suggestions: [{ ...artifact.suggestions[0], status: 'implemented' as const, basis: 'request' as const }],
+    history: [
+      ...artifact.history,
+      { suggestionId: 'sug-pay', action: 'implemented', occurredAt: '2026-12-18T12:00:00Z', releaseRef: 'release:b2' },
+    ],
+  };
+  const pt = await panel('pt');
+  pt.artifact = implemented;
+  const portuguese = templateText(pt.render());
+  assert.match(portuguese, /data-field="attended"/);
+  assert.match(portuguese, /Atendida/);
+  assert.match(portuguese, /release:b2/);
+  assert.match(portuguese, /2026-12-18T12:00:00Z/);
+  assert.match(portuguese, /data-field="basis"/);
+  assert.match(portuguese, /Pedido/);
+  assert.match(portuguese, /Imprescindível/);
+  assert.doesNotMatch(portuguese, /data-action="select"|Selecionar/);
+
+  const en = await panel('en');
+  en.artifact = implemented;
+  const english = templateText(en.render());
+  assert.match(english, /Addressed/);
+  assert.match(english, /Request/);
+  assert.match(english, /release:b2/);
+  assert.match(english, /2026-12-18T12:00:00Z/);
+  assert.doesNotMatch(english, /Atendida|Pedido|data-action="select"/);
+});
+
+test('a suggestion without basis shows the priority and no basis label', async () => {
+  const view = await panel('pt');
+  const markup = templateText(view.render());
+  assert.match(markup, /Imprescindível/);
+  assert.match(markup, /Selecionar/);
+  assert.doesNotMatch(markup, /data-field="basis"|data-field="attended"|Pedido|Essencial|Ideia|Atendida/);
+});
+
 test('select emits the exact ids and does not change the row before the parent confirms', async () => {
   const { IMPROVE_INTENT_EVENT } = await loadImprove();
   const view = await panel('pt');

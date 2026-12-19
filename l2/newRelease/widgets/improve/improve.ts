@@ -146,11 +146,12 @@ export class NewReleaseImprove102035 extends StateLitElement {
         const state = row.dismissed ? 'dismissed' : row.selected ? 'selected' : 'open';
         return html`<article class="nr-improve__row" data-id=${row.id} data-priority=${row.priority} data-state=${state} data-selectable=${row.selectable}>
         <h3>${row.title}</h3>
-        <p data-field="priority">${this.priorityLabel(row.priority)}</p>
+        <p data-field="priority">${this.priorityLabel(row.priority)}${row.basis ? html` <span data-field="basis">${this.label(`improve.basis.${row.basis}`, row.basis)}</span>` : nothing}</p>
         <p data-field="value">${row.value}</p>
         <p data-field="origin">${row.origin}</p>
         <p data-field="evidence">${row.evidence.join(', ')}</p>
         <p data-field="history">${row.history.map(entry => this.historyLabel(entry.action)).filter(Boolean).join(', ')}</p>
+        ${row.status === 'implemented' ? html`<p data-field="attended">${this.t('improve.attended')}${row.implemented?.releaseRef ? ` ${row.implemented.releaseRef}` : ''}${row.implemented?.occurredAt ? ` ${row.implemented.occurredAt}` : ''}</p>` : nothing}
         ${row.selected ? html`<p data-field="decision">${this.t('improve.selected')}</p>` : nothing}
         ${row.dismissed ? html`<p data-field="decision">${this.t('improve.dismissed')}</p>` : nothing}
         ${row.snapshotOrigin ? html`<p data-field="snapshot">${this.label(`improve.origin.${row.snapshotOrigin}`, row.snapshotOrigin)} ${row.snapshotVerdict ? this.label(`improve.verdict.${row.snapshotVerdict}`, row.snapshotVerdict) : ''} ${row.snapshotResult || ''}</p>` : nothing}

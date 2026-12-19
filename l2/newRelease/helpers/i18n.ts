@@ -149,6 +149,10 @@ const message_en = {
   "improve.priority.should": "Should",
   "improve.priority.could": "Could",
   "improve.priority.wont": "Won't",
+  "improve.basis.request": "Request",
+  "improve.basis.essential": "Essential",
+  "improve.basis.idea": "Idea",
+  "improve.attended": "Addressed",
   "improve.origin.automatic": "Automatic",
   "improve.origin.human": "Human",
   "improve.verdict.approved": "Approved",
@@ -1509,6 +1513,10 @@ const message_pt: MessageType = {
   "improve.priority.should": "Importante",
   "improve.priority.could": "Desejável",
   "improve.priority.wont": "Não fará",
+  "improve.basis.request": "Pedido",
+  "improve.basis.essential": "Essencial",
+  "improve.basis.idea": "Ideia",
+  "improve.attended": "Atendida",
   "improve.origin.automatic": "Automática",
   "improve.origin.human": "Humana",
   "improve.verdict.approved": "Aprovada",
@@ -2725,6 +2733,10 @@ const message_pt: MessageType = {
   "icons.fallbackNotice": "Itens sem um ícone Lucide conhecido usam o padrão do tipo. Você pode escolher um ícone ao editar."
 };
 const message_es: NewReleaseMessages = {
+  "improve.basis.request": "Pedido",
+  "improve.basis.essential": "Esencial",
+  "improve.basis.idea": "Idea",
+  "improve.attended": "Atendida",
   "journeys.kind.explain": "Explicar",
   "request.suggestedImplementationActive": "Este módulo está aplicando un cambio; el ajuste sugerido queda para después.",
   "request.suggestedHistorical": "Esta es una versión histórica; abra la versión actual para hacer el ajuste.",
