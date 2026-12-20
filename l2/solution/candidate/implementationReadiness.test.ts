@@ -11,6 +11,8 @@ const project = 102035;
 const moduleName = 'fixture';
 const changeId = 'change1';
 const revisionId = 'rev1';
+const fresh = '2026-12-19T00:00:00.000Z';
+const old = '2026-12-18T00:00:00.000Z';
 const addLanguage = '@@agentAddLanguage {"scope":"fixture"}';
 
 const item: L4DiffItem = { changeId: 'rule:sample', kind: 'rule', op: 'changed', entity: 'Thing', source: 'l4/fixture/rules.defs.ts' };
@@ -22,7 +24,7 @@ function phase(name: string, status: L4ImplementationPhase['status'], agent: str
 function record(extra: Partial<L4ImplementationRecord> = {}): L4ImplementationRecord {
   return {
     schemaVersion: L4_IMPLEMENTATION_SCHEMA,
-    changeId, revisionId, acceptedBy: 'reviewer', acceptedAt: '2026-12-19T00:00:00.000Z',
+    changeId, revisionId, acceptedBy: 'reviewer', acceptedAt: fresh,
     hashes: {},
     merged: {
       create: [],
@@ -84,15 +86,15 @@ const sealedOk = {
 
 test('p4_375 s3a defsL2 done, repeat, failed and stale identity', async () => {
   const folder = `2:${moduleName}/pipeline/agentDefsL2`;
-  const approved = { status: 'complete', steps: { finalize80: { status: 'approved' } } };
+  const approved = { status: 'complete', updatedAt: fresh, steps: { finalize80: { status: 'approved' } } };
   const sources = { sources: [{ path: `l4/${moduleName}/rules.defs.ts`, sha256: 'sha256:aaa' }, { path: `l4/${moduleName}/pool/l2/web/menu.json`, sha256: 'other' }] };
   const ready = deps({ [`${folder}/pipeline.json`]: approved, [`${folder}/input.json`]: sources }, sealedOk);
   assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index: 0 }, ready), { state: 'done', verified: true });
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps({ [`${folder}/pipeline.json`]: { status: 'inProgress' } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps({ [`${folder}/pipeline.json`]: { status: 'inProgress', updatedAt: fresh } })),
     { state: 'repeat', reason: 'inProgress' },
   );
-  const failed = await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps({ [`${folder}/pipeline.json`]: { status: 'failed', diagnostic: 'defs broke' } }));
+  const failed = await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps({ [`${folder}/pipeline.json`]: { status: 'failed', diagnostic: 'defs broke', updatedAt: fresh } }));
   assert.equal(failed.state, 'failed');
   assert.equal(failed.state === 'failed' && failed.reason, 'defs broke');
   const stale = await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps({
@@ -120,6 +122,7 @@ test('p4_375 s3a stage newRelease done, repeat of another change, and a differen
   const files = {
     [`1:${moduleName}/pipeline/agentDefsL1/stage4.json`]: stage,
     [`4:${moduleName}/pool/l1/web/l4diff.json`]: diff,
+    [`1:${moduleName}/pipeline/agentDefsL1/stages.json`]: { module: moduleName, stages: [{ n: 1, finishedAt: fresh }] },
   };
   assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps(files)), { state: 'done', verified: true });
   assert.deepEqual(
@@ -150,7 +153,7 @@ test('p4_375 s3a stage 5 and 6 done, repeat and failed', async () => {
   assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index: 2 }, deps({ [key]: stages })), { state: 'done', verified: true });
   assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index: 3 }, deps({ [key]: stages })), { state: 'done', verified: true });
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 2 }, deps({ [key]: { module: moduleName, stages: [{ n: 5, stale: true }] } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 2 }, deps({ [key]: { module: moduleName, stages: [{ n: 5, stale: true, finishedAt: fresh }] } })),
     { state: 'repeat', reason: 'stage 5 is not complete' },
   );
   assert.deepEqual(
@@ -162,7 +165,7 @@ test('p4_375 s3a stage 5 and 6 done, repeat and failed', async () => {
 test('p4_375 s3a materialize L1 done, repeat and partial', async () => {
   const key = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { project, moduleName, status: 'complete' } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { project, moduleName, status: 'complete', createdAt: fresh } })),
     { state: 'done', verified: true },
   );
   assert.deepEqual(
@@ -170,7 +173,7 @@ test('p4_375 s3a materialize L1 done, repeat and partial', async () => {
     { state: 'repeat', reason: 'agentMaterializeL1 report is missing' },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { project, moduleName, status: 'partial', open: [{ unitId: 'a' }], smoke: { code: 'SMOKE_PENDING' } } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { project, moduleName, status: 'partial', open: [{ unitId: 'a' }], smoke: { code: 'SMOKE_PENDING' }, createdAt: fresh } })),
     { state: 'failed', reason: 'partial: 1 open unit(s): SMOKE_PENDING' },
   );
 });
@@ -178,21 +181,21 @@ test('p4_375 s3a materialize L1 done, repeat and partial', async () => {
 test('p4_375 s3a materialize L2 done, repeat and notApproved', async () => {
   const folder = `2:${moduleName}/pipeline/agentMaterializeL2`;
   assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({
-    [`${folder}/pipeline.json`]: { status: 'complete' },
+    [`${folder}/pipeline.json`]: { status: 'complete', updatedAt: fresh },
     [`${folder}/finalize70.json`]: { notApproved: [], problems: [] },
   })), { state: 'done', verified: true });
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({ [`${folder}/pipeline.json`]: { status: 'inProgress' } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({ [`${folder}/pipeline.json`]: { status: 'inProgress', updatedAt: fresh } })),
     { state: 'repeat', reason: 'agentMaterializeL2 is not complete' },
   );
   const refused = await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({
-    [`${folder}/pipeline.json`]: { status: 'complete' },
+    [`${folder}/pipeline.json`]: { status: 'complete', updatedAt: fresh },
     [`${folder}/finalize70.json`]: { notApproved: ['page1'], problems: [] },
   }));
   assert.equal(refused.state, 'failed');
   assert.equal(refused.state === 'failed' && refused.reason.startsWith('not_approved:'), true);
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({ [`${folder}/pipeline.json`]: { status: 'failed', diagnostic: 'materialize broke' } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({ [`${folder}/pipeline.json`]: { status: 'failed', diagnostic: 'materialize broke', updatedAt: fresh } })),
     { state: 'failed', reason: 'materialize broke' },
   );
 });
@@ -215,7 +218,7 @@ test('p4_375 s3a agentAddLanguage reads the l2 master and waits for materialize'
 
 test('p4_377 s2 phase 5 accepts a partial whose only cause is smoke, and refuses an open unit or a block', async () => {
   const key = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
-  const partial = (code: string, open: unknown[]) => ({ project, moduleName, status: 'partial', open, smoke: { code } });
+  const partial = (code: string, open: unknown[]) => ({ project, moduleName, status: 'partial', open, smoke: { code }, createdAt: fresh });
   assert.deepEqual(
     await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_STALE', []) })),
     { state: 'done', verified: true },
@@ -248,11 +251,11 @@ test('p4_377 s2 phase 7 reads smoke.json and phase 8 requires a complete report'
   const report = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
   const block = [{ kind: 'difference', key: 'home' }];
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: [] } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: [], createdAt: fresh } })),
     { state: 'done', verified: true },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: block } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: block, createdAt: fresh } })),
     { state: 'failed', reason: `smoke: ${JSON.stringify(block)}` },
   );
   assert.deepEqual(
@@ -260,16 +263,113 @@ test('p4_377 s2 phase 7 reads smoke.json and phase 8 requires a complete report'
     { state: 'failed', reason: 'smoke: missing' },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'complete' } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'complete', createdAt: fresh } })),
     { state: 'done', verified: true },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_BLOCKED' } } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_BLOCKED' }, createdAt: fresh } })),
     { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_BLOCKED' },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_STALE' } } })),
+    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_STALE' }, createdAt: fresh } })),
     { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_STALE' },
+  );
+});
+
+test('p4_379 a phase file written before acceptedAt is stale, and a later file keeps the verdict', async () => {
+  const reportKey = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
+  const smokeKey = `1:${moduleName}/pipeline/agentMaterializeL1/smoke.json`;
+  const stagesKey = `1:${moduleName}/pipeline/agentDefsL1/stages.json`;
+  const written = (file: string) => `stale: ${file} written ${old} before the application ${fresh}; the phase did not run or failed before writing`;
+  const report = (status: string, createdAt: string) => ({ project, moduleName, status, open: [], smoke: { code: 'SMOKE_STALE' }, createdAt });
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: report('complete', old) })),
+    { state: 'failed', reason: written('report.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [reportKey]: report('complete', old) })),
+    { state: 'failed', reason: written('report.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: report('partial', old) })),
+    { state: 'failed', reason: written('report.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: report('partial', fresh) })),
+    { state: 'done', verified: true },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smokeKey]: { blocks: [], createdAt: old } })),
+    { state: 'failed', reason: written('smoke.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: { project, moduleName, status: 'complete' } })),
+    { state: 'failed', reason: 'stale: report.json has no date' },
+  );
+
+  const reduced = [{ changeId: item.changeId, kind: item.kind, op: item.op, entity: item.entity, source: item.source }];
+  const releaseFiles = (finishedAt: unknown) => ({
+    [`1:${moduleName}/pipeline/agentDefsL1/stage4.json`]: { newRelease: { state: 'done', diff: reduced } },
+    [`4:${moduleName}/pool/l1/web/l4diff.json`]: { revision: { changeId, revisionId }, items: [item] },
+    [stagesKey]: {
+      module: moduleName,
+      stages: finishedAt === undefined ? [{ n: 4, finishedAt: fresh }] : [{ n: 1, finishedAt }],
+    },
+  });
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps(releaseFiles(old))),
+    { state: 'failed', reason: written('stages.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps(releaseFiles(fresh))),
+    { state: 'done', verified: true },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps(releaseFiles(undefined))),
+    { state: 'failed', reason: 'stale: stages.json has no date' },
+  );
+
+  const defsFolder = `2:${moduleName}/pipeline/agentDefsL2`;
+  const defsApproved = { status: 'complete', steps: { finalize80: { status: 'approved' } } };
+  const defsSources = { sources: [{ path: `l4/${moduleName}/rules.defs.ts`, sha256: 'sha256:aaa' }, { path: `l4/${moduleName}/pool/l2/web/menu.json`, sha256: 'other' }] };
+  const defsFiles = (updatedAt: string, createdAt: string) => ({
+    [`${defsFolder}/pipeline.json`]: { ...defsApproved, updatedAt, createdAt },
+    [`${defsFolder}/input.json`]: defsSources,
+  });
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps(defsFiles(old, fresh), sealedOk)),
+    { state: 'failed', reason: written('pipeline.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps(defsFiles(fresh, old), sealedOk)),
+    { state: 'done', verified: true },
+  );
+  const l2Folder = `2:${moduleName}/pipeline/agentMaterializeL2`;
+  const l2Files = (updatedAt: string, createdAt: string) => ({
+    [`${l2Folder}/pipeline.json`]: { status: 'complete', updatedAt, createdAt },
+    [`${l2Folder}/finalize70.json`]: { notApproved: [], problems: [] },
+  });
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps(l2Files(old, fresh))),
+    { state: 'failed', reason: written('pipeline.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps(l2Files(fresh, old))),
+    { state: 'done', verified: true },
+  );
+
+  const stages = (n: number, finishedAt: string) => ({ module: moduleName, stages: [{ n, finishedAt, files: [] }] });
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 2 }, deps({ [stagesKey]: stages(5, old) })),
+    { state: 'failed', reason: written('stages.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 3 }, deps({ [stagesKey]: stages(6, old) })),
+    { state: 'failed', reason: written('stages.json') },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record({ acceptedAt: 'not-a-date' }), index: 4 }, deps({ [reportKey]: report('complete', fresh) })),
+    { state: 'failed', reason: 'stale: acceptedAt' },
   );
 });
 

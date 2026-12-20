@@ -18,7 +18,7 @@ function withModule<T>(work: () => Promise<T>): Promise<T> {
 
 const merged = { create: [], regenerateDefs: [], materialize: [{ project: '102021', kind: 'entity', id: 'x', path: 'p' }], remove: [], runAgents: [], abend: [] };
 const record = (phases: L4ImplementationPhase[] = []): L4ImplementationRecord => ({
-  schemaVersion: '2026-10-08-nr-module-implementation-v1', changeId: 'c1', revisionId: 'r1', acceptedBy: 'u', acceptedAt: 'now',
+  schemaVersion: '2026-10-08-nr-module-implementation-v1', changeId: 'c1', revisionId: 'r1', acceptedBy: 'u', acceptedAt: '2026-12-19T00:00:00.000Z',
   hashes: {}, merged: merged as never, phases,
 });
 const done = (index: number): L4ImplementationPhase => ({ name: `runAgents:${index}`, agent: 'a', command: 'c', attempt: 1, taskId: 't', threadId: 'th', messageId: 'm', status: 'done', startedAt: 's' });
@@ -151,7 +151,7 @@ void test('p4_375 s3b: an agentAddLanguage that is not verified by a file is sti
 void test('p4_377 s2: /confirm refuses when phase 8 is not done, including a smoke block on phase 5', () => withModule(async () => {
   const moduleName = 'telegram';
   const project = 102035;
-  const report = { project, moduleName, status: 'partial', open: [] as unknown[], smoke: { code: 'SMOKE_STALE' } };
+  const report = { project, moduleName, status: 'partial', open: [] as unknown[], smoke: { code: 'SMOKE_STALE' }, createdAt: '2026-12-19T00:00:00.000Z' };
   const files: Record<string, unknown> = {
     [`1:${moduleName}/pipeline/agentMaterializeL1/report.json`]: report,
   };
