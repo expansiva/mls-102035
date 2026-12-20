@@ -3,7 +3,7 @@
 import { readJson as readStoredJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
-import { implementationCommands, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { implementationCommands, l1SmokeCommand, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 
 export type ReadinessVerdict =
   | { state: 'done'; verified: boolean }
@@ -72,8 +72,10 @@ export async function implementationReadiness(input: ReadinessInput, deps?: Read
   if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage newRelease`) return stageNewRelease(project, moduleName, record, read);
   if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 5`) return stageN(project, moduleName, 5, read);
   if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 6`) return stageN(project, moduleName, 6, read);
-  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`) return materializeL1(project, moduleName, read);
+  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`) return materializeL1(project, moduleName, read, true);
   if (agent === 'agentMaterializeL2' && line === `@@agentMaterializeL2 ${moduleName}`) return materializeL2(project, moduleName, read);
+  if (agent === 'cli' && line === l1SmokeCommand(project, moduleName)) return smokeFile(project, moduleName, read);
+  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ report: true, scope: moduleName })}`) return materializeL1(project, moduleName, read, false);
   return mergedAgent(project, moduleName, record, line, deps);
 }
 
@@ -156,17 +158,30 @@ async function stageN(project: number, moduleName: string, n: number, read: Read
   return { state: 'done', verified: true };
 }
 
-async function materializeL1(project: number, moduleName: string, read: Reader): Promise<ReadinessVerdict> {
+function smokeCode(report: Record<string, unknown>): string {
+  return isRecord(report.smoke) && typeof report.smoke.code === 'string' ? report.smoke.code : '';
+}
+
+async function materializeL1(project: number, moduleName: string, read: Reader, tolerateSmoke: boolean): Promise<ReadinessVerdict> {
   const report = await read(fileOf(project, 1, `${moduleName}/pipeline/agentMaterializeL1`, 'report'));
   if (!isRecord(report)) return { state: 'repeat', reason: 'agentMaterializeL1 report is missing' };
   if (report.moduleName !== moduleName || report.project !== project) return { state: 'failed', reason: 'agentMaterializeL1 report does not match' };
   if (report.status === 'complete') return { state: 'done', verified: true };
   if (report.status === 'partial') {
     const open = Array.isArray(report.open) ? report.open.length : 0;
-    const smoke = isRecord(report.smoke) && typeof report.smoke.code === 'string' ? `: ${report.smoke.code}` : '';
+    const code = smokeCode(report);
+    if (tolerateSmoke && open === 0 && (code === 'SMOKE_STALE' || code === 'SMOKE_PENDING')) return { state: 'done', verified: true };
+    const smoke = code ? `: ${code}` : '';
     return { state: 'failed', reason: `partial: ${open} open unit(s)${smoke}` };
   }
   return { state: 'repeat', reason: 'agentMaterializeL1 is not complete' };
+}
+
+async function smokeFile(project: number, moduleName: string, read: Reader): Promise<ReadinessVerdict> {
+  const file = await read(fileOf(project, 1, `${moduleName}/pipeline/agentMaterializeL1`, 'smoke'));
+  if (!isRecord(file) || !Array.isArray(file.blocks)) return { state: 'failed', reason: 'smoke: missing' };
+  if (file.blocks.length) return { state: 'failed', reason: `smoke: ${JSON.stringify(file.blocks)}` };
+  return { state: 'done', verified: true };
 }
 
 async function materializeL2(project: number, moduleName: string, read: Reader): Promise<ReadinessVerdict> {

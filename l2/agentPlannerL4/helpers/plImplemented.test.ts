@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parsePlInvocation } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { plImplementedText, type PlImplementedDependencies } from '/_102035_/l2/agentPlannerL4/helpers/plImplemented.js';
-import type { ReadinessVerdict } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
+import { implementationReadiness, type ReadinessVerdict } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
+import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import type { L4ImplementationPhase, L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 
 function withModule<T>(work: () => Promise<T>): Promise<T> {
@@ -103,9 +104,9 @@ void test('p4_375 s3b: /confirm records a verified command list and says the pip
   const text = await plImplementedText('telegram', true, withReadiness(current, calls, {}));
   assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true/);
   const saves = calls.filter(call => call.startsWith('save:'));
-  assert.equal(saves.length, 6);
+  assert.equal(saves.length, 8);
   assert.ok(saves.every(save => save.endsWith(':verified by the pipeline file')));
-  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1', 'readiness:2', 'readiness:3', 'readiness:4', 'readiness:5']);
+  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1', 'readiness:2', 'readiness:3', 'readiness:4', 'readiness:5', 'readiness:6', 'readiness:7']);
   assert.deepEqual(calls.filter(call => !call.startsWith('save:') && !call.startsWith('readiness:')), ['compact', 'complete:dono', 'closeImprove']);
 }));
 
@@ -138,11 +139,39 @@ void test('p4_375 s3b: an old record keeps the declaration and the real verifier
 void test('p4_375 s3b: an agentAddLanguage that is not verified by a file is still recorded as a declaration', () => withModule(async () => {
   const calls: string[] = [];
   const runAgents = [{ agent: 'agentAddLanguage', command: '@@agentAddLanguage telegram en' }];
-  const current = live([0, 1, 2, 3, 4, 5].map(done), runAgents);
-  const text = await plImplementedText('telegram', true, withReadiness(current, calls, { 6: { state: 'done', verified: false } }));
+  const current = live([0, 1, 2, 3, 4, 5, 6, 7].map(done), runAgents);
+  const text = await plImplementedText('telegram', true, withReadiness(current, calls, { 8: { state: 'done', verified: false } }));
   assert.match(text, /^implemented:/);
   assert.deepEqual(calls.filter(call => call.startsWith('save:')), [
-    'save:runAgents:6:done:recorded by command (dono): the operator declared this command run',
+    'save:runAgents:8:done:recorded by command (dono): the operator declared this command run',
   ]);
-  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:6']);
+  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:8']);
+}));
+
+void test('p4_377 s2: /confirm refuses when phase 8 is not done, including a smoke block on phase 5', () => withModule(async () => {
+  const moduleName = 'telegram';
+  const project = 102035;
+  const report = { project, moduleName, status: 'partial', open: [] as unknown[], smoke: { code: 'SMOKE_STALE' } };
+  const files: Record<string, unknown> = {
+    [`1:${moduleName}/pipeline/agentMaterializeL1/report.json`]: report,
+  };
+  const readJson = async (info: Ns5FileInfo) => {
+    const key = `${info.level}:${info.folder}/${info.shortName}${info.extension}`;
+    return key in files ? files[key]! : null;
+  };
+  const earlier = [0, 1, 2, 3].map(done);
+  const calls: string[] = [];
+  const stale = await plImplementedText('telegram', true, {
+    ...deps(live(earlier), calls),
+    readiness: input => implementationReadiness(input, { readJson }),
+  });
+  assert.match(stale, /^refused: l4\.implemented_not_ready: runAgents:5 agentMaterializeL2/);
+  assert.deepEqual(calls.filter(call => call.startsWith('save:')), []);
+
+  files[`1:${moduleName}/pipeline/agentMaterializeL1/report.json`] = { ...report, smoke: { code: 'SMOKE_BLOCKED' } };
+  const blocked = await plImplementedText('telegram', true, {
+    ...deps(live(earlier), []),
+    readiness: input => implementationReadiness(input, { readJson }),
+  });
+  assert.match(blocked, /^refused: l4\.implemented_not_ready: runAgents:4 agentMaterializeL1 @@agentMaterializeL1 \{"scope":"telegram"\} is failed: partial: 0 open unit\(s\): SMOKE_BLOCKED$/);
 }));

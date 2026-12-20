@@ -47,6 +47,11 @@ export function implementationPhaseCommand(ref: EffortAgentRef, project: number,
 
 export interface MaterializeL1Request { scope: string }
 
+/** Smoke line of command list 2. Relative to `mls-base`. `<m>` and `<project>` come only from the parameters. */
+export function l1SmokeCommand(project: number, moduleName: string): string {
+  return `npx tsx --import ./test/register-hooks.mjs mls-102021/l2/agentMaterializeL1/testing/smoke/smokeCli.ts ${moduleName} mls-${project} --write`;
+}
+
 /** Ordered phases from accepted maintenance effort or an initial generation plan. */
 export function implementationCommands(record: Pick<L4ImplementationRecord, 'merged' | 'initial' | 'commandList'>, project: number, moduleName: string): EffortAgentRef[] {
   if (record.initial) {
@@ -68,6 +73,8 @@ export function implementationCommands(record: Pick<L4ImplementationRecord, 'mer
     { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /stage 6` },
     { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify(materialize) },
     { agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${moduleName}` },
+    { agent: 'cli', command: l1SmokeCommand(project, moduleName) },
+    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify({ report: true, scope: moduleName }) },
   ] : [
     { agent: 'agentNewReleaseL2', command: `@@agentNewReleaseL2 ${moduleName}` },
     { agent: 'agentNewReleaseL1', command: `@@agentNewReleaseL1 ${moduleName}` },

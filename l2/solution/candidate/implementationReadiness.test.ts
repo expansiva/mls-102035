@@ -200,16 +200,67 @@ test('p4_375 s3a materialize L2 done, repeat and notApproved', async () => {
 test('p4_375 s3a agentAddLanguage reads the l2 master and waits for materialize', async () => {
   const current = record({ phases: [phase('runAgents:5', 'done', 'agentMaterializeL2')] });
   const files = { [effortKey()]: effort([{ kind: 'l2', command: addLanguage }, { kind: 'l1', command: '@@agentAddLanguage {"scope":"other"}' }]) };
-  assert.deepEqual(await implementationReadiness({ project, moduleName, record: current, index: 6 }, deps(files)), { state: 'done', verified: false });
+  assert.deepEqual(await implementationReadiness({ project, moduleName, record: current, index: 8 }, deps(files)), { state: 'done', verified: false });
   assert.deepEqual(await effortCommandsOfL2Master(project, moduleName, current, deps(files)), [addLanguage]);
   const onlyL1 = { [effortKey()]: effort([{ kind: 'l1', command: addLanguage }]) };
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: current, index: 6 }, deps(onlyL1)),
+    await implementationReadiness({ project, moduleName, record: current, index: 8 }, deps(onlyL1)),
     { state: 'failed', reason: 'review.implementation.error.missingCommand' },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps(files)),
+    await implementationReadiness({ project, moduleName, record: record(), index: 8 }, deps(files)),
     { state: 'repeat', reason: 'agentMaterializeL2 is not done yet' },
+  );
+});
+
+test('p4_377 s2 phase 5 accepts a partial whose only cause is smoke, and refuses an open unit or a block', async () => {
+  const key = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
+  const partial = (code: string, open: unknown[]) => ({ project, moduleName, status: 'partial', open, smoke: { code } });
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_STALE', []) })),
+    { state: 'done', verified: true },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_PENDING', []) })),
+    { state: 'done', verified: true },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_PENDING', [{ unitId: 'a' }]) })),
+    { state: 'failed', reason: 'partial: 1 open unit(s): SMOKE_PENDING' },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_BLOCKED', []) })),
+    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_BLOCKED' },
+  );
+});
+
+test('p4_377 s2 phase 7 reads smoke.json and phase 8 requires a complete report', async () => {
+  const smoke = `1:${moduleName}/pipeline/agentMaterializeL1/smoke.json`;
+  const report = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
+  const block = [{ kind: 'difference', key: 'home' }];
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: [] } })),
+    { state: 'done', verified: true },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: block } })),
+    { state: 'failed', reason: `smoke: ${JSON.stringify(block)}` },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({})),
+    { state: 'failed', reason: 'smoke: missing' },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'complete' } })),
+    { state: 'done', verified: true },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_BLOCKED' } } })),
+    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_BLOCKED' },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_STALE' } } })),
+    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_STALE' },
   );
 });
 

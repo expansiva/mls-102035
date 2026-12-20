@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-20 (l4_p4_377 s2)
+
+- Command list `2` is eight lines: the six of 375, then the L1 smoke (`agent: cli`, `npx tsx … smokeCli.ts <module> mls-<project> --write`) and `@@agentMaterializeL1 {"report":true,"scope":"<module>"}`. Phase 5 (`MaterializeL1` without `report`) is done on a `partial` whose only cause is `SMOKE_STALE` or `SMOKE_PENDING` and no open unit. `SMOKE_BLOCKED` stays failed. Phase 7 reads `smoke.json` (`blocks` empty). Phase 8 requires `report.json` `complete`. `/implemented /confirm` still requires every phase done, so a smoke-only partial on phase 5 does not confirm.
+
 ## 2026-12-19 (l4_p4_375 s3)
 
 - `/implemented /confirm` on a `commandList: 2` record reads the pipeline file of each pending command before it records anything (`solution/candidate/implementationReadiness.ts`): `DefsL2` complete and approved with the sources equal to the applied revision; `/stage newRelease` with `newRelease.state: done` and the diff of this change's `l4diff.json`; `/stage 5` and `/stage 6` recorded in `stages.json`; `MaterializeL1` `complete`; `MaterializeL2` `complete` with `notApproved` and `problems` empty. Anything else is `refused: l4.implemented_not_ready: …` with nothing written. Older records keep the declaration.

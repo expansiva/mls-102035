@@ -321,6 +321,8 @@ test('p4_375 s2a maintenance command list follows commandList and completion cou
     { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage 6' },
     { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
     { agent: 'agentMaterializeL2', command: '@@agentMaterializeL2 fixture' },
+    { agent: 'cli', command: 'npx tsx --import ./test/register-hooks.mjs mls-102021/l2/agentMaterializeL1/testing/smoke/smokeCli.ts fixture mls-102035 --write' },
+    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"report":true,"scope":"fixture"}' },
   ];
   assert.deepEqual(implementationCommands({ merged: structural }, project, moduleName), oldList);
   assert.deepEqual(implementationCommands({ merged: { ...structural, runAgents }, commandList: 2 }, project, moduleName), [...liveList, ...runAgents]);

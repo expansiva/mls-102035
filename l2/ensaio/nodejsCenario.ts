@@ -53,6 +53,8 @@ export function createSimulatedDefsHost(outcome: 'done' | 'failed' | 'running' =
         { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /stage 5` },
         { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /stage 6` },
         { agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${MODULE}` },
+        { agent: 'cli', command: `npx tsx --import ./test/register-hooks.mjs mls-102021/l2/agentMaterializeL1/testing/smoke/smokeCli.ts ${MODULE} mls-${PROJECT} --write` },
+        { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify({ report: true, scope: MODULE }) },
       ] : [])];
       assert.ok(allowed.some(ref => ref.agent === name && ref.command === context.message.content));
       dispatched.push(context.message.content);

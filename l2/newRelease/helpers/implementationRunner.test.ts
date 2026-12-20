@@ -85,7 +85,7 @@ function fixture(work: 'materialize' | 'both' | 'agents' | 'twoAgents' | 'unknow
       const persisted = await readL4Implementation(project, moduleName);
       assert.equal(persisted?.phases.at(-1)?.status, 'running');
       assert.equal(persisted?.phases.at(-1)?.taskId, '');
-      assert.equal(agent, ctx.message.content.split(' ')[0].slice(2));
+      if (agent !== 'cli') assert.equal(agent, ctx.message.content.split(' ')[0].slice(2));
       dispatched.push(ctx.message.content);
       await beforeExecute?.();
       ctx.task = task(String(dispatched.length));
@@ -401,9 +401,9 @@ test('p4_375 s2b: command list 2 phase order runAgents:0 through 5 matches the l
     f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
     const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
     let record = accepted;
-    for (let index = 0; index < 6; index++) record = await runner.runNext(project, moduleName);
     const live = implementationCommands(accepted, project, moduleName);
-    assert.deepEqual(record.phases.map(phase => phase.name), ['runAgents:0', 'runAgents:1', 'runAgents:2', 'runAgents:3', 'runAgents:4', 'runAgents:5']);
+    for (let index = 0; index < live.length; index++) record = await runner.runNext(project, moduleName);
+    assert.deepEqual(record.phases.map(phase => phase.name), live.map((_, index) => `runAgents:${index}`));
     assert.deepEqual(record.phases.map(phase => phase.command), live.map(item => item.command));
     assert.deepEqual(f.dispatched, live.map(item => item.command));
   } finally { f.restore(); }
@@ -494,33 +494,33 @@ test('p4_375 s3c: AddLanguage dispatches when the l2 effort is ready, refuses wh
   const ready = fixture('both');
   try {
     await ready.accept(2);
-    await doneThrough(5);
+    await doneThrough(7);
     const runner = createImplementationRunner({ ...ready.dependencies, readiness: async () => ({ state: 'done', verified: false }) });
     const record = await runner.runNext(project, moduleName);
-    assert.equal(record.phases[6].agent, 'agentAddLanguage');
-    assert.equal(record.phases[6].status, 'done');
+    assert.equal(record.phases[8].agent, 'agentAddLanguage');
+    assert.equal(record.phases[8].status, 'done');
     assert.equal(ready.dispatched.length, 1);
-    assert.equal((record.phases[6].report || '').includes('verified by the pipeline file'), false);
+    assert.equal((record.phases[8].report || '').includes('verified by the pipeline file'), false);
   } finally { ready.restore(); }
 
   const missing = fixture('both');
   try {
     await missing.accept(2);
-    await doneThrough(5);
+    await doneThrough(7);
     const runner = createImplementationRunner({ ...missing.dependencies, readiness: async () => ({ state: 'failed', reason: 'review.implementation.error.missingCommand' }) });
     const before = (await readL4Implementation(project, moduleName))!.phases.length;
     const record = await runner.runNext(project, moduleName);
     assert.equal(record.phases.length, before + 1);
-    assert.equal(record.phases[6].status, 'failed');
-    assert.equal(record.phases[6].error, 'review.implementation.error.missingCommand');
-    assert.match(record.phases[6].report || '', /review.implementation.error.missingCommand/u);
+    assert.equal(record.phases[8].status, 'failed');
+    assert.equal(record.phases[8].error, 'review.implementation.error.missingCommand');
+    assert.match(record.phases[8].report || '', /review.implementation.error.missingCommand/u);
     assert.equal(missing.dispatched.length, 0);
   } finally { missing.restore(); }
 
   const waiting = fixture('both');
   try {
     await waiting.accept(2);
-    await doneThrough(5);
+    await doneThrough(7);
     const before = JSON.stringify((await readL4Implementation(project, moduleName))!.phases);
     const runner = createImplementationRunner({ ...waiting.dependencies, readiness: async () => ({ state: 'repeat', reason: 'agentMaterializeL2 is not done yet' }) });
     const record = await runner.runNext(project, moduleName);
