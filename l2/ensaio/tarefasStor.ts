@@ -1,8 +1,7 @@
 /// <mls fileReference="_102035_/l2/ensaio/tarefasStor.ts" enhancement="_blank" />
 
-/** The `tarefas` scenario of the rehearsal: the module generated in full, loaded from the fixture into the in-memory stor, and the real agentNewReleaseL1 run on it. */
+/** The `tarefas` scenario of the rehearsal: the module generated in full, loaded from the fixture into the in-memory stor. */
 import { readdirSync, readFileSync } from 'node:fs';
-import { createAgent as createNewReleaseL1 } from '/_102021_/l2/agentNewReleaseL1/agentNewReleaseL1.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { createStudioModel } from './studioCompileHost.js';
 
@@ -71,14 +70,5 @@ export function installTarefasOn(): { files: Record<string, MemFile>; texts: () 
     texts: () => Object.fromEntries(Object.values(files).filter(file => file.status !== 'deleted').map(file => [path(file), file.content])),
     restore: () => setModuleRoot(MODULE, null),
   };
-}
-
-export async function runReal(command: string): Promise<string> {
-  const agent = createNewReleaseL1();
-  const meta = { agentName: 'agentNewReleaseL1' } as Parameters<NonNullable<typeof agent.beforePromptImplicit>>[0];
-  const context = { message: { threadId: 'thread-ensaio', senderId: 'ensaio', content: command, createAt: 'm1', orderAt: '' }, isTest: true } as mls.msg.ExecutionContext;
-  const intents = await agent.beforePromptImplicit!(meta, context, command);
-  const step = intents.find(intent => intent.type === 'add-step');
-  return step && step.type === 'add-step' && 'result' in step.step ? String(step.step.result) : '';
 }
 
