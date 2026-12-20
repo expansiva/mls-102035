@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentPlannerL4/steps/dispatch20/agentPlDispatch.test.ts" enhancement="_blank"/>
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { createPlAgentStep, PL_L1_AGENT, PL_L2_AGENT, plRoundPlanId } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
@@ -232,7 +233,112 @@ function seedEffortInputs(host: Host, items: readonly unknown[]): void {
   );
 }
 
-async function changeEffortFor(items: readonly unknown[]): Promise<{
+const RELEASE_SCHEMA = '2026-09-20-nr-module-revision-v1';
+const MODULE_SCHEMA = '2026-09-10-ns5-module-v2';
+const FIXTURE_SCHEMA = '2026-09-10-ns5-fixture-v1';
+const BASE_ID = 'base1';
+
+function defsText(exportName: string, value: Record<string, unknown>): string {
+  return `export const ${exportName} = ${JSON.stringify(value)} as const satisfies T;\n`;
+}
+
+function sha256Text(source: string): string {
+  return `sha256:${createHash('sha256').update(source).digest('hex')}`;
+}
+
+function seedRel(host: Host, root: string, rel: string, content: string): void {
+  const slash = rel.lastIndexOf('/');
+  const folderRel = slash < 0 ? '' : rel.slice(0, slash);
+  const fileName = slash < 0 ? rel : rel.slice(slash + 1);
+  const dot = fileName.indexOf('.');
+  seed(host, {
+    level: 4,
+    folder: folderRel ? `${root}/${folderRel}` : root,
+    shortName: fileName.slice(0, dot),
+    extension: fileName.slice(dot),
+  }, content);
+}
+
+/** Base and revision copies the L2 master compares for `journeys/index.defs.ts` (d2_230). */
+function seedJourneysIndex(host: Host): void {
+  const moduleName = 'mensalidadesAcademia';
+  const releaseRoot = `${moduleName}/pipeline/releases/${BASE_ID}/l4`;
+  const revisionRoot = `${moduleName}/pipeline/changes/c1/revisions/r1/l4`;
+  const shared: Record<string, string> = {
+    'module.defs.ts': defsText('moduleArtifact', { schemaVersion: MODULE_SCHEMA, moduleName }),
+    'ontology/index.defs.ts': defsText('ontology', { schemaVersion: FIXTURE_SCHEMA, moduleName, entities: [] }),
+    'rules.defs.ts': defsText('rules', { schemaVersion: FIXTURE_SCHEMA, rules: [] }),
+    'workflows.defs.ts': defsText('workflows', { schemaVersion: FIXTURE_SCHEMA, processes: [], journeyDecisions: [] }),
+    'access.defs.ts': defsText('access', { schemaVersion: FIXTURE_SCHEMA, grants: [] }),
+    'integration.defs.ts': defsText('integration', { schemaVersion: FIXTURE_SCHEMA, systems: [] }),
+  };
+  const indexBefore = defsText('journeys', {
+    schemaVersion: FIXTURE_SCHEMA,
+    moduleName,
+    systemDecisions: [],
+    journeys: [{ journeyId: 'atendimento', actorRef: 'a', title: 't' }],
+  });
+  const indexAfter = defsText('journeys', {
+    schemaVersion: FIXTURE_SCHEMA,
+    moduleName,
+    systemDecisions: [],
+    journeys: [{ journeyId: 'atendimento', actorRef: 'a', title: 't', extra: true }],
+  });
+  const journeyBefore = defsText('atendimento', { schemaVersion: FIXTURE_SCHEMA, id: 'atendimento', text: 'one' });
+  const journeyAfter = defsText('atendimento', { schemaVersion: FIXTURE_SCHEMA, id: 'atendimento', text: 'two' });
+  const before: Record<string, string> = {
+    ...shared,
+    'journeys/index.defs.ts': indexBefore,
+    'journeys/atendimento.defs.ts': journeyBefore,
+  };
+  const after: Record<string, string> = {
+    ...before,
+    'journeys/index.defs.ts': indexAfter,
+    'journeys/atendimento.defs.ts': journeyAfter,
+  };
+  for (const [rel, content] of Object.entries(before)) seedRel(host, releaseRoot, rel, content);
+  for (const [rel, content] of Object.entries(after)) seedRel(host, revisionRoot, rel, content);
+  const hashes = (files: Record<string, string>): Record<string, string> => Object.fromEntries(
+    Object.keys(files).sort().map(rel => [rel, sha256Text(files[rel])]),
+  );
+  const schemas = Object.fromEntries(Object.keys(before).map(rel => {
+    const schema = rel === 'module.defs.ts' ? MODULE_SCHEMA : FIXTURE_SCHEMA;
+    return [rel, schema];
+  }));
+  const fileStates: Record<string, 'same' | 'changed'> = Object.fromEntries(
+    Object.keys(before).map(rel => [rel, before[rel] === after[rel] ? 'same' as const : 'changed' as const]),
+  );
+  const provenance = { status: 'unverified' as const, label: 'test' };
+  seed(host, { level: 4, folder: `${moduleName}/pipeline/releases`, shortName: 'index', extension: '.json' }, `${JSON.stringify({
+    schemaVersion: RELEASE_SCHEMA,
+    releases: [{ baseId: BASE_ID, createdAt: '2026-09-20T00:00:00.000Z', provenance }],
+  })}\n`);
+  seed(host, { level: 4, folder: `${moduleName}/pipeline/releases/${BASE_ID}`, shortName: 'manifest', extension: '.json' }, `${JSON.stringify({
+    schemaVersion: RELEASE_SCHEMA,
+    project: PROJECT,
+    moduleName,
+    baseId: BASE_ID,
+    createdAt: '2026-09-20T00:00:00.000Z',
+    files: hashes(before),
+    schemas,
+    provenance,
+  })}\n`);
+  seed(host, { level: 4, folder: `${moduleName}/pipeline/changes/c1/revisions/r1`, shortName: 'manifest', extension: '.json' }, `${JSON.stringify({
+    schemaVersion: RELEASE_SCHEMA,
+    project: PROJECT,
+    moduleName,
+    changeId: 'c1',
+    revisionId: 'r1',
+    baseId: BASE_ID,
+    createdAt: '2026-09-21T00:00:00.000Z',
+    files: hashes(after),
+    changedPaths: ['journeys/index.defs.ts', 'journeys/atendimento.defs.ts'],
+    fileStates,
+    requestRevision: 0,
+  })}\n`);
+}
+
+async function changeEffortFor(items: readonly unknown[], prepare?: (host: Host) => void): Promise<{
   status: string;
   request: { items: Array<{ changeId: string }> };
   merged: { abend: Array<{ item: string; master: { project: string }; reason: string }> };
@@ -242,6 +348,7 @@ async function changeEffortFor(items: readonly unknown[]): Promise<{
   setModuleRoot('mensalidadesAcademia', REVISION);
   try {
     seedEffortInputs(host, items);
+    prepare?.(host);
     await beforePlDispatchPromptStep(AGENT, context, parent, step, 1);
     const stored = host.files[`${PROJECT}_4_${REVISION}/pool/l4/changeEffort.json`];
     assert.ok(stored, 'changeEffort.json was not written');
@@ -271,7 +378,10 @@ void test('dispatch20 blocks a journey artifact the masters do not compute', asy
 });
 
 void test('dispatch20 does not block the journeys index: the masters answer empty and the model computes the journey', async () => {
-  const file = await changeEffortFor([{ ...ARTIFACT_ITEM, changeId: 'artifact:journeys/index.defs.ts', source: 'journeys/index.defs.ts' }]);
+  const file = await changeEffortFor(
+    [{ ...ARTIFACT_ITEM, changeId: 'artifact:journeys/index.defs.ts', source: 'journeys/index.defs.ts' }],
+    seedJourneysIndex,
+  );
   assert.notEqual(file.status, 'blocked');
   assert.deepEqual(abendsCiting(file, 'artifact:journeys/index.defs.ts'), []);
 });
