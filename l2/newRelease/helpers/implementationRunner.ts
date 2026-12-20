@@ -211,6 +211,7 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
   async function dispatch(project: number, moduleName: string, name: L4ImplementationPhase['name'], command: { agent: string; command: string },
     attempt: 1 | 2, record: L4ImplementationRecord, save: (phase: L4ImplementationPhase) => Promise<void>,
     previousAttempts?: L4ImplementationPhase['previousAttempts'], repeats?: number) {
+    if (command.agent === 'cli') throw new Error('implementation.retry_not_allowed');
     const user = await userId();
     if (!user) throw new Error('implementation.user_unavailable');
     const resolved = await thread(project, moduleName);
@@ -282,6 +283,13 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
         const command = commands[index];
         let phase = record.phases.find(phase => phase.name === name);
         if (phase?.status === 'failed') return record;
+        if (command.agent === 'cli') {
+          const verdict = await readiness({ project, moduleName, record, index });
+          if (verdict.state !== 'done') return record;
+          await save({ name, ...command, attempt: 1, taskId: '', threadId: '', messageId: '',
+            status: 'done', startedAt: now(), endedAt: now(), report: 'verified by the pipeline file' });
+          return record;
+        }
         const user = await userId();
         if (!user) throw new Error('implementation.user_unavailable');
         if (phase) {
@@ -332,7 +340,7 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
         const commands = implementationCommands(record, project, moduleName);
         const index = Number(name.slice('runAgents:'.length));
         const ref = commands[index];
-        if (!name.startsWith('runAgents:') || !Number.isSafeInteger(index) || `runAgents:${index}` !== name || !ref) throw new Error('implementation.retry_not_allowed');
+        if (!name.startsWith('runAgents:') || !Number.isSafeInteger(index) || `runAgents:${index}` !== name || !ref || ref.agent === 'cli') throw new Error('implementation.retry_not_allowed');
         const command = ref;
         const phase = record.phases.find(item => item.name === name);
         if (!phase || phase.status !== 'failed' || phase.attempt !== 1 || phase.error === 'review.implementation.error.missingCommand') throw new Error('implementation.retry_not_allowed');

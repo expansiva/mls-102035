@@ -135,7 +135,7 @@ test('mr39 s10: accepted rule keeps materialization list and runs the ordered ch
     for (let index = 0; index < live.length; index++) record = await runner.runNext(PROJECT, MODULE);
     assert.deepEqual(record.phases.map(phase => phase.status), Array(live.length).fill('done'));
     assert.deepEqual(record.phases.map(phase => phase.name), live.map((_, index) => `runAgents:${index}`));
-    assert.deepEqual(host.dispatched, live);
+    assert.deepEqual(host.dispatched, live.filter(command => !command.startsWith('npx tsx ')));
     assert.deepEqual(await readL4Implementation(PROJECT, MODULE), record);
     const events = mls.events;
     const dispatch = window.dispatchEvent;
@@ -150,7 +150,7 @@ test('mr39 s10: accepted rule keeps materialization list and runs the ordered ch
       assert.equal(history?.changeId, record.changeId);
       assert.equal(reviewImplementationVisible(history, { changeId: reloaded.changeId, revisionId: reloaded.revisionId, diffs: reloaded.diffs, resultCurrent: false }), true);
       await assert.rejects(completeTobeImplementation(PROJECT, MODULE, record.changeId, record.revisionId), /l4.implementation_conflict/u);
-      assert.equal(host.dispatched.length, 8);
+      assert.equal(host.dispatched.length, 7);
     } finally { mls.events = events; window.dispatchEvent = dispatch; }
   });
 });
@@ -172,7 +172,6 @@ test('mr39 s10: materialization precedes the returned language command', async (
       `@@agentDefsL1 ${MODULE} /stage 6`,
       '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
       `@@agentMaterializeL2 ${MODULE}`,
-      `npx tsx --import ./test/register-hooks.mjs mls-102021/l2/agentMaterializeL1/testing/smoke/smokeCli.ts ${MODULE} mls-${PROJECT} --write`,
       '@@agentMaterializeL1 ' + JSON.stringify({ report: true, scope: MODULE }),
       languageCommand,
     ]);

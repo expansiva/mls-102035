@@ -405,7 +405,66 @@ test('p4_375 s2b: command list 2 phase order runAgents:0 through 5 matches the l
     for (let index = 0; index < live.length; index++) record = await runner.runNext(project, moduleName);
     assert.deepEqual(record.phases.map(phase => phase.name), live.map((_, index) => `runAgents:${index}`));
     assert.deepEqual(record.phases.map(phase => phase.command), live.map(item => item.command));
-    assert.deepEqual(f.dispatched, live.map(item => item.command));
+    assert.deepEqual(f.dispatched, live.filter(item => item.agent !== 'cli').map(item => item.command));
+  } finally { f.restore(); }
+});
+
+test('p4_377 s2b: a cli item never reaches execute, and a done verdict closes the phase', async () => {
+  const f = fixture('materialize');
+  try {
+    const accepted = await f.accept(2);
+    f.dependencies.message = async () => ({ taskResults: ['done'] } as any);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
+    const live = implementationCommands(accepted, project, moduleName);
+    const cli = live.findIndex(item => item.agent === 'cli');
+    for (let index = 0; index < cli; index++) await runner.runNext(project, moduleName);
+    const before = f.dispatched.length;
+    const closed = await runner.runNext(project, moduleName);
+    const phase = closed.phases[cli];
+    assert.equal(phase.agent, 'cli');
+    assert.equal(phase.status, 'done');
+    assert.equal(phase.attempt, 1);
+    assert.equal(phase.taskId, '');
+    assert.equal(phase.threadId, '');
+    assert.equal(phase.messageId, '');
+    assert.equal(phase.startedAt, phase.endedAt);
+    assert.equal(phase.report, 'verified by the pipeline file');
+    assert.equal(f.dispatched.length, before);
+    assert.equal(f.dispatched.includes(live[cli].command), false);
+    const next = await runner.runNext(project, moduleName);
+    assert.equal(next.phases[cli + 1].agent, 'agentMaterializeL1');
+    assert.equal(f.dispatched.at(-1), live[cli + 1].command);
+  } finally { f.restore(); }
+});
+
+test('p4_377 s2b: a cli item that is not done returns the same record and saves nothing', async () => {
+  const f = fixture('materialize');
+  try {
+    await f.accept(2);
+    await doneThrough(5);
+    const before = JSON.stringify(await readL4Implementation(project, moduleName));
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'failed', reason: 'smoke.json is missing' }) });
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(JSON.stringify(record), before);
+    assert.equal(JSON.stringify(await readL4Implementation(project, moduleName)), before);
+    assert.equal(f.dispatched.length, 0);
+  } finally { f.restore(); }
+});
+
+test('p4_377 s2b: retry of a cli item is refused', async () => {
+  const f = fixture('materialize');
+  try {
+    const accepted = await f.accept(2);
+    const live = implementationCommands(accepted, project, moduleName);
+    const cli = live.findIndex(item => item.agent === 'cli');
+    await recordL4ImplementationPhase(project, moduleName, {
+      name: `runAgents:${cli}`, agent: 'cli', command: live[cli].command, attempt: 1,
+      taskId: '', threadId: '', messageId: '', status: 'failed',
+      startedAt: '2026-10-08T00:00:00.000Z', endedAt: '2026-10-08T00:00:00.000Z', error: 'review.implementation.error.run',
+    });
+    const runner = createImplementationRunner(f.dependencies);
+    await assert.rejects(runner.retryPhase(project, moduleName, `runAgents:${cli}`), /implementation.retry_not_allowed/u);
+    assert.equal(f.dispatched.length, 0);
   } finally { f.restore(); }
 });
 
