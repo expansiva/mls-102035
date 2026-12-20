@@ -162,6 +162,17 @@ function smokeCode(report: Record<string, unknown>): string {
   return isRecord(report.smoke) && typeof report.smoke.code === 'string' ? report.smoke.code : '';
 }
 
+/** A `partial` report whose only open cause is the smoke: no open unit, no uncompiled or missing file, no def problem, no absent route or use case. */
+function onlySmokeIsOpen(report: Record<string, unknown>): boolean {
+  const empty = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.length === 0);
+  const counts = isRecord(report.counts) ? report.counts : {};
+  const coverage = isRecord(report.coverage) ? report.coverage : {};
+  const absent = (bucket: unknown): boolean => !isRecord(bucket) || empty(bucket.absent);
+  return empty(report.open) && empty(report.notCompiled) && empty(report.serveNotTested) && empty(report.missing) && empty(report.defProblems)
+    && ['failed', 'blocked', 'gap'].every(key => !counts[key])
+    && absent(coverage.usecases) && absent(coverage.routes);
+}
+
 async function materializeL1(project: number, moduleName: string, read: Reader, tolerateSmoke: boolean): Promise<ReadinessVerdict> {
   const report = await read(fileOf(project, 1, `${moduleName}/pipeline/agentMaterializeL1`, 'report'));
   if (!isRecord(report)) return { state: 'repeat', reason: 'agentMaterializeL1 report is missing' };
@@ -170,7 +181,7 @@ async function materializeL1(project: number, moduleName: string, read: Reader, 
   if (report.status === 'partial') {
     const open = Array.isArray(report.open) ? report.open.length : 0;
     const code = smokeCode(report);
-    if (tolerateSmoke && open === 0 && (code === 'SMOKE_STALE' || code === 'SMOKE_PENDING')) return { state: 'done', verified: true };
+    if (tolerateSmoke && onlySmokeIsOpen(report) && (code === 'SMOKE_STALE' || code === 'SMOKE_PENDING')) return { state: 'done', verified: true };
     const smoke = code ? `: ${code}` : '';
     return { state: 'failed', reason: `partial: ${open} open unit(s)${smoke}` };
   }

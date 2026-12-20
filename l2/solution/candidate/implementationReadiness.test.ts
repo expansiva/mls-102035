@@ -232,6 +232,15 @@ test('p4_377 s2 phase 5 accepts a partial whose only cause is smoke, and refuses
     await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_BLOCKED', []) })),
     { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_BLOCKED' },
   );
+  // A route that the report lists as absent is another cause: the smoke is not the only one.
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { ...partial('SMOKE_STALE', []), coverage: { routes: { absent: ['a.b'] }, usecases: { absent: [] } } } })),
+    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_STALE' },
+  );
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { ...partial('SMOKE_STALE', []), defProblems: ['x'] } })),
+    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_STALE' },
+  );
 });
 
 test('p4_377 s2 phase 7 reads smoke.json and phase 8 requires a complete report', async () => {
