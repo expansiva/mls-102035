@@ -129,6 +129,11 @@ test('p4_375 s3a stage newRelease done, repeat of another change, and a differen
     await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps({})),
     { state: 'repeat', reason: 'newRelease.state is missing' },
   );
+  // A pass that died in the middle: the new stage row exists, but `newRelease.state` is still `repeat` (it is written `done` only at the end of the pass).
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps({ ...files, [`1:${moduleName}/pipeline/agentDefsL1/stage4.json`]: { newRelease: { state: 'repeat', diff: reduced } } })),
+    { state: 'repeat', reason: 'repeat' },
+  );
   assert.deepEqual(
     await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps({ [`1:${moduleName}/pipeline/agentDefsL1/stage4.json`]: { newRelease: { state: 'failed' } } })),
     { state: 'failed', reason: 'failed' },
