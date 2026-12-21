@@ -88,8 +88,12 @@ void test('l4_p4_372: every property of the entity tool schema has a description
   for (const name of ['fieldPlain', 'fieldEnum']) {
     assert.equal((((defs[name] as Json).properties as Json).filledBy as Json).description, filledBy);
   }
-  assert.equal((defs.fieldGroup as Json).description, 'A group of fields does not say who fills it; each field inside says it.');
-  assert.equal('filledBy' in ((defs.fieldGroup as Json).properties as Json), false);
+  // l4_p4_390: the two deeper group copies keep the same description and the same filledBy × fields split.
+  for (const name of ['fieldGroup', 'fieldGroup2', 'fieldGroup3']) {
+    assert.equal((defs[name] as Json).description, 'A group of fields does not say who fills it; each field inside says it.');
+    assert.equal('filledBy' in ((defs[name] as Json).properties as Json), false);
+    assert.equal('fields' in ((defs[name] as Json).properties as Json), true);
+  }
   assert.equal((((defs.transition as Json).properties as Json).payload as Json).description, payload);
 });
 
@@ -103,7 +107,11 @@ void test('l4_p4_372: the entity tool refuses filledBy on a group and accepts a 
   const trimmed = ns5EntityToolSchemaFor(SCHEMA, { kind: 'external' });
   const bare = (id: string): Json => ({ id, type: 'text', required: true });
   assert.deepEqual(accepted(entity([{ id: 'details', type: 'object', required: true, fields: [bare('qty'), bare('note')] }]), trimmed), []);
-  assert.equal('filledBy' in ((trimmed.$defs as Record<string, Json>).fieldGroup as Json).properties as object, false);
+  for (const name of ['fieldGroup', 'fieldGroup2', 'fieldGroup3']) {
+    const group = (trimmed.$defs as Record<string, Json>)[name] as Json;
+    assert.equal('filledBy' in (group.properties as object), false, name);
+    assert.equal('fields' in (group.properties as object), true, name);
+  }
 });
 
 void test('l4_p4_264: the entity tool refuses an enum without values on a column, inside details and in derived[]', () => {

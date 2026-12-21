@@ -117,8 +117,80 @@
         "maxLength": { "type": "integer", "description": "Most characters a string value may have." },
         "min": { "type": "number", "description": "Inclusive lower bound of a number." },
         "max": { "type": "number", "description": "Inclusive upper bound of a number." },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "Fields inside this group. Each one says who fills it." }
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field2" }, "description": "Fields inside this group. Each one says who fills it." }
       }
+    },
+    "field2": {
+      "anyOf": [
+        { "$ref": "#/$defs/fieldPlain" },
+        { "$ref": "#/$defs/fieldEnum" },
+        { "$ref": "#/$defs/fieldGroup2" }
+      ]
+    },
+    "fieldGroup2": {
+      "description": "A group of fields does not say who fills it; each field inside says it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "required", "fields"],
+      "properties": {
+        "id": { "type": "string", "description": "Stable name of the field. Grants and rules cite it." },
+        "type": { "type": "string", "const": "object", "description": "Storage form of the value. A group is an object whose children are fields." },
+        "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
+        "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
+        "required": { "type": "boolean", "description": "Whether a write must supply this value." },
+        "collection": { "type": "boolean", "description": "Whether the value is a list of the declared type." },
+        "indexed": { "type": "boolean", "description": "Whether a real index backs this field. A column with no index is refused." },
+        "unique": { "type": "boolean", "description": "Whether this value is unique on its own. Never the identity field." },
+        "derived": { "type": "boolean", "description": "Calculated when the row is read, and never stored." },
+        "secret": { "type": "boolean", "description": "A password or access key used only inside the call and never returned. Never together with display, and never on the id or a derived field." },
+        "display": { "type": "string", "enum": ["normal", "onRequest", "never"], "description": "When the screen shows the value and whether the server returns it. onRequest shows it hidden until asked; never accepts a new value and never returns the stored one. Never together with secret." },
+        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"], "description": "Reusable value type this field stores." },
+        "to": { "type": "array", "items": { "type": "string" }, "description": "Record types this field may point at." },
+        "pattern": { "type": "string", "description": "Pattern a string value must match." },
+        "maxLength": { "type": "integer", "description": "Most characters a string value may have." },
+        "min": { "type": "number", "description": "Inclusive lower bound of a number." },
+        "max": { "type": "number", "description": "Inclusive upper bound of a number." },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field3" }, "description": "Fields inside this group. Each one says who fills it." }
+      }
+    },
+    "field3": {
+      "anyOf": [
+        { "$ref": "#/$defs/fieldPlain" },
+        { "$ref": "#/$defs/fieldEnum" },
+        { "$ref": "#/$defs/fieldGroup3" }
+      ]
+    },
+    "fieldGroup3": {
+      "description": "A group of fields does not say who fills it; each field inside says it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "required", "fields"],
+      "properties": {
+        "id": { "type": "string", "description": "Stable name of the field. Grants and rules cite it." },
+        "type": { "type": "string", "const": "object", "description": "Storage form of the value. A group is an object whose children are fields." },
+        "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
+        "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
+        "required": { "type": "boolean", "description": "Whether a write must supply this value." },
+        "collection": { "type": "boolean", "description": "Whether the value is a list of the declared type." },
+        "indexed": { "type": "boolean", "description": "Whether a real index backs this field. A column with no index is refused." },
+        "unique": { "type": "boolean", "description": "Whether this value is unique on its own. Never the identity field." },
+        "derived": { "type": "boolean", "description": "Calculated when the row is read, and never stored." },
+        "secret": { "type": "boolean", "description": "A password or access key used only inside the call and never returned. Never together with display, and never on the id or a derived field." },
+        "display": { "type": "string", "enum": ["normal", "onRequest", "never"], "description": "When the screen shows the value and whether the server returns it. onRequest shows it hidden until asked; never accepts a new value and never returns the stored one. Never together with secret." },
+        "of": { "type": "string", "enum": ["Address", "GeoPoint", "PrivacyConsent", "ContactSummary"], "description": "Reusable value type this field stores." },
+        "to": { "type": "array", "items": { "type": "string" }, "description": "Record types this field may point at." },
+        "pattern": { "type": "string", "description": "Pattern a string value must match." },
+        "maxLength": { "type": "integer", "description": "Most characters a string value may have." },
+        "min": { "type": "number", "description": "Inclusive lower bound of a number." },
+        "max": { "type": "number", "description": "Inclusive upper bound of a number." },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field4" }, "description": "Fields inside this group. Each one says who fills it." }
+      }
+    },
+    "field4": {
+      "anyOf": [
+        { "$ref": "#/$defs/fieldPlain" },
+        { "$ref": "#/$defs/fieldEnum" }
+      ]
     },
     "value": {
       "type": "object",

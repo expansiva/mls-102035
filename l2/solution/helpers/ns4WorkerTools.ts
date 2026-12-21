@@ -103,12 +103,16 @@ export function unwrapNs4FlexibleWorkerPayload(value: unknown): unknown {
 
 function rememberNeutrals(schema: Record<string, unknown>): boolean {
   let widened = false;
+  // l4_p4_390: a definition reached by several paths is walked once per path; on the next visit its "none" is the one added here, not a domain value.
+  const widenedHere = new Set<Record<string, unknown>>();
   forEachClosed(schema, info => {
-    if (info.values.includes(ADDED_NEUTRAL)) originalNeutralNames.add(info.name);
+    if (info.values.includes(ADDED_NEUTRAL) && !widenedHere.has(info.resolved)) originalNeutralNames.add(info.name);
     if (info.required || hasNeutral(info.name, info.values)) return;
     if (!(info.name in OPTIONAL_WITH_NEUTRAL)) return;
     addedNeutralNames.add(info.name);
     widenWithNone(info);
+    const target = info.parent[info.name];
+    if (isRecord(target)) widenedHere.add(target);
     widened = true;
   });
   return widened;

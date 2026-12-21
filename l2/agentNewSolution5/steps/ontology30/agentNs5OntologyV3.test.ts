@@ -716,19 +716,25 @@ void test('no v3 check fires on any recorded v2 module artifact', () => {
 
 // --- tools and prompts (T1) ------------------------------------------------
 
-void test('the v3 tool schemas are provider-clean and the field schema is self-recursive', () => {
+void test('the v3 tool schemas are provider-clean and the field schema unrolls three group levels', () => {
   const plan = buildNs5OntologyPlanV3Tool(loadSchema('ontology-plan-v3.schema.json'), createNs4FlexibleWorkerTool);
   const entity = buildNs5OntologyEntityV3Tool(loadSchema('ontology-entity-v3.schema.json'), createNs4FlexibleWorkerTool);
   assert.equal(plan.function.name, 'submitNs5OntologyPlan');
   assert.equal(entity.function.name, 'submitNs5Entity');
   assert.equal(lintToolSchema(JSON.stringify(plan.function.parameters)), null);
   assert.equal(lintToolSchema(JSON.stringify(entity.function.parameters)), null);
-  // l4_p4_372: only a group points `fields` back at the field. A leaf (plain or enum) does not carry `fields`.
+  // l4_p4_372: only a group carries `fields`. A leaf (plain or enum) does not.
+  // l4_p4_390: each group points at the next named level. The fourth level is leaves only, so the schema has no cycle.
   const defs = (entity.function.parameters as { $defs: Record<string, { properties: Record<string, { items?: { $ref?: string } }> }> }).$defs;
-  assert.equal(defs.fieldGroup.properties.fields.items?.$ref, '#/$defs/field');
+  assert.equal(defs.fieldGroup.properties.fields.items?.$ref, '#/$defs/field2');
+  assert.equal(defs.fieldGroup2.properties.fields.items?.$ref, '#/$defs/field3');
+  assert.equal(defs.fieldGroup3.properties.fields.items?.$ref, '#/$defs/field4');
   assert.equal('fields' in defs.fieldPlain.properties, false);
   assert.equal('fields' in defs.fieldEnum.properties, false);
-  assert.equal('filledBy' in defs.fieldGroup.properties, false);
+  for (const name of ['fieldGroup', 'fieldGroup2', 'fieldGroup3']) {
+    assert.equal('filledBy' in defs[name].properties, false, name);
+    assert.equal('fields' in defs[name].properties, true, name);
+  }
   // l4_p4_263: `filledBy` is a required two-value choice on a table column, and the tool of a role, an external record and a `ddm` table does not offer it.
   type FieldVariant = { required: string[]; properties: Record<string, { enum?: string[] }> };
   const fieldDefs = (schema: Record<string, unknown>): FieldVariant[] => {
