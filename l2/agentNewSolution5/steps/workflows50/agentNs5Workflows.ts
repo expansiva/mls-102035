@@ -4,6 +4,7 @@ import { withNs5WorkflowReceivesForm } from '/_102035_/l2/solution/helpers/workf
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { readNs5Actors } from '/_102035_/l2/agentNewSolution5/helpers/ns5Actors.js';
+import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
 import {
   createNs5RetryStep,
   markNs5Step,
@@ -94,6 +95,7 @@ interface WorkflowsArgs {
 
 export function buildNs5WorkflowsHumanPrompt(input: {
   sourcePrompt: string;
+  operationBlock?: string;
   userLanguage: string;
   actorIds: string[];
   journeys: Ns5JourneyArtifact[];
@@ -110,6 +112,7 @@ export function buildNs5WorkflowsHumanPrompt(input: {
   return [
     '## Source request',
     input.sourcePrompt,
+    input.operationBlock || '',
     '',
     `## userLanguage`,
     input.userLanguage,
@@ -170,6 +173,7 @@ export async function beforeNs5WorkflowsPromptStep(
     ]);
     const actorIds = actors.map(actor => actor.actorId).filter(Boolean);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
+    const operationBlock = moduleName ? await readNs5OperationBlock(moduleName) : '';
     const siblingSystems = (await readSiblingSystems(await readNs5Siblings(moduleName))).flatMap(group => group.systems);
     const signals = collectNs5ProcessSignals(journeys, entities);
     const phrases = collectNs5TimeEventPhrases(sourcePrompt);
@@ -199,6 +203,7 @@ export async function beforeNs5WorkflowsPromptStep(
     const tool = buildNs5WorkflowsTool(schema, createStrictArtifactTool);
     const humanPrompt = buildNs5WorkflowsHumanPrompt({
       sourcePrompt,
+      operationBlock,
       userLanguage: moduleArtifact.userLanguage,
       actorIds,
       journeys,

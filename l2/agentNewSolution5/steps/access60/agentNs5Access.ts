@@ -17,6 +17,7 @@ import {
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
 import { composeNs5SystemPrompt, readNs5MdmSkill } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
 import {
   accessFile,
@@ -102,6 +103,7 @@ interface AccessArgs {
 
 export function buildNs5AccessHumanPrompt(input: {
   sourcePrompt: string;
+  operationBlock?: string;
   userLanguage: string;
   actors: ReadonlyArray<{ actorId: string; kind: string; title: string; description: string }>;
   journeys: Ns5JourneyArtifact[];
@@ -114,6 +116,7 @@ export function buildNs5AccessHumanPrompt(input: {
   return [
     '## Source request',
     input.sourcePrompt,
+    input.operationBlock || '',
     '',
     `## userLanguage`,
     input.userLanguage,
@@ -188,6 +191,7 @@ export async function beforeNs5AccessPromptStep(
       readNs5Actors(moduleName),
     ]);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
+    const operationBlock = await readNs5OperationBlock(moduleName);
     const [mdm, prompt, schema, previous] = await Promise.all([
       readNs5MdmSkill(),
       readAgentText('steps/access60', 'prompt', '.md'),
@@ -197,6 +201,7 @@ export async function beforeNs5AccessPromptStep(
     const tool = buildNs5AccessTool(schema, createStrictArtifactTool);
     const humanPrompt = buildNs5AccessHumanPrompt({
       sourcePrompt,
+      operationBlock,
       userLanguage: moduleArtifact.userLanguage,
       actors,
       journeys,

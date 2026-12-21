@@ -64,11 +64,11 @@ function loadFlow(): FlowDoc {
   return JSON.parse(readFileSync(FLOW_PATH, 'utf8')) as FlowDoc;
 }
 
-void test('flow has exactly nine steps in declared order with declared dependencies', () => {
+void test('flow has exactly ten steps in declared order with declared dependencies', () => {
   const flow = loadFlow();
   assert.equal(flow.flowId, NS5_FLOW_ID);
   assert.equal(flow.schemaVersion, NS5_FLOW_VERSION);
-  assert.equal(flow.steps.length, 9);
+  assert.equal(flow.steps.length, 10);
   assert.deepEqual(flow.steps.map(step => step.id), [...NS5_STEP_IDS]);
 
   for (const step of flow.steps) {
@@ -82,6 +82,9 @@ void test('flow has exactly nine steps in declared order with declared dependenc
     if (step.id === 'finalize80') {
       assert.equal(step.kind, 'deterministic');
       assert.equal(step.modelAlias, undefined);
+    } else if (step.id === 'operation15') {
+      assert.equal(step.kind, 'agent-checkpoint');
+      assert.equal(step.modelAlias, 'agent_high');
     } else {
       assert.equal(step.kind, 'agent-checkpoint');
       assert.equal(step.modelAlias, 'reasoning');

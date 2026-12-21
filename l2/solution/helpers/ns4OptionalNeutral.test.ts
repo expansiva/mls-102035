@@ -74,6 +74,7 @@ void test('NS5 reads the v3 schemas through readAgentJson; the v2 ontology schem
     'module.schema',
     'ontology-entity-v3.schema',
     'ontology-plan-v3.schema',
+    'operation.schema',
     'rules.schema',
     'workflows.schema',
   ]);

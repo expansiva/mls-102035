@@ -30,6 +30,8 @@ export const NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING =
   'NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING' as const;
 /** l4_p4_284: a need of a sibling arrival that the producer's published record does not meet. Always a warning, never an error. */
 export const NS5_FINALIZE_INTEGRATION_FIT = 'NS5_FINALIZE_INTEGRATION_FIT' as const;
+/** l4_p4_388: operation15 was approved with `skipReason`. A warning, never an error. */
+export const NS5_FINALIZE_OPERATION_SKIPPED = 'NS5_FINALIZE_OPERATION_SKIPPED' as const;
 export type Ns5OracleIssueCode =
   | `NS5_FINALIZE_${Exclude<Ns5OracleCheckId, 'I7' | 'I11'>}`
   | typeof NS5_FINALIZE_I7_ORPHAN_FILE
@@ -38,6 +40,7 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_I6_SYSTEM_TRANSITION_UNOWNED
   | typeof NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING
   | typeof NS5_FINALIZE_INTEGRATION_FIT
+  | typeof NS5_FINALIZE_OPERATION_SKIPPED
   | 'ENTITY_WITHOUT_GRANT'
   | 'NS5_INITIAL_STATE'
   | 'WORKFLOW_RECEIVES';
@@ -142,6 +145,24 @@ export function buildNs5FinalizeReport(
     warnings,
     counts,
   };
+}
+
+/**
+ * Adds the operation15 skip warning. No reason returns the same report.
+ * The warning sits on I1 so the twelve checks stay. `finalStatus` follows errors only.
+ */
+export function withOperationSkipWarning(report: Ns5FinalizeReport, skipReason: string | undefined): Ns5FinalizeReport {
+  const reason = skipReason?.trim() || '';
+  if (!reason) return report;
+  return buildNs5FinalizeReport(report.moduleName, report.errors, [
+    ...report.warnings,
+    {
+      checkId: 'I1',
+      code: NS5_FINALIZE_OPERATION_SKIPPED,
+      path: 'steps.operation15',
+      message: reason,
+    },
+  ], report.counts);
 }
 
 export function formatNs5Oracle(report: Ns5FinalizeReport): string {

@@ -1,5 +1,17 @@
 # agentNewSolution5
 
+## 2026-12-20 (l4_p4_388 s2)
+
+- A failed `operation15` call, after its transport and form repairs, or an empty part 1, approves with `skipReason`. `operation.md` records the reason. The draft is not a valid answer, so the six request steps keep today's human prompt. `finalize80` adds `NS5_FINALIZE_OPERATION_SKIPPED` and still passes.
+
+## 2026-12-20 (l4_p4_385 s2b)
+
+- The six request steps append part 1 of `operation15` after the client request. Part 2 and the sources stay out. Without the draft the human prompt is unchanged.
+
+## 2026-12-20 (l4_p4_385 s1c)
+
+- `operation15`: one call with tool `submitNs5Operation`. Writes `pipeline/operation15-draft.json` and `pipeline/operation.md`. An empty part 1 fails after form repair; an empty source list is a warning.
+
 ## 2026-12-18 (l4_p4_370 s1-s3)
 
 - `filledBy` says who writes a stored value: `platform` (the platform), `module` (the module's own flow) or, legacy, `system` (read only, never produced). Absent = a person fills it.

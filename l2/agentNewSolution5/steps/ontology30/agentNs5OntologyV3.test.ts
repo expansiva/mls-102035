@@ -2152,3 +2152,37 @@ void test('l4_p4_200: an entity without relationships is an error with a name an
   assert.equal(found!.path, 'entities.Paciente.relationships');
   assert.equal(codes(validateNs5OntologyEntityV3(clone(PACIENTE), plan, gateContext).issues).includes('NS5_ONTOLOGY_ENTITY_SHAPE'), false);
 });
+
+void test('ontology human prompts append part 1 after the request and stay byte-identical without it', () => {
+  const sourcePrompt = 'The clerk records the payment when the customer asks.';
+  const part1 = 'The clerk closes the record when the customer pays.';
+  const part2 = 'A loyalty balance the market would add.';
+  const plan = formPlan();
+  const block = ['## Client request, described further', '', part1].join('\n');
+  const planBase = {
+    sourcePrompt,
+    userLanguage: 'en',
+    actors: [],
+    journeys: [],
+    platformCatalog: '## Platform catalog (level 1)\n(none)',
+  };
+  const planToday = buildNs5OntologyPlanHumanPrompt(planBase);
+  assert.equal(buildNs5OntologyPlanHumanPrompt({ ...planBase, operationBlock: '' }), planToday);
+  const planHuman = buildNs5OntologyPlanHumanPrompt({ ...planBase, operationBlock: block });
+  assert.ok(planHuman.indexOf(part1) > planHuman.indexOf(sourcePrompt));
+  assert.equal(planHuman.includes(part2), false);
+  const entityBase = {
+    sourcePrompt,
+    userLanguage: 'en',
+    actors: [],
+    journeys: [],
+    plan,
+    entityId: 'Paciente',
+    platformCatalog: '## Platform catalog (level 1)\n(none)',
+  };
+  const entityToday = buildNs5OntologyEntityHumanPrompt(entityBase);
+  assert.equal(buildNs5OntologyEntityHumanPrompt({ ...entityBase, operationBlock: '' }), entityToday);
+  const entityHuman = buildNs5OntologyEntityHumanPrompt({ ...entityBase, operationBlock: block });
+  assert.ok(entityHuman.indexOf(part1) > entityHuman.indexOf(sourcePrompt));
+  assert.equal(entityHuman.includes(part2), false);
+});

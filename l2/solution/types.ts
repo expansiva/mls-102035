@@ -64,6 +64,7 @@ export const NS5_PIPELINE_SCHEMA_VERSION = '2026-09-10-ns5-pipeline-v1' as const
  */
 export const NS5_STEP_IDS = [
   'module10',
+  'operation15',
   'journeys20',
   'workflows50',
   'ontology30',
@@ -1004,6 +1005,12 @@ export interface Ns5PipelineStepState {
   codes?: string[];
   /** Set when /fast auto-approves; later steps and the supervisor read this. */
   autoReason?: string;
+  /**
+   * operation15: the step was approved without a usable answer (`l4_p4_388`).
+   * Absent when the step produced a draft. There is no separate status: readers that
+   * treat `approved` as done keep doing so. finalize80 copies this into a warning.
+   */
+  skipReason?: string;
   /** journeys20: count of decide steps in the module. Zero is valid. */
   decideStepCount?: number;
   /**

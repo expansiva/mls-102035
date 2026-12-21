@@ -947,3 +947,22 @@ void test('human prompt carries the source request and module actors', () => {
   assert.match(human, /garcom \(internal, named\)/);
   assert.match(human, /caixa \(internal, named\)/);
 });
+
+void test('journeys human prompt appends part 1 after the request and stays byte-identical without it', () => {
+  const sourcePrompt = 'The clerk records the payment when the customer asks.';
+  const part1 = 'The clerk closes the record when the customer pays.';
+  const part2 = 'A loyalty balance the market would add.';
+  const base = { sourcePrompt, userLanguage: 'en', actors: ACTORS };
+  const today = buildNs5JourneysHumanPrompt(base);
+  assert.equal(buildNs5JourneysHumanPrompt({ ...base, operationBlock: '' }), today);
+  const block = [
+    '## Client request, described further',
+    'The client request has priority. The description that follows is a complement, and where they diverge the request wins.',
+    '',
+    part1,
+  ].join('\n');
+  const human = buildNs5JourneysHumanPrompt({ ...base, operationBlock: block });
+  assert.ok(human.indexOf(part1) > human.indexOf(sourcePrompt));
+  assert.equal(human.includes(part2), false);
+  assert.match(human, /## Client request, described further/);
+});

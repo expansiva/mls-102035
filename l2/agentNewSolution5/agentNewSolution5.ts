@@ -22,6 +22,7 @@ import {
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import '/_102035_/l2/agentNewSolution5/steps/module10/agentNs5Module.js';
+import '/_102035_/l2/agentNewSolution5/steps/operation15/agentNs5Operation.js';
 import '/_102035_/l2/agentNewSolution5/steps/journeys20/agentNs5Journeys.js';
 import '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
 import '/_102035_/l2/agentNewSolution5/steps/judge35/agentNs5Judge.js';

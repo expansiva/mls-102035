@@ -89,6 +89,7 @@ import { NS5_INTEGRATION_REQUEST_SCHEMA_VERSION } from '/_102035_/l2/solution/ty
 import {
   ensureConfigListsModule,
   formatNs5Oracle,
+  withOperationSkipWarning,
   type Ns5FinalizeReport,
   type Ns5OracleSources,
 } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
@@ -144,7 +145,11 @@ export async function beforeNs5FinalizePromptStep(
       siblings: sources.siblings || [],
       previousFiles: [integrationFitFile(moduleName)],
     });
-    const report = fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle;
+    const skipReason = (await requirePipeline(moduleName)).steps.operation15?.skipReason;
+    const report = withOperationSkipWarning(
+      fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle,
+      skipReason,
+    );
     reportPath = await writeJson(finalizeReportFile(moduleName), report);
     const artifactPaths = [reportPath];
     if (fitRun && shouldWriteIntegrationFit(fitRun.fit, fitRun.previous)) {

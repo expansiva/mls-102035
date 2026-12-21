@@ -4,8 +4,8 @@ L4 v5 source compiler. Writes the six business sources of a module and a determi
 finalize. Does not emit derived copies (operations, workspaces, usecases, landings) and
 never dispatches agentMaterializeL2 (`agentChangeBackend` was deleted, p4_15, 27/09).
 
-`module10`, `journeys20`, `ontology30`, `judge35`, `rules40`, `workflows50`, `access60`, `integration70`
-and `finalize80` are implemented. `finalize80` is deterministic: integrity oracle I1–I14,
+`module10`, `operation15`, `journeys20`, `ontology30`, `judge35`, `rules40`, `workflows50`, `access60`, `integration70`
+and `finalize80` are implemented. The six steps that take the client request append part 1 of `operation15` after it. `finalize80` is deterministic: integrity oracle I1–I14,
 organization registry, l5 config/project.json, `pipeline.status: complete`. It never
 dispatches CF (CB was deleted). Gate tests run on the seed-run fixtures plus live access of
 the measured modules; `replayRealRuns.test.ts` replays `normalize → gate → writeDefs`

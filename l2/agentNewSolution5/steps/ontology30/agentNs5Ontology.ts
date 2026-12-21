@@ -9,6 +9,7 @@ import { tdm } from '/_102034_/l4/ontology/tdm.defs.js';
 import { resolvePlatformEntity } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import type { MdmSubtypeName } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { readNs5Actors } from '/_102035_/l2/agentNewSolution5/helpers/ns5Actors.js';
+import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
 import { formatNs5Siblings, readNs5Siblings, readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5ConnectionCatalogs, readNs5ConnectionSources } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import { formatNs5ExternalCatalogFields } from '/_102035_/l2/solution/helpers/externalCatalogFields.js';
@@ -210,6 +211,7 @@ interface OntologyArgs {
 
 export function buildNs5OntologyPlanHumanPrompt(input: {
   sourcePrompt: string;
+  operationBlock?: string;
   userLanguage: string;
   actors: Ns5ModuleActor[];
   journeys: Ns5JourneyArtifact[];
@@ -225,6 +227,7 @@ export function buildNs5OntologyPlanHumanPrompt(input: {
   return [
     '## Source request',
     input.sourcePrompt,
+    input.operationBlock || '',
     '',
     '## userLanguage',
     input.userLanguage,
@@ -252,6 +255,7 @@ export function buildNs5OntologyPlanHumanPrompt(input: {
 
 export function buildNs5OntologyEntityHumanPrompt(input: {
   sourcePrompt: string;
+  operationBlock?: string;
   userLanguage: string;
   actors: Ns5ModuleActor[];
   journeys: Ns5JourneyArtifact[];
@@ -272,6 +276,7 @@ export function buildNs5OntologyEntityHumanPrompt(input: {
   return [
     '## Source request',
     input.sourcePrompt,
+    input.operationBlock || '',
     '',
     '## userLanguage',
     input.userLanguage,
@@ -405,9 +410,11 @@ async function buildPlanPrompt(
   ]);
   const siblingSystems = await readSiblingSystems(siblings);
   const sourcePrompt = await readSourcePrompt(context, parsed.moduleName, moduleArtifact);
+  const operationBlock = await readNs5OperationBlock(parsed.moduleName);
   const tool = buildNs5OntologyPlanV3Tool(schema, createStrictArtifactTool);
   const humanPrompt = buildNs5OntologyPlanHumanPrompt({
     sourcePrompt,
+    operationBlock,
     userLanguage: moduleArtifact.userLanguage,
     actors: await readNs5Actors(parsed.moduleName),
     journeys,
@@ -443,9 +450,11 @@ async function buildEntityPrompt(
     readJson(entityDraftFile(parsed.moduleName, entityId)),
   ]);
   const sourcePrompt = await readSourcePrompt(context, parsed.moduleName, moduleArtifact);
+  const operationBlock = await readNs5OperationBlock(parsed.moduleName);
   const tool = buildNs5OntologyEntityV3Tool(ns5EntityToolSchemaFor(schema, frozen), createStrictArtifactTool);
   const humanPrompt = buildNs5OntologyEntityHumanPrompt({
     sourcePrompt,
+    operationBlock,
     userLanguage: moduleArtifact.userLanguage,
     actors: await readNs5Actors(parsed.moduleName),
     journeys,

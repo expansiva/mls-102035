@@ -31,6 +31,7 @@ const FAST_RE = /(^|\s)\/fast(?=\s|$)/i;
 
 export const NS5_STEP_TITLES: Record<Ns5StepId, string> = {
   module10: 'Module',
+  operation15: 'Operation',
   journeys20: 'Journeys',
   ontology30: 'Ontology',
   judge35: 'Judge',
@@ -43,7 +44,8 @@ export const NS5_STEP_TITLES: Record<Ns5StepId, string> = {
 
 export const NS5_STEP_DEPENDS_ON: Record<Ns5StepId, readonly string[]> = {
   module10: [],
-  journeys20: ['module10-done'],
+  operation15: ['module10-done'],
+  journeys20: ['operation15-done'],
   workflows50: ['journeys20-done'],
   ontology30: ['workflows50-done'],
   judge35: ['ontology30-done'],

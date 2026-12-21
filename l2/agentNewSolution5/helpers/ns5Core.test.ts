@@ -78,9 +78,9 @@ void test('moduleTokenOk accepts lowerCamel only', () => {
   assert.equal(moduleTokenOk(''), false);
 });
 
-void test('planned tree is nine sequential steps with module10 first', () => {
+void test('planned tree is ten sequential steps with module10 first', () => {
   const steps = buildNs5PlannedSteps('teste5');
-  assert.equal(steps.length, 9);
+  assert.equal(steps.length, 10);
   assert.deepEqual(steps.map(step => step.planning?.planId), [...NS5_STEP_IDS]);
   assert.equal(steps[0].status, 'waiting_human_input');
   assert.deepEqual(steps[0].planning?.dependsOn, []);
@@ -88,6 +88,8 @@ void test('planned tree is nine sequential steps with module10 first', () => {
     assert.equal(step.status, 'waiting_dependency');
     assert.equal(step.planning?.executionMode, 'sequential');
   }
+  assert.deepEqual(steps.find(step => step.planning?.planId === 'operation15')?.planning?.dependsOn, [...NS5_STEP_DEPENDS_ON.operation15]);
+  assert.deepEqual(steps.find(step => step.planning?.planId === 'journeys20')?.planning?.dependsOn, ['operation15-done']);
   assert.deepEqual(steps.find(step => step.planning?.planId === 'judge35')?.planning?.dependsOn, [...NS5_STEP_DEPENDS_ON.judge35]);
   assert.deepEqual(steps.find(step => step.planning?.planId === 'rules40')?.planning?.dependsOn, [...NS5_STEP_DEPENDS_ON.rules40]);
   assert.deepEqual(steps.find(step => step.planning?.planId === 'access60')?.planning?.dependsOn, [...NS5_STEP_DEPENDS_ON.access60]);

@@ -16,11 +16,11 @@
     "Sequence is declared in this file via dependsOn and done-anchors. Steps do not enqueue their successor by name.",
     "Pipeline state lives on disk at l4/{module}/pipeline/pipeline.json. The task record is orchestration, not truth.",
     "A step declared here and not implemented stops the run with pipeline.status awaitingStep naming that step. The task completes without failed.",
-    "Six clarification anchors (journeys20, ontology30, rules40, workflows50, access60, integration70) exist as reserved and have no screen. module10, judge35 and finalize80 have none. /fast skips them.",
+    "Six clarification anchors (journeys20, ontology30, rules40, workflows50, access60, integration70) exist as reserved and have no screen. module10, operation15, judge35 and finalize80 have none. /fast skips them.",
     "Never dispatch agentMaterializeL2 (agentChangeBackend was deleted, p4_15, 27/09).",
     "Permanent TypeScript artifacts import Ns5* types from /_102035_/l2/solution/types.js and are emitted as const satisfies.",
     "Deterministic user text is English keys; the planner translates. Internal messages stay English literals.",
-    "workflows50 runs after journeys20-done and before ontology30: a mechanical or llm stage cites the entity and the transition it makes happen, and ontology30 declares them with the stage as owner. judge35 runs after ontology30-done: it judges journey completeness against the ontology and the processes, repairs a written switch that needs a lifecycle with one nested ontology30 entity round, then repairs missing journeys with a nested journeys20 round. rules40 and access60 run in parallel after judge35-done. integration70 waits for the rules40, workflows50 and access60 done-anchors. finalize80 waits for integration70-done.",
+    "operation15 runs after module10-done and writes how the request works; journeys20 waits for operation15-done. workflows50 runs after journeys20-done and before ontology30: a mechanical or llm stage cites the entity and the transition it makes happen, and ontology30 declares them with the stage as owner. judge35 runs after ontology30-done: it judges journey completeness against the ontology and the processes, repairs a written switch that needs a lifecycle with one nested ontology30 entity round, then repairs missing journeys with a nested journeys20 round. rules40 and access60 run in parallel after judge35-done. integration70 waits for the rules40, workflows50 and access60 done-anchors. finalize80 waits for integration70-done.",
     "Previous flow versions are never migrated automatically."
   ],
   "invocation": {
@@ -57,9 +57,18 @@
       "goal": "Name the module, its actors (with origin) and languages. Actors are stored on pipeline.json, not on module.defs.ts."
     },
     {
-      "id": "journeys20",
+      "id": "operation15",
       "kind": "agent-checkpoint",
       "dependsOn": ["module10-done"],
+      "doneAnchor": "operation15-done",
+      "modelAlias": "agent_high",
+      "artifact": "l4/{module}/pipeline/operation.md",
+      "goal": "Search the internet for how the client's request works and write that description. The step does not record actors."
+    },
+    {
+      "id": "journeys20",
+      "kind": "agent-checkpoint",
+      "dependsOn": ["operation15-done"],
       "doneAnchor": "journeys20-done",
       "clarificationAnchor": { "id": "journeys20-clarification", "status": "reserved" },
       "modelAlias": "reasoning",

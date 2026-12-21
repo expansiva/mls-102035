@@ -3,6 +3,7 @@
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { readNs5Actors } from '/_102035_/l2/agentNewSolution5/helpers/ns5Actors.js';
+import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
 import {
   createNs5RetryStep,
   markNs5Step,
@@ -79,6 +80,7 @@ interface JourneysArgs {
 
 export function buildNs5JourneysHumanPrompt(input: {
   sourcePrompt: string;
+  operationBlock?: string;
   userLanguage: string;
   actors: Ns5ModuleActor[];
   gateFeedback?: string;
@@ -90,6 +92,7 @@ export function buildNs5JourneysHumanPrompt(input: {
   return [
     '## Source request',
     input.sourcePrompt,
+    input.operationBlock || '',
     '',
     `## userLanguage`,
     input.userLanguage,
@@ -117,6 +120,7 @@ export async function beforeNs5JourneysPromptStep(
     const moduleArtifact = await readModule(moduleName);
     const actors = await readNs5Actors(moduleName);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
+    const operationBlock = await readNs5OperationBlock(moduleName);
     const [mdm, prompt, schema, previous] = await Promise.all([
       readNs5MdmSkill(),
       readAgentText('steps/journeys20', 'prompt', '.md'),
@@ -126,6 +130,7 @@ export async function beforeNs5JourneysPromptStep(
     const tool = buildNs5JourneysTool(schema, createStrictArtifactTool);
     const humanPrompt = buildNs5JourneysHumanPrompt({
       sourcePrompt,
+      operationBlock,
       userLanguage: moduleArtifact.userLanguage,
       actors,
       gateFeedback: parsed.gateFeedback,

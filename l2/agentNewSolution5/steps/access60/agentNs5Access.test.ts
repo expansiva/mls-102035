@@ -1386,3 +1386,23 @@ void test('l4_p4_265 s3: a failure with no check behind it (no access draft from
   assert.equal(state?.status, 'failed');
   assert.equal('codes' in (state || {}), false, 'no codes field, not even an empty one');
 });
+
+void test('access human prompt appends part 1 after the request and stays byte-identical without it', () => {
+  const sourcePrompt = 'The clerk records the payment when the customer asks.';
+  const part1 = 'The clerk closes the record when the customer pays.';
+  const part2 = 'A loyalty balance the market would add.';
+  const base = {
+    sourcePrompt,
+    userLanguage: 'en',
+    actors: [],
+    journeys: [],
+    entities: [],
+    relationships: [],
+  };
+  const today = buildNs5AccessHumanPrompt(base);
+  assert.equal(buildNs5AccessHumanPrompt({ ...base, operationBlock: '' }), today);
+  const block = ['## Client request, described further', '', part1].join('\n');
+  const human = buildNs5AccessHumanPrompt({ ...base, operationBlock: block });
+  assert.ok(human.indexOf(part1) > human.indexOf(sourcePrompt));
+  assert.equal(human.includes(part2), false);
+});

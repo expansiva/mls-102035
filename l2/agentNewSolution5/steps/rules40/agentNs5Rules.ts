@@ -11,6 +11,7 @@ import {
   ns5IssueCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
 import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,
@@ -89,6 +90,7 @@ interface RulesArgs {
 
 export function buildNs5RulesHumanPrompt(input: {
   sourcePrompt: string;
+  operationBlock?: string;
   userLanguage: string;
   journeys: Ns5JourneyArtifact[];
   entities: Ns5OntologyEntityViewItem[];
@@ -110,6 +112,7 @@ export function buildNs5RulesHumanPrompt(input: {
   return [
     '## Source request',
     input.sourcePrompt,
+    input.operationBlock || '',
     '',
     `## userLanguage`,
     input.userLanguage,
@@ -149,6 +152,7 @@ export async function beforeNs5RulesPromptStep(
     // ns5_43 T2: ontology30 records every rule id its entities cited, the platform ones included.
     const citedRules = (await readPipeline(moduleName))?.steps.ontology30?.citedRules || [];
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
+    const operationBlock = await readNs5OperationBlock(moduleName);
     const [prompt, schema, previous] = await Promise.all([
       readAgentText('steps/rules40', 'prompt', '.md'),
       readAgentJson<Record<string, unknown>>('schemas', 'rules.schema', '.json'),
@@ -157,6 +161,7 @@ export async function beforeNs5RulesPromptStep(
     const tool = buildNs5RulesTool(schema, createStrictArtifactTool);
     const humanPrompt = buildNs5RulesHumanPrompt({
       sourcePrompt,
+      operationBlock,
       userLanguage: moduleArtifact.userLanguage,
       journeys,
       entities,

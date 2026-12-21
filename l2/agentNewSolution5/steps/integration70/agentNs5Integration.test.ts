@@ -1009,3 +1009,25 @@ void test('l4_p4_249 s1c: a usedBy that would be left empty is not touched, and 
   assert.deepEqual(normalizations, []);
   assert.equal(checkOwnEntityReads(steps, entities, out).length, 1);
 });
+
+void test('integration human prompt appends part 1 after the request and stays byte-identical without it', () => {
+  const sourcePrompt = 'The clerk records the payment when the customer asks.';
+  const part1 = 'The clerk closes the record when the customer pays.';
+  const part2 = 'A loyalty balance the market would add.';
+  const base = {
+    sourcePrompt,
+    userLanguage: 'en',
+    actors: [],
+    entities: [],
+    usedByRefs: [],
+    siblings: [],
+    inboundWriters: [],
+    platformEventIds: [],
+  };
+  const today = buildNs5IntegrationHumanPrompt(base);
+  assert.equal(buildNs5IntegrationHumanPrompt({ ...base, operationBlock: '' }), today);
+  const block = ['## Client request, described further', '', part1].join('\n');
+  const human = buildNs5IntegrationHumanPrompt({ ...base, operationBlock: block });
+  assert.ok(human.indexOf(part1) > human.indexOf(sourcePrompt));
+  assert.equal(human.includes(part2), false);
+});

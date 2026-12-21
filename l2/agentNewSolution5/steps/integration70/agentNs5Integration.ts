@@ -17,6 +17,7 @@ import {
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
 import { formatNs5Siblings, formatSiblingSystems, ns5PlatformEventIds, readNs5Siblings, readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
 import {
   draftFile,
@@ -166,6 +167,7 @@ export function ns5IntegrationSiblingsOfInterest(input: {
 
 export function buildNs5IntegrationHumanPrompt(input: {
   sourcePrompt: string;
+  operationBlock?: string;
   userLanguage: string;
   actors: ReadonlyArray<{ actorId: string; kind: string; title: string; description: string }>;
   entities: ReadonlyArray<{ entityId: string; writer?: 'journey' | 'crud' | 'inbound'; transitions?: ReadonlyArray<{ transitionId: string }>; externalConnectionId?: string }>;
@@ -202,6 +204,7 @@ export function buildNs5IntegrationHumanPrompt(input: {
   return [
     '## Source request',
     input.sourcePrompt,
+    input.operationBlock || '',
     '',
     `## userLanguage`,
     input.userLanguage,
@@ -272,6 +275,7 @@ export async function beforeNs5IntegrationPromptStep(
     const moduleArtifact = await readModule(moduleName);
     const actors = await readNs5Actors(moduleName);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
+    const operationBlock = await readNs5OperationBlock(moduleName);
     const siblings = await readNs5Siblings(moduleName);
     const [rawEntities, siblingSystemGroups] = await Promise.all([
       readRawEntities(moduleName),
@@ -312,6 +316,7 @@ export async function beforeNs5IntegrationPromptStep(
     const tool = buildNs5IntegrationTool(schema, createStrictArtifactTool);
     const humanPrompt = buildNs5IntegrationHumanPrompt({
       sourcePrompt,
+      operationBlock,
       userLanguage: moduleArtifact.userLanguage,
       actors,
       entities: integrationEntities,
