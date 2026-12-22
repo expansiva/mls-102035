@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/** Agent folders that do not have skill/README.md yet. The planner writes those later. */
+/** Agent folders that do not have skill/README.md yet. */
 const NO_SKILL_YET = [
-  'agentChangeSolution', // still without a skill; the planner writes it later
-  'agentExportSolution', // still without a skill; the planner writes it later
-  'agentIntegrationScan', // still without a skill; the planner writes it later
+  'agentChangeSolution', // previous generation
+  'agentExportSolution', // run by command only; the New Release catalog imports its zip helper
+  'agentIntegrationScan', // run by command only
 ] as const;
 
 const READ_SKILL_SINGLE = "readAgentText('skill'";
@@ -103,6 +103,24 @@ void test('each agent folder has skill/README.md unless named in NO_SKILL_YET', 
       );
     } else {
       assert.equal(present, true, `${name} is missing skill/README.md`);
+    }
+  }
+});
+
+void test('each step folder name appears in skill/README.md', () => {
+  for (const name of agentFolderNames(HERE)) {
+    const agentDir = path.join(HERE, name);
+    const skillReadme = path.join(agentDir, 'skill', 'README.md');
+    const stepsDir = path.join(agentDir, 'steps');
+    if (!existsSync(skillReadme) || !existsSync(stepsDir)) continue;
+    const skill = readFileSync(skillReadme, 'utf8');
+    for (const entry of readdirSync(stepsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      assert.equal(
+        skill.includes(entry.name),
+        true,
+        `${name} skill/README.md does not mention step ${entry.name}`,
+      );
     }
   }
 });
