@@ -144,15 +144,16 @@ export class NewReleaseImprove102035 extends StateLitElement {
     return html`<section class="nr-improve" data-readonly=${historical ? 'true' : 'false'} data-state=${historical ? 'historical' : 'current'} data-writing=${this.writing ? 'true' : 'false'}>
       ${view.rows.map(row => {
         const state = row.dismissed ? 'dismissed' : row.selected ? 'selected' : 'open';
+        const historyText = row.history.map(entry => entry.action === 'selected' && entry.origin === 'automatic'
+          ? this.t(entry.occurredAt ? 'improve.history.automaticDated' : 'improve.history.automatic', entry.occurredAt ? { date: entry.occurredAt } : {})
+          : this.historyLabel(entry.action)).filter(Boolean).join(', ');
         return html`<article class="nr-improve__row" data-id=${row.id} data-priority=${row.priority} data-state=${state} data-selectable=${row.selectable}>
         <h3>${row.title}</h3>
         <p data-field="priority">${this.priorityLabel(row.priority)}${row.basis ? html` <span data-field="basis">${this.label(`improve.basis.${row.basis}`, row.basis)}</span>` : nothing}</p>
         ${row.value && row.value !== row.motivation && row.value !== row.proposedChange ? html`<p data-field="value">${row.value}</p>` : nothing}
         ${row.motivation ? html`<p data-field="motivation">${this.t('improve.motivation')}: ${row.motivation}</p>` : nothing}
         ${row.proposedChange ? html`<p data-field="proposedChange">${this.t('improve.proposedChange')}: ${row.proposedChange}</p>` : nothing}
-        ${row.origin ? html`<p data-field="origin">${row.origin}</p>` : nothing}
-        ${row.evidence.length ? html`<p data-field="evidence">${row.evidence.join(', ')}</p>` : nothing}
-        ${row.history.length ? html`<p data-field="history">${row.history.map(entry => this.historyLabel(entry.action)).filter(Boolean).join(', ')}</p>` : nothing}
+        ${historyText ? html`<p data-field="history">${historyText}</p>` : nothing}
         ${row.status === 'implemented' ? html`<p data-field="attended">${this.t('improve.attended')}${row.implemented?.releaseRef ? ` ${row.implemented.releaseRef}` : ''}${row.implemented?.occurredAt ? ` ${row.implemented.occurredAt}` : ''}</p>` : nothing}
         ${row.selected ? html`<p data-field="decision">${this.t('improve.selected')}</p>` : nothing}
         ${row.dismissed ? html`<p data-field="decision">${this.t('improve.dismissed')}</p>` : nothing}
@@ -162,6 +163,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
         ${!historical && row.dismissed ? html`<button type="button" data-action="reopen" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onReopen(row.id)}>${this.t('improve.reopen')}</button>` : nothing}
       </article>`;
       })}
+      ${!historical && this.implementationActive ? html`<p data-field="implementationActive">${this.t('improve.implementationActive')}</p>` : nothing}
       ${!historical ? html`<button type="button" data-action="calculate" ?disabled=${!this.canEmitCalculate(view)} @click=${() => this.onCalculate()}>${this.t(this.calculating ? 'improve.calculating' : 'improve.calculate')}</button>` : nothing}
     </section>`;
   }

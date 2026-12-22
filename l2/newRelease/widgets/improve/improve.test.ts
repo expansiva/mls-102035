@@ -100,7 +100,7 @@ test('empty, selected and dismissed states use localized labels and keep artifac
   const en = await panel('en');
   en.selectedIds = ['sug-pay'];
   const english = templateText(en.render());
-  assert.match(english, /Must/);
+  assert.match(english, /Required/);
   assert.match(english, /Calculated/);
   assert.match(english, /Selected/);
   assert.match(english, /Keep the invoice rule/);
@@ -283,6 +283,48 @@ test('a historical snapshot is read-only and translates origin and verdict witho
   assert.match(markup, /gain recorded in English/);
   assert.match(markup, /Keep the invoice rule/);
   assert.doesNotMatch(markup, /<button|data-action=/);
+});
+
+test('only an automatic selection names the automatic round and its date, without technical provenance', async () => {
+  const view = await panel('en');
+  for (const [origin, expected] of [
+    ['automatic', /Selected in the automatic round on 2026-12-22T10:00:00Z/],
+    ['human', /Selected/],
+    [undefined, /Selected/],
+  ] as const) {
+    view.artifact = {
+      ...artifact,
+      reports: [{ ...artifact.reports[0], evidenceRefs: ['solution/private/evidence.json'] }],
+      history: [{ suggestionId: 'sug-pay', action: 'selected', origin, occurredAt: '2026-12-22T10:00:00Z' }],
+    };
+    const markup = templateText(view.render());
+    assert.match(markup, expected);
+    if (origin !== 'automatic') assert.doesNotMatch(markup, /automatic round/);
+    assert.doesNotMatch(markup, /plannerL1|planner-l1|solution\/private|data-field="origin"|data-field="evidence"/);
+  }
+  view.artifact = {
+    ...artifact,
+    history: [{ suggestionId: 'sug-pay', occurredAt: '2026-12-22T10:00:00Z' }],
+  };
+  assert.doesNotMatch(templateText(view.render()), /data-field="history"|<p[^>]*><\/p>/);
+  view.artifact = {
+    ...artifact,
+    history: [{ suggestionId: 'sug-pay', action: 'selected', origin: 'automatic', occurredAt: '2026-12-22T10:00:00Z' }],
+  };
+  assert.match(templateText(view.render()), /data-field="history">Selected in the automatic round on 2026-12-22T10:00:00Z/);
+  view.artifact = { suggestions: [{ id: 'idea', title: 'Idea', reportIds: [], priority: 'must' }] };
+  const withoutReport = templateText(view.render());
+  assert.doesNotMatch(withoutReport, /data-field="origin"|data-field="evidence"|data-field="history"|<p[^>]*><\/p>/);
+});
+
+test('active implementation explains why decision controls are disabled', async () => {
+  const view = await panel('en');
+  view.implementationActive = true;
+  view.canCalculate = true;
+  view.selectedIds = ['sug-pay'];
+  const markup = templateText(view.render());
+  assert.match(markup, /Decisions are paused while this change is being applied/);
+  assert.deepEqual(actionDisabled(view.render()), { select: true, dismiss: true, calculate: true });
 });
 
 test('calculate is localized, emits exact selected ids from asis, and stays silent when blocked or historical', async () => {
