@@ -246,3 +246,21 @@ test('reportless suggestions remain decidable and keep their separate text', () 
   assert.deepEqual(toggleImproveSelection(view, 'new'), ['new', 'chosen']);
   assert.deepEqual(view.rows.slice(2).map(row => row.selectable), [false, false, false]);
 });
+
+test('selected history preserves automatic, human and absent origin without implying implementation', () => {
+  const view = presentImprove({
+    suggestions: [
+      { id: 'automatic', reportIds: [], status: 'selected' },
+      { id: 'human', reportIds: [], status: 'selected' },
+      { id: 'legacy', reportIds: [], status: 'selected' },
+    ],
+    history: [
+      { suggestionId: 'automatic', action: 'selected', origin: 'automatic', occurredAt: '2026-12-22T10:00:00Z' },
+      { suggestionId: 'human', action: 'selected', origin: 'human', occurredAt: '2026-12-22T11:00:00Z' },
+      { suggestionId: 'legacy', action: 'selected', occurredAt: '2026-12-22T12:00:00Z' },
+    ],
+  });
+  assert.deepEqual(view.rows.map(row => row.history[0]?.origin), ['automatic', 'human', undefined]);
+  assert.deepEqual(view.rows.map(row => row.selected), [true, true, true]);
+  assert.equal(view.rows.every(row => row.implemented === undefined && row.status !== 'implemented'), true);
+});

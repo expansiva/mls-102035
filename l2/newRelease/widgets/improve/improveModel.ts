@@ -42,6 +42,7 @@ export interface ImproveHistoryInput {
   id?: string;
   suggestionId: string;
   action?: string;
+  origin?: ImproveOriginKind;
   occurredAt?: string;
   actorId?: string;
   revisionRef?: string;
