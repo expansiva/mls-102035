@@ -24,6 +24,7 @@ import {
 import type { NewReleaseValidationIssue } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import {
   validNewJourneyStepId,
+  journeyReadsAsProse,
   journeyStepGroups,
   JOURNEY_STEP_KINDS,
   journeyIssues,
@@ -386,6 +387,13 @@ export class NewReleaseJourneys102035 extends StateLitElement implements NewRele
     return html`<button class=${`nr-step__open ${step.kind === 'decide' ? 'is-decision' : ''}`} type="button" @click=${() => this.openStep(journeyId, step.stepId)}><span>${renderNewReleaseIcon(step.icon, JOURNEY_ICON_DEFAULTS[step.kind])}</span><strong>${step.title}</strong>${changedDot(this.changedStep(journeyId, step.stepId), this.t)}</button>`;
   }
 
+  private renderProse(journey: Ns5JourneyArtifact) {
+    return html`<div class="nr-journeys__prose">${journey.business.steps.map(step => html`<section>
+      <h3><button class="nr-journeys__prose-title" type="button" @click=${() => this.openStep(journey.journeyId, step.stepId)}>${step.title}</button></h3>
+      <p>${step.description}</p>
+    </section>`)}</div>`;
+  }
+
   private renderTimeline(journey: Ns5JourneyArtifact) {
     return html`<ol class="nr-journeys__timeline" aria-label=${this.t('journeys.path')}>${journeyStepGroups(journey).map(({ step, branches }) => {
       return html`<li>${this.renderStepCard(step, journey.journeyId)}${branches.length ? html`<ol class="nr-journeys__branches">${branches.map(branch => html`<li>${this.renderStepCard(branch, journey.journeyId)}</li>`)}</ol>` : nothing}</li>`;
@@ -413,7 +421,7 @@ export class NewReleaseJourneys102035 extends StateLitElement implements NewRele
 
   render() {
     const journey = this.currentJourney();
-    return html`<section class="nr-journeys">${this.journeyDetails || this.selectedStepId || this.creatingStep || this.mode === 'edit' ? (journey ? this.renderDetail(journey) : nothing) : html`${this.renderJourneyList()}${this.opened && journey ? this.renderTimeline(journey) : nothing}`}${this.mode === 'edit' ? html`<footer class="nr-journeys__edit-footer"><span>${this.dirty ? this.t('journeys.unsaved') : this.t('journeys.noChanges')}</span><div><button @click=${() => { if (canDiscardNewReleaseDraft(this)) this.cancelEdit(); }}>${this.t('journeys.cancel')}</button><button class="is-primary" ?disabled=${!this.dirty} @click=${() => void this.saveEdit()}>${this.t('journeys.save')}</button></div></footer>` : nothing}</section>`;
+    return html`<section class="nr-journeys">${this.journeyDetails || this.selectedStepId || this.creatingStep || this.mode === 'edit' ? (journey ? this.renderDetail(journey) : nothing) : html`${this.renderJourneyList()}${this.opened && journey ? (journeyReadsAsProse(journey) ? this.renderProse(journey) : this.renderTimeline(journey)) : nothing}`}${this.mode === 'edit' ? html`<footer class="nr-journeys__edit-footer"><span>${this.dirty ? this.t('journeys.unsaved') : this.t('journeys.noChanges')}</span><div><button @click=${() => { if (canDiscardNewReleaseDraft(this)) this.cancelEdit(); }}>${this.t('journeys.cancel')}</button><button class="is-primary" ?disabled=${!this.dirty} @click=${() => void this.saveEdit()}>${this.t('journeys.save')}</button></div></footer>` : nothing}</section>`;
   }
 
 }

@@ -117,6 +117,11 @@ export function validNewJourneyStepId(journey: Ns5JourneyArtifact, id: string): 
   return /^[a-z][a-zA-Z0-9]*$/.test(id) && !journey.business.steps.some(step => step.stepId === id);
 }
 
+/** Reading view is continuous text only when every step explains. Any other kind keeps the timeline. */
+export function journeyReadsAsProse(journey: Ns5JourneyArtifact): boolean {
+  return journey.business.steps.length > 0 && journey.business.steps.every(step => step.kind === 'explain');
+}
+
 /** Explicit branches share the decision card; legacy steps keep their declared order. */
 export function journeyStepGroups(journey: Ns5JourneyArtifact) {
   const steps = journey.business.steps;
