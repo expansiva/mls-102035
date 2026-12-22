@@ -84,7 +84,7 @@ export class NewReleaseImprove102035 extends StateLitElement {
       return;
     }
     const row = view.rows.find(item => item.id === id);
-    if (!row || row.classification === 'generatorDefect' || row.dismissed) return;
+    if (!row?.selectable || row.dismissed) return;
     this.emitIntent('dismissed', [id]);
   }
 
@@ -147,16 +147,18 @@ export class NewReleaseImprove102035 extends StateLitElement {
         return html`<article class="nr-improve__row" data-id=${row.id} data-priority=${row.priority} data-state=${state} data-selectable=${row.selectable}>
         <h3>${row.title}</h3>
         <p data-field="priority">${this.priorityLabel(row.priority)}${row.basis ? html` <span data-field="basis">${this.label(`improve.basis.${row.basis}`, row.basis)}</span>` : nothing}</p>
-        <p data-field="value">${row.value}</p>
-        <p data-field="origin">${row.origin}</p>
-        <p data-field="evidence">${row.evidence.join(', ')}</p>
-        <p data-field="history">${row.history.map(entry => this.historyLabel(entry.action)).filter(Boolean).join(', ')}</p>
+        ${row.value && row.value !== row.motivation && row.value !== row.proposedChange ? html`<p data-field="value">${row.value}</p>` : nothing}
+        ${row.motivation ? html`<p data-field="motivation">${this.t('improve.motivation')}: ${row.motivation}</p>` : nothing}
+        ${row.proposedChange ? html`<p data-field="proposedChange">${this.t('improve.proposedChange')}: ${row.proposedChange}</p>` : nothing}
+        ${row.origin ? html`<p data-field="origin">${row.origin}</p>` : nothing}
+        ${row.evidence.length ? html`<p data-field="evidence">${row.evidence.join(', ')}</p>` : nothing}
+        ${row.history.length ? html`<p data-field="history">${row.history.map(entry => this.historyLabel(entry.action)).filter(Boolean).join(', ')}</p>` : nothing}
         ${row.status === 'implemented' ? html`<p data-field="attended">${this.t('improve.attended')}${row.implemented?.releaseRef ? ` ${row.implemented.releaseRef}` : ''}${row.implemented?.occurredAt ? ` ${row.implemented.occurredAt}` : ''}</p>` : nothing}
         ${row.selected ? html`<p data-field="decision">${this.t('improve.selected')}</p>` : nothing}
         ${row.dismissed ? html`<p data-field="decision">${this.t('improve.dismissed')}</p>` : nothing}
         ${row.snapshotOrigin ? html`<p data-field="snapshot">${this.label(`improve.origin.${row.snapshotOrigin}`, row.snapshotOrigin)} ${row.snapshotVerdict ? this.label(`improve.verdict.${row.snapshotVerdict}`, row.snapshotVerdict) : ''} ${row.snapshotResult || ''}</p>` : nothing}
         ${!historical && row.selectable && !row.dismissed ? html`<button type="button" data-action="select" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onToggle(row.id)}>${row.selected ? this.t('improve.selected') : this.t('improve.select')}</button>` : nothing}
-        ${!historical && row.classification === 'moduleGap' && !row.dismissed ? html`<button type="button" data-action="dismiss" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onDismiss(row.id)}>${this.t('improve.dismiss')}</button>` : nothing}
+        ${!historical && row.selectable && !row.dismissed ? html`<button type="button" data-action="dismiss" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onDismiss(row.id)}>${this.t('improve.dismiss')}</button>` : nothing}
         ${!historical && row.dismissed ? html`<button type="button" data-action="reopen" ?disabled=${this.writing || (!view.canDecide && this.version !== 'asis')} @click=${() => this.onReopen(row.id)}>${this.t('improve.reopen')}</button>` : nothing}
       </article>`;
       })}

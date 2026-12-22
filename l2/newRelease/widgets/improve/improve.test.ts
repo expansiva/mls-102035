@@ -160,6 +160,53 @@ test('select emits the exact ids and does not change the row before the parent c
   assert.doesNotMatch(pending, /data-state=selected/);
 });
 
+test('a suggestion without reports shows reason and change once and supports select, dismiss and reopen', async () => {
+  const { IMPROVE_INTENT_EVENT } = await loadImprove();
+  const view = await panel('en');
+  view.artifact = { suggestions: [{ id: 'idea', title: 'Add a view', reportIds: [], motivation: 'People need it', proposedChange: 'Show a summary', priority: 'should' }] };
+  const open = templateText(view.render());
+  assert.match(open, /Reason: People need it/);
+  assert.match(open, /Proposed change: Show a summary/);
+  assert.equal((open.match(/People need it/g) || []).length, 1);
+  assert.match(open, /data-action="select"/);
+  assert.match(open, /data-action="dismiss"/);
+  assert.doesNotMatch(open, /data-field="origin"|data-field="evidence"|data-field="history"|data-field="value"/);
+  const events: CustomEvent[] = [];
+  view.addEventListener(IMPROVE_INTENT_EVENT, event => events.push(event as CustomEvent));
+  (view as unknown as { onToggle(id: string): void }).onToggle('idea');
+  (view as unknown as { onDismiss(id: string): void }).onDismiss('idea');
+  assert.deepEqual(events.map(event => event.detail), [
+    { action: 'selected', suggestionIds: ['idea'] },
+    { action: 'dismissed', suggestionIds: ['idea'] },
+  ]);
+  view.dismissedIds = ['idea'];
+  assert.match(templateText(view.render()), /data-action="reopen"/);
+  (view as unknown as { onReopen(id: string): void }).onReopen('idea');
+  assert.deepEqual(events[2].detail, { action: 'reopened', suggestionIds: ['idea'] });
+});
+
+test('reported gaps retain actions, while unclassified reports, defects, wont and implemented rows have none', async () => {
+  const view = await panel('pt');
+  const gap = templateText(view.render());
+  assert.match(gap, /data-action="select"/);
+  assert.match(gap, /data-action="dismiss"/);
+  for (const [priority, status, classification] of [
+    ['should', 'open', 'unclassified'],
+    ['should', 'open', 'generatorDefect'],
+    ['wont', 'open', 'moduleGap'],
+    ['should', 'implemented', 'moduleGap'],
+  ] as const) {
+    view.artifact = {
+      reports: [{ id: 'rep', classification }],
+      suggestions: [{ id: 's', reportIds: ['rep'], priority, status, motivation: 'Motivo concreto', proposedChange: 'Mudança concreta' }],
+    };
+    const markup = templateText(view.render());
+    assert.match(markup, /Motivo concreto/);
+    assert.match(markup, /Mudança concreta/);
+    assert.doesNotMatch(markup, /data-action="select"|data-action="dismiss"/);
+  }
+});
+
 test('a dismissed row offers Reopen and emits reopened for that id only', async () => {
   const view = await panel('pt');
   view.artifact = {

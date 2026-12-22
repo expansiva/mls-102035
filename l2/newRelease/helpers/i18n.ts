@@ -136,6 +136,8 @@ const message_en = {
   "tab.improve": "Improve",
   "tab.review": "Review",
   "improve.empty": "No improvement suggestions for this module.",
+  "improve.motivation": "Reason",
+  "improve.proposedChange": "Proposed change",
   "improve.select": "Select",
   "improve.selected": "Selected",
   "improve.dismiss": "Dismiss",
@@ -1502,6 +1504,8 @@ const message_pt: MessageType = {
   "tab.improve": "Melhorias",
   "tab.review": "Revisão",
   "improve.empty": "Nenhuma sugestão de melhoria para este módulo.",
+  "improve.motivation": "Motivo",
+  "improve.proposedChange": "Mudança proposta",
   "improve.select": "Selecionar",
   "improve.selected": "Selecionada",
   "improve.dismiss": "Dispensar",
@@ -2737,6 +2741,8 @@ const message_pt: MessageType = {
   "icons.fallbackNotice": "Itens sem um ícone Lucide conhecido usam o padrão do tipo. Você pode escolher um ícone ao editar."
 };
 const message_es: NewReleaseMessages = {
+  "improve.motivation": "Motivo",
+  "improve.proposedChange": "Cambio propuesto",
   "improve.basis.request": "Pedido",
   "improve.basis.essential": "Esencial",
   "improve.basis.idea": "Idea",
