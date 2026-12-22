@@ -60,8 +60,9 @@ void test('module10, journeys20, ontology30 and access60 prepend the mdm skill i
   // ontology30 (ns5_42) injects TWO skills, mdm.md then ontologyTable.md, in its two model passes.
   const ontology = readFileSync(path.join(AGENT_ROOT, 'steps/ontology30/agentNs5Ontology.ts'), 'utf8');
   assert.match(ontology, /readNs5OntologyTableSkill/);
-  assert.match(ontology, /composeNs5SystemPrompt\(\[mdmSkill, tableSkill\], stepPrompt\)/);
-  assert.equal((ontology.match(/await ontologySystemPrompt\(prompt\)/g) || []).length, 2);
+  assert.match(ontology, /selectNs5OntologyOnly\(tableSkill, pass\)/);
+  assert.equal((ontology.match(/await ontologySystemPrompt\(prompt\)/g) || []).length, 1);
+  assert.equal((ontology.match(/await ontologySystemPrompt\(prompt, 'entity'\)/g) || []).length, 1);
 });
 
 void test('composeNs5SystemPrompt keeps two skills in order and drops their html comments', () => {

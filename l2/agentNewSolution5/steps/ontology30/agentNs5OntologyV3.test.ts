@@ -723,18 +723,15 @@ void test('the v3 tool schemas are provider-clean and the field schema unrolls t
   assert.equal(entity.function.name, 'submitNs5Entity');
   assert.equal(lintToolSchema(JSON.stringify(plan.function.parameters)), null);
   assert.equal(lintToolSchema(JSON.stringify(entity.function.parameters)), null);
-  // l4_p4_372: only a group carries `fields`. A leaf (plain or enum) does not.
-  // l4_p4_390: each group points at the next named level. The fourth level is leaves only, so the schema has no cycle.
-  const defs = (entity.function.parameters as { $defs: Record<string, { properties: Record<string, { items?: { $ref?: string } }> }> }).$defs;
-  assert.equal(defs.fieldGroup.properties.fields.items?.$ref, '#/$defs/field2');
-  assert.equal(defs.fieldGroup2.properties.fields.items?.$ref, '#/$defs/field3');
-  assert.equal(defs.fieldGroup3.properties.fields.items?.$ref, '#/$defs/field4');
+  // The entity tool asks for one flat list. A group is an item and does not carry nested `fields`.
+  const defs = (entity.function.parameters as { $defs: Record<string, { properties: Record<string, { description?: string }> }> }).$defs;
+  assert.equal(defs.field2, undefined);
+  assert.equal(defs.fieldGroup2, undefined);
   assert.equal('fields' in defs.fieldPlain.properties, false);
   assert.equal('fields' in defs.fieldEnum.properties, false);
-  for (const name of ['fieldGroup', 'fieldGroup2', 'fieldGroup3']) {
-    assert.equal('filledBy' in defs[name].properties, false, name);
-    assert.equal('fields' in defs[name].properties, true, name);
-  }
+  assert.equal('fields' in defs.fieldGroup.properties, false);
+  assert.equal('filledBy' in defs.fieldGroup.properties, false);
+  assert.equal(defs.fieldPlain.properties.id?.description, 'Dotted path of the field from the record: a column is its own name, a field of the document starts with details.');
   // l4_p4_263: `filledBy` is a required two-value choice on a table column, and the tool of a role, an external record and a `ddm` table does not offer it.
   type FieldVariant = { required: string[]; properties: Record<string, { enum?: string[] }> };
   const fieldDefs = (schema: Record<string, unknown>): FieldVariant[] => {
@@ -1626,11 +1623,12 @@ void test('a draft saved after the refusal deletes the rejection', async () => {
     prompt: 'entity:Recebimento',
     interaction: {
       payload: [{
+        type: 'flexible',
         result: {
           relationships: [],
           capabilities: [],
           rules: [],
-          record: { fields: [{ id: 'number', type: 'string', required: true }] },
+          fields: [{ id: 'number', type: 'string', required: true }],
         },
       }],
     },

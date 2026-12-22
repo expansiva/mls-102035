@@ -1,5 +1,11 @@
 # ontology30
 
+## 2026-12-21 (l4_p4_401)
+
+- The entity tool schema is the flat list: `fields` at the root, each `id` a dotted path, no nested `fields` and no `fieldGroup2`/`fieldGroup3`. The file an entity writes stays the nested `record`.
+- `promptEntity` asks for that list. `skills/ontologyTable.md` keeps the plan text and the entity text in `<!-- only: plan -->` / `<!-- only: entity -->` blocks; the plan prompt is the text it had before.
+- A join failure is a repair with the ids, on the entity call, on the repair round and on the round `judge35` schedules. The previous draft is shown flat.
+
 ## 2026-12-18 (l4_p4_372)
 
 - Tool schema: `field` is `anyOf` of `fieldPlain`, `fieldEnum` and `fieldGroup`; the group (`type: object` with `fields`) has no `filledBy`, and a leaf no longer takes `fields`. `promptEntity`: one sentence, a field that groups others does not say who fills it; each field inside does.

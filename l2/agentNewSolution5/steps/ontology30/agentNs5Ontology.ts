@@ -1,6 +1,12 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.ts" enhancement="_blank"/>
 
 import { withNs5LifecycleForm } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
+import {
+  flattenNs5Entity,
+  joinNs5FlatEntity,
+  selectNs5OntologyOnly,
+  type FlatJoinOptions,
+} from '/_102035_/l2/solution/helpers/ontologyFlatList.js';
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { ddm } from '/_102034_/l4/ontology/ddm.defs.js';
@@ -152,12 +158,16 @@ export function buildNs5OntologyEntityV3Tool(
   schema: Record<string, unknown>,
   createTool: (name: string, description: string, artifactSchema: Record<string, unknown>) => mls.msg.LLMTool,
 ): mls.msg.LLMTool {
-  return createTool(
+  const tool = createTool(
     'submitNs5Entity',
-    'Submit one entity: the record tree (columns and details), the links it reads, the capabilities '
+    'Submit one entity: the record as a flat list of fields (columns and details), the links it reads, the capabilities '
     + 'with the sentence of this module, and the rule ids it obeys.',
     schema,
   );
+  // The strict mount appends the "none" sentence. The measured entity tool keeps only this description.
+  tool.function.description = 'Submit one entity: the record as a flat list of fields (columns and details), the links it reads, the capabilities '
+    + 'with the sentence of this module, and the rule ids it obeys.';
+  return tool;
 }
 
 /**
@@ -386,10 +396,12 @@ export async function afterNs5OntologyPromptStep(
   }
 }
 
-/** The system prompt of every ontology30 pass: the MDM skill, then the table skill, then the step. */
-async function ontologySystemPrompt(stepPrompt: string): Promise<string> {
+/** The system prompt of an ontology30 pass. The entity pass keeps the flat-list blocks of the table skill. */
+async function ontologySystemPrompt(stepPrompt: string, pass: 'plan' | 'entity' = 'plan'): Promise<string> {
   const [mdmSkill, tableSkill] = await Promise.all([readNs5MdmSkill(), readNs5OntologyTableSkill()]);
-  return composeNs5SystemPrompt([mdmSkill, tableSkill], stepPrompt);
+  const table = selectNs5OntologyOnly(tableSkill, pass);
+  const prompt = pass === 'entity' ? withNs5LifecycleForm(stepPrompt) : stepPrompt;
+  return composeNs5SystemPrompt([mdmSkill, table], prompt);
 }
 
 async function buildPlanPrompt(
@@ -445,7 +457,7 @@ async function buildEntityPrompt(
     readModule(parsed.moduleName),
     readJourneys(parsed.moduleName),
     readWorkflows(parsed.moduleName),
-    readAgentText('steps/ontology30', 'promptEntity', '.md').then(withNs5LifecycleForm),
+    readAgentText('steps/ontology30', 'promptEntity', '.md'),
     readAgentJson<Record<string, unknown>>('schemas', 'ontology-entity-v3.schema', '.json'),
     readJson(entityDraftFile(parsed.moduleName, entityId)),
   ]);
@@ -465,9 +477,28 @@ async function buildEntityPrompt(
     platformCatalog: formatNs5PlatformCatalog(mdm),
     externalCatalogFields: await externalCatalogFieldsFor(frozen),
     gateFeedback: ns5EntityGateFeedback(parsed, entityId),
-    previousDraft: previous,
+    previousDraft: flatRepairDraft(previous),
   });
-  return promptReady(context, parentStep, hookSequential, args, await ontologySystemPrompt(prompt), humanPrompt, tool);
+  return promptReady(context, parentStep, hookSequential, args, await ontologySystemPrompt(prompt, 'entity'), humanPrompt, tool);
+}
+
+/** Repair shows the previous entity as the flat tool returns it, with no nested `fields`. */
+export function flatRepairDraft(previous: unknown): unknown {
+  if (!isRecord(previous)) return previous;
+  const source = isRecord(previous.entity) ? previous.entity : isRecord(previous.flat) ? previous.flat : null;
+  if (!source) return previous;
+  const flat = 'record' in source ? flattenNs5Entity(source) : { ...source };
+  const fields = Array.isArray(flat.fields)
+    ? flat.fields.map(item => {
+      if (!isRecord(item)) return item;
+      const copy = { ...item };
+      delete copy.fields;
+      return copy;
+    })
+    : flat.fields;
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(previous)) if (key !== 'flat') rest[key] = value;
+  return { ...rest, entity: { ...flat, fields } };
 }
 
 /** The delivered fields of the platform catalog an external entity reads from; empty for any other entity. */
@@ -583,8 +614,17 @@ async function handleEntityResult(
   const moduleArtifact = await readModule(parsed.moduleName);
   const journeys = await readJourneys(parsed.moduleName);
   const workflows = await readWorkflows(parsed.moduleName);
+  const frozen = plan.entities.find(entity => entity.entityId === entityId);
+  const joined = joinNs5FlatEntity(payload, frozen ? flatJoinOptions(frozen, parsed.moduleName) : {});
+  if (!joined.ok || !joined.result) {
+    await writeJson(entityDraftFile(parsed.moduleName, entityId), { flat: payload });
+    await writeJson(entityRejectionFile(parsed.moduleName, entityId), { joinIds: joined.ids });
+    const ids = joined.ids.join(', ') || '(none)';
+    return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} flat list did not join; finalizer will repair it. | ids: ${ids}`)];
+  }
+  const joinNote = joined.notes.length ? ` | ${joined.notes.join('; ')}` : '';
   const normalizations: Ns5OntologyV3Normalization[] = [];
-  const entity = normalizeNs5OntologyEntityV3(payload, entityId, {
+  const entity = normalizeNs5OntologyEntityV3(joined.result, entityId, {
     moduleName: parsed.moduleName,
     mdm,
     plan,
@@ -592,7 +632,7 @@ async function handleEntityResult(
     workflows,
   }, normalizations);
   if (!entity) {
-    return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} is not in the plan; finalizer will repair it.`)];
+    return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} is not in the plan; finalizer will repair it.${joinNote}`)];
   }
   await writeJson(entityDraftFile(parsed.moduleName, entityId), { entity, normalizations });
   await removeDraft(entityRejectionFile(parsed.moduleName, entityId));
@@ -607,13 +647,38 @@ async function handleEntityResult(
     actors: (await readNs5Actors(parsed.moduleName)).map(actor => actor.actorId),
   });
   if (!gate.ok) {
-    return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} gate failed; finalizer will repair it. | ${formatNs5OntologyV3Gate(gate.issues)}`)];
+    return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} gate failed; finalizer will repair it. | ${formatNs5OntologyV3Gate(gate.issues)}${joinNote}`)];
   }
   // A gate that only warns is still a gate: without this the warning would be written nowhere
   // (the failure branch above is the only place the issues were ever formatted) — ns5_57.
   const warnings = gate.issues.filter(issue => issue.severity === 'warning');
   const suffix = warnings.length ? ` | ${formatNs5OntologyV3Gate(warnings)}` : '';
-  return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} detail saved.${suffix}`)];
+  return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} detail saved.${suffix}${joinNote}`)];
+}
+
+function flatJoinOptions(
+  entity: Ns5OntologyV3PlanDraft['entities'][number],
+  moduleName: string,
+): FlatJoinOptions {
+  return {
+    kind: entity.kind,
+    moduleName,
+    subtype: entity.subtype,
+    roleBranches: roleBranchesFor(entity, moduleName),
+  };
+}
+
+/** Branch ids the platform starting point always has, as the probe lists them. */
+function roleBranchesFor(
+  entity: Ns5OntologyV3PlanDraft['entities'][number],
+  moduleName: string,
+): string[] | undefined {
+  if (entity.kind !== 'role' || !entity.subtype || !(entity.subtype in mdm.subtypes)) return undefined;
+  const view = resolvePlatformEntity(mdm, entity.subtype as MdmSubtypeName, moduleName);
+  const ids = view.details.map(branch => branch.id);
+  if (!ids.includes('general')) ids.push('general');
+  if (!ids.includes(moduleName)) ids.push(moduleName);
+  return ids;
 }
 
 /** Where a module field has to have a trace: the request plus the journey prose. */
@@ -681,12 +746,14 @@ async function finalizeOntology(
       if (gate) invalidCodes.push(...ns5IssueCodes(gate.issues));
       // ns5_58: without this the repair round reran the entity blind — the model never saw the issue.
       // A missing draft with a schema rejection (l4_p4_40) carries those lines instead of "missing".
-      const violations = entity ? [] : await schemaViolationsFromRejection(parsed.moduleName, planned.entityId);
+      const rejected = entity ? null : await readEntityRejection(parsed.moduleName, planned.entityId);
       entityFeedback[planned.entityId] = gate
         ? formatNs5OntologyV3Gate(gate.issues)
-        : violations.length
-          ? schemaRejectionFeedback(planned.entityId, violations)
-          : `The draft of ${planned.entityId} is missing; write it again from the frozen plan.`;
+        : rejected?.joinIds
+          ? `The flat list could not be joined. Ids: ${rejected.joinIds.join(', ') || '(none)'}`
+          : rejected?.violations.length
+            ? schemaRejectionFeedback(planned.entityId, rejected.violations)
+            : `The draft of ${planned.entityId} is missing; write it again from the frozen plan.`;
       continue;
     }
     entities.push(entity);
@@ -1006,10 +1073,19 @@ function schemaViolationsFromTrace(trace: unknown): string[] {
   return found;
 }
 
-async function schemaViolationsFromRejection(moduleName: string, entityId: string): Promise<string[]> {
-  const saved = await readJson<{ violations?: unknown }>(entityRejectionFile(moduleName, entityId));
-  if (!Array.isArray(saved?.violations)) return [];
-  return saved.violations.filter((line): line is string => typeof line === 'string' && line.trim().length > 0);
+async function readEntityRejection(
+  moduleName: string,
+  entityId: string,
+): Promise<{ violations: string[]; joinIds?: string[] }> {
+  const saved = await readJson<{ violations?: unknown; joinIds?: unknown }>(entityRejectionFile(moduleName, entityId));
+  const violations = Array.isArray(saved?.violations)
+    ? saved.violations.filter((line): line is string => typeof line === 'string' && line.trim().length > 0)
+    : [];
+  if (!saved || !('joinIds' in saved)) return { violations };
+  const joinIds = Array.isArray(saved.joinIds)
+    ? saved.joinIds.filter((id): id is string => typeof id === 'string')
+    : [];
+  return { violations, joinIds };
 }
 
 function schemaRejectionFeedback(entityId: string, violations: string[]): string {

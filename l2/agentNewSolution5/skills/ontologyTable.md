@@ -10,12 +10,22 @@ of the module (`moduleDatabase`) and for a master-data record of the platform (`
 ## 1. Shape: primary fields + `details`
 
 ```
+<!-- only: plan -->
 record.fields: [
   { id: 'id',      type: 'uuid',    required, derived, indexed }   // identity; never in details -- written for you
   { id: 'version', type: 'integer', required, derived }            // bumped by the engine on every write -- written for you
   { id: <column>,  …,                         indexed: true }     // ONLY what needs an index: filter, sort, uniqueness, search
   { id: 'details', type: 'object', required, fields: [ … ] }     // everything else, as a tree (JSONB)
 ]
+<!-- /only -->
+<!-- only: entity -->
+fields: [
+  { id: 'id',      type: 'uuid',    required, derived, indexed }   // identity; never in details -- written for you
+  { id: 'version', type: 'integer', required, derived }            // bumped by the engine on every write -- written for you
+  { id: <column>,  …,                         indexed: true }     // ONLY what needs an index: filter, sort, uniqueness, search
+  { id: 'details.<field>', … }                                    // everything else, one item per field, the path in the id (JSONB)
+]
+<!-- /only -->
 ```
 
 **Rule:** a field is a column only when it needs an index; `indexed: true` says so and a column without it is refused.
@@ -30,8 +40,18 @@ Each field has `title`, `description`, `required`, and one of:
 |---|---|---|
 | scalar `type` | `string · text · integer · number · money · boolean · date · timestamp · uuid` with intrinsic constraints (`maxLength`, `pattern`, `min`, `max`, `precision`) | `postalCode: { type: string, pattern: '^\\d{5}-?\\d{3}$' }` |
 | `type: enum` + `values[{ value, title }]` | closed domain; `value` is a stable English code, `title` in the user language | `titular: { values: [{ self, 'O próprio' }, { dependent, 'Dependente' }] }` |
+<!-- only: plan -->
 | `type: object` + `fields` | nested object, inline; nest as deep as the business needs | `convenio: { type: object, fields: { operadora, numeroCarteira, validade } }` |
+<!-- /only -->
+<!-- only: entity -->
+| `type: object`, its fields as items of their own | nested object, inline; nest as deep as the business needs | `details.convenio: { type: object }`, `details.convenio.operadora`, `details.convenio.validade` |
+<!-- /only -->
+<!-- only: plan -->
 | `type: object` + `of: <ValueType>` | reuse a platform value type (`Address`, `GeoPoint`, `PrivacyConsent`); list its sub-fields you use | `addresses: { type: object, of: Address, collection: true, fields: {…} }` |
+<!-- /only -->
+<!-- only: entity -->
+| `type: object` + `of: <ValueType>` | reuse a platform value type (`Address`, `GeoPoint`, `PrivacyConsent`); list its sub-fields you use | `details.addresses: { type: object, of: Address, collection: true }` and one item per sub-field you use |
+<!-- /only -->
 | `type: record` + `to: [<Entity|Subtype>]` | reference to another record (its uuid / mdmId); the link itself is a relationship | `operadora: { type: record, to: [Company] }` |
 | `collection: true` on any of the above | an array of that type — an **embedded table** when the type is `object` | items of an order, addresses of a person |
 
@@ -54,6 +74,7 @@ declares a **role** over the platform subtype (`kind: role`, `subtype: Person`, 
 the platform stores and returns it:
 
 ```
+<!-- only: plan -->
 record.fields: [
   { id: 'id' }, { id: 'version' },                 // written for you
   { id: 'details', type: 'object', fields: [
@@ -64,6 +85,18 @@ record.fields: [
     { id: '<moduleId>', type: 'object', fields: [ … ] },  // THE MODULE NAMESPACE — one key, only this module writes it
   ] },
 ]
+<!-- /only -->
+<!-- only: entity -->
+fields: [
+  { id: 'id' }, { id: 'version' },                 // written for you
+  { id: 'details.identification.<field>', … },     // identification — index columns of the platform (kept, tightened): name, docType, docId, countryCode, status, tags
+  { id: 'details.base.<field>', … },               // base — platform document: aliases, addresses (of Address), contacts (derived list of ContactChannel refs), relationshipRefs (derived)
+  { id: 'details.<subtype>.<field>', … },          // <subtype> — platform document: birthDate, gender, privacyConsent (of PrivacyConsent) …
+  { id: 'details.general', type: 'object' },       // promoted by the organization; you read it, you do not declare it
+  { id: 'details.<moduleId>', type: 'object' },    // THE MODULE NAMESPACE — one key, only this module writes it
+  { id: 'details.<moduleId>.<field>', … },
+]
+<!-- /only -->
 ```
 
 - **Copy and customize.** Start from the `## Starting point` the prompt hands you — the platform record of the subtype, read from

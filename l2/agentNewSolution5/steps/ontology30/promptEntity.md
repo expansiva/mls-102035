@@ -10,8 +10,7 @@ entities or links. The two skills above carry the form of a record; follow them.
 Call the tool `submitNs5Entity` once, for the requested entity. Do not write Markdown around the tool
 arguments. Ids and closed-domain codes are best in English (lowerCamel; UpperCamel for entities), or the platform's own codes, whatever the user language; human-facing text is in the user language.
 
-`record.fields` and every nested `fields` is a **list**, each item carrying its own `id`. It becomes a
-tree: a field of `type: object` holds its children in `fields`.
+`fields` is a **flat list**, one item per field at any depth. Each `id` is the dotted path from the record: a column is `<column>`, a field of the document is `details.<field>`, a field inside a group is `details.<group>.<field>`. A group is an item of its own, of `type: object`, and its fields are other items of the same list. Never nest `fields`.
 
 ## When the entity is a `role`
 
@@ -78,8 +77,8 @@ A value recalculated over MANY rows by time window and group is not this: that i
 
 The record lives in a connection, outside this module. This pass only says what the module sees of it. `connectionId` is a connection of the platform catalog or a system a sibling module declares, or the name (lowerCamel, new) of a system this module declares in integration.
 
-- `record.fields` is that view. There are no table columns, no index, no `uniqueKeys`.
-- `record.fields` always has the reference the outside system gives to the record — the value a field of this module keeps to point at it — even when no screen shows it. That reference is `type: "string"`, kept exactly as the outside system gives it.
+- `fields` is that view. There are no table columns, no index, no `uniqueKeys`.
+- `fields` always has the reference the outside system gives to the record — the value a field of this module keeps to point at it — even when no screen shows it. That reference is `type: "string"`, kept exactly as the outside system gives it.
 - The fields of an outside record are named as the outside system delivers them, from the list of what its operations return; a field it does not deliver is not a field of the record.
 - There is no lifecycle and no transition. `capabilities` is `{}`. `source` is derived from `connectionId`.
 
