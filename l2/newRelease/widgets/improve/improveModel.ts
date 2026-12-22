@@ -77,6 +77,8 @@ export interface ImproveRowView {
   title: string;
   priority: ImprovePriority;
   value: string;
+  motivation: string;
+  proposedChange: string;
   origin: string;
   evidence: string[];
   history: ImproveHistoryInput[];
@@ -194,7 +196,7 @@ export function presentImprove(
     const classification = classificationFor(suggestion, reports);
     const rowHistory = history.filter(entry => entry.suggestionId === suggestion.id);
     const implemented = suggestion.status === 'implemented';
-    const selectable = !implemented && classification === 'moduleGap' && priority !== 'wont';
+    const selectable = !implemented && priority !== 'wont' && (suggestion.reportIds?.length === 0 || classification === 'moduleGap');
     const snapshot = frozen?.get(suggestion.id);
     const dismissed = frozen
       ? snapshot?.verdict === 'rejected'
@@ -211,6 +213,8 @@ export function presentImprove(
       title: suggestion.title || '',
       priority,
       value: formatImproveValue(suggestion.value) || suggestion.motivation || suggestion.proposedChange || '',
+      motivation: suggestion.motivation || '',
+      proposedChange: suggestion.proposedChange || '',
       origin: originFor(suggestion, reports),
       evidence: evidenceFor(suggestion, reports),
       history: rowHistory,

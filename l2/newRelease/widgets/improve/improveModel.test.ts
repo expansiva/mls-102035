@@ -229,3 +229,20 @@ test('a suggestion without basis projects no basis, even when the text names one
   });
   assert.equal(view.rows.find(row => row.id === 'sug-plain')?.basis, undefined);
 });
+
+test('reportless suggestions remain decidable and keep their separate text', () => {
+  const view = presentImprove({ suggestions: [
+    { id: 'new', reportIds: [], priority: 'should', motivation: 'Why', proposedChange: 'What', value: 'Gain' },
+    { id: 'chosen', reportIds: [], status: 'selected', motivation: 'Existing reason' },
+    { id: 'missing', reportIds: ['missing'], priority: 'must' },
+    { id: 'done', reportIds: [], status: 'implemented' },
+    { id: 'wont', reportIds: [], priority: 'wont' },
+  ] }, { version: 'tobe' });
+  assert.equal(view.rows[0].selectable, true);
+  assert.equal(view.rows[0].value, 'Gain');
+  assert.equal(view.rows[0].motivation, 'Why');
+  assert.equal(view.rows[0].proposedChange, 'What');
+  assert.deepEqual(view.selectedIds, ['chosen']);
+  assert.deepEqual(toggleImproveSelection(view, 'new'), ['new', 'chosen']);
+  assert.deepEqual(view.rows.slice(2).map(row => row.selectable), [false, false, false]);
+});
