@@ -6,7 +6,7 @@
   "canonicalReferences": [
     "mls-base/skills/00_index.md",
     "mls-base/skills/agentsBestPractices.md",
-    "mls-base/skills/agentPlannerL4.md",
+    "mls-base/mls-102035/l2/agentPlannerL4/skill/README.md",
     "mls-base/mls-102035/l2/solution/pool.ts"
   ],
   "principles": [
