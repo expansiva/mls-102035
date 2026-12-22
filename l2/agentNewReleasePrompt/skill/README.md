@@ -10,6 +10,14 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 
 **Forma do Improve (l4_p4_374):** `{"moduleName": "...", "improve": ["<id da sugestão>", ...]}`, sem `request` (junto dele é recusado; 1 a 50 ids). O agente monta o texto com o mesmo `buildImproveRequest` da tela, seleciona no store os ids que faltam (origem `human`, ator = quem mandou) e **recusa** se o store já seleciona outro id (`improve.selection_differs`). Antes de qualquer passo grava os recibos que a tela grava (revisão do pedido, vínculo de origem `human`, reserva da tentativa) e, no `entry10`, a tarefa do pedido. O selo da revisão pós-prompt vem no começo de `@@agentReviewSolution <módulo>`. Sem `improve`, nada disso acontece e o pedido em texto livre segue como sempre.
 
+**Todas as `must`, uma vez (l4_p4_408):** `{"moduleName": "...", "improve": "must"}`. Qualquer outro texto em `improve` é recusado. Conferido em 22/12/2026.
+
+- **Quais:** todas as elegíveis automáticas (`must`, não descartada nem implementada; se tem relatos, todos `moduleGap` + `verified`) gravadas na base vigente. Vão num pedido só; ninguém escolhe a dedo.
+- **Uma vez por módulo:** se o histórico já tem uma escolha (`selected`) de origem `automatic`, recusa (`improve.must_already_used`, com a data); repetir é por id. A tentativa conta mesmo que o resto falhe depois da escolha. O `/rebuild all` do L4 apaga o histórico, e o módulo ganha a vez de novo.
+- **Nenhuma elegível:** recusa (`improve.must_none`, dizendo quantas elegíveis há em base antiga) sem gastar a vez.
+- **Gravação:** uma entrada `selected` de origem `automatic` por id, inclusive para a que uma pessoa já tinha escolhido. Escolha aberta de sugestão fora dessa lista recusa (`improve.selection_differs`) antes de gravar.
+- Daí em diante é o caminho dos ids; o vínculo da rodada continua de origem `human`.
+
 **Escreve:**
 
 | arquivo | o que guarda | quem lê depois |

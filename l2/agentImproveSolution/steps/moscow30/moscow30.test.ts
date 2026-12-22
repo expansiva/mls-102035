@@ -189,6 +189,16 @@ void test('an empty list is a valid answer', async () => {
   assert.equal(lastStatus(empty).status, 'completed');
 });
 
+void test('prompt and schema give the same definition of must, and the prompt no longer describes a journey summary', async () => {
+  const prompt = readFileSync(join(AGENT_DIR, 'steps/moscow30/prompt.md'), 'utf8');
+  const schema = readFileSync(join(AGENT_DIR, 'schemas/suggestions.schema.json'), 'utf8');
+  const definition = 'something the person asked for in the request does not work, or comes out wrong, without the change';
+  for (const text of [prompt, schema]) {
+    assert.ok(text.includes(definition));
+    assert.doesNotMatch(text, /request` or `essential|request or essential|kind:entity:effect/u);
+  }
+});
+
 // --- the tool schema, as the providers read it -------------------------------------------------------------------------------
 
 type Json = Record<string, unknown>;

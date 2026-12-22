@@ -1,14 +1,19 @@
 {
   "flowId": "agentImproveSolution",
-  "schemaVersion": "2026-12-03-improve-flow-v4",
-  "status": "entry10-context10-research20-moscow30-write40",
+  "schemaVersion": "2026-12-22-improve-flow-v5",
+  "status": "ideas: entry10-context10-research20-moscow30-write40; notes: entry10-context10-notes25-write40",
   "visibility": "private",
-  "description": "Read a generated module, research what market systems of its kind have, suggest prioritized improvements (MoSCoW) and write the analysis and the text of a New Release request with the Must items. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
+  "description": "Read a generated module and suggest prioritized improvements (MoSCoW). Ideas mode researches what market systems of its kind have; notes mode brings together the notes the L1 and L2 layers wrote and measures them against the L4. Writes the analysis, the suggestions and the text of a New Release request with the Must items. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
   "invocation": {
-    "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"}",
+    "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"} or @@agentImproveSolution {\"moduleName\":\"...\",\"mode\":\"notes\"}",
     "project": "Required from mls.actualProject",
-    "direction": "Optional text. Missing or blank means: make the module complete",
-    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan. The only files it writes are the two of write40, in l4/<module>/pipeline/improve."
+    "mode": "Optional. Only \"notes\". Without it the analysis looks for ideas. The mode is said in the command, never guessed from a missing direction.",
+    "direction": "Optional text, ideas mode only. Missing or blank means: make the module complete. Refused together with mode.",
+    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan. Notes mode also reads l1/<module>/pipeline/improveNotes.json and l2/<module>/pipeline/improveNotes.json. The only files it writes are the ones of write40."
+  },
+  "modes": {
+    "ideas": ["entry10", "context10", "research20", "moscow30", "write40"],
+    "notes": ["entry10", "context10", "notes25", "write40"]
   },
   "contextRule": {
     "whole": [
@@ -18,15 +23,14 @@
       "rules",
       "access",
       "workflows",
-      "integration"
+      "integration",
+      "journeys (journeyId and the whole business part, with the text of steps and outcome)"
     ],
-    "summary": {
-      "journeys": "journeyId, actorRef, goal and steps, each step as kind:entity:effect; the effect segment is empty when the step has none"
-    },
-    "request": "module.sourcePrompt and module.userLanguage",
+    "request": "module.sourcePrompt and module.userLanguage; the direction in ideas mode",
+    "improve": "reports, suggestions, one line per suggestion, history and the confirmed intent, when the module has them",
     "limitChars": 600000,
     "overLimit": "entities also go as a summary: entityId, title and first-level field ids; nothing else is cut",
-    "persistence": "The task record keeps only the measure (characters, counts, characters per part). A step that needs the context (moscow30) builds it again, with the same function, from the canonical files."
+    "persistence": "The task record keeps only the measure (characters, counts, characters per part). A step that needs the context (moscow30, notes25) builds it again, with the same function, from the canonical files."
   },
   "executableSteps": [
     {
@@ -52,12 +56,13 @@
       ],
       "doneAnchor": "context10-done",
       "reads": [
-        "canonical l4/<module>/*.defs.ts"
+        "canonical l4/<module>/*.defs.ts",
+        "notes mode: the two layer notebooks"
       ],
       "writes": [
-        "the measure of the context in the step result"
+        "the measure of the context in the step result; in notes mode, the noteIds of the notebooks"
       ],
-      "goal": "Build the analysis context in code, record its size and plant research20."
+      "goal": "Build the analysis context in code, record its size and plant the next step of the mode: research20, or notes25."
     },
     {
       "id": "research20",
@@ -105,6 +110,30 @@
       "goal": "Compare the request and the market with the module, suggest at most 10 improvements with a MoSCoW priority and plant write40."
     },
     {
+      "id": "notes25",
+      "agentName": "agentImproveSolution",
+      "kind": "model",
+      "modelAlias": "reasoning_max",
+      "dependsOn": [
+        "context10-done"
+      ],
+      "doneAnchor": "notes25-done",
+      "prompt": "steps/notes25/prompt.md",
+      "tool": "submitImproveNotes",
+      "toolStrict": true,
+      "reads": [
+        "the notes of both layer notebooks whose importance is not none",
+        "the ids of the open suggestions to review",
+        "the context, built again by buildImproveContext from the canonical files"
+      ],
+      "writes": [
+        "no file",
+        "the notes25-done anchor: subjects, reviewed, fallback, dropped, ignoredIds, userLanguage, calls",
+        "plants notes25-repair-1 (once, the first answer kept in the notes25-draft anchor) or write40"
+      ],
+      "goal": "Bring the notes together by subject, measure each subject against the L4 and the request, review the open suggestions and add no subject of its own. With no note and nothing to review, it completes without a model call."
+    },
+    {
       "id": "write40",
       "agentName": "agentImproveSolution",
       "kind": "deterministic",
@@ -112,16 +141,22 @@
       "dependsOn": [
         "moscow30-done"
       ],
+      "dependsOnNotes": [
+        "notes25-done"
+      ],
       "doneAnchor": "write40-done",
       "reads": [
-        "the moscow30-done and research20-done anchors"
+        "ideas mode: the moscow30-done and research20-done anchors",
+        "notes mode: the notes25-done anchor and the two notebooks",
+        "l4/<module>/improve.defs.ts"
       ],
       "writes": [
         "l4/<module>/pipeline/improve/<runId>.json",
+        "l4/<module>/improve.defs.ts (the suggestions of the run)",
         "l4/<module>/pipeline/improve/<runId>.request.txt",
         "the write40-done anchor: runId, the two paths, the counts"
       ],
-      "goal": "Write the analysis and the text of the New Release request with the Must items. No model, no other file."
+      "goal": "Write the analysis, record its suggestions and write the text of the New Release request with the eligible Musts. No model, no other file."
     }
   ],
   "researchRule": {
@@ -129,6 +164,7 @@
     "output": "short working notes in English with no product, brand, company or site name; kept in the research20-done anchor",
     "web": "The prompt carries <!-- x-web-search: true -->. collab-messages writes the trace line \"x-web-search: requested\"; collab-llm turns the search on only when the model of the alias has supports_web_search, and tells nobody when it does not. The platform has no signal that a search was used, so the anchor keeps requested (from the trace) and usedReportedByModel (what the model said about its own answer, null when it said nothing). The model trace lines (provider, model, alias, fallback) are kept in the anchor too, because the step is completed with the input_output cleaner."
   },
+  "mustRule": "One definition in both modes: something the person asked for in the request does not work, or comes out wrong, without the change. In moscow30 a must has basis request, and essential is at most a should. It is in the prompts and in the schema descriptions; no check in code.",
   "suggestionsRule": {
     "tool": "submitImproveSuggestions",
     "schema": "schemas/suggestions.schema.json",
@@ -156,17 +192,25 @@
     "key": "Required. lowerCamel, non-empty, unique in the round. The reader checks the shape and the repetition. The schema pattern checks the shape again. The same theme keeps the same key; a dismissed or implemented theme is not proposed again; an open theme may change priority. The context shows one line per stored suggestion: key, title, priority, status.",
     "limit": "maxItems 10 on the `suggestions` list of the schema, and \"at most 10 suggestions\" in the prompt. No check in code on the count: the proxy (ajv) refuses an answer outside the schema.",
     "requestQuote": "required in the schema as a string, empty when basis is not request. It is only a field: nothing compares it with the request and nothing clears it.",
-    "mustRule": "A must is only an item that comes from the request or that is essential: one sentence of the prompt, no check in code.",
     "language": "title, value and change in module.userLanguage",
     "noChecks": "The result is the judge (decision of 03/12): no check on the limit, the quote or the must, and no repair. The reader only types the arguments.",
     "notAList": "An answer that is not a list of typed suggestions fails the step with a plain message. There is no repair step."
   },
+  "notesRule": {
+    "notebooks": "Each layer writes its own l<layer>/<module>/pipeline/improveNotes.json (solution/improve/notes.ts, replaceImproveNotes); only notes mode reads them. A notebook that exists and cannot be read fails the run, with its path. Notes with importance none are not sent.",
+    "modelCall": "Only when there is a note to bring or an open suggestion to review.",
+    "review": "Open suggestions to review: status proposed, priority not wont and no history entry. The others are seen in the context and not decided.",
+    "tool": "submitImproveNotes",
+    "schema": "schemas/notes.schema.json",
+    "guarantees": "Every note goes out in some subject; the l4Quote of alreadyInL4 is a passage of the L4 sent (not of the request, the direction or the improve part); a suggestion has key, title, change and priority; unknown ids are ignored and counted; a subject with no known note is dropped, counted and kept in the receipt.",
+    "repair": "One turn when a note is left out, a quote is not in the L4 or a suggestion is incomplete. What still fails becomes a could suggestion with the text of the note, never a must."
+  },
   "writeRule": {
     "hook": "Everything happens in the before hook of write40: the step has no model, so it has no after hook.",
-    "folder": "l4/<module>/pipeline/improve, the canonical folder, whatever root setModuleRoot points at. Written with writeJson and writeSourceText of solution/fs.js, the stor path the loader reads. Nothing else in the module is touched, tobe/plan included.",
+    "folder": "l4/<module>/pipeline/improve, the canonical folder, whatever root setModuleRoot points at. Written with writeJson and writeSourceText of solution/fs.js, the stor path the loader reads. Besides the two run files only l4/<module>/improve.defs.ts is written, through writeImproveContribution and, for the reviews of notes mode, writeImproveReviews; tobe/plan is not touched.",
     "runId": {
       "source": "The task id (context.task.PK, `task/#<id>`) with only letters and digits, prefixed by `r`; the message orderAt, with the same cleaning, when there is no task. No task id and no orderAt fails the step: nothing is random.",
-      "properties": "One send is one task, so the id is unique per run. The same task always gives the same id, so a re-run of write40 overwrites its own two files. The runId is a shortName: it never has a dot."
+      "properties": "One send is one task, so the id is unique per run. The same task always gives the same id, so a re-run of write40 writes over its own two files. The runId is a shortName: it never has a dot."
     },
     "json": {
       "file": "<runId>.json (shortName <runId>, extension .json)",
@@ -178,15 +222,20 @@
         "userLanguage",
         "modelCalls{research20[],moscow30[]} (the trace lines of the done anchors: provider, model, alias, fallback)",
         "web{requested,usedReportedByModel}",
-        "suggestions (the whole list, as accepted, in the order of the model)"
+        "suggestions (the whole list, as accepted, in the order of the model)",
+        "notes (notes mode only: the numbered notes, the subjects with quotes and reason, the reviews with the text the suggestion had before, fallback, dropped, ignoredIds, calls; it is where the origin of each suggestion is kept). The research and suggestion fields above are then empty."
       ]
+    },
+    "suggestions": {
+      "ideas": "One idea per item of the list, keyed by its key.",
+      "notes": "One idea per suggested subject, keyed by its key, on the current base, basis request when it has a requestQuote. A review that does not stand sets wont with its reason; one that stands is written only when priority or base changed. A review changes the suggestion only, never its report. A suggestion with any history entry is left alone; a suggested subject that falls on one is not written, and the write40 trace line says how many and their keys. The writes come from the receipt, so a replay changes nothing."
     },
     "request": {
       "file": "<runId>.request.txt (shortName <runId>, extension .request.txt: a compound extension, like .defs.ts, so the shortName keeps no dot)",
-      "lines": "One line per Must, in list order: `- <change>` and, when requestQuote is not empty, ` [request: \"<requestQuote>\"]`. Line breaks inside a field become one space; nothing else is changed. Should, Could and Wont are not in the text. The file ends with a line break.",
-      "noMust": "No Must gives an empty file. The text is sent as the `request` of the New Release; a sentence saying there is no Must would be sent as a change.",
-      "language": "The fields come from the model in the userLanguage of the module. The only fixed text is the `- ` bullet and the `[request: ...]` label."
+      "lines": "After the run is in improve.defs.ts, one line `- <proposedChange>` per automatic-eligible Must of the current base (improveAutomaticEligibleIds: must, not dismissed or implemented, and every report, when it has any, moduleGap and verified). A Must of the analysis, which has no report, is eligible. Line breaks become one space. The file ends with a line break.",
+      "noMust": "No eligible line gives an empty file. The text is sent as the `request` of the New Release; a sentence saying there is no Must would be sent as a change.",
+      "language": "The proposed change comes in the userLanguage of the module. The only fixed text is the `- ` bullet."
     },
-    "newRelease": "Not called by this agent. The text is sent with a separate `send` (@@agentNewReleasePrompt), which makes its own task."
+    "newRelease": "Not called by this agent. The Musts go with a separate `send` (@@agentNewReleasePrompt, with this text or with \"improve\":\"must\"), which makes its own task."
   }
 }

@@ -139,15 +139,15 @@ void test('writes the two files from an accepted list, and nothing else', async 
   assert.deepEqual(record.modelCalls, { research20: RESEARCH_CALLS, moscow30: SUGGEST_CALLS });
   assert.deepEqual(record.web, { requested: true, usedReportedByModel: false });
   assert.equal('repairAttempts' in record, false);
+  assert.equal('notes' in record, false);
   assert.deepEqual(record.suggestions, list, 'the whole list, equal to the input');
   assert.equal(record.suggestions.length, 4);
 
-  // Model Musts without a verified moduleGap in the artifact do not enter the request.
+  // Model Musts have no report and are eligible: one line each, and nothing else.
   const must = list.filter(item => item.priority === 'must');
   assert.equal(must.length, 2);
   const text = storedText(files, requestInfo(runId));
-  assert.equal(text, '');
-  assert.equal(text.includes('Must'), false);
+  assert.equal(text, must.map(item => `- ${item.change}\n`).join(''));
   for (const other of list.filter(item => item.priority !== 'must')) {
     assert.equal(text.includes(other.change), false, other.title);
     assert.equal(text.includes(other.title), false, other.title);
@@ -160,14 +160,14 @@ void test('writes the two files from an accepted list, and nothing else', async 
   assert.equal(status.stepId, 9);
   assert.equal(status.hookSequential, 6);
   assert.equal(status.cleaner, 'input_output');
-  assert.match(String(status.traceMsg), new RegExp(`4 suggestions, 0 must; receipts l4/${FOLDER}/${runId}\\.json and l4/${FOLDER}/${runId}\\.request\\.txt`, 'u'));
+  assert.match(String(status.traceMsg), new RegExp(`4 suggestions, 2 must; receipts l4/${FOLDER}/${runId}\\.json and l4/${FOLDER}/${runId}\\.request\\.txt`, 'u'));
   const steps = planted(intents);
   assert.equal(steps.length, 1);
   assert.equal((steps[0] as mls.msg.AIResultStep).planning?.planId, 'write40-done');
   assert.deepEqual(JSON.parse((steps[0] as mls.msg.AIResultStep).result), {
     moduleName: MODULE, runId,
     files: { json: `l4/${FOLDER}/${runId}.json`, request: `l4/${FOLDER}/${runId}.request.txt` },
-    suggestions: 4, musts: 0,
+    suggestions: 4, musts: 2,
   });
 });
 
@@ -351,8 +351,9 @@ test('retry after a store failure preserves the run and classified planner histo
   const again = await beforePromptStep(META,context,parent(),write40Step(),8);
   assert.equal(lastStatus(again).status,'completed');
   assert.deepEqual(await readImproveStore(PROJECT,MODULE),merged);
-  assert.equal(storedText(files, requestInfo(runId)), '- Add X\n');
-  assert.equal(JSON.parse((planted(retry)[0] as mls.msg.AIResultStep).result).musts, 1);
+  const ownMusts = acceptedList().filter(item => item.priority === 'must').map(item => `- ${item.change}\n`).join('');
+  assert.equal(storedText(files, requestInfo(runId)), `- Add X\n${ownMusts}`);
+  assert.equal(JSON.parse((planted(retry)[0] as mls.msg.AIResultStep).result).musts, 3);
 });
 
 test('an existing v1 receipt and its historical request remain unchanged on replay', async () => {
@@ -427,14 +428,14 @@ void test('a round of four items becomes four suggestions with priority and basi
   assert.equal(second.reports.length, 0);
 });
 
-void test('a model must without a measured report still writes an empty request', async () => {
+void test('a model must, which has no report, reaches the request', async () => {
   const files = installImproveHost();
   const list = acceptedList().filter(item => item.priority === 'must');
   assert.ok(list.length > 0);
   const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(list)]), parent(), write40Step(), 6);
   const runId = deriveImproveRunId(TASK_PK, '');
-  assert.equal(storedText(files, requestInfo(runId)), '');
-  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, 0);
+  assert.equal(storedText(files, requestInfo(runId)), list.map(item => `- ${item.change}\n`).join(''));
+  assert.equal(JSON.parse((planted(intents)[0] as mls.msg.AIResultStep).result).musts, list.length);
 });
 
 void test('dismissed, implemented, other revision and unmeasured reports stay out of the request', async () => {

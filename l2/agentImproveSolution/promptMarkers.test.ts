@@ -24,21 +24,23 @@ const read = (rel: string): string => readFileSync(path.join(STEPS_ROOT, rel), '
 
 void test('every step prompt declares the reasoning_max model alias', () => {
   const files = promptFiles(STEPS_ROOT);
-  assert.deepEqual(files.map(file => path.relative(STEPS_ROOT, file)).sort(), ['moscow30/prompt.md', 'research20/prompt.md']);
+  assert.deepEqual(files.map(file => path.relative(STEPS_ROOT, file)).sort(), ['moscow30/prompt.md', 'notes25/prompt.md', 'research20/prompt.md']);
   for (const file of files) assert.match(readFileSync(file, 'utf8'), /<!--\s*modelType:\s*reasoning_max\s*-->/u, path.relative(HERE, file));
 });
 
-void test('research20 asks for web search and has no tool; moscow30 has a strict tool and no web search', () => {
+void test('research20 asks for web search and has no tool; moscow30 and notes25 have a strict tool and no web search', () => {
   const research = read('research20/prompt.md');
   assert.match(research, /<!--\s*x-web-search:\s*true\s*-->/u);
   assert.doesNotMatch(research, /x-tool-strict/u);
-  const moscow = read('moscow30/prompt.md');
-  assert.match(moscow, /<!--\s*x-tool-strict:\s*true\s*-->/u);
-  assert.doesNotMatch(moscow, /x-web-search/u);
+  for (const rel of ['moscow30/prompt.md', 'notes25/prompt.md']) {
+    const text = read(rel);
+    assert.match(text, /<!--\s*x-tool-strict:\s*true\s*-->/u, rel);
+    assert.doesNotMatch(text, /x-web-search/u, rel);
+  }
 });
 
 void test('the prompts are plain English with no accents, no module name and no product or company name', () => {
-  for (const rel of ['research20/prompt.md', 'moscow30/prompt.md']) {
+  for (const rel of ['research20/prompt.md', 'moscow30/prompt.md', 'notes25/prompt.md']) {
     const text = read(rel);
     // Every character is ASCII, apart from none: no accents, no typographic marks.
     assert.equal([...text].every(char => char.charCodeAt(0) < 128), true, `${rel} has a non-ASCII character`);

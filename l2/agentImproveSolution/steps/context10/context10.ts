@@ -7,6 +7,8 @@ import {
   buildImproveContext,
   improveSectionChars,
 } from '/_102035_/l2/agentImproveSolution/helpers/context.js';
+import { loadImproveNotes } from '/_102035_/l2/agentImproveSolution/helpers/notebooks.js';
+import { createNotes25Step } from '/_102035_/l2/agentImproveSolution/steps/notes25/notes25.js';
 import { createResearch20Step } from '/_102035_/l2/agentImproveSolution/steps/research20/research20.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { fingerprintImproveAnalysis, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
@@ -27,6 +29,8 @@ export interface ImproveContextResult {
   sectionChars: Record<string, number>;
   /** Absent when the loaded artifacts predate the improve store. The digest is not the prompt. */
   analysisInputs?: ImproveAnalysisInputs;
+  /** `notes` mode only: the notes of the layer notebooks the run is about. */
+  noteIds?: string[];
 }
 
 export async function beforeImproveContextStep(
@@ -53,6 +57,9 @@ export async function beforeImproveContextStep(
         artifacts.confirmedIntent,
       )
       : undefined;
+    const noteIds = invocation.mode === 'notes'
+      ? (await loadImproveNotes(project, invocation.moduleName, artifacts.baseRevision ?? '')).map(note => note.noteId)
+      : undefined;
     const result: ImproveContextResult = {
       moduleName: invocation.moduleName,
       direction: invocation.direction,
@@ -63,7 +70,9 @@ export async function beforeImproveContextStep(
       counts: { entities: artifacts.entities.length, journeys: artifacts.journeys.length },
       sectionChars: improveSectionChars(built.context),
       ...(analysisInputs ? { analysisInputs } : {}),
+      ...(noteIds ? { noteIds } : {}),
     };
+    const nextStep = invocation.mode === 'notes' ? createNotes25Step : createResearch20Step;
     return [
       {
         type: 'add-step', ...base, step: {
@@ -73,7 +82,7 @@ export async function beforeImproveContextStep(
           planning: { planId: 'context10-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
         } as mls.msg.AIResultStep,
       },
-      { type: 'add-step', ...base, step: createResearch20Step(serializeImproveInvocation(invocation)) },
+      { type: 'add-step', ...base, step: nextStep(serializeImproveInvocation(invocation)) },
       {
         type: 'update-status', ...base, stepId: step.stepId, hookSequential, status: 'completed',
         cleaner: 'input_output',

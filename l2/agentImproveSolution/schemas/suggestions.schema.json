@@ -23,7 +23,7 @@
           "priority": {
             "type": "string",
             "enum": ["must", "should", "could", "wont"],
-            "description": "MoSCoW priority. must only with basis request or essential."
+            "description": "MoSCoW priority. must: something the person asked for in the request does not work, or comes out wrong, without the change; only with basis request. An essential item is at most should."
           },
           "title": {
             "type": "string",

@@ -13,7 +13,7 @@ export const IMPROVE_DIRECTION_MAX = 2_000;
 
 export interface ImproveInvocation extends ImproveAnalysisCommandInput {
   project: number;
-  /** The free-text direction; `IMPROVE_DEFAULT_DIRECTION` when the invocation gives none. */
+  /** The free-text direction; `IMPROVE_DEFAULT_DIRECTION` when the invocation gives none; empty in `notes` mode. */
   direction: string;
 }
 
@@ -38,12 +38,15 @@ export function parseImproveInvocation(value: string | unknown, project: number)
     }
   }
   if (!record(raw)) throw new Error('Invocation must be one JSON object.');
-  const allowed = new Set(['moduleName', 'direction', 'analysisReservationId']);
+  const allowed = new Set(['moduleName', 'mode', 'direction', 'analysisReservationId']);
   const unexpected = Object.keys(raw).find(key => !allowed.has(key));
   if (unexpected) throw new Error(`Unexpected field: ${unexpected}.`);
   const moduleName = raw.moduleName;
   if (typeof moduleName !== 'string' || !MODULE.test(moduleName)) throw new Error('moduleName must be lowerCamel.');
+  const mode = raw.mode;
+  if (mode !== undefined && mode !== 'notes') throw new Error('mode accepts only "notes".');
   const given = raw.direction;
+  if (mode !== undefined && given !== undefined) throw new Error('direction is not accepted with mode "notes".');
   if (given !== undefined && typeof given !== 'string') throw new Error('direction must be text.');
   const direction = (given ?? '').trim();
   if (direction.length > IMPROVE_DIRECTION_MAX) {
@@ -59,7 +62,8 @@ export function parseImproveInvocation(value: string | unknown, project: number)
   return {
     project,
     moduleName,
-    direction: direction || IMPROVE_DEFAULT_DIRECTION,
+    direction: mode !== undefined ? '' : direction || IMPROVE_DEFAULT_DIRECTION,
+    ...(mode !== undefined ? { mode } : {}),
     ...(analysisReservationId !== undefined ? { analysisReservationId } : {}),
   };
 }

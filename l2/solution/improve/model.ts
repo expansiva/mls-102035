@@ -605,6 +605,29 @@ export function applyImproveDecision(artifact: ImproveArtifact, entry: ImproveHi
   return { artifact: project(next), applied: true };
 }
 
+/** What the review of an open suggestion may change. */
+export interface ImproveReview {
+  id: string;
+  priority: ImprovePriority;
+  /** The reason, when the review closes it. Absent keeps the current text. */
+  motivation?: string;
+  baseRevision: string;
+}
+
+/**
+ * Change the reviewed suggestion and nothing else: its report is what the layer saw and stays as written.
+ * A suggestion with any history entry was decided by someone, and it and an unknown id give the same artifact back.
+ */
+export function applyImproveReview(artifact: ImproveArtifact, review: ImproveReview): ImproveArtifact {
+  if (artifact.history.some(entry => entry.suggestionId === review.id)) return artifact;
+  if (!artifact.suggestions.some(item => item.id === review.id)) return artifact;
+  const { id, priority, motivation, baseRevision } = review;
+  const suggestions = artifact.suggestions.map(item => item.id === id
+    ? { ...item, priority, baseRevision, ...(motivation !== undefined ? { motivation } : {}) }
+    : item);
+  return { ...artifact, suggestions };
+}
+
 /** Ids currently selected. Deselection, dismissal and implementation remove only that id; calculated does not. */
 export function improveSelectedIds(artifact: ImproveArtifact): string[] {
   const selected = new Set<string>();
@@ -643,15 +666,15 @@ export function readImproveRevisionDecisions(artifact: ImproveArtifact, revision
 }
 
 /**
- * The single automatic round: must-priority suggestions whose reports are a verified definition gap.
- * Defects, ideas and anything not measured stay out. This does not implement them.
+ * The single automatic round: open must-priority suggestions, the analysis ones (no report) included.
+ * One with reports needs every report to be a verified definition gap: defects and anything not
+ * measured stay out. This does not implement them.
  */
 export function improveAutomaticEligibleIds(artifact: ImproveArtifact): string[] {
   const reports = new Map(artifact.reports.map(report => [report.id, report]));
   return artifact.suggestions.filter(suggestion => {
     if (suggestion.priority !== 'must') return false;
     if (suggestion.status === 'dismissed' || suggestion.status === 'implemented') return false;
-    if (suggestion.reportIds.length === 0) return false;
     return suggestion.reportIds.every(id => {
       const report = reports.get(id);
       return report?.classification === 'moduleGap' && report.verificationStatus === 'verified';

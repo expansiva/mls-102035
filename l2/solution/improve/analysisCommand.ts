@@ -10,16 +10,21 @@ export function isImproveAnalysisReservationId(value: unknown): value is string 
   return typeof value === 'string' && RESERVATION_ID.test(value);
 }
 
+/** `notes` brings the layer notebooks together. Without a mode the analysis looks for ideas. */
+export type ImproveAnalysisMode = 'notes';
+
 export interface ImproveAnalysisCommandInput {
   moduleName: string;
+  /** Empty in `notes` mode, which has no direction. */
   direction: string;
+  mode?: ImproveAnalysisMode;
   analysisReservationId?: string;
 }
 
 export function serializeImproveAnalysisCommand(input: ImproveAnalysisCommandInput): string {
   return JSON.stringify({
     moduleName: input.moduleName,
-    direction: input.direction,
+    ...(input.mode !== undefined ? { mode: input.mode } : { direction: input.direction }),
     ...(input.analysisReservationId !== undefined
       ? { analysisReservationId: input.analysisReservationId }
       : {}),

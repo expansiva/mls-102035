@@ -1,0 +1,86 @@
+{
+  "$id": "https://collab.codes/schemas/agentImproveSolution/notes/2026-12-22-improve-notes-answer-v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["subjects", "reviewed"],
+  "properties": {
+    "subjects": {
+      "type": "array",
+      "description": "The notes brought together by subject. Every note id goes into exactly one subject.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteIds", "l4Quote", "requestQuote", "reason", "outcome", "key", "title", "motivation", "change", "priority"],
+        "properties": {
+          "noteIds": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "The note ids of this subject, at least one, as received."
+          },
+          "l4Quote": {
+            "type": "string",
+            "description": "The passage of the L4 that already says it, copied word for word. Empty string when the outcome is not alreadyInL4."
+          },
+          "requestQuote": {
+            "type": "string",
+            "description": "For a must, the passage of sourcePrompt that asks for it, copied word for word. Empty string otherwise."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this outcome, in the userLanguage of the module."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["alreadyInL4", "notL4", "suggestion"],
+            "description": "alreadyInL4: the L4 already says it. notL4: it is the work of the platform or of the layers, not something the L4 states. suggestion: otherwise."
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^([a-z][a-zA-Z0-9]*)?$",
+            "description": "Theme id in lowerCamel, short and stable. The same key as the current suggestion of the same subject. Empty string when the outcome is not suggestion."
+          },
+          "title": {
+            "type": "string",
+            "description": "Short title, in the userLanguage of the module. Empty string when the outcome is not suggestion."
+          },
+          "motivation": {
+            "type": "string",
+            "description": "What the person gains or stops losing, in the userLanguage of the module. Empty string when the outcome is not suggestion."
+          },
+          "change": {
+            "type": "string",
+            "description": "What the L4 should state, in one or two concrete sentences, with the ids of the context. Empty string when the outcome is not suggestion."
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["must", "should", "could", "wont", "none"],
+            "description": "must: something the person asked for in sourcePrompt does not work, or comes out wrong, without the change. should: important, and what was asked for works without it. could: nice to have. wont: considered and left out for now. none: the outcome is not suggestion."
+          }
+        }
+      }
+    },
+    "reviewed": {
+      "type": "array",
+      "description": "One item for each open suggestion to review.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "reason", "stands", "priority"],
+        "properties": {
+          "id": { "type": "string", "description": "The suggestion id, as received." },
+          "reason": { "type": "string", "description": "Why it stands or not, in the userLanguage of the module." },
+          "stands": {
+            "type": "boolean",
+            "description": "false when the L4 already says it, when it is not about the module, or when one of the subjects replaces it. Little value is not a reason to close it."
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["must", "should", "could", "wont"],
+            "description": "must: something the person asked for in sourcePrompt does not work, or comes out wrong, without the change. should: important, and what was asked for works without it. could: nice to have. wont: considered and left out for now."
+          }
+        }
+      }
+    }
+  }
+}

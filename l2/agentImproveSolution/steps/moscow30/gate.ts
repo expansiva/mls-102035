@@ -3,7 +3,7 @@
 import { isRecord } from '/_102035_/l2/agentImproveSolution/helpers/intents.js';
 
 // No gate lives here any more: the limit of 10 is `maxItems` of the schema, the quote is only a field and
-// "a must is only what comes from the request or is essential" is in the prompt. The result is the judge.
+// "a must is only what comes from the request" is in the prompt. The result is the judge.
 // This file is the reader of the tool arguments: it types them, it does not judge their content.
 
 export const IMPROVE_PRIORITIES = ['must', 'should', 'could', 'wont'] as const;

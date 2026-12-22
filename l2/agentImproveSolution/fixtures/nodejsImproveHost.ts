@@ -67,7 +67,8 @@ export function installImproveHost(): Record<string, Stored> {
   const files: Record<string, Stored> = {};
   storWrites.length = 0;
   seedL4(files, FIXTURE);
-  for (const rel of ['steps/research20/prompt.md', 'steps/moscow30/prompt.md', 'schemas/suggestions.schema.json']) {
+  for (const rel of ['steps/research20/prompt.md', 'steps/moscow30/prompt.md', 'schemas/suggestions.schema.json',
+    'steps/notes25/prompt.md', 'schemas/notes.schema.json']) {
     seedAgentFile(files, rel);
   }
   const stor = {

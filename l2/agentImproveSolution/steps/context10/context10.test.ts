@@ -25,7 +25,6 @@ const PROJECT = 102047;
 const MODULE = 'compras';
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '../../fixtures/compras');
 const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
-const STEP_FORMAT = /^(locate|inspect|act|decide|handoff):[A-Z][A-Za-z0-9]*:(create|update|transition)?$/u;
 
 type Stored = {
   project: number; level: number; folder: string; shortName: string; extension: string;
@@ -71,7 +70,7 @@ function disk<T>(rel: string): T {
 
 interface DiskJourney {
   journeyId: string;
-  business: { actorRef: string; goal: string; steps: Array<{ stepId: string; kind: string; entity: string; effect?: string; description: string }> };
+  business: { steps: Array<{ description: string }>; outcome: { statement: string } };
 }
 
 function diskJourneys(): DiskJourney[] {
@@ -101,7 +100,7 @@ function parent(): mls.msg.AIAgentStep {
   };
 }
 
-void test('the fixture module builds a context with a size, summarized journeys and the rest whole', async () => {
+void test('the fixture module builds a context with a size, the journeys with their text and the rest whole', async () => {
   installHost();
   const artifacts = await loadImproveArtifacts(MODULE);
   const built = buildImproveContext(artifacts, { direction: IMPROVE_DEFAULT_DIRECTION });
@@ -136,23 +135,16 @@ void test('the fixture module builds a context with a size, summarized journeys 
     assert.deepEqual(byId.get(entity.entityId), entity, entity.entityId);
   }
 
-  // Every journey is in the summary with its actor, goal and steps as kind:entity:effect.
+  // Every journey goes with its id and the whole business part, so the text of steps and outcome is there.
   const journeys = diskJourneys();
   assert.ok(journeys.length > 0);
   assert.equal(ctx.journeys.length, journeys.length);
+  assert.equal(Object.hasOwn(ctx, 'journeyStepFormat'), false);
   for (const journey of journeys) {
-    const summary = ctx.journeys.find(item => item.journeyId === journey.journeyId);
-    assert.ok(summary, journey.journeyId);
-    assert.equal(summary.actorRef, journey.business.actorRef);
-    assert.equal(summary.goal, journey.business.goal);
-    assert.deepEqual(summary.steps, journey.business.steps.map(step => `${step.kind}:${step.entity}:${step.effect ?? ''}`));
-    for (const step of summary.steps) assert.match(step, STEP_FORMAT);
-  }
-  assert.ok(ctx.journeys.some(item => item.steps.some(step => step.endsWith(':create'))));
-  // A summary, not the journey: the step descriptions stay out of the journeys part.
-  const journeysText = JSON.stringify(ctx.journeys);
-  for (const journey of journeys) {
-    for (const step of journey.business.steps) assert.equal(journeysText.includes(step.description), false, step.stepId);
+    const sent = ctx.journeys.find(item => item.journeyId === journey.journeyId);
+    assert.deepEqual(sent, { journeyId: journey.journeyId, business: journey.business }, journey.journeyId);
+    for (const step of journey.business.steps) assert.ok(built.text.includes(JSON.stringify(step.description)), step.description);
+    assert.ok(built.text.includes(JSON.stringify(journey.business.outcome.statement)), journey.journeyId);
   }
 });
 

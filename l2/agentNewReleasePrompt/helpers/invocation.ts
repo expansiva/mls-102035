@@ -2,6 +2,8 @@
 
 export const NRP_AGENT_NAME = 'agentNewReleasePrompt' as const;
 export const NRP_CANDIDATE_REL = 'tobe/plan' as const;
+/** `improve` text that takes every eligible Must, once per module. */
+export const NRP_IMPROVE_MUST = 'must' as const;
 
 export interface NrpImproveRef {
   changeId: string;
@@ -15,7 +17,7 @@ export interface NrpInvocation {
   request: string;
   requestAttemptId?: string;
   /** User form only. Resolved before any step; never serialized. */
-  improve?: string[];
+  improve?: string[] | typeof NRP_IMPROVE_MUST;
   improveRef?: NrpImproveRef;
 }
 
@@ -51,7 +53,7 @@ export function parseNrpInvocation(value: string | unknown, project: number): Nr
   if (hasImprove && raw.request !== undefined) throw new Error('Unexpected field: request.');
   if (hasImprove && raw.requestAttemptId !== undefined) throw new Error('Unexpected field: requestAttemptId.');
   if (hasRef && raw.request === undefined) throw new Error('improveRef requires request.');
-  const improve = hasImprove ? readImproveIds(raw.improve) : undefined;
+  const improve = !hasImprove ? undefined : raw.improve === NRP_IMPROVE_MUST ? NRP_IMPROVE_MUST : readImproveIds(raw.improve);
   const improveRef = hasRef ? readImproveRef(raw.improveRef) : undefined;
   const request = raw.request;
   if (!hasImprove && (typeof request !== 'string' || !request.trim() || request.length > 10_000)) {
@@ -74,7 +76,7 @@ export function parseNrpInvocation(value: string | unknown, project: number): Nr
 const IMPROVE_REF_KEYS = ['changeId', 'requestRevisionId', 'attemptId'] as const;
 
 function readImproveIds(value: unknown): string[] {
-  if (!Array.isArray(value)) throw new Error('improve must be a list of ids.');
+  if (!Array.isArray(value)) throw new Error(`improve must be "${NRP_IMPROVE_MUST}" or a list of ids.`);
   if (value.length === 0) throw new Error('improve requires at least one id.');
   if (value.length > 50) throw new Error('improve accepts at most 50 ids.');
   const ids: string[] = [];

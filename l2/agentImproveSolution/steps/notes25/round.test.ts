@@ -1,0 +1,391 @@
+/// <mls fileReference="_102035_/l2/agentImproveSolution/steps/notes25/round.test.ts" enhancement="_blank" />
+
+// The whole `notes` round: context10, notes25 and write40 on the in-memory host. No model: the answers are by hand.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
+import { afterPromptStep, beforePromptStep } from '/_102035_/l2/agentImproveSolution/agentImproveSolution.js';
+import { MODULE, PROJECT, installImproveHost, storWrites, storedText } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
+import { createContext10Step } from '/_102035_/l2/agentImproveSolution/steps/entry10/entry10.js';
+import type { ImproveNoteSubject, ImproveReviewedSuggestion } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
+import { deriveImproveRunId, type ImproveRunRecord } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
+import { improveRunFiles } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
+import { writeSourceText } from '/_102035_/l2/solution/fs.js';
+import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { improveIdeaSuggestionId } from '/_102035_/l2/solution/improve/model.js';
+import { improveNotesInfo, replaceImproveNotes, type ImproveNoteDraft } from '/_102035_/l2/solution/improve/notes.js';
+import { improveArtifactInfo, readImproveStore, writeImproveContribution, writeImproveDecision, writeImproveReviews } from '/_102035_/l2/solution/improve/store.js';
+import type { ImproveContribution, ImproveHistoryAction, ImproveSuggestion } from '/_102035_/l2/solution/improve/types.js';
+
+const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
+const INVOCATION = JSON.stringify({ moduleName: MODULE, mode: 'notes' });
+const TASK_PK = 'task/#2026-12-03T10:20:30.456Z';
+const ORDER_AT = '20261203102030.001';
+const TRACE = ['provider: collab-llm model:model-n alias:reasoning_max inputTokens:1 outputTokens:1 cost:$0.0100 llmTime: 1s'];
+
+/** A task as the engine keeps it: every planted step stays, so the anchors can be read by the next one. */
+class Run {
+  private readonly planted: mls.msg.AIPayload[] = [];
+  private stepId = 1;
+  status: mls.msg.AgentIntentUpdateStatus | undefined;
+
+  get context(): mls.msg.ExecutionContext {
+    return {
+      message: { threadId: 'thread', orderAt: ORDER_AT, content: '' },
+      task: { PK: TASK_PK, iaCompressed: { nextSteps: this.planted } },
+      isTest: true,
+    } as unknown as mls.msg.ExecutionContext;
+  }
+
+  plan(planId: string): mls.msg.AIAgentStep {
+    const found = this.planted.find(step => step.type === 'agent' && step.planning?.planId === planId);
+    assert.ok(found, `${planId} was not planted`);
+    return found as mls.msg.AIAgentStep;
+  }
+
+  plans(): string[] {
+    return this.planted.map(step => (step as mls.msg.AIAgentStep).planning?.planId ?? '');
+  }
+
+  result(planId: string): Record<string, unknown> {
+    const found = this.planted.find(step => step.type === 'result' && step.planning?.planId === planId);
+    assert.ok(found, `${planId} was not planted`);
+    return JSON.parse((found as mls.msg.AIResultStep).result) as Record<string, unknown>;
+  }
+
+  private keep(intents: mls.msg.AgentIntent[]): mls.msg.AgentIntent[] {
+    for (const intent of intents) {
+      if (intent.type === 'add-step') this.planted.push({ ...intent.step, stepId: ++this.stepId });
+      if (intent.type === 'update-status') this.status = intent;
+    }
+    return intents;
+  }
+
+  async context10(prompt = INVOCATION): Promise<void> {
+    this.keep(await beforePromptStep(META, this.context, parent(), { ...createContext10Step(prompt), stepId: 1 }, 1));
+  }
+
+  async before(planId: string): Promise<mls.msg.AgentIntentPromptReady | undefined> {
+    const intents = this.keep(await beforePromptStep(META, this.context, parent(), this.plan(planId), 1));
+    return intents.find(item => item.type === 'prompt_ready') as mls.msg.AgentIntentPromptReady | undefined;
+  }
+
+  async after(planId: string, answer: unknown): Promise<void> {
+    const step = {
+      ...this.plan(planId),
+      interaction: { input: [], cost: 0, trace: TRACE, payload: [{ type: 'flexible', result: answer } as unknown as mls.msg.AIPayload] },
+    };
+    this.keep(await afterPromptStep(META, this.context, parent(), step, 1));
+  }
+}
+
+function parent(): mls.msg.AIAgentStep {
+  return {
+    type: 'agent', stepId: 1, interaction: null, nextSteps: [], status: 'in_progress',
+    agentName: 'agentImproveSolution', stepTitle: 'Improve', prompt: '', rags: [],
+    planning: { planId: 'root', dependsOn: [], executionMode: 'sequential', executionHost: 'client' },
+  };
+}
+
+function draft(subject: string, over: Partial<ImproveNoteDraft> = {}): ImproveNoteDraft {
+  return {
+    subject, l4Names: [], l4Says: 'nothing', decided: `decided ${subject}`, ifWrong: `loses ${subject}`,
+    l4ShouldSay: `say ${subject}`, importance: 'should', ...over,
+  };
+}
+
+async function notebooks(first: ImproveNoteDraft[], second: ImproveNoteDraft[] = []): Promise<void> {
+  await replaceImproveNotes(PROJECT, MODULE, 1, { producer: 'planner', units: [{ where: 'route.a', notes: first }] });
+  if (second.length) await replaceImproveNotes(PROJECT, MODULE, 2, { producer: 'planner', units: [{ where: 'page.b', notes: second }] });
+}
+
+function subject(noteIds: string[], key: string, over: Partial<ImproveNoteSubject> = {}): ImproveNoteSubject {
+  return {
+    noteIds, l4Quote: '', requestQuote: '', reason: 'r', outcome: 'suggestion', key,
+    title: `title ${key}`, motivation: `gain ${key}`, change: `change ${key}`, priority: 'should', ...over,
+  };
+}
+
+const ideaId = (key: string): string => improveIdeaSuggestionId(MODULE, key);
+const files = (): ReturnType<typeof improveRunFiles> => improveRunFiles(PROJECT, MODULE, deriveImproveRunId(TASK_PK, ORDER_AT));
+
+function idea(key: string, over: Partial<ImproveContribution> = {}): ImproveContribution {
+  return {
+    moduleName: MODULE, ideaKey: key, baseRevision: 'old-rev', seenAt: '2026-12-01T00:00:00.000Z',
+    title: `old ${key}`, motivation: `old gain ${key}`, priority: 'must', basis: 'request', proposedChange: `old change ${key}`, ...over,
+  };
+}
+
+/** A measured report, dated in ISO as a layer writes it. */
+function measured(target: string): ImproveContribution {
+  return {
+    moduleName: MODULE, requirement: 'r', target, cause: `definition.omits.${target}`,
+    source: { producer: 'plannerL1', layer: 'L1', code: target, authorId: 'l1', evidenceRefs: ['evidence:x'] },
+    baseRevision: 'old-rev', seenAt: '2026-12-30T00:00:00.000Z', title: `gap ${target}`, motivation: `gap gain ${target}`,
+    priority: 'must', proposedChange: `gap change ${target}`, classification: 'moduleGap', verificationStatus: 'verified',
+  };
+}
+
+async function decide(suggestionId: string, action: ImproveHistoryAction): Promise<void> {
+  const written = await writeImproveDecision(PROJECT, MODULE, {
+    id: `${action}-${suggestionId}`, suggestionId, action, revisionRef: 'old-rev', origin: 'human', actorId: 'tester',
+    occurredAt: '2026-12-02T00:00:00.000Z', implementationReceipt: 'rel-1',
+  });
+  assert.equal(written.applied, true, written.reason);
+}
+
+async function stored(): Promise<Map<string, ImproveSuggestion>> {
+  return new Map((await readImproveStore(PROJECT, MODULE)).suggestions.map(item => [item.id, item]));
+}
+
+/** The reports exactly as the file holds them. */
+function reportsText(host: ReturnType<typeof installImproveHost>): string {
+  const text = storedText(host, improveArtifactInfo(PROJECT, MODULE));
+  const [from, to] = [text.indexOf('"reports": ['), text.indexOf('"suggestions": [')];
+  assert.ok(from >= 0 && to > from);
+  return text.slice(from, to);
+}
+
+void test('notes mode plants notes25 only, with no direction; with nothing to read it calls no model', async () => {
+  const host = installImproveHost();
+  const run = new Run();
+  await run.context10();
+  assert.deepEqual(run.plans(), ['context10-done', 'notes25']);
+  assert.equal(run.result('context10-done').direction, '');
+  assert.deepEqual(run.result('context10-done').noteIds, []);
+  assert.equal('direction' in (run.result('context10-done').sectionChars as object), false);
+
+  assert.equal(await run.before('notes25'), undefined);
+  assert.equal(run.status?.status, 'completed');
+  assert.deepEqual(run.plans(), ['context10-done', 'notes25', 'notes25-done', 'write40']);
+  assert.deepEqual(run.plan('write40').planning?.dependsOn, ['notes25-done']);
+
+  await run.before('write40');
+  assert.equal(run.status?.status, 'completed');
+  const record = JSON.parse(storedText(host, files().json)) as ImproveRunRecord;
+  assert.deepEqual(record.suggestions, []);
+  assert.deepEqual(record.modelCalls, { research20: [], moscow30: [] });
+  assert.deepEqual(record.notes, { notes: [], subjects: [], reviewed: [], fallback: [], dropped: [], ignoredIds: [], calls: [] });
+  assert.equal(storedText(host, files().request), '');
+  assert.equal(storWrites.some(line => line.endsWith('improve.defs.ts')), false);
+});
+
+void test('without a mode the run goes to research20 as before', async () => {
+  installImproveHost();
+  await notebooks([draft('a')]);
+  const run = new Run();
+  await run.context10(JSON.stringify({ moduleName: MODULE }));
+  assert.deepEqual(run.plans(), ['context10-done', 'research20']);
+  assert.equal('noteIds' in run.result('context10-done'), false);
+});
+
+void test('a whole round: who was touched stays, reviews move or close, the subject wins, and a repeat changes nothing', async () => {
+  const host = installImproveHost();
+  await writeImproveContribution(PROJECT, MODULE, [
+    idea('stale'), idea('holds'), idea('lower'), idea('replaced'),
+    idea('dismissed'), idea('chosen'), idea('served'),
+    measured('kept'), measured('closed'),
+  ]);
+  await decide(ideaId('dismissed'), 'dismissed');
+  await decide(ideaId('chosen'), 'selected');
+  await decide(ideaId('served'), 'implemented');
+  const before = await stored();
+  const reportsBefore = reportsText(host);
+  const reportId = (target: string): string => [...before.keys()].find(id => id.includes(`.${target}`) && id.startsWith('sug:occ'))!;
+  await notebooks([draft('a'), draft('b'), draft('c'), draft('d')], [draft('e')]);
+  const current = await readCurrentL4ReleaseId(PROJECT, MODULE);
+
+  const run = new Run();
+  await run.context10();
+  assert.deepEqual(run.result('context10-done').noteIds, ['L1:n1', 'L1:n2', 'L1:n3', 'L1:n4', 'L2:n1']);
+  const ready = await run.before('notes25');
+  assert.ok(ready);
+  assert.ok(ready.humanPrompt.includes('"noteId":"L2:n1"'));
+  assert.equal(ready.humanPrompt.includes('make the module complete'), false);
+  assert.equal('direction' in (JSON.parse(ready.humanPrompt.split('## Context\n')[1]) as object), false);
+  const reviewSection = ready.humanPrompt.split('## Open suggestions to review\n')[1].split('\n\n')[0].split('\n');
+  assert.deepEqual([...reviewSection].sort(), [
+    ...['stale', 'holds', 'lower', 'replaced'].map(ideaId), reportId('kept'), reportId('closed'),
+  ].sort(), 'only the open ones nobody touched');
+
+  const review = (id: string, over: Partial<ImproveReviewedSuggestion> = {}): ImproveReviewedSuggestion => (
+    { id, reason: 'no longer holds', stands: true, priority: 'must', ...over });
+  await run.after('notes25', {
+    subjects: [
+      subject(['L1:n1'], 'newOne', { priority: 'must', requestQuote: 'asked' }),
+      subject(['L1:n2'], 'replaced'),
+      subject(['L1:n3'], 'dismissed'),
+      subject(['L1:n4'], 'chosen'),
+      subject(['L2:n1'], 'served'),
+      subject([], 'invented'),
+    ],
+    reviewed: [
+      review(ideaId('stale'), { stands: false }),
+      review(ideaId('holds')),
+      review(ideaId('lower'), { priority: 'could' }),
+      review(ideaId('replaced'), { stands: false }),
+      review(reportId('kept')),
+      review(reportId('closed'), { stands: false }),
+    ],
+  });
+  assert.equal(run.status?.status, 'completed');
+  await run.before('write40');
+  assert.equal(run.status?.status, 'completed');
+  assert.match(String(run.status?.traceMsg), / 3 suggestions of this run already decided by someone, not written: dismissed, chosen, served\./u);
+
+  const after = await stored();
+  const get = (id: string): ImproveSuggestion => after.get(id)!;
+  for (const key of ['dismissed', 'chosen', 'served']) assert.deepEqual(get(ideaId(key)), before.get(ideaId(key)), key);
+  assert.equal(after.has(ideaId('invented')), false);
+  assert.deepEqual([get(ideaId('newOne')).priority, get(ideaId('newOne')).basis, get(ideaId('newOne')).baseRevision], ['must', 'request', current]);
+  assert.deepEqual(get(ideaId('stale')), { ...before.get(ideaId('stale')), priority: 'wont', motivation: 'no longer holds', baseRevision: current });
+  assert.deepEqual([get(ideaId('holds')).priority, get(ideaId('holds')).baseRevision, get(ideaId('holds')).motivation], ['must', current, 'old gain holds']);
+  assert.equal(get(ideaId('lower')).priority, 'could');
+  assert.deepEqual([get(ideaId('replaced')).priority, get(ideaId('replaced')).title], ['should', 'title replaced'], 'the subject wins');
+  // The review of a report-backed suggestion changes the suggestion alone.
+  assert.deepEqual(get(reportId('kept')), { ...before.get(reportId('kept')), baseRevision: current });
+  assert.deepEqual(get(reportId('closed')), { ...before.get(reportId('closed')), priority: 'wont', motivation: 'no longer holds', baseRevision: current });
+  assert.equal(reportsText(host), reportsBefore);
+  // The Musts of the current base: the idea that stands, the report that stands and the new subject.
+  assert.equal(storedText(host, files().request), '- old change holds\n- gap change kept\n- change newOne\n');
+
+  const record = JSON.parse(storedText(host, files().json)) as ImproveRunRecord;
+  assert.equal(record.direction, '');
+  assert.equal(record.notes?.notes.length, 5);
+  assert.deepEqual(record.notes?.dropped.map(item => item.key), ['invented']);
+  assert.equal(record.notes?.reviewed[0].before.priority, 'must');
+  assert.equal(record.notes?.reviewed[0].before.motivation, 'old gain stale');
+  assert.equal(record.notes?.calls.length, 1);
+
+  const artifact = await readImproveStore(PROJECT, MODULE);
+  const texts = [storedText(host, files().json), storedText(host, files().request)];
+  await run.before('write40');
+  assert.equal(run.status?.status, 'completed');
+  assert.deepEqual(await readImproveStore(PROJECT, MODULE), artifact);
+  assert.deepEqual([storedText(host, files().json), storedText(host, files().request)], texts);
+
+  await writeImproveContribution(PROJECT, MODULE, [{ ...measured('kept'), seenAt: '2026-12-31T00:00:00.000Z', title: 'seen again' }]);
+  const again = await readImproveStore(PROJECT, MODULE);
+  assert.deepEqual(
+    [again.reports.find(item => item.target === 'kept')?.lastSeenAt, again.suggestions.find(item => item.id === reportId('kept'))?.title],
+    ['2026-12-31T00:00:00.000Z', 'seen again'],
+  );
+});
+
+void test('closing a report-backed must for a new subject keeps what its layer saw', async () => {
+  const host = installImproveHost();
+  await writeImproveContribution(PROJECT, MODULE, [measured('gap')]);
+  const [old] = [...(await stored()).values()];
+  const reportsBefore = reportsText(host);
+  await notebooks([draft('a')]);
+  const current = await readCurrentL4ReleaseId(PROJECT, MODULE);
+
+  const run = new Run();
+  await run.context10();
+  await run.before('notes25');
+  await run.after('notes25', {
+    subjects: [subject(['L1:n1'], 'sameGap', { priority: 'must', requestQuote: 'asked' })],
+    reviewed: [{ id: old.id, reason: 'replaced by sameGap', stands: false, priority: 'must' }],
+  });
+  await run.before('write40');
+  assert.equal(run.status?.status, 'completed');
+  assert.doesNotMatch(String(run.status?.traceMsg), /already decided/u);
+
+  const after = await stored();
+  assert.deepEqual(after.get(old.id), { ...old, priority: 'wont', motivation: 'replaced by sameGap', baseRevision: current });
+  assert.equal(after.get(ideaId('sameGap'))?.priority, 'must');
+  assert.equal(reportsText(host), reportsBefore);
+  assert.equal(storedText(host, files().request), '- change sameGap\n');
+});
+
+void test('a review checks the history when it writes, and a decided suggestion stays as it is', async () => {
+  const host = installImproveHost();
+  await writeImproveContribution(PROJECT, MODULE, [idea('chosen'), idea('open')]);
+  await decide(ideaId('chosen'), 'selected');
+  const before = await stored();
+  const text = storedText(host, improveArtifactInfo(PROJECT, MODULE));
+  const close = (key: string) => ({ id: ideaId(key), priority: 'wont' as const, motivation: 'closed', baseRevision: 'new-rev' });
+
+  await writeImproveReviews(PROJECT, MODULE, [close('chosen'), close('unknown')]);
+  assert.equal(storedText(host, improveArtifactInfo(PROJECT, MODULE)), text);
+
+  await writeImproveReviews(PROJECT, MODULE, [close('chosen'), close('open')]);
+  const after = await stored();
+  assert.deepEqual(after.get(ideaId('chosen')), before.get(ideaId('chosen')));
+  assert.deepEqual([after.get(ideaId('open'))?.priority, after.get(ideaId('open'))?.motivation], ['wont', 'closed']);
+});
+
+void test('one repair: the model gets its answer and what is missing', async () => {
+  installImproveHost();
+  await notebooks([draft('a'), draft('b')]);
+  const run = new Run();
+  await run.context10();
+  await run.before('notes25');
+  await run.after('notes25', { subjects: [subject(['L1:n1'], 'first')], reviewed: [] });
+  assert.deepEqual(run.plans(), ['context10-done', 'notes25', 'notes25-draft', 'notes25-repair-1']);
+  const repair = await run.before('notes25-repair-1');
+  assert.ok(repair?.humanPrompt.includes('## Your previous answer'));
+  assert.ok(repair?.humanPrompt.includes('- Note L1:n2 is in no subject.'));
+  await run.after('notes25-repair-1', { subjects: [subject(['L1:n1', 'L1:n2'], 'both')], reviewed: [] });
+  const done = run.result('notes25-done') as { subjects: ImproveNoteSubject[]; fallback: unknown[]; calls: string[] };
+  assert.deepEqual(done.subjects.map(item => item.key), ['both']);
+  assert.deepEqual(done.fallback, []);
+  assert.equal(done.calls.length, 2);
+  assert.equal(run.plans().filter(plan => plan === 'notes25-repair-1').length, 1);
+});
+
+void test('an unreadable repair leaves the first answer, and what it lacked becomes a could', async () => {
+  installImproveHost();
+  await notebooks([draft('a'), draft('b')]);
+  const run = new Run();
+  await run.context10();
+  await run.before('notes25');
+  await run.after('notes25', { subjects: [subject(['L1:n1'], 'first')], reviewed: [] });
+  await run.after('notes25-repair-1', { nothing: true });
+  assert.equal(run.status?.status, 'completed');
+  await run.before('write40');
+  const after = await stored();
+  assert.deepEqual([after.get(ideaId('first'))?.priority, after.get(ideaId('noteL1n2'))?.priority], ['should', 'could']);
+  assert.equal(after.get(ideaId('noteL1n2'))?.proposedChange, 'say b');
+});
+
+void test('an unreadable first answer fails the step and nothing is written', async () => {
+  installImproveHost();
+  await notebooks([draft('a')]);
+  const run = new Run();
+  await run.context10();
+  const writes = storWrites.length;
+  await run.after('notes25', { nothing: true });
+  assert.equal(run.status?.status, 'failed');
+  assert.deepEqual(run.plans(), ['context10-done', 'notes25']);
+  assert.equal(storWrites.length, writes);
+});
+
+void test('a notebook that cannot be read fails the step with its path', async () => {
+  installImproveHost();
+  await writeSourceText(improveNotesInfo(PROJECT, MODULE, 2), 'not json');
+  const run = new Run();
+  await run.context10();
+  assert.equal(run.status?.status, 'failed');
+  assert.match(String(run.status?.traceMsg), new RegExp(`l2/${MODULE}/pipeline/improveNotes\\.json`, 'u'));
+});
+
+void test('a notebook rewritten during the run stops it', async () => {
+  const host = installImproveHost();
+  await notebooks([draft('a')]);
+  const run = new Run();
+  await run.context10();
+  await notebooks([draft('a')]);
+  assert.equal(await run.before('notes25'), undefined);
+  assert.match(String(run.status?.traceMsg), /notebooks changed after context10/u);
+
+  const second = new Run();
+  await second.context10();
+  await second.before('notes25');
+  await second.after('notes25', { subjects: [subject(['L1:n2'], 'a')], reviewed: [] });
+  await notebooks([draft('a')]);
+  await second.before('write40');
+  assert.equal(second.status?.status, 'failed');
+  assert.equal(Object.keys(host).some(key => key.endsWith('.request.txt')), false);
+});

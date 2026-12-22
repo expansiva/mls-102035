@@ -80,3 +80,20 @@ void test('the reservation id stays out of the direction', () => {
   assert.equal(invocation.analysisReservationId, RESERVATION);
   assert.equal(invocation.direction.includes(RESERVATION), false);
 });
+
+void test('mode notes has no direction and travels between the steps', () => {
+  const invocation = parseImproveInvocation('@@agentImproveSolution {"moduleName":"stockControl","mode":"notes"}', PROJECT);
+  assert.equal(invocation.mode, 'notes');
+  assert.equal(invocation.direction, '');
+  assert.equal(serializeImproveInvocation(invocation), '{"moduleName":"stockControl","mode":"notes"}');
+  assert.deepEqual(parseImproveInvocation(serializeImproveInvocation(invocation), PROJECT), invocation);
+});
+
+void test('mode with a direction, or with another value, is refused', () => {
+  for (const given of ['"more"', '""']) {
+    assert.throws(() => parseImproveInvocation(`{"moduleName":"stockControl","mode":"notes","direction":${given}}`, PROJECT), /direction is not accepted/u);
+  }
+  for (const mode of ['"ideas"', '""', 'null', '1']) {
+    assert.throws(() => parseImproveInvocation(`{"moduleName":"stockControl","mode":${mode}}`, PROJECT), /mode accepts only/u, mode);
+  }
+});

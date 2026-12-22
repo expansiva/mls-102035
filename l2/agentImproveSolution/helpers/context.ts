@@ -4,6 +4,7 @@ import { isNs5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
 import type {
   Ns5AccessArtifact,
   Ns5IntegrationArtifact,
+  Ns5JourneyArtifact,
   Ns5ModuleArtifact,
   Ns5OntologyAnyEntity,
   Ns5RulesAny,
@@ -22,16 +23,8 @@ import type { ImproveRevisionDecisionRecord, ImproveRevisionOutcome } from '/_10
 /** Above this many characters the entities go in as a summary. */
 export const IMPROVE_CONTEXT_MAX_CHARS = 600_000;
 
-/** What a journey step says in the summary. The effect segment is empty when the step has none. */
-export const IMPROVE_JOURNEY_STEP_FORMAT = 'kind:entity:effect' as const;
-
-export interface ImproveJourneySummary {
-  journeyId: string;
-  actorRef: string;
-  goal: string;
-  /** One `kind:entity:effect` per step, in journey order. */
-  steps: string[];
-}
+/** A journey as the model reads it: its id and the whole business part, with the text of steps and outcome. */
+export type ImproveContextJourney = Pick<Ns5JourneyArtifact, 'journeyId' | 'business'>;
 
 export interface ImproveEntitySummary {
   entityId: string;
@@ -79,8 +72,8 @@ export interface ImproveContext {
   userLanguage: string;
   /** The request the module was generated from. */
   sourcePrompt: string;
-  direction: string;
-  journeyStepFormat: typeof IMPROVE_JOURNEY_STEP_FORMAT;
+  /** Absent when the run has no direction (`notes` mode). */
+  direction?: string;
   /** True when `entities` holds summaries instead of the whole entity files. */
   entitiesSummarized: boolean;
   module: Ns5ModuleArtifact;
@@ -90,7 +83,7 @@ export interface ImproveContext {
   access: Ns5AccessArtifact;
   workflows: Ns5WorkflowsArtifact;
   integration: Ns5IntegrationArtifact;
-  journeys: ImproveJourneySummary[];
+  journeys: ImproveContextJourney[];
   /** Current L4 release id, when the loader resolved one. */
   baseRevision?: string;
   /** Store projection. Absent when the module has no improve artifact and no confirmed intent. */
@@ -106,18 +99,14 @@ export interface ImproveContextBuild {
 }
 
 export interface ImproveContextOptions {
+  /** Empty leaves the direction out of the context. */
   direction: string;
   /** Defaults to `IMPROVE_CONTEXT_MAX_CHARS`. */
   limit?: number;
 }
 
-function journeySummary(journey: ImproveArtifacts['journeys'][number]): ImproveJourneySummary {
-  return {
-    journeyId: journey.journeyId,
-    actorRef: journey.business.actorRef,
-    goal: journey.business.goal,
-    steps: journey.business.steps.map(step => `${step.kind}:${step.entity}:${step.effect ?? ''}`),
-  };
+function contextJourney({ journeyId, business }: Ns5JourneyArtifact): ImproveContextJourney {
+  return { journeyId, business };
 }
 
 function firstLevelFieldIds(entity: Ns5OntologyAnyEntity): string[] {
@@ -266,8 +255,7 @@ function assemble(artifacts: ImproveArtifacts, direction: string, summarized: bo
     moduleName: artifacts.module.moduleName,
     userLanguage: artifacts.module.userLanguage,
     sourcePrompt: artifacts.module.sourcePrompt,
-    direction,
-    journeyStepFormat: IMPROVE_JOURNEY_STEP_FORMAT,
+    ...(direction ? { direction } : {}),
     entitiesSummarized: summarized,
     module: artifacts.module,
     ontologyIndex: artifacts.ontologyIndex,
@@ -276,7 +264,7 @@ function assemble(artifacts: ImproveArtifacts, direction: string, summarized: bo
     access: artifacts.access,
     workflows: artifacts.workflows,
     integration: artifacts.integration,
-    journeys: artifacts.journeys.map(journeySummary),
+    journeys: artifacts.journeys.map(contextJourney),
     ...(artifacts.baseRevision !== undefined ? { baseRevision: artifacts.baseRevision } : {}),
     ...(improve ? { improve } : {}),
   };
@@ -285,8 +273,8 @@ function assemble(artifacts: ImproveArtifacts, direction: string, summarized: bo
 }
 
 /**
- * Pure. Whole artifacts, journeys in summary. When the whole context passes the limit the entities
- * are summarized as well; nothing else is cut.
+ * Pure. Whole artifacts. When the whole context passes the limit the entities are summarized;
+ * nothing else is cut.
  */
 export function buildImproveContext(artifacts: ImproveArtifacts, options: ImproveContextOptions): ImproveContextBuild {
   const limit = options.limit ?? IMPROVE_CONTEXT_MAX_CHARS;

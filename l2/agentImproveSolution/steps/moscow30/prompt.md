@@ -11,7 +11,7 @@ Call the tool `submitImproveSuggestions` once. Do not write Markdown around the 
 - Request: the original text the module was generated from. In the context this is `sourcePrompt`. It is the only text a quote may come from.
 - Direction: what the person wants from this analysis. "make the module complete" means no special focus.
 - Market notes: the research receipt, short working notes on what systems of this kind usually have. They can be empty. Use them as notes, not as a second request.
-- Context: JSON with the module, the ontology (entities and fields), the rules, the access matrix, the workflows, the integration and the journeys. Journeys come as a summary: each step reads `kind:entity:effect`, and the effect segment is empty when the step has none.
+- Context: JSON with the module, the ontology (entities and fields), the rules, the access matrix, the workflows, the integration and the journeys.
 - Standing decisions, when the context carries them: confirmed intention for this L4, items already done, and items dismissed. Read them as intention. Do not suggest again what is already done or already dismissed.
 - Current suggestions, when the context carries them: one line each, `key`, title, priority and status. A line with an empty key is not a theme key.
 
@@ -33,13 +33,13 @@ A suggestion is a proposed change to the module's L4: an entity, a field, a jour
 
 Priority is a proposal. It does not implement the change. Two sets stay separate:
 
-- Eligible to go automatically at the start: `must` only. The module is wrong or unusable for the request without it. Only with basis `request` or `essential`, never `idea`. A must is proposed for that first automatic pass, so keep the musts few and certain.
+- Eligible to go automatically at the start: `must` only. `must`: something the person asked for in the request does not work, or comes out wrong, without the change. Only with basis `request`. A must is proposed for that first automatic pass, so keep the musts few and certain.
 - Outside the automatic set: `should` and `could` may be chosen later by a person. `wont` stays deferred until its priority is reconsidered.
   - `should`: important, but the module works without it.
   - `could`: nice to have.
   - `wont`: considered and left out on purpose for now. It stays on the list so the person sees it.
 
-A must is only an item that comes from the request or that is essential; everything else is should, could or wont.
+A must is only an item with basis `request`. An `essential` item is at most `should`.
 
 ## Theme key
 

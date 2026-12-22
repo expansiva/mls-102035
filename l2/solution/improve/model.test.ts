@@ -308,6 +308,46 @@ test('the automatic cut is one must set of verified definition gaps', () => {
   assert.deepEqual(improveAutomaticEligibleIds(artifact), [artifact.suggestions.find(item => item.priority === 'must' && item.reportIds.some(id => artifact.reports.find(report => report.id === id)?.classification === 'moduleGap'))!.id]);
 });
 
+test('a must with no report is eligible; dismissed, implemented, other priorities and unproven reports are not', () => {
+  const idea = (ideaKey: string, priority: ImproveContribution['priority']): ImproveContribution => ({
+    moduleName: MODULE,
+    ideaKey,
+    seenAt: '2026-12-10T12:00:00.000Z',
+    baseRevision: 'B0',
+    title: ideaKey,
+    motivation: 'Asked.',
+    priority,
+    proposedChange: `Declare ${ideaKey}.`,
+  });
+  const merged = mergeImproveContributions(undefined, [
+    idea('openMust', 'must'),
+    idea('dismissedMust', 'must'),
+    idea('doneMust', 'must'),
+    idea('openShould', 'should'),
+    idea('openWont', 'wont'),
+    gap({
+      cause: 'maybe.missing',
+      verificationStatus: 'notMeasured',
+      priority: 'must',
+      source: source({ producer: 'plannerL2', code: 'l2-maybe', layer: 'L2' }),
+    }),
+  ]).artifact;
+  const dismissed = applyImproveDecision(merged, decision({
+    id: 'h-dismiss-must',
+    suggestionId: improveIdeaSuggestionId(MODULE, 'dismissedMust'),
+    action: 'dismissed',
+    occurredAt: '2026-12-10T13:00:00.000Z',
+  })).artifact;
+  const artifact = applyImproveDecision(dismissed, decision({
+    id: 'h-done-must',
+    suggestionId: improveIdeaSuggestionId(MODULE, 'doneMust'),
+    action: 'implemented',
+    occurredAt: '2026-12-10T14:00:00.000Z',
+    implementationReceipt: 'impl-1',
+  })).artifact;
+  assert.deepEqual(improveAutomaticEligibleIds(artifact), [improveIdeaSuggestionId(MODULE, 'openMust')]);
+});
+
 test('a candidate from another base or another selected set is refused, and a revision snapshot stays put', () => {
   const merged = mergeImproveContributions(undefined, [gap({ source: source({ producer: 'plannerL1', code: 'l1-ship' }) })]).artifact;
   const suggestionId = merged.suggestions[0].id;

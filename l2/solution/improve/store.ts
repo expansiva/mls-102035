@@ -6,8 +6,9 @@
  * `readImproveStore(project, moduleName)` reads `l4/<module>/improve.defs.ts`.
  * A missing file is an empty artifact. A present file that is unreadable, has another
  * schemaVersion or moduleName, or only parses in part throws and is not rewritten.
- * `writeImproveContribution` and `writeImproveDecision` take `withModuleWriter`, reread
- * under that lock, and apply only the delta. A refused decision is returned and not written.
+ * `writeImproveContribution`, `writeImproveReviews` and `writeImproveDecision` take
+ * `withModuleWriter`, reread under that lock, and apply only the delta. A refused decision is
+ * returned and not written.
  * `readImproveRevisionDecisions` on the current artifact does not freeze a revision.
  * `captureImproveRevisionSnapshot(project, moduleName, revisionRef, outcome)` writes
  * `l4/<module>/pipeline/improve/revisions/<revision>.json`. The same revision and the same
@@ -44,11 +45,13 @@ import type {
 } from '/_102035_/l2/solution/improve/round.js';
 import {
   applyImproveDecision,
+  applyImproveReview,
   emptyImproveArtifact,
   improveAutomaticEligibleIds,
   improveSelectedIds,
   mergeImproveContributions,
   readImproveArtifact,
+  type ImproveReview,
 } from '/_102035_/l2/solution/improve/model.js';
 import {
   IMPROVE_SCHEMA_VERSION,
@@ -337,6 +340,21 @@ export async function writeImproveContribution(
     assertSafeArtifact(merged.artifact);
     const path = await persistArtifact(project, moduleName, merged.artifact);
     return { artifact: merged.artifact, reasons: merged.reasons, path };
+  });
+}
+
+/** The history of each suggestion is checked here, on the artifact reread under the lock. */
+export async function writeImproveReviews(
+  project: number,
+  moduleName: string,
+  reviews: readonly ImproveReview[],
+): Promise<void> {
+  await withModuleWriter(project, moduleName, async () => {
+    const current = await loadArtifact(project, moduleName);
+    const next = reviews.reduce((artifact, review) => applyImproveReview(artifact, review), current);
+    if (next === current) return;
+    assertSafeArtifact(next);
+    await persistArtifact(project, moduleName, next);
   });
 }
 

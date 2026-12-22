@@ -1,8 +1,15 @@
 /// <mls fileReference="_102035_/l2/agentImproveSolution/steps/write40/record.ts" enhancement="_blank" />
 
 import type { ImproveSuggestion } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
+import type { ImproveNoteSubject, ImproveReviewedSuggestion } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
+import type { ImproveListedNote, ImproveNoteFailure } from '/_102035_/l2/agentImproveSolution/steps/notes25/subjects.js';
 import { IMPROVE_RUN_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/analysisRun.js';
-import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
+import { improveIdeaSuggestionId, type ImproveReview } from '/_102035_/l2/solution/improve/model.js';
+import type {
+  ImproveArtifact,
+  ImproveContribution,
+  ImproveSuggestion as ImproveStoredSuggestion,
+} from '/_102035_/l2/solution/improve/types.js';
 
 export {
   IMPROVE_REQUEST_EXTENSION,
@@ -12,7 +19,25 @@ export {
   deriveImproveRunId,
 } from '/_102035_/l2/solution/improve/analysisRun.js';
 
-/** What `<runId>.json` holds: the analysis as it came out of the two model steps, nothing derived. */
+/** What a reviewed suggestion said before the run. */
+export type ImproveReviewedBefore = Pick<ImproveStoredSuggestion,
+  'title' | 'motivation' | 'proposedChange' | 'priority' | 'baseRevision' | 'basis'>;
+
+/** The `notes` mode part of a receipt. It is where the origin of each suggestion is kept. */
+export interface ImproveRunNotes {
+  notes: ImproveListedNote[];
+  subjects: ImproveNoteSubject[];
+  reviewed: Array<ImproveReviewedSuggestion & { before: ImproveReviewedBefore }>;
+  /** Notes that became a `could` by code. */
+  fallback: ImproveNoteFailure[];
+  /** Subjects with no note behind them: not written. */
+  dropped: ImproveNoteSubject[];
+  ignoredIds: string[];
+  /** Model trace lines of notes25. */
+  calls: string[];
+}
+
+/** What `<runId>.json` holds: the analysis as it came out of the model steps, nothing derived. */
 export interface ImproveRunRecord {
   schemaVersion: typeof IMPROVE_RUN_SCHEMA_VERSION;
   runId: string;
@@ -29,6 +54,8 @@ export interface ImproveRunRecord {
   };
   /** The whole list, in the order the model gave it. */
   suggestions: ImproveSuggestion[];
+  /** `notes` mode only; the research and suggestion fields above are then empty. */
+  notes?: ImproveRunNotes;
 }
 
 /** A line break would split a Must into two lines. Everything else stays as the model wrote it. */
@@ -83,4 +110,70 @@ export function improveRunObservations(
       },
     };
   });
+}
+
+export interface ImproveNotesWrites {
+  contributions: ImproveContribution[];
+  reviews: ImproveReview[];
+  /** Keys of suggested subjects that fell on a suggestion someone already decided: not written. */
+  decidedKeys: string[];
+}
+
+/**
+ * What a `notes` run writes, from its receipt: one idea per suggested subject, then the reviews that change something.
+ * A suggestion with any history entry was touched by someone and is left alone. When a subject and a review aim at
+ * the same suggestion, the subject wins. A review changes the suggestion only, never the report behind it.
+ */
+export function improveNotesWrites(
+  moduleName: string,
+  notes: ImproveRunNotes,
+  artifact: ImproveArtifact,
+  input: { baseRevision: string; receiptRef: string; seenAt: string },
+): ImproveNotesWrites {
+  const touched = new Set(artifact.history.map(entry => entry.suggestionId));
+  const claimed = new Set<string>();
+  const contributions: ImproveContribution[] = [];
+  const reviews: ImproveReview[] = [];
+  const decidedKeys = new Set<string>();
+  const run = { moduleName, baseRevision: input.baseRevision, seenAt: input.seenAt };
+  for (const subject of notes.subjects) {
+    if (subject.outcome !== 'suggestion' || subject.priority === 'none') continue;
+    const id = improveIdeaSuggestionId(moduleName, subject.key);
+    claimed.add(id);
+    if (touched.has(id)) {
+      decidedKeys.add(subject.key);
+      continue;
+    }
+    contributions.push({
+      ...run,
+      ideaKey: subject.key,
+      title: subject.title,
+      motivation: subject.motivation,
+      priority: subject.priority,
+      ...(subject.requestQuote ? { basis: 'request' as const } : {}),
+      proposedChange: subject.change,
+      source: {
+        producer: 'notes25',
+        layer: 'L4',
+        code: subject.key,
+        authorId: 'agentImproveSolution',
+        evidenceRefs: [input.receiptRef],
+        proposedChange: subject.change,
+      },
+    });
+  }
+  for (const review of notes.reviewed) {
+    const { id, before } = review;
+    if (claimed.has(id)) continue;
+    const priority = review.stands ? review.priority : 'wont';
+    // One that stands moves to the current base, or an old `must` would never reach a request.
+    if (review.stands && priority === before.priority && input.baseRevision === before.baseRevision) continue;
+    reviews.push({
+      id,
+      priority,
+      baseRevision: input.baseRevision,
+      ...(review.stands ? {} : { motivation: review.reason }),
+    });
+  }
+  return { contributions, reviews, decidedKeys: [...decidedKeys] };
 }

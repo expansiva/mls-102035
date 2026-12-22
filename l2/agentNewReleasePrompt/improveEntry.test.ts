@@ -24,6 +24,14 @@ void test('empty improve or more than 50 ids is refused', () => {
   );
 });
 
+void test('improve takes the text "must" and no other text', () => {
+  const parsed = parseNrpInvocation(`@@agentNewReleasePrompt {"moduleName":"${moduleName}","improve":"must"}`, project);
+  assert.equal(parsed.improve, 'must');
+  assert.throws(() => serializeNrpInvocation(parsed), /resolved before the steps/);
+  assert.throws(() => parseNrpInvocation({ moduleName, improve: 'should' }, project), /"must" or a list of ids/);
+  assert.throws(() => parseNrpInvocation({ moduleName, improve: 'must', request: 'free text' }, project), /Unexpected field: request/);
+});
+
 void test('improveRef without request is refused', () => {
   assert.throws(
     () => parseNrpInvocation({

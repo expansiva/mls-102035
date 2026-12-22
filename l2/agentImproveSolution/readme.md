@@ -1,48 +1,53 @@
 # agentImproveSolution
 
-Reads a generated module, researches what market systems of its kind usually have, and suggests
-improvements to the module's L4 with a MoSCoW priority. It only writes the analysis and the text of a
-New Release request that carries the Must items. It never changes the L4 and never calls the New
-Release: sending the request is a separate `send`, which makes its own task.
+Reads a generated module and suggests improvements to the module's L4 with a MoSCoW priority. It looks
+for ideas (market research) or, in `notes` mode, brings together what the L1 and L2 layers wrote down.
+It only writes the analysis, the suggestions and the text of a New Release request that carries the
+Must items. It never changes the L4 and never calls the New Release: sending the request is a separate
+`send`, which makes its own task.
 
 ## Command
 
 ```
 @@agentImproveSolution {"moduleName":"<mod>","direction":"<optional text>"}
+@@agentImproveSolution {"moduleName":"<mod>","mode":"notes"}
 ```
 
 - The project comes from `mls.actualProject`.
-- `moduleName` is lowerCamel. `direction` is optional (at most 2000 characters); missing or blank means
-  "make the module complete". Any other key is refused.
+- `moduleName` is lowerCamel. Without `mode` the run looks for ideas: `direction` is optional (at most
+  2000 characters); missing or blank means "make the module complete".
+- `mode` accepts only `notes`, and `direction` is refused with it. The mode is never guessed from a
+  missing direction. Any unknown key is refused.
 - The agent reads the canonical `l4/<mod>/` folder, never `tobe/plan`.
 
 ## Steps
 
 `docs/flow.json` is the contract. One folder per step in `steps/`.
 
-| Step | Model | What it does |
-|---|---|---|
-| `entry10` | none | Checks the invocation and that `module.defs.ts` exists. Reads only. |
-| `context10` | none | Builds the analysis context in code and records its size. Plants `research20`. |
-| `research20` | `reasoning_max`, web search asked | Short working notes (English, no product, brand or company name) on what market systems of this kind have that matters for the request. |
-| `moscow30` | `reasoning_max`, tool `submitImproveSuggestions`, strict | Compares request, market notes and module; returns at most 10 suggestions. |
-| `write40` | none | Writes the two files of the run and consolidates the run's observations into `improve.defs.ts`; plants nothing else. |
+| Step | Mode | Model | What it does |
+|---|---|---|---|
+| `entry10` | both | none | Checks the invocation and that `module.defs.ts` exists. Reads only. |
+| `context10` | both | none | Builds the analysis context in code and records its size. Plants `research20`, or `notes25` in `notes` mode. |
+| `research20` | ideas | `reasoning_max`, web search asked | Short working notes (English, no product, brand or company name) on what market systems of this kind have that matters for the request. |
+| `moscow30` | ideas | `reasoning_max`, tool `submitImproveSuggestions`, strict | Compares request, market notes and module; returns at most 10 suggestions. |
+| `notes25` | notes | `reasoning_max`, tool `submitImproveNotes`, strict | Brings the layer notes together by subject, measures them against the L4 and the request, and reviews the open suggestions. |
+| `write40` | both | none | Writes the two files of the run and the run's suggestions in `improve.defs.ts`; plants nothing else. |
 
 ### Context (context10)
 
 Whole: `sourcePrompt` and `userLanguage` (request), module, ontology index and entities, rules, access,
-workflows, integration. Journeys go as a summary made by code: `journeyId`, `actorRef`, `goal` and
-steps as `kind:entity:effect` (the effect segment is empty when the step has none). Above 600,000
-characters the entities also become a summary (`entityId`, `title`, first-level field ids); nothing
-else is cut.
+workflows, integration and journeys (`journeyId` and the whole `business` part, with the text of the
+steps and of the outcome). When the module has them, also the stored reports, suggestions and history.
+Above 600,000 characters the entities become a summary (`entityId`, `title`, first-level field ids);
+nothing else is cut.
 
 The task record keeps only the measure (characters, limit, counts, characters per part), because the
-context can pass the size limit of one stored item. `moscow30` builds the context again with the same
-function (`buildImproveContext`) from the same canonical files.
+context can pass the size limit of one stored item. `moscow30` and `notes25` build the context again
+with the same function (`buildImproveContext`) from the same canonical files.
 
 ### Models
 
-- Alias `reasoning_max` in both model steps. The alias is not listed in the model types skill and, at
+- Alias `reasoning_max` in every model step. The alias is not listed in the model types skill and, at
   the time of writing, falls back to another model on the platform; the model that answered is
   recorded per call (see Trace).
 - `research20` carries `<!-- x-web-search: true -->`. It has no tool, so the call goes out with
@@ -55,12 +60,18 @@ function (`buildImproveContext`) from the same canonical files.
 - `moscow30` receives the request, the direction, the research text and the context. Titles, values
   and changes come out in the `userLanguage` of the module; ids stay as in the context.
 
+### Must
+
+One definition in both modes: something the person asked for in the request does not work, or comes
+out wrong, without the change. It is in the prompts and in the schema descriptions; no code checks it.
+
 ### Suggestions (moscow30)
 
 Tool `submitImproveSuggestions`, schema `schemas/suggestions.schema.json` (wrapper
 `{"type":"flexible","result":{"suggestions":[...]}}`), `additionalProperties: false`, every field
 required, no `$defs` or `$id`, and `maxItems: 10` on the list. Each item:
 
+- `key`: the theme in lowerCamel, unique in the round, the same across rounds
 - `priority`: `must` | `should` | `could` | `wont`
 - `title`
 - `value`: `gain`, `who`, `example`
@@ -72,45 +83,72 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
 
 - The limit of 10 is only the schema.
 - `requestQuote` is only a field; it is not compared with the request.
-- "A must only comes from the request or is essential" is one sentence of the prompt.
+- "A must has basis `request`; `essential` is at most `should`" is only the prompt and the schema.
 - An answer that is not a list of suggestions (wrong object, enum or text type) fails the step with a
   plain message and writes nothing. An empty list is a valid answer.
 
+### Layer notes (notes25)
+
+- Each layer writes its own `l<layer>/<mod>/pipeline/improveNotes.json` (`solution/improve/notes.ts`).
+  Only this step reads them. Notes with `importance: none` are not sent. A notebook that exists and
+  cannot be read fails the run, with its path.
+- The model is called only when there is a note to bring or an open suggestion to review (proposed,
+  not `wont`, no history entry). Otherwise the run ends with an empty result.
+- Tool `submitImproveNotes`, schema `schemas/notes.schema.json`: `subjects` (note ids, quotes, reason,
+  outcome `alreadyInL4` | `notL4` | `suggestion`, key, title, motivation, change, priority) and
+  `reviewed` (id, reason, stands, priority).
+- Code guarantees (`steps/notes25/subjects.ts`): every note goes out in a subject; an `alreadyInL4`
+  quote is a passage of the L4 sent; a suggestion is complete; no suggestion without a note behind it.
+  One repair turn; what still fails becomes a `could` with the text of the note, never a `must`.
+- The step writes no file: the result stays in the `notes25-done` anchor.
+
 ### Files written (write40)
 
-Both go to `l4/<mod>/pipeline/improve/`, the canonical folder. Besides them, `write40` records the run's observations in `l4/<mod>/improve.defs.ts` through `writeImproveContribution`.
+The two run files go to `l4/<mod>/pipeline/improve/`, the canonical folder. Besides them, `write40`
+records the run's suggestions in `l4/<mod>/improve.defs.ts` through `writeImproveContribution` (and,
+for the reviews of `notes` mode, `writeImproveReviews`), from the receipt, so a replay gives the same
+result.
 
 - `<runId>.json`: `schemaVersion`, `runId`, `moduleName`, `direction`, `userLanguage`, `modelCalls`
-  (trace lines of the two model steps: provider, model, alias, fallback), `web`
-  (`requested`, `usedReportedByModel`) and the whole list in the order the model gave.
+  (trace lines of the model steps of ideas mode: provider, model, alias, fallback), `web`
+  (`requested`, `usedReportedByModel`) and the whole list in the order the model gave. In `notes` mode
+  those research and suggestion fields are empty and `notes` holds the numbered notes, the subjects,
+  the reviews with the text each suggestion had before, what fell back to `could`, what was dropped and
+  the trace lines. It is where the origin of each suggestion is kept.
+- In `notes` mode a suggested subject is an idea keyed by its `key`, on the current base. A review that
+  does not stand sets `wont` with its reason; one that stands is written only when priority or base
+  changed. A review changes the suggestion only: its report is what the layer saw and is never
+  rewritten. A suggestion with any history entry is left alone (for a review, checked under the module
+  writer); a suggested subject that falls on one is not written, and the `write40` trace line says how
+  many there were and their keys.
 - `<runId>.request.txt`: after the run is consolidated into `improve.defs.ts`, one line per
   automatic-eligible Must of the current revision, in file order: `- <proposedChange>` (line breaks
   become spaces, same as `solution/improve/request.ts`). Eligibility is `improveAutomaticEligibleIds`
-  (must, not dismissed or implemented, every report `moduleGap` + `verified`). The model list does
-  not choose the lines: a measured report from another producer is enough, and a model Must without
-  that proof stays out. Observations of the run stay `unclassified`/`notMeasured` and never enter.
-  An eligible suggestion with an empty proposed change fails the step. **No eligible line: the file
-  is empty (0 bytes)**. A replay of the same task keeps a non-empty file. A receipt without
-  consolidation leaves the historical bytes untouched. The `.json` is written anyway.
+  (must, not dismissed or implemented, and every report, when it has any, `moduleGap` + `verified`), so
+  a Must of this agent, which has no report, is in. An eligible suggestion with an empty proposed
+  change fails the step. **No eligible line: the file is empty (0 bytes)**. A replay of the same task
+  keeps a non-empty file. A receipt without consolidation leaves the historical bytes untouched. The
+  `.json` is written anyway.
 
 `runId` is the id of the task (`task/#<id>` without the prefix, only `[A-Za-z0-9]`, prefixed by `r`,
 at most 64 characters); without a task it uses `message.orderAt` cleaned the same way; without both
 the step fails (no random id). A send is a task, so the id is unique per run; running the same task
-again overwrites only these two files. The `write40-done` anchor and the trace line repeat the runId
+again writes over only these two files. The `write40-done` anchor and the trace line repeat the runId
 and the two paths.
 
 ### Trace
 
-The cleaner `input_output` removes the model trace of a completed step, so `research20-done` and
-`moscow30-done` keep the trace lines (provider, model, alias, fallback, without the user id) in
-`calls`.
+The cleaner `input_output` removes the model trace of a completed step, so `research20-done`,
+`moscow30-done` and `notes25-done` keep the trace lines (provider, model, alias, fallback, without the
+user id) in `calls`.
 
 ## Sending the Must items
 
-The agent does not send anything. To implement the Must items, read `<runId>.request.txt` (the eligible
-measured gaps of the current `improve.defs.ts`, not the model list) and send it as the `request` of
-`@@agentNewReleasePrompt {"moduleName":"<mod>","request":"..."}` in its own task.
-An empty file means there is nothing to send.
+The agent does not send anything. To implement the Must items, either read `<runId>.request.txt` and
+send it as the `request` of `@@agentNewReleasePrompt {"moduleName":"<mod>","request":"..."}`, or send
+`@@agentNewReleasePrompt {"moduleName":"<mod>","improve":"must"}`, which takes every eligible Must of
+the current base and works once per module. Each is its own task. An empty file means there is nothing
+to send.
 
 ## Known risks (for the proof with a model, s5)
 
@@ -129,7 +167,7 @@ An empty file means there is nothing to send.
   refuses 11 items, but acceptance by the real provider was not measured. collab-llm retries without
   strict when a provider answers 400 about the schema.
 - **Inflation or an invented Must.** With no gate, only the result shows it; if it happens, the check
-  is decided with the case in hand.
+  is decided with the case in hand. Since l4_p4_408 a Must of this agent reaches the request.
 
 ## Tests
 

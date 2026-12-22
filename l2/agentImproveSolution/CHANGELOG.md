@@ -1,5 +1,19 @@
 # agentImproveSolution
 
+## 2026-12-22 (l4_p4_408)
+
+- `improveAutomaticEligibleIds`: a `must` with no report (the agent's own) is now eligible; one with reports still needs all of them `moduleGap` + `verified`. So `<runId>.request.txt` carries the agent's Musts.
+- `@@agentNewReleasePrompt {"moduleName","improve":"must"}` takes every eligible Must of the current base, once per module (`selected` entries with origin `automatic`).
+
+## 2026-12-22 (l4_p4_407)
+
+- New mode: `{"moduleName","mode":"notes"}` runs `context10 → notes25 → write40`. `notes25` brings the L1 and L2 notebooks together by subject, measures them against the L4 and the request and reviews the open suggestions; it adds no subject of its own. Code guarantees and one repair in `steps/notes25/subjects.ts`; what still fails becomes a `could`.
+- `write40` in `notes` mode records from the receipt, which gained `notes` (the origin of each suggestion). A suggestion with any history entry is left alone.
+- A review of an open suggestion changes the suggestion only (`applyImproveReview` in `solution/improve/model.ts`, `writeImproveReviews` in `store.ts`): the report keeps what the layer wrote. The `write40` trace names the subjects that fell on an already decided suggestion.
+- One definition of `must` in both modes: something the person asked for in the request does not work, or comes out wrong, without the change. In `moscow30` only `basis: request`; `essential` is at most `should`.
+- Context: journeys go whole (`journeyId` and `business`), no longer as `kind:entity:effect`.
+- `docs/flow.json` v5.
+
 ## 2026-12-18 (l4_p4_371 s3)
 
 - The suggestions tool asks for `key` (lowerCamel, unique in the round). `write40` records that key as `ideaKey`. The context shows one line per stored suggestion: key, title, priority, status. The prompt tells the model to reuse the key, to skip `dismissed` and `implemented`, and that an open theme may change priority.
