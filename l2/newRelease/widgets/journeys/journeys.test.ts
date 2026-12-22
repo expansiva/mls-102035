@@ -33,6 +33,15 @@ function templateText(value: any): string {
   return Array.isArray(value) ? value.map(templateText).join('') : typeof value === 'string' ? value : '';
 }
 
+function proseTitleClick(value: any): (() => void) | undefined {
+  if (Array.isArray(value)) return value.map(proseTitleClick).find(Boolean);
+  if (!value?.strings) return undefined;
+  if (value.strings.join('').includes('class="nr-journeys__prose-title"')) {
+    return value.values.find((item: unknown) => typeof item === 'function');
+  }
+  return value.values.map(proseTitleClick).find(Boolean);
+}
+
 const explainJourney: Ns5JourneyArtifact = {
   schemaVersion: '2026-09-10-ns5-journey-v1', journeyId: 'aboutSample',
   business: {
@@ -97,7 +106,15 @@ test('an explain-only journey shows each step text without a click, and other jo
   assert.doesNotMatch(prose, /nr-journeys__timeline/);
   assert.doesNotMatch(prose, /purposeStep|limitsStep|SampleRecord|journeys\.kind\.explain/);
 
+  view.version = 'release:test';
+  const openPurpose = proseTitleClick(view.render());
+  assert.match(prose, /<button class="nr-journeys__prose-title" type="button"/);
+  assert.equal(typeof openPurpose, 'function');
+  openPurpose!();
+  assert.match(templateText(view.render()), /<h2>Purpose heading<\/h2>/);
+
   view.selectedJourneyId = 'placeSample';
+  (view as typeof view & { selectedStepId: string }).selectedStepId = '';
   const timeline = templateText(view.render());
   assert.match(timeline, /nr-journeys__timeline/);
   assert.match(timeline, /Find the record/);
