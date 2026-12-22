@@ -1,12 +1,22 @@
 # agentNewSolution5 (NS5): o que o agente é, para quem não leu o código
 
-Conferido contra `mls-102035@3065ce90` (14/12/2026). Este arquivo é documentação para pessoas e para agentes de outras filas. **Nenhum código o lê.** O que o modelo lê fica em `skills/` e em `steps/<passo>/prompt.md`.
+Conferido contra `mls-102035@13b5badc` (21/12/2026). Este arquivo é documentação para pessoas e para agentes de outras filas. **Nenhum código o lê.** O que o modelo lê fica em `skills/` e em `steps/<passo>/prompt.md`.
 
 Regra de manutenção: o commit que muda um passo, um prompt, uma conferência ou um tipo deste agente muda também este arquivo, ou diz na mensagem "skill sem mudança" e por quê.
 
 ## 1. O que recebe e o que escreve
 
 **Recebe:** o pedido em texto do dono do módulo (`sourcePrompt`) e, opcional, o nome do módulo. Lê também os catálogos da plataforma em `mls-102034/l4/ontology/` e, quando existem, os atores e os módulos irmãos da organização.
+
+**Comandos:**
+
+| comando | o que faz |
+|---|---|
+| `@@newSolution5 <pedido> /module <nome>` | gera o módulo com esse nome de pasta; sem `/module`, o `module10` propõe o nome |
+| `/fast` | não para nas âncoras de esclarecimento (hoje nenhuma tem tela) e aprova cada passo |
+| `@@newSolution5 /rebuild all <módulo>` | apaga o módulo (`l4`, `l2`, `l1`, `l5`, o registro dele na organização) e gera de novo; os vizinhos ficam |
+
+Um módulo que já existe é recusado sem `/rebuild all`, e nada muda.
 
 **Escreve o L4 do módulo**, em `l4/<módulo>/`:
 
@@ -20,7 +30,12 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 | `access.defs.ts` | quem pode o quê e o que vê | L2 e L1 (autorização), New Release |
 | `integration.defs.ts` | o que entra e sai do módulo, sistemas de fora | L1, New Release |
 | `l4/<outro módulo>/tobe/integration/<este>--<evento>.defs.ts` | pedido a um módulo irmão que ainda não publica um evento que este módulo espera (conferência I11) | o NS5 daquele módulo, o New Release |
+| `pipeline/operation.md` | como o pedido funciona no dia a dia, com as fontes (ou por que o passo foi pulado) | pessoas; os passos leem o rascunho `operation15-draft.json` |
 | `pipeline/*.json` | rascunho de cada passo, estado e recibo da rodada | só diagnóstico; não é fonte |
+
+Cada arquivo guarda só o que é dele e cita o resto **por id**: nada de cópia de regra, de texto de história ou de referência a tela e operação.
+
+O que o sistema ajusta sozinho na resposta do modelo fica gravado em `pipeline.json`, em `steps.<passo>.normalizations`.
 
 Não escreve o `pool/` (é do `agentPlannerL4`), nem L2, nem L1.
 
@@ -28,11 +43,11 @@ Não escreve o `pool/` (é do `agentPlannerL4`), nem L2, nem L1.
 
 Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem lê por modelo.
 
-**Jornada.** O que uma pessoa faz para chegar a um resultado: um ator, um objetivo, passos. *Não é* tela nem lista de cadastros. Escreve: `journeys20` (modelo), só com o pedido e os atores, antes de existir ontologia. Lê por código: o planejador do L2 (as gravações de cada página saem dos passos `act`), o `judge35`, o `finalize80`. Lê por modelo: os passos seguintes do NS5 e o Improve.
+**Jornada.** O que uma pessoa faz para chegar a um resultado: um ator, um objetivo, passos. *Não é* tela nem lista de cadastros. Escreve: `journeys20` (modelo), com o pedido, a descrição do `operation15` e os atores, antes de existir ontologia. Lê por código: o planejador do L2 (as gravações de cada página saem dos passos `act`), o `judge35`, o `finalize80`. Lê por modelo: os passos seguintes do NS5 e o Improve.
 
 **Passo de jornada.** Tem um tipo: `locate`, `inspect`, `act`, `decide`, `handoff`, `explain`. Só `act` grava, e diz o efeito: `create`, `update` ou `transition`. `explain` só explica, não lê nem grava. *Não é* uma operação do backend.
 
-**Entidade.** Uma coisa do negócio que o módulo guarda. Três formas: `role`, um papel sobre um cadastro mestre da plataforma (pessoa, veículo, produto), que guarda só o ramo `details.<módulo>`; `entity`, uma tabela do próprio módulo (`core`, `event` ou `supporting`); e `external`, um registro que mora fora do módulo, identificado por um id do catálogo de conexões, sem tabela local. Escreve: `ontology30`.
+**Entidade.** Uma coisa do negócio que o módulo guarda. Um campo pode ser um grupo de campos, até três níveis de grupo; no quarto nível só há campo simples. Três formas: `role`, um papel sobre um cadastro mestre da plataforma (pessoa, veículo, produto), que guarda só o ramo `details.<módulo>`; `entity`, uma tabela do próprio módulo (`core`, `event` ou `supporting`); e `external`, um registro que mora fora do módulo, identificado por um id do catálogo de conexões, sem tabela local. Escreve: `ontology30`.
 
 **Capacidade.** A função de acesso aos dados de uma entidade. O identificador vem de um catálogo fechado da plataforma: `mdm.defs.ts` (cadastro mestre), `tdm.defs.ts` (tabela do módulo, 18 ids como `read.byId`, `locate.byColumn`, `listByForeignKey`, `create`, `update`) e `ddm.defs.ts` (o que é recalculado). O catálogo diz o que cada id promete e se a plataforma já entrega. O NS5 escolhe os ids e escreve uma frase por entidade; a conferência recusa id fora do catálogo (`NS5_ONTOLOGY_CAPABILITY_UNKNOWN`). O módulo pode ter capacidade própria, com o nome do módulo na frente. ***Não é* a lista do que a pessoa faz** (isso são as jornadas) e *não diz* quem pode usar (isso são os acessos). O código das camadas seguintes lê o id; a frase é para leitura.
 
@@ -56,12 +71,13 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 ## 3. Os passos
 
-Ordem: `module10 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → finalize80` (`docs/flow.json` é o contrato).
+Ordem: `module10 → operation15 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → finalize80` (`docs/flow.json` é o contrato).
 
 | passo | o que decide | código ou modelo |
 |---|---|---|
 | `module10` | nome, idioma e atores | modelo, uma chamada |
-| `journeys20` | as jornadas, só com o pedido e os atores | modelo, uma chamada |
+| `operation15` | como o pedido funciona no dia a dia (parte 1) e o que o mercado teria a mais (parte 2, só sugestão). A parte 1 entra depois do pedido nos passos `journeys20`, `workflows50`, `ontology30`, `rules40`, `access60` e `integration70`; onde divergir, o pedido vale | modelo (`agent_high`), com busca na internet. Falhou ou voltou sem parte 1: o passo é pulado, a geração segue e o `finalize80` avisa |
+| `journeys20` | as jornadas, com o pedido, a descrição e os atores | modelo, uma chamada |
 | `workflows50` | os processos; só roda se houver sinal de tempo ou evento | modelo, quando roda |
 | `ontology30` | primeiro um plano (lista de entidades, uma frase de cada, relacionamentos), depois uma chamada por entidade, que recebe a frase do plano já fechada | modelo; fechamento por código |
 | `judge35` | se falta jornada para uma transição que a ontologia deu a uma pessoa; manda consertar (uma rodada de ontologia e até duas de jornadas); nunca reprova a rodada | a lista de candidatos por código; o veredito por modelo, só se a lista não for vazia |
@@ -71,6 +87,25 @@ Ordem: `module10 → journeys20 → workflows50 → ontology30 → judge35 → {
 | `finalize80` | conferências de integridade (I1 a I7, I9 a I12 e I14; I8 e I13 não existem mais), registro da organização, `l5`, fim da rodada | código, sem modelo; erro de conferência reprova a rodada, aviso não |
 
 Cada passo com modelo tem uma conferência por código depois da resposta; reprovada, o passo pede reparo ao modelo.
+
+**As conferências do `finalize80`:**
+
+| id | o que confere | se falhar |
+|---|---|---|
+| I1 | todo id citado entre os arquivos existe | erro |
+| I2 | estado inicial e transições: o ato de jornada cita uma transição declarada, que o ator pode fazer a partir de um estado alcançável | erro; alguns casos são aviso |
+| I3 | todo ator tem jornada e acesso; a entidade que a jornada usa tem acesso | erro |
+| I4 | toda regra citada existe em `rules.defs.ts` ou é da plataforma | erro |
+| I5 | cadastro mestre tem subtipo; acesso "só os próprios" chega até uma pessoa | erro |
+| I6 | passagem de bastão sem processo; transição do sistema sem etapa que a faça | aviso |
+| I7 | os arquivos de `journeys/` e `ontology/` são exatamente os do índice | erro |
+| I9 | a chave única só cita colunas que existem | erro |
+| I10 | toda entidade com campo gravado tem quem a grave; cadastro `crud` tem acesso de ator interno | erro |
+| I11 | evento esperado de um módulo irmão que ele não publica: fica um pedido no `tobe` do irmão | aviso |
+| I12 | o que sai, os eventos da organização, os `usedBy` de conexões e as entidades citadas na integração existem | erro |
+| I14 | entidade externa de um catálogo tem uma operação de chamada que a cita; chegada respondida por processo existe | erro |
+
+I8 e I13 não existem mais.
 
 ## 4. O que o agente não faz, e de quem é
 

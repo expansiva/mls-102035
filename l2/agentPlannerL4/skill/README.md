@@ -1,6 +1,6 @@
 # agentPlannerL4: o que o agente é, para quem não leu o código
 
-Conferido contra `mls-102035@d032f08a` (15/12/2026). Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
+Conferido contra `mls-102035@13b5badc` (21/12/2026). Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
 
 Regra de manutenção: o commit que muda um passo, uma conferência ou um tipo deste agente muda também este arquivo, ou diz na mensagem "skill sem mudança" e por quê.
 
@@ -44,6 +44,8 @@ Os arquivos `pool/l2/web/menu.json`, `backend.json` e `pool/l1/web/needs.json` *
 O agente não chama modelo por conta própria. A única chamada é a do esforço de manutenção, no `dispatch20`, quando um master pede o modelo (tool `submitEffort`). Os planejadores que ele chama é que usam modelo.
 
 **Comandos de fechamento, sem a tela do New Release:** `/adopt` torna ativa a revisão que a revisão automática marcou; `/apply` aplica a revisão ao L4 vigente (o botão "Aplicar"); `/implemented` lista os comandos de L2 e L1 que ficaram pendentes, e com `/confirm` fecha a mudança. Nenhum dos três planeja, apaga o pool ou roda agente do L2 ou do L1. Ao confirmar a revisão, o `/implemented /confirm` também fecha a rodada do Improve ligada a ela (marca o atendido no `improve.defs.ts`, como a tela); sem rodada ligada, nada muda lá.
+
+**Fase pronta é o que está no disco.** Antes de fechar, o `/implemented /confirm` lê o arquivo que cada comando pendente deixa (o `pipeline.json` do agente, o `stages.json` e o `l4diff.json`, o arquivo da fumaça do L1 e o relatório final) e responde `done`, `repeat` ou `failed`. Um arquivo sem data, ou anterior ao aceite da aplicação, é vencido (`stale`): o comando não rodou ou falhou antes de escrever. Uma fase que não está `done` recusa com `l4.implemented_not_ready` e nada é gravado. A lista de comandos atual inclui a fumaça do L1 e o `report:true` do materializador do L1. Registro antigo ou inicial não é conferido.
 
 ## 4. O que o agente não faz, e de quem é
 
