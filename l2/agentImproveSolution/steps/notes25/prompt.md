@@ -18,7 +18,7 @@ Two notes are one subject when one change of the L4 would answer both, whoever w
 
 ## Does the L4 already say it?
 
-Read the whole L4: descriptions of entities, fields and relationships, rules, journeys with their steps and outcomes, access, workflows and integration. A sentence in a description says it as well as a rule does. The L4 says it when someone who knows this kind of business, reading that passage, would know what the module does. Then copy the passage, word for word, into `l4Quote`, and the outcome is `alreadyInL4`. A note that claims the L4 is silent can be wrong: check. When one passage says it and another denies it or narrows it, the L4 does not say it yet: the outcome is `suggestion`, and `change` says which passage has to change.
+Read the whole L4: descriptions of entities, fields and relationships, rules, journeys with their steps and outcomes, access, workflows and integration. A sentence in a description says it as well as a rule does. The L4 says it when someone who knows this kind of business, reading that passage, would know what the module does. Then copy the passage, word for word, into `l4Quote`, and the outcome is `alreadyInL4`. A note that claims the L4 is silent can be wrong: check. When one passage says it and another denies it or narrows it, the L4 does not say it yet: the outcome is `suggestion`, and `change` says which passage has to change. The passage that stays is the one closest to what the person asked for in `sourcePrompt`. A limit that the request does not state does not win over what the request allows.
 
 ## Is it about the module at all?
 

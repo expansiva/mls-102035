@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-22 (l4_p4_412)
+
+- `notes25` prompt: when two passages of the L4 disagree, the one that stays is the closest to the request; a limit the request does not state does not win over what it allows.
+
 ## 2026-12-22 (l4_p4_408)
 
 - `improveAutomaticEligibleIds`: a `must` with no report (the agent's own) is now eligible; one with reports still needs all of them `moduleGap` + `verified`. So `<runId>.request.txt` carries the agent's Musts.
