@@ -39,6 +39,7 @@ export const NS5_STEP_TITLES: Record<Ns5StepId, string> = {
   workflows50: 'Workflows',
   access60: 'Access',
   integration70: 'Integration',
+  onboarding75: 'Onboarding',
   finalize80: 'Finalize',
 };
 
@@ -52,7 +53,8 @@ export const NS5_STEP_DEPENDS_ON: Record<Ns5StepId, readonly string[]> = {
   rules40: ['judge35-done'],
   access60: ['judge35-done'],
   integration70: ['rules40-done', 'workflows50-done', 'access60-done'],
-  finalize80: ['integration70-done'],
+  onboarding75: ['integration70-done'],
+  finalize80: ['onboarding75-done'],
 };
 
 export interface Ns5ParsedInvocation {

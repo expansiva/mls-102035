@@ -100,7 +100,7 @@ import {
 } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
 import { readIntegrationFitSiblings, runIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
 
-const REQUIRED_STEP = 'integration70' as const;
+const REQUIRED_STEP = 'onboarding75' as const;
 
 interface FinalizeArgs {
   planId: string;
@@ -145,10 +145,14 @@ export async function beforeNs5FinalizePromptStep(
       siblings: sources.siblings || [],
       previousFiles: [integrationFitFile(moduleName)],
     });
-    const skipReason = (await requirePipeline(moduleName)).steps.operation15?.skipReason;
+    const { steps } = await requirePipeline(moduleName);
     const report = withOperationSkipWarning(
-      fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle,
-      skipReason,
+      withOperationSkipWarning(
+        fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle,
+        steps.operation15?.skipReason,
+      ),
+      steps.onboarding75?.skipReason,
+      'onboarding75',
     );
     reportPath = await writeJson(finalizeReportFile(moduleName), report);
     const artifactPaths = [reportPath];

@@ -64,11 +64,11 @@ function loadFlow(): FlowDoc {
   return JSON.parse(readFileSync(FLOW_PATH, 'utf8')) as FlowDoc;
 }
 
-void test('flow has exactly ten steps in declared order with declared dependencies', () => {
+void test('flow has exactly eleven steps in declared order with declared dependencies', () => {
   const flow = loadFlow();
   assert.equal(flow.flowId, NS5_FLOW_ID);
   assert.equal(flow.schemaVersion, NS5_FLOW_VERSION);
-  assert.equal(flow.steps.length, 10);
+  assert.equal(flow.steps.length, 11);
   assert.deepEqual(flow.steps.map(step => step.id), [...NS5_STEP_IDS]);
 
   for (const step of flow.steps) {
@@ -99,6 +99,8 @@ void test('flow has exactly ten steps in declared order with declared dependenci
   assert.deepEqual(flow.steps.find(step => step.id === 'judge35')?.dependsOn, ['ontology30-done']);
   assert.deepEqual(flow.steps.find(step => step.id === 'rules40')?.dependsOn, ['judge35-done']);
   assert.deepEqual(flow.steps.find(step => step.id === 'access60')?.dependsOn, ['judge35-done']);
+  assert.deepEqual(flow.steps.find(step => step.id === 'onboarding75')?.dependsOn, ['integration70-done']);
+  assert.deepEqual(flow.steps.find(step => step.id === 'finalize80')?.dependsOn, ['onboarding75-done']);
 });
 
 void test('flow artifacts match the l4 table', () => {

@@ -1,5 +1,10 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_402 s2)
+
+- New step `onboarding75`, between `integration70` and `finalize80`: one call with tool `submitNs5Onboarding` writes the text of `aboutModule` and of one `gettingStarted<EntityId>` per initial record; code picks the records and assembles the journeys. Business journeys are not rewritten; the index keeps their lines and gets the new ones at the end. The `journeys20` gate and the access check run over all journeys before writing.
+- A failed call (after one transport retry) or a rejected answer (after one repair), and a module that already has onboarding journeys, approve with `skipReason` and write no journey. `finalize80` now requires `onboarding75`, adds `NS5_FINALIZE_ONBOARDING_SKIPPED` and still passes; a step approved with `skipReason` needs no compile record.
+
 ## 2026-12-20 (l4_p4_388 s2)
 
 - A failed `operation15` call, after its transport and form repairs, or an empty part 1, approves with `skipReason`. `operation.md` records the reason. The draft is not a valid answer, so the six request steps keep today's human prompt. `finalize80` adds `NS5_FINALIZE_OPERATION_SKIPPED` and still passes.

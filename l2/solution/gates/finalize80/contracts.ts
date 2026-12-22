@@ -32,6 +32,8 @@ export const NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING =
 export const NS5_FINALIZE_INTEGRATION_FIT = 'NS5_FINALIZE_INTEGRATION_FIT' as const;
 /** l4_p4_388: operation15 was approved with `skipReason`. A warning, never an error. */
 export const NS5_FINALIZE_OPERATION_SKIPPED = 'NS5_FINALIZE_OPERATION_SKIPPED' as const;
+/** l4_p4_402: onboarding75 was approved with `skipReason`. A warning, never an error. */
+export const NS5_FINALIZE_ONBOARDING_SKIPPED = 'NS5_FINALIZE_ONBOARDING_SKIPPED' as const;
 export type Ns5OracleIssueCode =
   | `NS5_FINALIZE_${Exclude<Ns5OracleCheckId, 'I7' | 'I11'>}`
   | typeof NS5_FINALIZE_I7_ORPHAN_FILE
@@ -41,6 +43,7 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_I11_INBOUND_PENDING_IN_SIBLING
   | typeof NS5_FINALIZE_INTEGRATION_FIT
   | typeof NS5_FINALIZE_OPERATION_SKIPPED
+  | typeof NS5_FINALIZE_ONBOARDING_SKIPPED
   | 'ENTITY_WITHOUT_GRANT'
   | 'NS5_INITIAL_STATE'
   | 'WORKFLOW_RECEIVES';
@@ -148,18 +151,22 @@ export function buildNs5FinalizeReport(
 }
 
 /**
- * Adds the operation15 skip warning. No reason returns the same report.
+ * Adds the skip warning of a step that may be skipped (operation15, onboarding75). No reason returns the same report.
  * The warning sits on I1 so the twelve checks stay. `finalStatus` follows errors only.
  */
-export function withOperationSkipWarning(report: Ns5FinalizeReport, skipReason: string | undefined): Ns5FinalizeReport {
+export function withOperationSkipWarning(
+  report: Ns5FinalizeReport,
+  skipReason: string | undefined,
+  stepId: 'operation15' | 'onboarding75' = 'operation15',
+): Ns5FinalizeReport {
   const reason = skipReason?.trim() || '';
   if (!reason) return report;
   return buildNs5FinalizeReport(report.moduleName, report.errors, [
     ...report.warnings,
     {
       checkId: 'I1',
-      code: NS5_FINALIZE_OPERATION_SKIPPED,
-      path: 'steps.operation15',
+      code: stepId === 'operation15' ? NS5_FINALIZE_OPERATION_SKIPPED : NS5_FINALIZE_ONBOARDING_SKIPPED,
+      path: `steps.${stepId}`,
       message: reason,
     },
   ], report.counts);

@@ -10,7 +10,7 @@ export const NS5_NO_COMPILE_CAPABILITY = 'no compile capability: mls.l2.typescri
 
 /** Steps that write the module's `.defs.ts`; finalize80 requires a clean compile from each. */
 export const NS5_DEFS_WRITING_STEPS: readonly Ns5StepId[] = [
-  'module10', 'journeys20', 'ontology30', 'rules40', 'workflows50', 'access60', 'integration70',
+  'module10', 'journeys20', 'ontology30', 'rules40', 'workflows50', 'access60', 'integration70', 'onboarding75',
 ];
 
 /**
@@ -74,7 +74,10 @@ export function formatNs5CompileFeedback(record: Ns5CompileRecord): string {
 export function ns5CompileBlockers(pipeline: Ns5PipelineState): string[] {
   const blockers: string[] = [];
   for (const stepId of NS5_DEFS_WRITING_STEPS) {
-    const compile = pipeline.steps[stepId]?.compile;
+    const step = pipeline.steps[stepId];
+    // A writing step approved with `skipReason` wrote no `.defs.ts`: there is nothing to compile.
+    if (step?.status === 'approved' && step.skipReason) continue;
+    const compile = step?.compile;
     if (compile?.status === 'clean') continue;
     if (!compile) blockers.push(`${stepId}: no compile recorded`);
     else if (compile.status === 'unavailable') blockers.push(`${stepId}: not compiled (${compile.reason || NS5_NO_COMPILE_CAPABILITY})`);

@@ -7,7 +7,7 @@ registry, fills `l5/config.json` and `l5/project.json` with the same E10 publish
 
 ## Input
 
-The six approved sources plus `pipeline.json` with `integration70: approved`.
+The six approved sources plus `pipeline.json` with `onboarding75: approved`. A step approved with `skipReason` (operation15, onboarding75) adds a warning.
 
 ## Output
 

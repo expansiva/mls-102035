@@ -72,6 +72,7 @@ export const NS5_STEP_IDS = [
   'rules40',
   'access60',
   'integration70',
+  'onboarding75',
   'finalize80',
 ] as const;
 
@@ -1006,7 +1007,7 @@ export interface Ns5PipelineStepState {
   /** Set when /fast auto-approves; later steps and the supervisor read this. */
   autoReason?: string;
   /**
-   * operation15: the step was approved without a usable answer (`l4_p4_388`).
+   * operation15 and onboarding75: the step was approved without a usable answer (`l4_p4_388`, `l4_p4_402`).
    * Absent when the step produced a draft. There is no separate status: readers that
    * treat `approved` as done keep doing so. finalize80 copies this into a warning.
    */

@@ -23,7 +23,7 @@ Um módulo que já existe é recusado sem `/rebuild all`, e nada muda.
 | arquivo | o que guarda | quem lê depois |
 |---|---|---|
 | `module.defs.ts` | nome, idioma, o pedido original, os atores | todos os passos seguintes; o Improve; o New Release |
-| `journeys/<id>.defs.ts` + `journeys/index.defs.ts` | as jornadas: o que cada ator faz | planejador do L2 (menu e necessidades), New Release, Improve |
+| `journeys/<id>.defs.ts` + `journeys/index.defs.ts` | as jornadas: o que cada ator faz; no fim do índice, as de onboarding (`aboutModule` e `gettingStarted<Entidade>`) | planejador do L2 (menu e necessidades), New Release, Improve |
 | `ontology/<Entidade>.defs.ts` + `ontology/index.defs.ts` (a lista de entidades e de ligações) | entidades, campos, relacionamentos, capacidades, estados | planejador do L2, agentes do L1 (backend), New Release |
 | `rules.defs.ts` | as regras, um nome e uma frase cada | L1 (implementa a regra), New Release |
 | `workflows.defs.ts` | processos que andam sozinhos ou por tempo | L1, New Release |
@@ -44,6 +44,8 @@ Não escreve o `pool/` (é do `agentPlannerL4`), nem L2, nem L1.
 Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem lê por modelo.
 
 **Jornada.** O que uma pessoa faz para chegar a um resultado: um ator, um objetivo, passos. *Não é* tela nem lista de cadastros. Escreve: `journeys20` (modelo), com o pedido, a descrição do `operation15` e os atores, antes de existir ontologia. Lê por código: o planejador do L2 (as gravações de cada página saem dos passos `act`), o `judge35`, o `finalize80`. Lê por modelo: os passos seguintes do NS5 e o Improve.
+
+**Jornada de onboarding.** O que a pessoa lê antes de confirmar o módulo e de começar a usá-lo. `aboutModule` só tem passos `explain`; cada `gettingStarted<Entidade>` é de um cadastro inicial, todos os passos com essa entidade: `explain` e, quando o cadastro se faz ali, um `act` de criar. Escreve: `onboarding75` (modelo), depois do L4 pronto. O formato é o da jornada de negócio.
 
 **Passo de jornada.** Tem um tipo: `locate`, `inspect`, `act`, `decide`, `handoff`, `explain`. Só `act` grava, e diz o efeito: `create`, `update` ou `transition`. `explain` só explica, não lê nem grava. *Não é* uma operação do backend.
 
@@ -71,7 +73,7 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 ## 3. Os passos
 
-Ordem: `module10 → operation15 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → finalize80` (`docs/flow.json` é o contrato).
+Ordem: `module10 → operation15 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → onboarding75 → finalize80` (`docs/flow.json` é o contrato).
 
 | passo | o que decide | código ou modelo |
 |---|---|---|
@@ -84,6 +86,7 @@ Ordem: `module10 → operation15 → journeys20 → workflows50 → ontology30 �
 | `rules40` | a frase de cada regra; recebe o pedido, as jornadas e a ontologia inteira | modelo |
 | `access60` | os acessos por ator | modelo |
 | `integration70` | integrações; só roda se houver sinal | modelo, quando roda |
+| `onboarding75` | o onboarding, com o L4 pronto. A lista de cadastros iniciais é do código: o cadastro `crud` com a capacidade `create` ou `register.*`, mais o que outro registro exige e não exige nenhum registro do módulo (fora: externo, chegada e `initialData`). O `crud` sem essa capacidade vale como o que não é `crud`. Só há ato de criar quando o cadastro é `crud` com a capacidade, nenhuma jornada o cria e um ator interno tem acesso a ele; o exigido que nada no L4 cadastra (nem esse `crud`, nem jornada que cria) fica de fora, com o nome no trace. Cada configuração de sistema de fora vira um `explain`. `limits` só existe se o `operation15` escreveu a parte 2. O código monta as jornadas e o modelo escreve o texto. Antes de gravar: a conferência do `journeys20` e a de acesso, sobre todas as jornadas. As jornadas de negócio e as linhas delas no índice não mudam | modelo (`reasoning`), uma chamada e um reparo. Falhou, reprovou, ou o módulo já tem jornada de onboarding: o passo é pulado sem gravar, a geração segue e o `finalize80` avisa. Arquivo que não se lê é falha |
 | `finalize80` | conferências de integridade (I1 a I7, I9 a I12 e I14; I8 e I13 não existem mais), registro da organização, `l5`, fim da rodada | código, sem modelo; erro de conferência reprova a rodada, aviso não |
 
 Cada passo com modelo tem uma conferência por código depois da resposta; reprovada, o passo pede reparo ao modelo.
