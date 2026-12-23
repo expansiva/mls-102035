@@ -33,7 +33,7 @@ Each task is `{ taskId, kind: human|mechanical|llm|wait|alert, …, next, descri
 and `effect` (`create` | `update` | `transition`); `transitionRef` iff `effect` is
 `transition`. `wait` is a pause (prose in `description`). `alert` is a recurring duty of
 a person: `actorRef` plus the instruction in `description`, and neither `journeyRef` nor
-`entityRef`. A scheduled process whose stages are all `alert` or `human` IS the recurring
+`entityRef` (normalize removes them and records it). A scheduled process whose stages are all `alert` or `human` IS the recurring
 obligation — the screen derives that, nobody writes it.
 
 Empty `processes` is valid when there is no signal and no time/event phrase; the

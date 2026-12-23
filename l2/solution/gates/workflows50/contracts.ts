@@ -4,6 +4,7 @@ import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
 import { lucideIconName } from '/_102035_/l2/solution/lucideIcons.js';
 import { ns5ArrivalEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import { splitNs5EntityRef } from '/_102035_/l2/solution/ontologyView.js';
+import { ns5LowerCamelId } from '/_102035_/l2/solution/lowerCamelId.js';
 import {
   NS5_WORKFLOWS_SCHEMA_VERSION,
   NS5_WORKFLOWS_SCHEMA_VERSION_V3,
@@ -27,9 +28,17 @@ const TIME_EVENT_MARKER = /\b(?:todo|cada|quando|automaticamente|a cada|mensal|d
 
 export const NS5_WORKFLOW_DROP_UNKNOWN_ICON = 'dropUnknownIcon' as const;
 
-/** Same shape as journeys20 `draft.normalizations[]`. Unknown icon is not a gate error. */
+/** l4_p4_425 s3: what is only form, written by the code. */
+export const NS5_WORKFLOW_DROP_ALERT_REF = 'dropAlertRef' as const;
+export const NS5_WORKFLOW_COPY_FIRST_EFFECT = 'copyFirstEntityEffect' as const;
+export const NS5_WORKFLOW_ID_TO_LOWER_CAMEL = 'idToLowerCamel' as const;
+
+/** Same shape as journeys20 `draft.normalizations[]`. None of these is a gate error. */
 export interface Ns5WorkflowsFormNormalization {
-  kind: typeof NS5_WORKFLOW_DROP_UNKNOWN_ICON;
+  kind: typeof NS5_WORKFLOW_DROP_UNKNOWN_ICON
+    | typeof NS5_WORKFLOW_DROP_ALERT_REF
+    | typeof NS5_WORKFLOW_COPY_FIRST_EFFECT
+    | typeof NS5_WORKFLOW_ID_TO_LOWER_CAMEL;
   processId: string;
   taskId: string;
   detail: string;
@@ -88,6 +97,7 @@ export function normalizeNs5WorkflowsPayload(
   const normalizations: Ns5WorkflowsFormNormalization[] = [];
   const rawProcesses = list(root.processes).map(item => normalizeProcess(item, dropped, normalizations)).filter(process => process.processId || process.tasks.length);
   const processes = rawProcesses.map(process => dropDuplicateTasks(process, dropped));
+  joinFunctionIds(processes, normalizations);
   return {
     processes,
     journeyDecisions: completeJourneyDecisions(list(root.journeyDecisions).map(normalizeDecision), processes, options?.journeyIds),
@@ -392,19 +402,38 @@ function normalizeTask(
     ? ns5ArrivalEffects({ entityEffects: list(source.entityEffects).map(item => ({ entityId: entityId(text(record(item).entityId)), effects: strings(record(item).effects) })) }, 'serve')
     : undefined;
   const firstEntry = entityEffects?.[0];
-  const entityRef = entityId(text(source.entityRef)) || (firstEntry ? firstEntry.entityId : '');
-  const effect = text(source.effect) || (firstEntry?.effects.find(item => EFFECTS.has(item)) ?? '');
+  let entityRef = entityId(text(source.entityRef)) || (firstEntry ? firstEntry.entityId : '');
+  const firstEffect = firstEntry?.effects.find(item => EFFECTS.has(item)) ?? '';
+  let effect = text(source.effect) || firstEffect;
   const transitionRef = memberId(text(source.transitionRef), '');
   const taskId = memberId(text(source.taskId) || text(source.id), '');
   const icon = optionalIcon(source.icon, processId, taskId, normalizations);
+  if (firstEntry?.entityId && firstEffect) {
+    const agrees = firstEntry.effects.some(item => item === effect);
+    if (entityRef !== firstEntry.entityId || !agrees) {
+      entityRef = firstEntry.entityId;
+      if (!agrees) effect = firstEffect;
+      normalizations.push({
+        kind: NS5_WORKFLOW_COPY_FIRST_EFFECT,
+        processId,
+        taskId,
+        detail: `entityRef and effect are ${entityRef} and ${effect}, as the first entityEffects entry.`,
+      });
+    }
+  }
+  if (resolved === 'alert' && (journeyRef || entityRef)) {
+    normalizations.push({
+      kind: NS5_WORKFLOW_DROP_ALERT_REF,
+      processId,
+      taskId,
+      detail: `${[journeyRef, entityRef].filter(Boolean).join(', ')} removed; an alert carries no journey or entity.`,
+    });
+  }
   const task: Ns5WorkflowTask = {
     taskId,
     kind: resolved,
     ...((resolved === 'human' || resolved === 'alert') && actorRef ? { actorRef } : {}),
-    // An alert carries no journeyRef/entityRef, but normalize KEEPS what the model wrote so the gate
-    // can name the mistake (NS5_WORKFLOWS_KIND) instead of silently dropping it.
-    ...((resolved === 'human' || resolved === 'alert') && journeyRef ? { journeyRef } : {}),
-    ...(resolved === 'alert' && entityRef ? { entityRef } : {}),
+    ...(resolved === 'human' && journeyRef ? { journeyRef } : {}),
     ...((resolved === 'mechanical' || resolved === 'llm') && actorRef ? { actorRef } : {}),
     ...((resolved === 'mechanical' || resolved === 'llm') && entityRef ? { entityRef } : {}),
     ...((resolved === 'mechanical' || resolved === 'llm') && EFFECTS.has(effect)
@@ -429,6 +458,25 @@ function normalizeTask(
     }
   }
   return task;
+}
+
+/** A function id out of lowerCamel is joined, unless another function already has the joined one. */
+function joinFunctionIds(processes: Ns5WorkflowProcess[], normalizations: Ns5WorkflowsFormNormalization[]): void {
+  const taken = new Set(processes.flatMap(process => (process.functions ?? []).map(fn => fn.functionId)));
+  for (const process of processes) {
+    process.functions?.forEach(fn => {
+      const id = ns5LowerCamelId(fn.functionId);
+      if (id === fn.functionId || taken.has(id)) return;
+      taken.add(id);
+      normalizations.push({
+        kind: NS5_WORKFLOW_ID_TO_LOWER_CAMEL,
+        processId: process.processId,
+        taskId: '',
+        detail: `function ${fn.functionId} → ${id}`,
+      });
+      fn.functionId = id;
+    });
+  }
 }
 
 /** `null` and blank become absent. A name outside the Lucide catalog is dropped and recorded. */

@@ -37,7 +37,7 @@ carries `actorRef`, `title`, `description`, `entityRefs`, `dataScope` (`mode` + 
   `NS5_ACCESS_EXTERNAL_PERSON_REQUIRED`. `own` / `assigned` / `related` of an actor with `''` is
   `NS5_ACCESS_OWN_WITHOUT_PERSON`. A file that omits the key is not `''` — those checks stay off.
 - `fieldsOnly` / `summaryOnly` name `allowedFields` or `deniedFields` as a proper restriction
-  (non-empty and not the complete resolvable set). Unrestricted `fieldsOnly` is normalized to
+  (non-empty and not the complete resolvable set). Unrestricted `fieldsOnly` (and `summaryOnly` with a list) is normalized to
   `fullRecord` before the gate. Every ref resolves (`fields[]` ∪ `storage.idField` ∪ `details.<name>`).
 - `own` / `assigned` / `related` name `anchorEntity` as a `party: person` entity reachable from
   every `entityRef` by any link, one that may be empty included (`anchorPath(…, 'any')`: a path of mandatory links first, a child's mandatory key column counting as one; never stored). An external `own` through a link that may be empty is warning `NS5_ACCESS_OWN_OPTIONAL_LINK`.

@@ -22,10 +22,11 @@ export type Ns5JourneyActEffect = typeof NS5_JOURNEY_ACT_EFFECTS[number];
 
 export const NS5_JOURNEY_DROP_TRANSITION_REF = 'dropTransitionRef' as const;
 export const NS5_JOURNEY_DROP_UNKNOWN_ICON = 'dropUnknownIcon' as const;
+export const NS5_JOURNEY_DROP_STEP_FIELD = 'dropStepField' as const;
 
 /** Same shape as access60 / ontology30 `draft.normalizations[]`. */
 export interface Ns5JourneysFormNormalization {
-  kind: typeof NS5_JOURNEY_DROP_TRANSITION_REF | typeof NS5_JOURNEY_DROP_UNKNOWN_ICON;
+  kind: typeof NS5_JOURNEY_DROP_TRANSITION_REF | typeof NS5_JOURNEY_DROP_UNKNOWN_ICON | typeof NS5_JOURNEY_DROP_STEP_FIELD;
   journeyId: string;
   /** Empty when the dropped icon belonged to the journey, not a step. */
   stepId: string;
@@ -133,23 +134,14 @@ function normalizeStep(
 ): Ns5JourneyStep {
   const step = record(value);
   const kind = text(step.kind) as Ns5JourneyStep['kind'];
-  const affects = uniquePascalIds(step.affects);
   const stepId = memberId(text(step.stepId) || text(step.title), '');
-  // The model fills handoffTo on every step as "who does this". Only a handoff names a receiver.
-  // An explain step keeps action fields so the gate can refuse them. Dropping them would let the step through.
+  const drop = (detail: string) => normalizations.push({ kind: NS5_JOURNEY_DROP_STEP_FIELD, journeyId, stepId, detail });
+  // l4_p4_425 s3: what a kind of step cannot carry is only form. handoffTo outside a handoff and effect
+  // outside an act are never kept (the model fills handoffTo on every step as "who does this").
   const explain = kind === 'explain';
-  const handoffText = text(step.handoffTo);
-  const handoffTo = kind === 'handoff'
-    ? memberId(handoffText, '')
-    : explain && handoffText ? memberId(handoffText, '') || handoffText : '';
-  const effectText = text(step.effect);
-  const effect = kind === 'act'
-    ? actEffect(step.effect)
-    : explain && effectText ? actEffect(step.effect) ?? (effectText as Ns5JourneyStep['effect']) : undefined;
-  const transitionText = text(step.transitionRef);
-  const rawTransitionRef = kind === 'act'
-    ? memberId(transitionText, '')
-    : explain && transitionText ? memberId(transitionText, '') || transitionText : '';
+  const handoffTo = kind === 'handoff' ? memberId(text(step.handoffTo), '') : '';
+  const effect = kind === 'act' ? actEffect(step.effect) : undefined;
+  const rawTransitionRef = kind === 'act' ? memberId(text(step.transitionRef), '') : '';
   if (kind === 'act' && rawTransitionRef && effect !== 'transition') {
     normalizations.push({
       kind: NS5_JOURNEY_DROP_TRANSITION_REF,
@@ -158,14 +150,24 @@ function normalizeStep(
       detail: `transitionRef ${rawTransitionRef} dropped; effect is ${effect || '(missing)'}.`,
     });
   }
-  const transitionRef = explain ? rawTransitionRef : effect === 'transition' ? rawTransitionRef : '';
+  const transitionRef = effect === 'transition' ? rawTransitionRef : '';
+  if (explain) {
+    for (const field of ['effect', 'transitionRef', 'handoffTo'] as const) {
+      if (text(step[field])) drop(`${field} removed from an explain step.`);
+    }
+  }
+  const listed = uniquePascalIds(step.affects);
+  const entity = normalizeEntityId(step.entity);
+  const affects = kind === 'act' ? listed.filter(ref => ref !== entity) : [];
+  if (kind !== 'act' && listed.length) drop(`affects ${listed.join(', ')} removed; only an act step lists them.`);
+  else if (affects.length < listed.length) drop(`affects ${entity} removed; it is the entity of the step.`);
   const icon = optionalIcon(step.icon, journeyId, stepId, normalizations);
   const decisionRaw = text(step.decisionRef);
   const decisionRef = decisionRaw ? memberId(decisionRaw, decisionRaw) : '';
   return {
     stepId,
     kind,
-    entity: normalizeEntityId(step.entity),
+    entity,
     ...(affects.length ? { affects } : {}),
     ...(effect ? { effect } : {}),
     ...(transitionRef ? { transitionRef } : {}),

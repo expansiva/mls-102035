@@ -175,6 +175,9 @@ void test('gate rejects affects that repeat the step entity', () => {
       },
     })],
   });
+  // l4_p4_425 s3: the normalizer takes the repetition out; the gate still refuses a file that carries it.
+  assert.equal(journeys[0].business.steps[0].affects, undefined);
+  journeys[0].business.steps[0].affects = ['Comanda'];
   const gate = validateNs5Journeys(journeys, { actors: ACTORS });
   assert.equal(gate.ok, false);
   assert.ok(gate.issues.some(issue => issue.code === 'NS5_JOURNEY_STEP_AFFECTS_ENTITY'));
@@ -870,9 +873,11 @@ for (const field of ['effect', 'transitionRef', 'affects', 'handoffTo'] as const
       affects: { affects: ['Mesa'] },
       handoffTo: { handoffTo: 'garcom' },
     }[field];
+    // l4_p4_425 s3: the normalizer takes the field out; the gate still refuses a file that carries it.
     const journeys = drafts({ journeys: [explainJourney('explainAccess', [explainStep(extra)])] });
     const step = journeys[0].business.steps[0];
-    assert.ok(field === 'affects' ? step.affects?.length : step[field], `${field} was dropped before the gate`);
+    assert.equal(step[field], undefined);
+    Object.assign(step, extra);
     const gate = validateNs5Journeys(journeys, { actors: ACTORS });
     assert.equal(gate.ok, false);
     const issue = gate.issues.find(item => item.message.includes(`remove the field ${field}`));

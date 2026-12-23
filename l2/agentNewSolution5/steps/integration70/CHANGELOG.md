@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-23 (l4_p4_425 s3)
+
+- Normalize, each recorded: ids of an external system, of its settings and operations out of lowerCamel are joined, and the `connections` rows that name them follow (`idToLowerCamel`); `generated` on a setting that is not secret is removed (`dropGeneratedWithoutSecret`); a `maps` row written twice stays once (`dropRepeatedMapsRow`).
+
 ## 2026-12-22 (l4_p4_415)
 
 - The record of a removed empty optional `maps` row keeps the text of its `whenMissing`.

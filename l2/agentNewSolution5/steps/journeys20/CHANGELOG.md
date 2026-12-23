@@ -1,5 +1,9 @@
 # journeys20
 
+## 2026-12-23 (l4_p4_425 s3)
+
+- Normalize removes what a step cannot carry and records it (`dropStepField`): `effect`, `transitionRef`, `handoffTo` and `affects` of an `explain` step, `affects` of a step that is not `act`, and an `affects` entry that repeats the step entity. The gate still refuses a file that carries them.
+
 ## 2026-12-23 (l4_p4_425 s2)
 
 - `reviewJourneys: []` on the prompt is a repair that only adds journeys (an actor with none): every journey on disk stays.

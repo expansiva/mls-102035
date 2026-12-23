@@ -152,7 +152,7 @@ export function mergeNs5AccessActors(
 }
 
 /**
- * Post-LLM form cleanup: fieldsOnly with no real restriction becomes fullRecord;
+ * Post-LLM form cleanup: fieldsOnly or summaryOnly with no real restriction becomes fullRecord;
  * aggregateOnly over entities whose record is already an aggregate becomes fullRecord;
  * anchorEntity is dropped unless the scope is own/assigned/related;
  * own/assigned whose actor has a personEntity anchors on that person.
@@ -178,8 +178,10 @@ export function applyNs5AccessFormNormalizations(
     const allowed = current.disclosure.allowedFields || [];
     const denied = current.disclosure.deniedFields || [];
     const total = grantResolvableFieldRefs(current, entityById);
+    const written = current.disclosure.mode;
+    // l4_p4_425 s3: a summaryOnly that lists every field restricts nothing either; one with no list is left to the model.
     if (
-      current.disclosure.mode === 'fieldsOnly'
+      (written === 'fieldsOnly' || (written === 'summaryOnly' && allowed.length > 0))
       && coversAllResolvable(allowed, total)
       && denied.length === 0
     ) {
@@ -190,7 +192,7 @@ export function applyNs5AccessFormNormalizations(
       normalizations.push({
         kind: 'disclosureFullRecord',
         grantId: current.grantId,
-        detail: 'fieldsOnly allowedFields covered every resolvable field; mode is fullRecord.',
+        detail: `${written} allowedFields covered every resolvable field; mode is fullRecord.`,
       });
     }
     if (

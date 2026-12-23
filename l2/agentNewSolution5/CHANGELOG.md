@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_425 s3)
+
+- What is only form is written by the code and recorded in the step's `normalizations`, instead of going back to the model: ids out of lowerCamel (`solution/lowerCamelId.ts`), fields a step kind cannot carry, an alert's journey or entity, a task's `entityRef`/`effect` against its first entry, a rule written twice with the same sentence, a list that discloses every field, `generated` on a setting that is not secret, a `maps` row written twice.
+
 ## 2026-12-23 (l4_p4_425 s2)
 
 - review72: what the oracle of finalize80 would refuse goes back to its owner in the same repair round, even when the reading gives no answer. A repair of `journeys20` may now only add journeys (`reviewJourneys: []`).

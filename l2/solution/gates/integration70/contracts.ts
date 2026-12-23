@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/solution/gates/integration70/contracts.ts" enhancement="_blank"/>
 
+import { ns5LowerCamelId } from '/_102035_/l2/solution/lowerCamelId.js';
 import { ns5ArrivalEffects, type Ns5ArrivalEffect, type Ns5ArrivalEntityEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
 import { checkOwnEntityReads, type OwnEntityReadEntityRow, type OwnEntityReadStepRow } from '/_102035_/l2/solution/gates/ownEntityRead/contracts.js';
@@ -65,6 +66,11 @@ export const NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY = 'dropOwnReadFromUsedBy'
 /** A `maps` row of an optional field with `from` "" says nothing; the row is not kept. */
 export const NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW = 'dropEmptyOptionalMapsRow' as const;
 
+/** l4_p4_425 s3: what is only form, written by the code. */
+export const NS5_INTEGRATION_DROP_REPEATED_MAPS_ROW = 'dropRepeatedMapsRow' as const;
+export const NS5_INTEGRATION_DROP_GENERATED_WITHOUT_SECRET = 'dropGeneratedWithoutSecret' as const;
+export const NS5_INTEGRATION_ID_TO_LOWER_CAMEL = 'idToLowerCamel' as const;
+
 export interface Ns5IntegrationFormNormalization {
   kind: typeof NS5_INTEGRATION_DROP_TRANSITION_REF
     | typeof NS5_INTEGRATION_INBOUND_MERGED_INTO_SERVE
@@ -72,7 +78,10 @@ export interface Ns5IntegrationFormNormalization {
     | typeof NS5_INTEGRATION_DROP_ARRIVAL_LEGACY_FIELDS
     | typeof NS5_INTEGRATION_UPGRADE_ARRIVAL_FORM
     | typeof NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY
-    | typeof NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW;
+    | typeof NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW
+    | typeof NS5_INTEGRATION_DROP_REPEATED_MAPS_ROW
+    | typeof NS5_INTEGRATION_DROP_GENERATED_WITHOUT_SECRET
+    | typeof NS5_INTEGRATION_ID_TO_LOWER_CAMEL;
   /** The arrival id; for `dropOwnReadFromUsedBy`, the `connectionId.operationId` of the call row. */
   inboundId: string;
   detail: string;
@@ -145,9 +154,10 @@ export function normalizeNs5IntegrationPayload(
 ): Ns5IntegrationNormalization {
   const root = record(value);
   const normalizations: Ns5IntegrationFormNormalization[] = [];
-  const externalSystems = list(root.externalSystems).map(normalizeExternalSystem);
+  const externalSystems = list(root.externalSystems).map(item => normalizeExternalSystem(item, normalizations));
+  const rows = joinSystemIds(externalSystems, list(root.connections), normalizations);
   const systems = [...externalSystems, ...siblingSystems];
-  const connections = list(root.connections).map(row => normalizeConnection(row, systems, normalizations)).filter(item => item.connectionId || item.operationId || item.description);
+  const connections = rows.map(row => normalizeConnection(row, systems, normalizations)).filter(item => item.connectionId || item.operationId || item.description);
   const inbound = list(root.inbound)
     .map(item => normalizeInbound(item, normalizations))
     .filter(item => item.id || item.description);
@@ -527,7 +537,72 @@ function readWhenMissing(value: unknown): Ns5IntegrationWhenMissing | undefined 
 function normalizeInbound(value: unknown, normalizations: Ns5IntegrationFormNormalization[]): Ns5IntegrationItem {
   const item = normalizeInboundArrival(value, normalizations);
   const maps = readMaps(record(value).maps);
-  return maps ? { ...item, maps } : item;
+  return maps ? { ...item, maps: dropRepeatedMaps(maps, item.id, normalizations) } : item;
+}
+
+/** A row written twice says the same once. Rows of one field that differ stay, and the gate charges them. */
+function dropRepeatedMaps(
+  maps: NonNullable<Ns5IntegrationItem['maps']>,
+  inboundId: string,
+  normalizations: Ns5IntegrationFormNormalization[],
+): NonNullable<Ns5IntegrationItem['maps']> {
+  const seen = new Set<string>();
+  return maps.filter(row => {
+    const key = JSON.stringify(row);
+    // A row with no field is charged for that, not for repeating.
+    if (!row.field || !seen.has(key)) {
+      seen.add(key);
+      return true;
+    }
+    normalizations.push({
+      kind: NS5_INTEGRATION_DROP_REPEATED_MAPS_ROW,
+      inboundId,
+      field: row.field,
+      detail: `maps row ${row.field} of ${inboundId} was written twice; one stays.`,
+    });
+    return false;
+  });
+}
+
+/**
+ * The ids a declared system writes out of lowerCamel are joined, and the `connections` rows that name them
+ * follow. A joined id another one already has is left to the gate.
+ */
+function joinSystemIds(
+  systems: Ns5IntegrationExternalSystem[],
+  connections: unknown[],
+  normalizations: Ns5IntegrationFormNormalization[],
+): unknown[] {
+  const join = (id: string, taken: Set<string>, owner: string): string => {
+    const next = ns5LowerCamelId(id);
+    if (next === id || taken.has(next)) return id;
+    taken.add(next);
+    normalizations.push({ kind: NS5_INTEGRATION_ID_TO_LOWER_CAMEL, inboundId: owner, detail: `${id} → ${next}` });
+    return next;
+  };
+  const systemIds = new Set(systems.map(system => system.id));
+  /** `system\noperation` as written → the pair as it is now. */
+  const renamed = new Map<string, { connectionId: string; operationId: string }>();
+  for (const system of systems) {
+    const was = system.id;
+    system.id = join(was, systemIds, was);
+    const settingIds = new Set(system.settings.map(setting => setting.id));
+    for (const setting of system.settings) setting.id = join(setting.id, settingIds, system.id);
+    const operationIds = new Set(system.operations.map(operation => operation.operationId));
+    for (const operation of system.operations) {
+      const written = operation.operationId;
+      operation.operationId = join(written, operationIds, system.id);
+      if (system.id !== was || operation.operationId !== written) {
+        renamed.set(`${was}\n${written}`, { connectionId: system.id, operationId: operation.operationId });
+      }
+    }
+  }
+  if (!renamed.size) return connections;
+  return connections.map(row => {
+    const source = record(row);
+    const next = renamed.get(`${text(source.connectionId)}\n${text(source.operationId)}`);
+    return next ? { ...source, ...next } : row;
+  });
 }
 
 function normalizeInboundArrival(value: unknown, normalizations: Ns5IntegrationFormNormalization[]): Ns5IntegrationItem {
@@ -619,7 +694,10 @@ function normalizeOutbound(value: unknown): Ns5IntegrationItem {
   };
 }
 
-function normalizeExternalSystem(value: unknown): Ns5IntegrationExternalSystem {
+function normalizeExternalSystem(
+  value: unknown,
+  normalizations: Ns5IntegrationFormNormalization[],
+): Ns5IntegrationExternalSystem {
   const source = record(value);
   return {
     id: text(source.id),
@@ -627,7 +705,16 @@ function normalizeExternalSystem(value: unknown): Ns5IntegrationExternalSystem {
     description: text(source.description),
     settings: list(source.settings).map(item => {
       const setting = record(item);
-      return { id: text(setting.id), title: text(setting.title), description: text(setting.description), secret: setting.secret as boolean, ...(setting.generated === true ? { generated: true as const } : {}) };  // not coerced: the gate refuses a missing flag
+      // l4_p4_425 s3: a generated value is a secret; on one that is not, the mark says nothing.
+      if (setting.generated === true && setting.secret !== true) {
+        normalizations.push({
+          kind: NS5_INTEGRATION_DROP_GENERATED_WITHOUT_SECRET,
+          inboundId: text(source.id),
+          detail: `setting ${text(setting.id)} is not secret; generated removed.`,
+        });
+      }
+      const generated = setting.generated === true && setting.secret === true;
+      return { id: text(setting.id), title: text(setting.title), description: text(setting.description), secret: setting.secret as boolean, ...(generated ? { generated: true as const } : {}) };  // secret not coerced: the gate refuses a missing flag
     }),
     operations: list(source.operations).map(item => {
       const operation = record(item);

@@ -26,7 +26,7 @@ recorded module holds; readers go through `solution/rulesView.ts`, which answers
 ## Invariants
 
 - Ids are unique lowerCamel. Description is non-empty. The gate checks form only.
-- A map cannot hold a duplicate id, so the normalize reports the collision and the gate reads it from
+- A map cannot hold a duplicate id, so the normalize keeps one rule when both say the same sentence, and else reports the collision and the gate reads it from
   `duplicateRuleIds`; a catalog read off disk brings no such evidence and is not accused of one.
 - Who uses a rule cites it: `transitions[].ruleRefs` (I4 checks the id exists), later
   screens and endpoints. A rule nobody cites is not a defect at l4.

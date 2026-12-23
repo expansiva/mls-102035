@@ -1,5 +1,9 @@
 # rules40
 
+## 2026-12-23 (l4_p4_425 s3)
+
+- A `ruleId` written twice with the same sentence is one rule (`repeatedRuleDropped`); with another sentence it is still `NS5_RULES_ID_DUPLICATE`.
+
 ## 2026-12-22 (l4_p4_420 s2)
 
 - `prompt`: a journey that takes a record out of use asks for one rule on what can no longer be done with it and one on whether it can be taken out of use while something open depends on it.

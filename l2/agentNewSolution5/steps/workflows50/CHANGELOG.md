@@ -1,5 +1,9 @@
 # workflows50
 
+## 2026-12-23 (l4_p4_425 s3)
+
+- Normalize, each recorded: an `alert` loses `journeyRef`/`entityRef` (`dropAlertRef`); `entityRef`/`effect` of a `mechanical`/`llm` task that disagree with the first `entityEffects` entry take its values (`copyFirstEntityEffect`); a `functionId` out of lowerCamel is joined (`idToLowerCamel`). The gate still refuses a file that carries them.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - A step that fails on a gate after the last repair records `codes` (the codes of the error issues that rejected it, once each) in its `pipeline.json` state next to `error`; the message is unchanged. The compile failure and any failure with no check behind it record no `codes`.

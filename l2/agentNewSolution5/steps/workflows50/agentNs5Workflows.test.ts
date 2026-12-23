@@ -315,8 +315,10 @@ void test('the gate refuses entityEffects that name an unknown entity, an effect
   assert.ok(codes({ entityEffects: [{ entityId: 'Ghost', effects: ['create'] }] }).includes('NS5_WORKFLOWS_ENTITY_UNKNOWN'));
   assert.ok(codes({ entityEffects: [{ entityId: 'ServiceOrder', effects: ['list'] }] }).includes('NS5_WORKFLOWS_EFFECT'));
   assert.ok(codes({ entityEffects: [] }).includes('NS5_WORKFLOWS_EFFECT'));
-  assert.ok(codes({ entityRef: 'ServiceOrder', effect: 'update', entityEffects: [{ entityId: 'ServiceOrder', effects: ['create'] }] }).includes('NS5_WORKFLOWS_EFFECT'));
-  assert.ok(codes({ entityRef: 'Other', effect: 'create', entityEffects: [{ entityId: 'ServiceOrder', effects: ['create'] }] }).includes('NS5_WORKFLOWS_EFFECT'));
+  // l4_p4_425 s3: the normalizer copies the first entry; the gate still refuses a file that disagrees.
+  const agreeing = drafts({ processes: [effectsProcess({ entityEffects: [{ entityId: 'ServiceOrder', effects: ['create'] }] })] }).processes;
+  for (const task of agreeing[0].tasks) if (task.entityEffects) task.effect = 'update';
+  assert.ok(gateOf(agreeing, ORDEN_JOURNEYS.slice(0, 1)).issues.some(issue => issue.code === 'NS5_WORKFLOWS_EFFECT'));
   assert.ok(codes({ entityEffects: [{ entityId: 'ServiceOrder', effects: ['transition'] }] }).includes('NS5_WORKFLOWS_TRANSITION'));
 });
 
@@ -703,8 +705,9 @@ void test('gate rejects an alert that carries a journeyRef or an entityRef', () 
       description: 'An alert is not a human stage.',
     }])],
   }).processes;
-  // normalize keeps the field so the gate can name the mistake instead of dropping it silently.
-  assert.equal(processes[0].tasks[0].journeyRef, 'abrirOrdenServicio');
+  // l4_p4_425 s3: the normalizer takes it out; the gate still refuses a file that carries it.
+  assert.equal(processes[0].tasks[0].journeyRef, undefined);
+  processes[0].tasks[0].journeyRef = 'abrirOrdenServicio';
   const gate = gateOf(processes, NO_HANDOFF_JOURNEYS, ORDEN_ENTITIES);
   assert.equal(gate.ok, false);
   const kind = gate.issues.find(issue => issue.code === 'NS5_WORKFLOWS_KIND');

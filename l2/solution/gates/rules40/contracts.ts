@@ -128,6 +128,12 @@ export function normalizeNs5RulesPayload(
       ruleId = cited;
     }
     if (ruleId && Object.prototype.hasOwnProperty.call(rules, ruleId)) {
+      // l4_p4_425 s3: the same id with the same sentence is one rule written twice.
+      if (rules[ruleId] === rule.description) {
+        normalizations.push({ kind: 'repeatedRuleDropped', detail: `${ruleId} was written twice with the same sentence.` });
+        if (fromList && !itemGoverns[ruleId] && rule.entityId && ENTITY_ID.test(rule.entityId)) itemGoverns[ruleId] = rule.entityId;
+        continue;
+      }
       if (!duplicateRuleIds.includes(ruleId)) duplicateRuleIds.push(ruleId);
     }
     rules[ruleId] = rule.description;

@@ -1,5 +1,9 @@
 # access60
 
+## 2026-12-23 (l4_p4_425 s3)
+
+- A `summaryOnly` whose `allowedFields` cover every field and deny none becomes `fullRecord`, as `fieldsOnly` already did.
+
 ## 2026-12-23 (l4_p4_425 s1)
 
 - `own` / `assigned` / `related` take a link that may be empty: `anchorPath(…, 'any')` prefers a path of mandatory links, the shortest, and else takes any link. A record with no key is not one of the person's. The default of `anchorPath` stays the mandatory walk (the `custom` check reads it). The mandatory key column of a child counts as a mandatory link (`ns5AccessKeyedRelationships`, over the `field` that `ns5OntologyEdges` now carries).

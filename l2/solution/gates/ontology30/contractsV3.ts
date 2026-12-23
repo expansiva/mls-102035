@@ -22,6 +22,7 @@ import type {
   MdmSubtypeName,
 } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { platformOntologyPath } from '/_102035_/l2/solution/lib.js';
+import { ns5LowerCamelId } from '/_102035_/l2/solution/lowerCamelId.js';
 import {
   collectNs5CitedProcessStages,
   collectNs5CitedTransitions,
@@ -409,15 +410,6 @@ function normalizePlanRelationship(value: unknown, known: ReadonlySet<string>): 
 // l4_p4_422 — what is only form: the code writes what the gate would ask for, and records it
 // ---------------------------------------------------------------------------
 
-/** An id written with dots, underscores, hyphens or a capital first letter, joined as lowerCamel; else as written. */
-function lowerCamelId(id: string): string {
-  if (MEMBER_ID.test(id)) return id;
-  const joined = id.split(/[.\-_\s]+/u).filter(Boolean)
-    .map((part, index) => (index ? part[0].toUpperCase() + part.slice(1) : uncapitalize(part)))
-    .join('');
-  return MEMBER_ID.test(joined) ? joined : id;
-}
-
 /** A module prefix that differs only in case, `_` or `-` (the model copies the table name) is the module's. */
 function moduleSpelledId(id: string, moduleName: string): string {
   const dot = id.indexOf('.');
@@ -445,7 +437,7 @@ function normalizePlanForm(
   const taken = new Set(relationships.map(row => row.relationshipId));
   const renamed: Array<[string, string]> = [];
   for (const row of relationships) {
-    const id = lowerCamelId(row.relationshipId);
+    const id = ns5LowerCamelId(row.relationshipId);
     if (id === row.relationshipId || taken.has(id)) continue;
     taken.add(id);
     renamed.push([row.relationshipId, id]);
@@ -498,7 +490,7 @@ function normalizeEntityForm(
       let id = was;
       const spelled = moduleSpelledId(was, context.moduleName);
       if (spelled.startsWith(prefix)) {
-        const next = `${prefix}${lowerCamelId(spelled.slice(prefix.length))}`;
+        const next = `${prefix}${ns5LowerCamelId(spelled.slice(prefix.length))}`;
         if (next !== was && !taken.has(next)) {
           id = next;
           taken.add(next);
@@ -529,7 +521,7 @@ function normalizeEntityForm(
   for (const id of entity.rules) {
     // A module prefix that stayed is a collision `stripModulePrefixFromRules` left for the gate.
     if (id in context.mdm.rules || id.startsWith('rule-') || id.startsWith(`${context.moduleName}.`)) continue;
-    const next = lowerCamelId(id);
+    const next = ns5LowerCamelId(id);
     if (next === id || rules.has(next)) continue;
     rules.add(next);
     renamed.set(id, next);
@@ -1440,9 +1432,9 @@ function normalizeEntityRelationships(
   for (const [name, raw] of Object.entries(keyed(value, 'name'))) {
     const mine = record(raw);
     let relationshipId = text(mine.relationshipId);
-    if (!rows.has(relationshipId) && rows.has(lowerCamelId(relationshipId))) {
-      normalizations.push({ kind: 'idToLowerCamel', entityId, detail: `relationship ${relationshipId} → ${lowerCamelId(relationshipId)}` });
-      relationshipId = lowerCamelId(relationshipId);
+    if (!rows.has(relationshipId) && rows.has(ns5LowerCamelId(relationshipId))) {
+      normalizations.push({ kind: 'idToLowerCamel', entityId, detail: `relationship ${relationshipId} → ${ns5LowerCamelId(relationshipId)}` });
+      relationshipId = ns5LowerCamelId(relationshipId);
     }
     const row = rows.get(relationshipId);
     const to = text(mine.to);
