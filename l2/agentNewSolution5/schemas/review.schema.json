@@ -1,14 +1,10 @@
 {
-  "$id": "https://collab.codes/schemas/agentNewSolution5/review/2026-12-22-ns5-review-v1",
+  "$id": "https://collab.codes/schemas/agentNewSolution5/review/2026-12-22-ns5-review-v2",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["assumptions", "findings"],
+  "required": ["findings"],
   "properties": {
-    "assumptions": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/assumption" }
-    },
     "findings": {
       "type": "array",
       "items": { "$ref": "#/$defs/finding" }
@@ -17,29 +13,18 @@
   "$defs": {
     "refs": {
       "type": "array",
-      "description": "Places of the design. Each one is a heading of the input, without `###`; after a journeys heading it may add `.<stepId>`, and after an ontology heading `.<path>` inside that entity.",
-      "minItems": 1,
-      "items": { "type": "string", "minLength": 1 }
-    },
-    "assumption": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["text", "origin", "refs"],
-      "properties": {
-        "text": { "type": "string", "minLength": 1 },
-        "origin": { "type": "string", "enum": ["research", "design"] },
-        "refs": { "$ref": "#/$defs/refs" }
-      }
+      "description": "Places of the design, at least one. Each one is a heading of the input, without `###`; after a journeys heading it may add `.<stepId>`, and after an ontology heading `.<path>` inside that entity.",
+      "items": { "type": "string" }
     },
     "finding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "text", "refs", "stays", "change"],
+      "required": ["kind", "text", "refs", "changeIn", "change"],
       "properties": {
         "kind": { "type": "string", "enum": ["contradiction", "gap"] },
         "text": { "type": "string", "minLength": 1 },
         "refs": { "$ref": "#/$defs/refs" },
-        "stays": { "type": "string", "description": "One of `refs`, or `request`.", "minLength": 1 },
+        "changeIn": { "$ref": "#/$defs/refs" },
         "change": { "type": "string", "minLength": 1 }
       }
     }

@@ -38,6 +38,7 @@ import { createStrictArtifactTool, unwrapArtifactPayload } from '/_102035_/l2/so
 import type {
   Ns5CompileRecord,
   Ns5JourneyArtifact,
+  Ns5JourneyIndexArtifact,
   Ns5ModuleActor,
   Ns5ModuleArtifact,
   Ns5PipelineState,
@@ -134,7 +135,7 @@ export async function beforeNs5JourneysPromptStep(
       userLanguage: moduleArtifact.userLanguage,
       actors,
       gateFeedback: parsed.gateFeedback,
-      previousDraft: previous,
+      previousDraft: await partialDraft(moduleName, step.prompt, previous),
     });
     return [promptReady(context, parentStep, hookSequential, args || String(step.prompt || ''), composeNs5SystemPrompt(mdm, prompt), humanPrompt, tool)];
   } catch (error) {
@@ -173,7 +174,9 @@ export async function afterNs5JourneysPromptStep(
 
     const moduleArtifact = await readModule(moduleName);
     const actors = await readNs5Actors(moduleName);
-    const { journeys, normalizations } = normalizeNs5JourneysPayload(payload);
+    const answered = normalizeNs5JourneysPayload(payload);
+    const journeys = await withKeptJourneys(moduleName, step.prompt, answered.journeys);
+    const { normalizations } = answered;
     let pipeline = await requirePipeline(moduleName);
     pipeline = await writeStepState(pipeline, {
       status: 'running',
@@ -227,6 +230,47 @@ export async function afterNs5JourneysPromptStep(
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
     ];
   }
+}
+
+/**
+ * A review repair (`reviewJourneys` on the prompt) writes only the journeys its findings change: the call
+ * gets those, and the new ones of its own refused answer; undefined outside such a repair.
+ */
+function reviewJourneysOf(prompt: unknown): ReadonlySet<string> | undefined {
+  const value = parseRecord(prompt).reviewJourneys;
+  return Array.isArray(value) && value.length ? new Set(value.filter((id): id is string => typeof id === 'string')) : undefined;
+}
+
+async function journeyIdsOnDisk(moduleName: string): Promise<string[]> {
+  const index = await readDefsJson<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName));
+  return (index?.journeys || []).map(entry => entry.journeyId);
+}
+
+async function partialDraft(moduleName: string, prompt: unknown, previous: unknown): Promise<unknown> {
+  const cited = reviewJourneysOf(prompt);
+  if (!cited) return previous;
+  const onDisk = new Set(await journeyIdsOnDisk(moduleName));
+  const drafted = isRecord(previous) && Array.isArray(previous.journeys) ? previous.journeys as Ns5JourneyDraft[] : [];
+  return { journeys: drafted.filter(journey => cited.has(journey.journeyId) || !onDisk.has(journey.journeyId)) };
+}
+
+/** The journeys the repair did not cite stay as they are on disk; a cited one the answer leaves out stays too. */
+async function withKeptJourneys(moduleName: string, prompt: unknown, answered: Ns5JourneyDraft[]): Promise<Ns5JourneyDraft[]> {
+  const cited = reviewJourneysOf(prompt);
+  if (!cited) return answered;
+  const kept: Ns5JourneyDraft[] = [];
+  const onDisk = await journeyIdsOnDisk(moduleName);
+  for (const journeyId of onDisk) {
+    const rewritten = cited.has(journeyId) ? answered.find(journey => journey.journeyId === journeyId) : undefined;
+    if (rewritten) {
+      kept.push(rewritten);
+      continue;
+    }
+    const artifact = await readDefsJson<Ns5JourneyArtifact>(journeyFile(moduleName, journeyId));
+    if (!artifact) throw new Error(`journeys20 cannot read the journey ${journeyId}.`);
+    kept.push({ journeyId, business: artifact.business });
+  }
+  return [...kept, ...answered.filter(journey => !onDisk.includes(journey.journeyId))];
 }
 
 async function persistArtifacts(

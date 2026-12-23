@@ -40,6 +40,7 @@ export const NS5_STEP_TITLES: Record<Ns5StepId, string> = {
   access60: 'Access',
   integration70: 'Integration',
   review72: 'Review',
+  assumptions74: 'Assumptions',
   onboarding75: 'Onboarding',
   finalize80: 'Finalize',
 };
@@ -55,8 +56,9 @@ export const NS5_STEP_DEPENDS_ON: Record<Ns5StepId, readonly string[]> = {
   access60: ['judge35-done'],
   integration70: ['rules40-done', 'workflows50-done', 'access60-done'],
   review72: ['integration70-done'],
+  assumptions74: ['review72-done'],
   onboarding75: ['review72-done'],
-  finalize80: ['onboarding75-done'],
+  finalize80: ['onboarding75-done', 'assumptions74-done'],
 };
 
 export interface Ns5ParsedInvocation {
@@ -355,4 +357,27 @@ export function markNs5Step(
       ? { status: 'inProgress' as const, awaitingStep: undefined }
       : {}),
   };
+}
+
+const stepWrites = new Map<string, Promise<unknown>>();
+
+/**
+ * For steps that run side by side (assumptions74 and onboarding75): one write after the other, each over
+ * what is on disk, so neither drops the state of the other.
+ */
+export function writeNs5StepState(
+  moduleName: string,
+  stepId: Ns5StepId,
+  next: Ns5PipelineStepState,
+): Promise<Ns5PipelineState> {
+  const write = async (): Promise<Ns5PipelineState> => {
+    const pipeline = await readPipeline(moduleName);
+    if (!pipeline) throw new Error(`pipeline.json is missing for ${moduleName}.`);
+    const updated = markNs5Step(pipeline, stepId, next);
+    await writePipeline(updated);
+    return updated;
+  };
+  const queued = (stepWrites.get(moduleName) || Promise.resolve()).then(write, write);
+  stepWrites.set(moduleName, queued);
+  return queued;
 }

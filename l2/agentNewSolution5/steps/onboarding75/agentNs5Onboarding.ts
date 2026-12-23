@@ -4,8 +4,8 @@ import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import {
   createNs5RetryStep,
-  markNs5Step,
   ns5ErrorCodes,
+  writeNs5StepState,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   NS5_STEP_HOOKS,
@@ -410,13 +410,12 @@ async function readRequired<T>(file: Ns5FileInfo): Promise<T> {
   return value;
 }
 
+/** assumptions74 runs beside this step: the write goes over what is on disk. */
 async function writeStepState(
   pipeline: Ns5PipelineState,
   next: Ns5PipelineStepState,
 ): Promise<Ns5PipelineState> {
-  const updated = markNs5Step(pipeline, 'onboarding75', next);
-  await writePipeline(updated);
-  return updated;
+  return writeNs5StepState(pipeline.moduleName, 'onboarding75', next);
 }
 
 async function recordFailure(moduleName: string, error: string, codes: readonly string[] = []): Promise<void> {

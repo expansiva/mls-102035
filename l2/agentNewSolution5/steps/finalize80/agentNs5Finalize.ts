@@ -132,7 +132,8 @@ export async function beforeNs5FinalizePromptStep(
     const fitted = fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle;
     const operated = withOperationSkipWarning(fitted, steps.operation15?.skipReason);
     const reviewed = withOperationSkipWarning(operated, steps.review72?.skipReason, 'review72');
-    const onboarded = withOperationSkipWarning(reviewed, steps.onboarding75?.skipReason, 'onboarding75');
+    const assumed = withOperationSkipWarning(reviewed, steps.assumptions74?.skipReason, 'assumptions74');
+    const onboarded = withOperationSkipWarning(assumed, steps.onboarding75?.skipReason, 'onboarding75');
     const undone = (await readNs5ReviewRepairState(moduleName))?.reverted;
     const report = withReviewFindingWarnings(onboarded, await readNs5ReviewLeftovers(moduleName), undone);
     reportPath = await writeJson(finalizeReportFile(moduleName), report);

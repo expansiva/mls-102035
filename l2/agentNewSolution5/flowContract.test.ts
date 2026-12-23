@@ -64,11 +64,11 @@ function loadFlow(): FlowDoc {
   return JSON.parse(readFileSync(FLOW_PATH, 'utf8')) as FlowDoc;
 }
 
-void test('flow has exactly twelve steps in declared order with declared dependencies', () => {
+void test('flow has exactly thirteen steps in declared order with declared dependencies', () => {
   const flow = loadFlow();
   assert.equal(flow.flowId, NS5_FLOW_ID);
   assert.equal(flow.schemaVersion, NS5_FLOW_VERSION);
-  assert.equal(flow.steps.length, 12);
+  assert.equal(flow.steps.length, 13);
   assert.deepEqual(flow.steps.map(step => step.id), [...NS5_STEP_IDS]);
 
   for (const step of flow.steps) {
@@ -87,7 +87,7 @@ void test('flow has exactly twelve steps in declared order with declared depende
       assert.equal(step.modelAlias, 'agent_high');
     } else {
       assert.equal(step.kind, 'agent-checkpoint');
-      assert.equal(step.modelAlias, 'reasoning');
+      assert.equal(step.modelAlias, step.id === 'review72' ? 'reasoning_max' : 'reasoning');
     }
     assert.ok(step.artifact, `${step.id} missing artifact`);
   }
@@ -101,7 +101,8 @@ void test('flow has exactly twelve steps in declared order with declared depende
   assert.deepEqual(flow.steps.find(step => step.id === 'access60')?.dependsOn, ['judge35-done']);
   assert.deepEqual(flow.steps.find(step => step.id === 'review72')?.dependsOn, ['integration70-done']);
   assert.deepEqual(flow.steps.find(step => step.id === 'onboarding75')?.dependsOn, ['review72-done']);
-  assert.deepEqual(flow.steps.find(step => step.id === 'finalize80')?.dependsOn, ['onboarding75-done']);
+  assert.deepEqual(flow.steps.find(step => step.id === 'assumptions74')?.dependsOn, ['review72-done']);
+  assert.deepEqual(flow.steps.find(step => step.id === 'finalize80')?.dependsOn, ['onboarding75-done', 'assumptions74-done']);
 });
 
 void test('flow artifacts match the l4 table', () => {

@@ -7,7 +7,7 @@ registry, fills `l5/config.json` and `l5/project.json` with the same E10 publish
 
 ## Input
 
-The six approved sources plus `pipeline.json` with `onboarding75: approved`. A step approved with `skipReason` (operation15, review72, onboarding75) adds a warning. So does each finding of review72 that is left (the last reading and the repairs that were rejected, or those of the first reading when every repair was undone, with the reason), with its refs.
+The six approved sources plus `pipeline.json` with `onboarding75: approved`. A step approved with `skipReason` (operation15, review72, assumptions74, onboarding75) adds a warning. So does each finding of review72 that is left (the ones that went to no step, the rejected repairs and the ones assumptions74 says are still open, or every one when the repairs were undone, with the reason), with its refs. The task graph waits for `onboarding75-done` and `assumptions74-done`.
 
 ## Output
 

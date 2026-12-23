@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_419 s4)
+
+- The review is two calls and nothing reads the L4 twice: `review72` (`reasoning_max`) only lists findings (`changeIn` instead of `stays`), an unknown ref is dropped by code, one repair round (journeys20 writes only the cited journeys); the new `assumptions74` runs beside `onboarding75`, writes `assumptions` and says which repaired items are still open.
+
 ## 2026-12-22 (l4_p4_419 s3)
 
 - onboarding75: a module with an internal actor gets `gettingStartedPeople` after `aboutModule`, saying who gives each profile and that access is given in the organization.
@@ -163,7 +167,6 @@
   `effect: 'transition'`; `create`/`update` do not count. `pt` → `pt-BR` only.
   Lifted panel replaces the same `module.details` keys. `normalizations[]` /
   `liftedFields` persist on `pipeline.json` `steps.<step>`.
-
 
 - Internal actor with own/team/assigned scope is a Person role (mdm skill); access60
   `NS5_ACCESS_CUSTOM_HAS_ANCHOR` / `NS5_ACCESS_CUSTOM_WITHOUT_PERSON`; ontology30 plan

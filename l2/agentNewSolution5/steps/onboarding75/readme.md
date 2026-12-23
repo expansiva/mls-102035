@@ -2,7 +2,7 @@
 
 One LLM call with tool `submitNs5Onboarding` (`modelType: reasoning`, no search). Reads the finished L4;
 `helpers/ns5Onboarding.ts` lists the candidate records, builds the tool schema and assembles the journeys.
-It runs after `review72` is approved.
+It runs after `review72` is approved, beside `assumptions74`.
 
 Candidates, by code: every entity that is not external, not `inbound`, not recalculated (`ddm`: every
 field `derived`) and has no `initialData`; each with the journey that already registers it and the records

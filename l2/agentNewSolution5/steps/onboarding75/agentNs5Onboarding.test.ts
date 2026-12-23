@@ -154,7 +154,7 @@ function installHost(): Host {
   const done: Ns5PipelineStepState = { status: 'approved', updatedAt: '2026-12-22T00:00:00.000Z', compile: { status: 'clean', files: 1 } };
   const steps: Partial<Record<Ns5StepId, Ns5PipelineStepState>> = {
     module10: done, operation15: done, journeys20: done, workflows50: done, ontology30: done,
-    judge35: done, rules40: done, access60: done, integration70: done, review72: done,
+    judge35: done, rules40: done, access60: done, integration70: done, review72: done, assumptions74: done,
   };
   write(pipelineFile(MODULE), `${JSON.stringify({
     schemaVersion: '2026-09-10-ns5-pipeline-v1',

@@ -5,7 +5,7 @@ import type {
   Ns5AccessArtifact,
   Ns5IntegrationArtifact,
   Ns5JourneyArtifact,
-  Ns5ModuleAssumption,
+  Ns5PipelineNormalization,
   Ns5OntologyAnyEntity,
   Ns5ReviewFinding,
   Ns5Rule,
@@ -28,17 +28,15 @@ export interface Ns5ReviewSources {
 }
 
 export interface Ns5ReviewReading {
-  assumptions: Ns5ModuleAssumption[];
   findings: Ns5ReviewFinding[];
+  /** What the code dropped or fixed in the answer; no item of an answer sends the call back. */
+  normalizations: Ns5PipelineNormalization[];
 }
 
-/** `pipeline/review72-draft.json`: the answer as it came, and what was taken from it (empty when it was rejected). */
+/** `pipeline/review72-draft.json`: the answer as it came, and what was taken from it. */
 export interface Ns5ReviewDraft extends Ns5ReviewReading {
   response: Record<string, unknown>;
 }
-
-/** `stays` of a finding when no place of the design is right as it is. */
-export const NS5_REVIEW_STAYS_REQUEST = 'request';
 
 /** The steps a finding goes back to, in the order of NS5. The first segment of a ref names the step. */
 export const NS5_REVIEW_OWNERS = ['journeys20', 'workflows50', 'ontology30', 'rules40', 'access60', 'integration70'] as const;
@@ -61,30 +59,50 @@ export interface Ns5ReviewTask {
   feedback: string;
   /** ontology30 only: the entities to write again. */
   entityFeedback: Record<string, string>;
+  /** journeys20 only: the journeys to write again; the code keeps the others. */
+  journeyIds?: string[];
 }
 
 const FEEDBACK_HEADER = 'A review of the finished design found the items below. Change only what each item asks; keep everything else as it is.';
 
-function feedbackItem(sources: Ns5ReviewSources, finding: Ns5ReviewFinding, targets: readonly string[]): string {
-  let stays = 'the client request';
-  if (finding.stays !== NS5_REVIEW_STAYS_REQUEST) {
-    const target = resolveNs5ReviewRef(sources, finding.stays);
-    stays = `${finding.stays} = ${'node' in target ? JSON.stringify(target.node) : '(gone)'}`;
-  }
-  return [`- ${finding.text}`, `  Stays: ${stays}`, `  Change (${targets.join(', ')}): ${finding.change}`].join('\n');
+/** A finding with a place to change and what it has to say goes back to a step; the others are only warnings. */
+export function isNs5ReviewSent(finding: Ns5ReviewFinding): boolean {
+  return finding.changeIn.length > 0 && !!finding.change;
 }
 
-/** Each finding goes to the owners of its refs, without the one that stays. A finding with none left goes to nobody. */
+function feedbackItem(sources: Ns5ReviewSources, finding: Ns5ReviewFinding, targets: readonly string[]): string {
+  const staying = finding.refs.filter(ref => !finding.changeIn.includes(ref)).map(ref => {
+    const target = resolveNs5ReviewRef(sources, ref);
+    return `${ref} = ${'node' in target ? JSON.stringify(target.node) : '(gone)'}`;
+  });
+  return [
+    `- ${finding.text}`,
+    ...(staying.length ? staying.map(line => `  Stays: ${line}`) : ['  Stays: the client request']),
+    `  Change (${targets.join(', ')}): ${finding.change}`,
+  ].join('\n');
+}
+
+/** journeys20 writes only the journeys a finding changes: the answer is partial, and the code keeps the rest. */
+function journeysScope(sources: Ns5ReviewSources, journeyIds: readonly string[]): string {
+  const kept = sources.journeys.map(journey => journey.journeyId).filter(id => !journeyIds.includes(id));
+  return [
+    `This repair is partial: answer with only these journeys, each one whole: ${journeyIds.join(', ')}.`,
+    'When an item asks for something that no journey has, write a new one.',
+    ...(kept.length ? [`Every other journey is kept as it is; do not send it: ${kept.join(', ')}.`] : []),
+  ].join(' ');
+}
+
+/** Each finding goes to the owners of `changeIn`; its other refs go along as what stays. */
 export function planNs5ReviewTasks(sources: Ns5ReviewSources, findings: readonly Ns5ReviewFinding[]): Ns5ReviewTask[] {
-  const tasks = new Map<Ns5ReviewOwner, { findings: Ns5ReviewFinding[]; items: string[]; entities: Map<string, string[]> }>();
-  for (const finding of findings) {
-    const targets = finding.refs.filter(ref => ref !== finding.stays);
+  const tasks = new Map<Ns5ReviewOwner, { findings: Ns5ReviewFinding[]; items: string[]; entities: Map<string, string[]>; journeys: Set<string> }>();
+  for (const finding of findings.filter(isNs5ReviewSent)) {
     for (const owner of NS5_REVIEW_OWNERS) {
-      const mine = targets.filter(ref => OWNER_OF_SPACE[ref.split('.')[0]] === owner);
+      const mine = finding.changeIn.filter(ref => OWNER_OF_SPACE[ref.split('.')[0]] === owner);
       if (!mine.length) continue;
-      const task = tasks.get(owner) || { findings: [], items: [], entities: new Map<string, string[]>() };
+      const task = tasks.get(owner) || { findings: [], items: [], entities: new Map<string, string[]>(), journeys: new Set<string>() };
       tasks.set(owner, task);
       task.findings.push(finding);
+      if (owner === 'journeys20') for (const ref of mine) task.journeys.add(ref.split('.')[1]);
       if (owner !== 'ontology30') {
         task.items.push(feedbackItem(sources, finding, mine));
         continue;
@@ -98,11 +116,15 @@ export function planNs5ReviewTasks(sources: Ns5ReviewSources, findings: readonly
   const text = (items: readonly string[]) => [FEEDBACK_HEADER, ...items].join('\n');
   return NS5_REVIEW_OWNERS.filter(owner => tasks.has(owner)).map(owner => {
     const task = tasks.get(owner)!;
+    const journeyIds = [...task.journeys];
     return {
       owner,
       findings: task.findings,
-      feedback: task.items.length ? text(task.items) : '',
+      feedback: task.items.length
+        ? text(journeyIds.length ? [journeysScope(sources, journeyIds), ...task.items] : task.items)
+        : '',
       entityFeedback: Object.fromEntries([...task.entities].map(([entityId, items]) => [entityId, text(items)])),
+      ...(journeyIds.length ? { journeyIds } : {}),
     };
   });
 }
@@ -228,64 +250,57 @@ export function ns5ReviewRefIssue(sources: Ns5ReviewSources, ref: string): strin
   return resolveNs5ReviewRef(sources, ref).issue;
 }
 
-/** The answer read against the design. With any issue, nothing of it is taken. */
+/** The refs that name a place of the design. One that does not is dropped and recorded: it never sends the call back. */
+export function keepNs5ReviewRefs(
+  sources: Ns5ReviewSources,
+  value: unknown,
+  path: string,
+  normalizations: Ns5PipelineNormalization[],
+): string[] {
+  const kept: string[] = [];
+  for (const entry of Array.isArray(value) ? value : []) {
+    const ref = typeof entry === 'string' ? entry.trim() : '';
+    const reason = ns5ReviewRefIssue(sources, ref);
+    if (reason) normalizations.push({ kind: 'dropReviewRef', detail: `${path} "${ref}" dropped: ${reason}` });
+    else if (!kept.includes(ref)) kept.push(ref);
+  }
+  return kept;
+}
+
+/** The answer read against the design. Only an answer with no list at all has an issue. */
 export function checkNs5Review(
   sources: Ns5ReviewSources,
   payload: Record<string, unknown>,
 ): Ns5ReviewReading & { issues: string[] } {
-  const issues: string[] = [];
-  const list = (key: 'assumptions' | 'findings'): unknown[] => {
-    const value = payload[key];
-    if (Array.isArray(value)) return value;
-    issues.push(`${key} must be a list`);
-    return [];
-  };
-  const textOf = (item: Record<string, unknown>, key: string, path: string): string => {
-    const value = item[key];
-    const trimmed = typeof value === 'string' ? value.trim() : '';
-    if (!trimmed) issues.push(`${path}.${key} must be a non-empty text`);
-    return trimmed;
-  };
-  const refsOf = (item: Record<string, unknown>, path: string): string[] => {
-    const value = item.refs;
-    if (!Array.isArray(value) || !value.length) {
-      issues.push(`${path}.refs must have at least one place of the design`);
-      return [];
-    }
-    return value.map((entry, index) => {
-      const ref = typeof entry === 'string' ? entry.trim() : '';
-      const reason = ns5ReviewRefIssue(sources, ref);
-      if (reason) issues.push(`${path}.refs[${index}] "${ref}": ${reason}`);
-      return ref;
-    });
-  };
-
-  const assumptions = list('assumptions').map((item, index): Ns5ModuleAssumption => {
-    const path = `assumptions[${index}]`;
-    const row = isRecord(item) ? item : {};
-    const origin = row.origin === 'research' ? 'research' : 'design';
-    if (row.origin !== origin) issues.push(`${path}.origin must be research or design`);
-    return { id: `a${index + 1}`, text: textOf(row, 'text', path), origin, refs: refsOf(row, path) };
-  });
-  const findings = list('findings').map((item, index): Ns5ReviewFinding => {
+  const findings: Ns5ReviewFinding[] = [];
+  const normalizations: Ns5PipelineNormalization[] = [];
+  if (!Array.isArray(payload.findings)) return { findings, normalizations, issues: ['findings must be a list'] };
+  payload.findings.forEach((item: unknown, index) => {
     const path = `findings[${index}]`;
     const row = isRecord(item) ? item : {};
+    const description = typeof row.text === 'string' ? row.text.trim() : '';
+    if (!description) {
+      normalizations.push({ kind: 'dropReviewItem', detail: `${path} dropped: it has no text.` });
+      return;
+    }
     const kind = row.kind === 'gap' ? 'gap' : 'contradiction';
-    if (row.kind !== kind) issues.push(`${path}.kind must be contradiction or gap`);
+    if (row.kind !== kind) normalizations.push({ kind: 'reviewKind', detail: `${path}.kind read as ${kind}.` });
+    const refs = keepNs5ReviewRefs(sources, row.refs, `${path}.refs`, normalizations);
+    const changeIn = keepNs5ReviewRefs(sources, row.changeIn, `${path}.changeIn`, normalizations);
+    for (const ref of changeIn) if (!refs.includes(ref)) refs.push(ref);
     const finding: Ns5ReviewFinding = {
       kind,
-      text: textOf(row, 'text', path),
-      refs: refsOf(row, path),
-      stays: textOf(row, 'stays', path),
-      change: textOf(row, 'change', path),
+      text: description,
+      refs,
+      changeIn,
+      change: typeof row.change === 'string' ? row.change.trim() : '',
     };
-    if (finding.stays && finding.stays !== NS5_REVIEW_STAYS_REQUEST) {
-      if (kind === 'gap') issues.push(`${path}.stays of a gap is ${NS5_REVIEW_STAYS_REQUEST}`);
-      else if (!finding.refs.includes(finding.stays)) issues.push(`${path}.stays "${finding.stays}" must be one of its refs, or ${NS5_REVIEW_STAYS_REQUEST}`);
+    if (!isNs5ReviewSent(finding)) {
+      normalizations.push({ kind: 'reviewNotSent', detail: `${path} has no place to change or no change: it is only a warning.` });
     }
-    return finding;
+    findings.push(finding);
   });
-  return issues.length ? { assumptions: [], findings: [], issues } : { assumptions, findings, issues };
+  return { findings, normalizations, issues: [] };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

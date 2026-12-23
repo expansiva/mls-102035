@@ -1,13 +1,13 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/review72/repair.ts" enhancement="_blank"/>
 
-// The findings of review72 go back to the step that wrote each part, one owner after the other, and
-// review72 reads the L4 again. An owner repair that does not pass its own gate is undone. What a new
-// journey or process asks of the entities and of the access joins the same round, and after the rounds
-// the whole L4 goes back to what it was when the oracle of finalize80 no longer passes it.
+// The findings of review72 go back to the step that wrote each part, one owner after the other, in one
+// round, and nothing reads the L4 again. An owner repair that does not pass its own gate is undone. What
+// a new journey or process asks of the entities and of the access joins the same round, and after it the
+// whole L4 goes back to what it was when the oracle of finalize80 no longer passes it.
 
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
-import { NS5_AGENT_NAME, NS5_STEP_TITLES } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { NS5_AGENT_NAME, NS5_STEP_TITLES, markNs5Step } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   drainWaitingSiblings,
   updateStatus,
@@ -28,11 +28,13 @@ import {
   ontologyIndexFile,
   readDefsJson,
   readJson,
+  readPipeline,
   readSourceText,
   reconcileModuleDefs,
   rulesFile,
   workflowsFile,
   writeJson,
+  writePipeline,
   writeSourceText,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
@@ -49,14 +51,16 @@ import {
 } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
 import {
   NS5_REVIEW_OWNERS,
+  isNs5ReviewSent,
   type Ns5ReviewDraft,
   type Ns5ReviewOwner,
   type Ns5ReviewTask,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
 import type { Ns5OntologyV3PlanDraft } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
-import type { Ns5JourneyIndexArtifact, Ns5ModuleArtifact, Ns5ReviewFinding } from '/_102035_/l2/solution/types.js';
+import type { Ns5JourneyIndexArtifact, Ns5ReviewFinding } from '/_102035_/l2/solution/types.js';
 
-export const NS5_REVIEW_MAX_ROUNDS = 2;
+/** The one repair round. Plan ids carry it. */
+const REVIEW_ROUND = 1;
 /** The entity plan ids carry the ontology round: its own are 0 to 2, judge35 starts at 10. */
 const ONTOLOGY_ROUND = 20;
 const DEPENDENT_HEADER = 'The repair of the journeys or processes made the checks below fail. Change only what they ask; keep everything else as it is.';
@@ -65,6 +69,8 @@ const DEPENDENT_HEADER = 'The repair of the journeys or processes made the check
 export interface Ns5ReviewRepairRef {
   reviewRound: number;
   reviewOwner: Ns5ReviewOwner;
+  /** journeys20 only: the journeys it writes again. */
+  reviewJourneys?: string[];
 }
 
 export interface Ns5ReviewRejection {
@@ -79,11 +85,9 @@ export interface Ns5ReviewDependents {
   access: string[];
 }
 
-/** The L4 before the first round, which passed every gate, and what was already said of it. */
+/** The L4 before the round, which passed every gate, and what was already said of it. */
 export interface Ns5ReviewKept {
   snapshot: Ns5ReviewRepairState['snapshot'];
-  /** The findings of the first reading: the ones of this L4. */
-  findings: Ns5ReviewFinding[];
   oracle: string[];
   dependents: Ns5ReviewDependents;
 }
@@ -97,7 +101,7 @@ export interface Ns5ReviewRepairState {
   snapshot: Array<{ info: Ns5FileInfo; source: string }>;
   rejected: Ns5ReviewRejection[];
   kept?: Ns5ReviewKept;
-  /** Why every repair was undone, when the oracle refused the L4 after the rounds. */
+  /** Why every repair was undone, when the oracle refused the L4 after the round. */
   reverted?: string;
 }
 
@@ -107,19 +111,27 @@ export function readNs5ReviewRepairState(moduleName: string): Promise<Ns5ReviewR
   return readJson<Ns5ReviewRepairState>(stateFile(moduleName));
 }
 
-/** The first reading of a run starts from nothing: what an earlier run left is not this one's. */
+/** The reading of a run starts from nothing: what an earlier run left is not this one's. */
 export async function clearNs5ReviewRepairState(moduleName: string): Promise<void> {
   const empty: Ns5ReviewRepairState = { round: 0, tasks: [], current: 0, snapshot: [], rejected: [] };
   await writeJson(stateFile(moduleName), empty);
 }
 
-/** What finalize80 warns about: the findings of the last reading, and those whose repair was rejected. */
+/**
+ * What finalize80 warns about: the findings that went to no step, those whose repair was rejected, those
+ * assumptions74 found still open, and every one when the repairs were undone.
+ */
 export async function readNs5ReviewLeftovers(moduleName: string): Promise<Ns5ReviewFinding[]> {
   const draft = await readJson<Ns5ReviewDraft>(draftFile(moduleName, 'review72'));
   const state = await readNs5ReviewRepairState(moduleName);
+  const open = await readJson<{ stillOpen?: Ns5ReviewFinding[] }>(draftFile(moduleName, 'assumptions74'));
   const found = new Map<string, Ns5ReviewFinding>();
-  for (const finding of [...(draft?.findings || []), ...(state?.rejected || []).map(item => item.finding)]) {
-    const key = `${finding.kind} ${[...finding.refs].sort().join(' ')}`;
+  for (const finding of [
+    ...(draft?.findings || []).filter(item => state?.reverted || !isNs5ReviewSent(item)),
+    ...(state?.rejected || []).map(item => item.finding),
+    ...(open?.stillOpen || []),
+  ]) {
+    const key = JSON.stringify([finding.kind, finding.text, finding.refs]);
     if (!found.has(key)) found.set(key, finding);
   }
   return [...found.values()];
@@ -130,48 +142,81 @@ export async function startNs5ReviewRound(
   parentStep: mls.msg.AIAgentStep,
   hostStep: mls.msg.AIAgentStep,
   moduleName: string,
-  round: number,
   tasks: Ns5ReviewTask[],
-  findings: Ns5ReviewFinding[],
 ): Promise<mls.msg.AgentIntent[]> {
-  const prior = await readNs5ReviewRepairState(moduleName);
-  const rejected = prior?.rejected || [];
-  const kept = round === 1 ? await keepL4(context, moduleName, findings) : prior?.kept;
-  return scheduleNext(context, parentStep, hostStep, moduleName, { round, tasks, current: 0, snapshot: [], rejected, ...(kept ? { kept } : {}) });
+  const kept = await keepL4(context, moduleName);
+  return scheduleNext(context, parentStep, hostStep, moduleName,
+    { round: REVIEW_ROUND, tasks, current: 0, snapshot: [], rejected: [], kept });
 }
 
 /**
- * After the rounds, or when the reading that follows them fails (`failure`): the kept set comes back
- * whole when the oracle of finalize80 says something it did not say before. Returns why, or ''.
+ * After the round: the kept set comes back whole when the oracle of finalize80 says something it did not
+ * say before. Returns why, or ''.
  */
-export async function concludeNs5ReviewRepairs(moduleName: string, failure = ''): Promise<string> {
+export async function concludeNs5ReviewRepairs(moduleName: string): Promise<string> {
   const state = await readNs5ReviewRepairState(moduleName);
   const kept = state?.kept;
   if (!state || !kept) return '';
-  let reason = failure;
-  if (!reason) {
-    try {
-      reason = (await oracleErrors(moduleName)).filter(line => !kept.oracle.includes(line)).join('; ');
-    } catch (error) {
-      reason = errorMessage(error);
-    }
+  let reason = '';
+  try {
+    reason = (await oracleErrors(moduleName)).filter(line => !kept.oracle.includes(line)).join('; ');
+  } catch (error) {
+    reason = errorMessage(error);
   }
   if (!reason) return '';
   await restoreSnapshot(moduleName, kept.snapshot);
   await writeJson(stateFile(moduleName), { ...state, snapshot: [], rejected: [], reverted: reason });
-  // The module file that came back holds the assumptions of the first reading.
-  const moduleArtifact = await readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName));
-  const draft: Ns5ReviewDraft = { response: {}, assumptions: moduleArtifact?.assumptions || [], findings: kept.findings };
-  await writeJson(draftFile(moduleName, 'review72'), draft);
   return reason;
 }
 
-async function keepL4(context: mls.msg.ExecutionContext, moduleName: string, findings: Ns5ReviewFinding[]): Promise<Ns5ReviewKept> {
+/** What starts assumptions74 and onboarding75. */
+export function ns5ReviewDoneAnchor(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  moduleName: string,
+): mls.msg.AgentIntentAddStep[] {
+  if (getAllSteps(context.task?.iaCompressed?.nextSteps).some(item => item.planning?.planId === 'review72-done')) return [];
+  return [addStep(context, parentStep, {
+    type: 'result',
+    stepId: 0,
+    interaction: null,
+    stepTitle: 'Review done',
+    status: 'completed',
+    nextSteps: [],
+    result: JSON.stringify({ moduleName, completedStep: 'review72', nextStep: 'onboarding75' }),
+    planning: { planId: 'review72-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
+  } as mls.msg.AIResultStep)];
+}
+
+/** The round is over: the L4 passes the oracle or goes back, review72 is approved, and nothing reads it again. */
+async function closeNs5Review(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  moduleName: string,
+): Promise<mls.msg.AgentIntent[]> {
+  let skipReason = '';
+  try {
+    await concludeNs5ReviewRepairs(moduleName);
+  } catch (error) {
+    skipReason = `the repairs could not be checked or undone: ${errorMessage(error)}`;
+  }
+  const pipeline = await readPipeline(moduleName);
+  if (pipeline) {
+    await writePipeline(markNs5Step(pipeline, 'review72', {
+      ...pipeline.steps.review72,
+      status: 'approved',
+      updatedAt: new Date().toISOString(),
+      ...(skipReason ? { skipReason } : {}),
+    }));
+  }
+  return ns5ReviewDoneAnchor(context, parentStep, moduleName);
+}
+
+async function keepL4(context: mls.msg.ExecutionContext, moduleName: string): Promise<Ns5ReviewKept> {
   const all = (await Promise.all(NS5_REVIEW_OWNERS.map(owner => ownerFiles(moduleName, owner)))).flat();
   const files = new Map(all.filter(info => info.extension === '.defs.ts').map(info => [displayPath(info), info]));
   return {
     snapshot: await takeSnapshot([...files.values()]),
-    findings,
     // What cannot be read here is nothing said before: the checks after the rounds then report all of it.
     oracle: await oracleErrors(moduleName).catch(() => []),
     dependents: await checkDependents(context, moduleName).catch(() => ({ entities: {}, access: [] })),
@@ -271,7 +316,7 @@ async function joinDependents(
   return joined.length ? ` | joined the round: ${joined.join(', ')}` : '';
 }
 
-/** The owner at `state.current`, or review72 again when every owner of the round ran. */
+/** The owner at `state.current`, or the end of the review when every owner ran. */
 async function scheduleNext(
   context: mls.msg.ExecutionContext,
   parentStep: mls.msg.AIAgentStep,
@@ -282,11 +327,15 @@ async function scheduleNext(
   const task = state.tasks[state.current];
   if (!task) {
     await writeJson(stateFile(moduleName), { ...state, snapshot: [] });
-    return [addStep(context, parentStep, reviewAgainStep(moduleName, state.round))];
+    return closeNs5Review(context, parentStep, moduleName);
   }
   state.snapshot = await takeSnapshot(await ownerFiles(moduleName, task.owner));
   await writeJson(stateFile(moduleName), state);
-  const ref: Ns5ReviewRepairRef = { reviewRound: state.round, reviewOwner: task.owner };
+  const ref: Ns5ReviewRepairRef = {
+    reviewRound: state.round,
+    reviewOwner: task.owner,
+    ...(task.journeyIds ? { reviewJourneys: task.journeyIds } : {}),
+  };
   if (task.owner !== 'ontology30') {
     return [addStep(context, parentStep, ownerStep(moduleName, ref, task.feedback))];
   }
@@ -298,7 +347,7 @@ async function scheduleNext(
     return scheduleNext(context, parentStep, hostStep, moduleName, state);
   }
   await syncEntityDrafts(moduleName, plan);
-  const round = ONTOLOGY_ROUND + state.round - 1;
+  const round = ONTOLOGY_ROUND;
   const parallel = parallelEntityStep(context, hostStep, NS5_AGENT_NAME, plan, round, entityIds, task.entityFeedback);
   const finalize = createFinalizeStep(moduleName, round, [String(parallel.step.planning?.planId || '')]);
   return [parallel, addStep(context, parentStep, {
@@ -313,14 +362,6 @@ function ownerStep(moduleName: string, ref: Ns5ReviewRepairRef, gateFeedback: st
     `${NS5_STEP_TITLES[ref.reviewOwner]} · Review ${ref.reviewRound}`,
     `${ref.reviewOwner}-review${ref.reviewRound}`,
     { planId: ref.reviewOwner, moduleName, gateFeedback, ...ref },
-  );
-}
-
-function reviewAgainStep(moduleName: string, reviewRound: number): mls.msg.AIAgentStep {
-  return agentStep(
-    `${NS5_STEP_TITLES.review72} · ${reviewRound}`,
-    `review72-review${reviewRound}`,
-    { planId: 'review72', moduleName, reviewRound },
   );
 }
 
@@ -396,9 +437,14 @@ async function restoreSnapshot(moduleName: string, snapshot: Ns5ReviewRepairStat
 }
 
 export function ns5ReviewRepairRef(prompt: unknown): Ns5ReviewRepairRef | undefined {
-  const { reviewRound, reviewOwner } = parseRecord(prompt);
+  const { reviewRound, reviewOwner, reviewJourneys } = parseRecord(prompt);
   const owner = NS5_REVIEW_OWNERS.find(item => item === reviewOwner);
-  return owner && typeof reviewRound === 'number' ? { reviewRound, reviewOwner: owner } : undefined;
+  if (!owner || typeof reviewRound !== 'number') return undefined;
+  return {
+    reviewRound,
+    reviewOwner: owner,
+    ...(Array.isArray(reviewJourneys) ? { reviewJourneys: reviewJourneys.filter((id): id is string => typeof id === 'string') } : {}),
+  };
 }
 
 /**
@@ -461,8 +507,6 @@ async function settleOwner(
       traceMsg: `review72: ${task.owner} repair rejected, previous files restored: ${reason}`,
     }];
   }
-  state.rejected = state.rejected.filter(item => item.owner !== task.owner
-    || !task.findings.some(finding => finding.refs.some(place => item.finding.refs.includes(place))));
   const joined = task.owner === 'journeys20' || task.owner === 'workflows50' ? await joinDependents(context, moduleName, state) : '';
   state.current += 1;
   return [

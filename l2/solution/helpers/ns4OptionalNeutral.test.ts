@@ -68,6 +68,7 @@ const nrpRead = readCalls(NRP_ROOT);
 void test('NS5 reads the v3 schemas through readAgentJson; the v2 ontology schemas are not read', () => {
   assert.deepEqual(ns5Read, [
     'access.schema',
+    'assumptions.schema',
     'integration.schema',
     'journey.schema',
     'judge.schema',

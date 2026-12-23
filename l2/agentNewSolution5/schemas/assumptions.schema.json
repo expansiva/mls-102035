@@ -1,0 +1,34 @@
+{
+  "$id": "https://collab.codes/schemas/agentNewSolution5/assumptions/2026-12-22-ns5-assumptions-v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assumptions", "stillOpen"],
+  "properties": {
+    "assumptions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/assumption" }
+    },
+    "stillOpen": {
+      "type": "array",
+      "items": { "type": "integer" }
+    }
+  },
+  "$defs": {
+    "refs": {
+      "type": "array",
+      "description": "Places of the design, at least one. Each one is a heading of the input, without `###`; after a journeys heading it may add `.<stepId>`, and after an ontology heading `.<path>` inside that entity.",
+      "items": { "type": "string" }
+    },
+    "assumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "origin", "refs"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "origin": { "type": "string", "enum": ["research", "design"] },
+        "refs": { "$ref": "#/$defs/refs" }
+      }
+    }
+  }
+}

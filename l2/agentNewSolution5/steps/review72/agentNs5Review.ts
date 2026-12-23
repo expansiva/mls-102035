@@ -12,7 +12,6 @@ import {
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
-import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
 import {
   accessFile,
@@ -31,7 +30,6 @@ import {
   readPipeline,
   rulesFile,
   workflowsFile,
-  writeDefs,
   writeJson,
   writePipeline,
   type Ns5FileInfo,
@@ -47,9 +45,8 @@ import {
   type Ns5ReviewSources,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
 import {
-  NS5_REVIEW_MAX_ROUNDS,
   clearNs5ReviewRepairState,
-  concludeNs5ReviewRepairs,
+  ns5ReviewDoneAnchor,
   startNs5ReviewRound,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
 import type {
@@ -65,17 +62,14 @@ import type {
   Ns5WorkflowsArtifact,
 } from '/_102035_/l2/solution/types.js';
 
-const MAX_REPAIRS = 1;
+/** One retry in the step, whether the call failed or its answer did not fit the tool schema. */
 const MAX_TRANSPORT_RETRIES = 1;
 
 interface ReviewArgs {
   planId: string;
   moduleName: string;
-  repairAttempt: number;
   transportAttempt: number;
   gateFeedback: string;
-  /** Repair rounds of the findings already run; 0 on the first reading. */
-  reviewRound: number;
 }
 
 /** What the step reads from disk: what goes into the call and what the answer is written over. */
@@ -88,7 +82,7 @@ export function buildNs5ReviewTool(
   schema: Record<string, unknown>,
   createTool: (name: string, description: string, artifactSchema: Record<string, unknown>) => mls.msg.LLMTool,
 ): mls.msg.LLMTool {
-  return createTool('submitNs5Review', 'Submit what the design assumes, contradicts and leaves without a way to be done.', schema);
+  return createTool('submitNs5Review', 'Submit what the design contradicts and leaves without a way to be done.', schema);
 }
 
 export function buildNs5ReviewHumanPrompt(sources: Ns5ReviewSources, gateFeedback?: string, previous?: Record<string, unknown>): string {
@@ -113,11 +107,9 @@ export async function beforeNs5ReviewPromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   if (!context.task) throw new Error('[agentNewSolution5:review72] task invalid');
   let moduleName = '';
-  let reviewRound = 0;
   try {
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
-    reviewRound = parsed.reviewRound;
     await requireIntegration70(moduleName);
     const { sources } = await readNs5ReviewSources(moduleName);
     const [prompt, schema, draft] = await Promise.all([
@@ -135,10 +127,11 @@ export async function beforeNs5ReviewPromptStep(
       buildNs5ReviewTool(schema, createStrictArtifactTool),
     )];
   } catch (error) {
-    return failReading(context, parentStep, step, hookSequential, moduleName, reviewRound, error);
+    return failStep(context, parentStep, step, hookSequential, moduleName, error);
   }
 }
 
+/** One call: its findings go back to their owners once. Nothing of this hook fails the run. */
 export async function afterNs5ReviewPromptStep(
   agent: IAgentMeta,
   context: mls.msg.ExecutionContext,
@@ -147,105 +140,70 @@ export async function afterNs5ReviewPromptStep(
   hookSequential: number,
 ): Promise<mls.msg.AgentIntent[]> {
   let moduleName = '';
-  let reviewRound = 0;
   try {
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
-    reviewRound = parsed.reviewRound;
     const mutationParent = findMutableParent(context, parentStep);
     const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
-    if (!isRecord(payload) && parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
+    if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'review72 returned no usable review artifact.');
-      return [
-        addStep(context, mutationParent, retryStep(moduleName, 'transport', parsed.transportAttempt + 1, parsed.reviewRound)),
-        updateStatus(context, mutationParent, step, hookSequential, 'completed', `review72 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
-      ];
+      if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
+        return [
+          addStep(context, mutationParent, createNs5RetryStep('review72', moduleName, 'transport', parsed.transportAttempt + 1)),
+          updateStatus(context, mutationParent, step, hookSequential, 'completed', `review72 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
+        ];
+      }
+      return await approveSkipped(context, mutationParent, step, hookSequential, moduleName, failure);
     }
 
     await requireIntegration70(moduleName);
-    if (!isRecord(payload)) {
-      const failure = readPromptFailure(step, 'review72 returned no usable review artifact.');
-      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, parsed.reviewRound, failure);
-    }
-
-    const { sources, moduleArtifact } = await readNs5ReviewSources(moduleName);
-    let pipeline = await writeStepState(await requirePipeline(moduleName), {
+    const { sources } = await readNs5ReviewSources(moduleName);
+    const pipeline = await writeStepState(await requirePipeline(moduleName), {
       status: 'running',
       updatedAt: new Date().toISOString(),
     });
-    const { assumptions, findings, issues } = checkNs5Review(sources, payload);
-    // A rejected answer replaces nothing an earlier reading of this run left.
-    const previous = parsed.reviewRound ? await readJson<Ns5ReviewDraft>(draftFile(moduleName, 'review72')) : null;
-    const draft: Ns5ReviewDraft = issues.length
-      ? { response: payload, assumptions: previous?.assumptions || [], findings: previous?.findings || [] }
-      : { response: payload, assumptions, findings };
+    const { findings, normalizations, issues } = checkNs5Review(sources, payload);
+    const draft: Ns5ReviewDraft = { response: payload, findings, normalizations };
     await writeJson(draftFile(moduleName, 'review72'), draft);
     if (issues.length) {
       const feedback = issues.join('\n');
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
         return [
-          addStep(context, mutationParent, retryStep(moduleName, 'repair', parsed.repairAttempt + 1, parsed.reviewRound, feedback)),
-          updateStatus(context, mutationParent, step, hookSequential, 'completed', `review72 gate scheduled repair ${parsed.repairAttempt + 1}.`),
+          addStep(context, mutationParent, createNs5RetryStep('review72', moduleName, 'transport', parsed.transportAttempt + 1, { gateFeedback: feedback })),
+          updateStatus(context, mutationParent, step, hookSequential, 'completed', `review72 gate scheduled retry ${parsed.transportAttempt + 1}.`),
         ];
       }
-      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, parsed.reviewRound, feedback);
+      return await approveSkipped(context, mutationParent, step, hookSequential, moduleName, feedback);
     }
 
-    // The spread keeps what module10 and ontology30 wrote, `details` included.
-    const reviewed: Ns5ModuleArtifact = { ...moduleArtifact, assumptions };
-    const artifactPaths = [await writeDefs(moduleFile(moduleName), `${moduleName}Module`, reviewed, 'Ns5ModuleArtifact')];
-    const compile = await compileNs5Defs([moduleFile(moduleName)]);
-    // The model only writes strings into this file: a compile error here is a generator defect.
-    if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
-    if (!parsed.reviewRound) await clearNs5ReviewRepairState(moduleName);
-    const tasks = parsed.reviewRound < NS5_REVIEW_MAX_ROUNDS ? planNs5ReviewTasks(sources, findings) : [];
-    // After repair rounds the L4 has to pass the oracle of finalize80, or it goes back to what it was.
-    const reverted = !tasks.length && parsed.reviewRound ? await concludeNs5ReviewRepairs(moduleName) : '';
+    await clearNs5ReviewRepairState(moduleName);
+    const tasks = planNs5ReviewTasks(sources, findings);
     // While an owner repairs, the step is not approved and there is no done anchor: nothing after it starts.
-    pipeline = await writeStepState(pipeline, {
+    await writeStepState(pipeline, {
       status: tasks.length ? 'running' : 'approved',
       updatedAt: new Date().toISOString(),
-      artifactPaths,
-      compile,
+      ...(normalizations.length ? { normalizations } : {}),
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
-    const counts = `assumptions: ${assumptions.length}; findings: ${findings.length}${reverted ? `; repairs undone: ${reverted}` : ''}`;
+    const counts = `findings: ${findings.length}`;
     if (tasks.length) {
-      const round = parsed.reviewRound + 1;
       return [
-        ...await startNs5ReviewRound(context, mutationParent, step, moduleName, round, tasks, findings),
+        ...await startNs5ReviewRound(context, mutationParent, step, moduleName, tasks),
         updateStatus(context, mutationParent, step, hookSequential, 'completed',
-          `review72 ${counts}; repair round ${round}: ${tasks.map(task => task.owner).join(', ')}`),
+          `review72 ${counts}; repairs: ${tasks.map(task => task.owner).join(', ')}`),
       ];
     }
     return [
-      ...doneAnchor(context, mutationParent, moduleName, artifactPaths),
-      updateStatus(context, mutationParent, step, hookSequential, 'completed',
-        `review72 approved: ${artifactPaths.join(', ')}; ${counts}`),
+      ...ns5ReviewDoneAnchor(context, mutationParent, moduleName),
+      updateStatus(context, mutationParent, step, hookSequential, 'completed', `review72 approved; ${counts}`),
     ];
   } catch (error) {
-    return failReading(context, parentStep, step, hookSequential, moduleName, reviewRound, error);
-  }
-}
-
-/** A reading that fails after a repair round does not fail the run: the L4 goes back and the step ends. */
-async function failReading(
-  context: mls.msg.ExecutionContext,
-  parentStep: mls.msg.AIAgentStep,
-  step: mls.msg.AIAgentStep,
-  hookSequential: number,
-  moduleName: string,
-  reviewRound: number,
-  error: unknown,
-): Promise<mls.msg.AgentIntent[]> {
-  if (reviewRound) {
     try {
-      const message = errorMessage(error);
-      await concludeNs5ReviewRepairs(moduleName, message);
-      return await approveSkipped(context, findMutableParent(context, parentStep), step, hookSequential, moduleName, reviewRound, message);
-    } catch { /* the files cannot be put back: the failure below is the truth */ }
+      return await approveSkipped(context, findMutableParent(context, parentStep), step, hookSequential, moduleName, errorMessage(error));
+    } catch {
+      return failStep(context, parentStep, step, hookSequential, moduleName, error);
+    }
   }
-  return failStep(context, parentStep, step, hookSequential, moduleName, error);
 }
 
 /** Every file here was written by an approved step: one that cannot be read is a failure, not a skip. */
@@ -287,23 +245,19 @@ async function approveSkipped(
   step: mls.msg.AIAgentStep,
   hookSequential: number,
   moduleName: string,
-  reviewRound: number,
   reason: string,
 ): Promise<mls.msg.AgentIntent[]> {
-  if (reviewRound) await concludeNs5ReviewRepairs(moduleName);
-  else {
-    // Nothing was read in this run: what an earlier one left does not reach the report.
-    await clearNs5ReviewRepairState(moduleName);
-    const empty: Ns5ReviewDraft = { response: {}, assumptions: [], findings: [] };
-    await writeJson(draftFile(moduleName, 'review72'), empty);
-  }
+  // Nothing was taken from this reading: what an earlier run left does not reach the report.
+  await clearNs5ReviewRepairState(moduleName);
+  const empty: Ns5ReviewDraft = { response: {}, findings: [], normalizations: [] };
+  await writeJson(draftFile(moduleName, 'review72'), empty);
   await writeStepState(await requirePipeline(moduleName), {
     status: 'approved',
     updatedAt: new Date().toISOString(),
     skipReason: reason,
   });
   return [
-    ...doneAnchor(context, parentStep, moduleName, []),
+    ...ns5ReviewDoneAnchor(context, parentStep, moduleName),
     updateStatus(context, parentStep, step, hookSequential, 'completed', `review72 skipped: ${reason}`),
   ];
 }
@@ -376,26 +330,9 @@ function resolveArgs(context: mls.msg.ExecutionContext, value: unknown): ReviewA
   return {
     planId: text(root.planId) || 'review72',
     moduleName,
-    repairAttempt: integer(root.repairAttempt),
     transportAttempt: integer(root.transportAttempt),
     gateFeedback: text(root.gateFeedback),
-    reviewRound: integer(root.reviewRound),
   };
-}
-
-/** A retry inside a later reading keeps its round, and a plan id of its own. */
-function retryStep(
-  moduleName: string,
-  kind: 'repair' | 'transport',
-  attempt: number,
-  reviewRound: number,
-  gateFeedback?: string,
-): mls.msg.AIAgentStep {
-  const step = createNs5RetryStep('review72', moduleName, kind, attempt, {
-    ...(gateFeedback ? { gateFeedback } : {}),
-    ...(reviewRound ? { reviewRound } : {}),
-  });
-  return reviewRound ? { ...step, planning: { ...step.planning!, planId: `${step.planning!.planId}-review${reviewRound}` } } : step;
 }
 
 function promptReady(
@@ -420,25 +357,6 @@ function promptReady(
     tools: [tool],
     toolChoice: { type: 'function', function: { name: tool.function.name } },
   };
-}
-
-function doneAnchor(
-  context: mls.msg.ExecutionContext,
-  parentStep: mls.msg.AIAgentStep,
-  moduleName: string,
-  artifactPaths: string[],
-): mls.msg.AgentIntentAddStep[] {
-  if (getAllSteps(context.task?.iaCompressed?.nextSteps).some(item => item.planning?.planId === 'review72-done')) return [];
-  return [addStep(context, parentStep, {
-    type: 'result',
-    stepId: 0,
-    interaction: null,
-    stepTitle: 'Review done',
-    status: 'completed',
-    nextSteps: [],
-    result: JSON.stringify({ moduleName, artifactPaths, completedStep: 'review72', nextStep: 'onboarding75' }),
-    planning: { planId: 'review72-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
-  } as mls.msg.AIResultStep)];
 }
 
 function addStep(

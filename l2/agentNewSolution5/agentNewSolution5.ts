@@ -31,6 +31,7 @@ import '/_102035_/l2/agentNewSolution5/steps/workflows50/agentNs5Workflows.js';
 import '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
 import '/_102035_/l2/agentNewSolution5/steps/integration70/agentNs5Integration.js';
 import '/_102035_/l2/agentNewSolution5/steps/review72/agentNs5Review.js';
+import '/_102035_/l2/agentNewSolution5/steps/assumptions74/agentNs5Assumptions.js';
 import '/_102035_/l2/agentNewSolution5/steps/onboarding75/agentNs5Onboarding.js';
 import '/_102035_/l2/agentNewSolution5/steps/finalize80/agentNs5Finalize.js';
 import { runNs5ReviewOwnerHook } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';

@@ -39,6 +39,8 @@ export const NS5_FINALIZE_ONBOARDING_SKIPPED = 'NS5_FINALIZE_ONBOARDING_SKIPPED'
 export const NS5_FINALIZE_REVIEW_FINDING = 'NS5_FINALIZE_REVIEW_FINDING' as const;
 /** l4_p4_414: review72 was approved with `skipReason`. A warning, never an error. */
 export const NS5_FINALIZE_REVIEW_SKIPPED = 'NS5_FINALIZE_REVIEW_SKIPPED' as const;
+/** l4_p4_419: assumptions74 was approved with `skipReason`. A warning, never an error. */
+export const NS5_FINALIZE_ASSUMPTIONS_SKIPPED = 'NS5_FINALIZE_ASSUMPTIONS_SKIPPED' as const;
 export type Ns5OracleIssueCode =
   | `NS5_FINALIZE_${Exclude<Ns5OracleCheckId, 'I7' | 'I11'>}`
   | typeof NS5_FINALIZE_I7_ORPHAN_FILE
@@ -51,6 +53,7 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_ONBOARDING_SKIPPED
   | typeof NS5_FINALIZE_REVIEW_FINDING
   | typeof NS5_FINALIZE_REVIEW_SKIPPED
+  | typeof NS5_FINALIZE_ASSUMPTIONS_SKIPPED
   | 'ENTITY_WITHOUT_GRANT'
   | 'NS5_INITIAL_STATE'
   | 'WORKFLOW_RECEIVES';
@@ -169,7 +172,7 @@ export function withReviewFindingWarnings(
     ...findings.map(finding => ({
       checkId: 'I1' as const,
       code: NS5_FINALIZE_REVIEW_FINDING,
-      path: finding.refs.join(', '),
+      path: finding.refs.join(', ') || 'steps.review72',
       message: `${finding.kind}: ${finding.text} | ${finding.change}${undone ? ` | repairs undone: ${undone}` : ''}`,
     })),
   ], report.counts);
@@ -178,11 +181,12 @@ export function withReviewFindingWarnings(
 const SKIPPED_CODES = {
   operation15: NS5_FINALIZE_OPERATION_SKIPPED,
   review72: NS5_FINALIZE_REVIEW_SKIPPED,
+  assumptions74: NS5_FINALIZE_ASSUMPTIONS_SKIPPED,
   onboarding75: NS5_FINALIZE_ONBOARDING_SKIPPED,
 } as const;
 
 /**
- * Adds the skip warning of a step that may be skipped (operation15, review72, onboarding75). No reason returns the same report.
+ * Adds the skip warning of a step that may be skipped (operation15, review72, assumptions74, onboarding75). No reason returns the same report.
  * The warning sits on I1 so the twelve checks stay. `finalStatus` follows errors only.
  */
 export function withOperationSkipWarning(

@@ -22,7 +22,17 @@ import {
   readNs5ReviewSources,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/agentNs5Review.js';
 import {
+  afterNs5AssumptionsPromptStep,
+  beforeNs5AssumptionsPromptStep,
+} from '/_102035_/l2/agentNewSolution5/steps/assumptions74/agentNs5Assumptions.js';
+import {
+  checkNs5Assumptions,
+  type Ns5AssumptionsDraft,
+} from '/_102035_/l2/agentNewSolution5/steps/assumptions74/contracts.js';
+import { NS5_STEP_DEPENDS_ON } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import {
   checkNs5Review,
+  isNs5ReviewSent,
   ns5ReviewRefIssue,
   planNs5ReviewTasks,
   type Ns5ReviewDraft,
@@ -151,6 +161,8 @@ function installHost(): Host {
   write({ project: 102035, level: 2, folder: 'solution', shortName: 'types', extension: '.ts' }, 'export type Probe = string;\n');
   write(agentFile('steps/review72', 'prompt', '.md'), readFileSync(path.join(HERE, 'prompt.md'), 'utf8'));
   write(agentFile('schemas', 'review.schema', '.json'), readFileSync(path.join(HERE, '../../schemas/review.schema.json'), 'utf8'));
+  write(agentFile('steps/assumptions74', 'prompt', '.md'), readFileSync(path.join(HERE, '../assumptions74/prompt.md'), 'utf8'));
+  write(agentFile('schemas', 'assumptions.schema', '.json'), readFileSync(path.join(HERE, '../../schemas/assumptions.schema.json'), 'utf8'));
   const moduleArtifact: Ns5ModuleArtifact = { ...parsed<Ns5ModuleArtifact>(fixture('module.defs.ts')), details: DETAILS };
   write(moduleFile(MODULE), renderDefsSource(moduleFile(MODULE), `${MODULE}Module`, moduleArtifact, 'Ns5ModuleArtifact'));
   write(accessFile(MODULE), fixture('access.defs.ts'));
@@ -234,7 +246,7 @@ function addedSteps(intents: mls.msg.AgentIntent[]): mls.msg.AIPayload[] {
   return intents.filter((intent): intent is mls.msg.AgentIntentAddStep => intent.type === 'add-step').map(intent => intent.step);
 }
 
-function retryArgs(intents: mls.msg.AgentIntent[]): { repairAttempt?: number; transportAttempt?: number; gateFeedback?: string } {
+function retryArgs(intents: mls.msg.AgentIntent[]): { transportAttempt?: number; gateFeedback?: string } {
   const [added] = addedSteps(intents);
   return JSON.parse(String((added as mls.msg.AIAgentStep).prompt));
 }
@@ -242,11 +254,11 @@ function retryArgs(intents: mls.msg.AgentIntent[]): { repairAttempt?: number; tr
 const ASSUMPTION = { text: 'Only the manager reviews.', origin: 'design', refs: ['access.gestorTarefas', 'journeys.criarTarefa.criar'] };
 const FINDING = {
   kind: 'contradiction', text: 'Who cancels differs.', refs: ['access.membroTarefas', 'ontology.Tarefa.transitions.cancelar'],
-  stays: 'ontology.Tarefa.transitions.cancelar', change: 'The grant says who cancels.',
+  changeIn: ['access.membroTarefas'], change: 'The grant says who cancels.',
 };
 
 function answer(extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { assumptions: [ASSUMPTION], findings: [FINDING], ...extra };
+  return { findings: [FINDING], ...extra };
 }
 
 async function sourcesOf(): Promise<Ns5ReviewSources> {
@@ -259,7 +271,7 @@ void test('review72 sends the request, the research and the whole L4, each block
   installHost();
   const [ready] = await before() as [mls.msg.AgentIntentPromptReady];
   assert.equal(ready.type, 'prompt_ready');
-  assert.match(String(ready.systemPrompt), /<!-- modelType: reasoning -->\n<!-- reasoningEffort: high -->/);
+  assert.match(String(ready.systemPrompt), /<!-- modelType: reasoning_max -->\n<!-- reasoningEffort: high -->/);
   assert.equal(ready.tools?.[0].function.name, 'submitNs5Review');
   const input = String(ready.humanPrompt);
   assert.match(input, /^## Source request\nMembros criam e executam tarefas em listas\./);
@@ -300,74 +312,60 @@ void test('a ref names a place of the design, and one that does not says why', a
   assert.match(ns5ReviewRefIssue(all, 'request'), /^a ref is a heading/);
 });
 
-void test('the gate asks for a ref on every item, a stays among them or request, and request on a gap', async () => {
+void test('an unknown ref is dropped by code and never sends the call back', async () => {
   const sources = await sourcesOf();
-  const passed = checkNs5Review(sources, answer({
-    findings: [FINDING, { ...FINDING, stays: 'request' }, { ...FINDING, kind: 'gap', stays: 'request' }],
+  const read = checkNs5Review(sources, answer({
+    findings: [
+      { ...FINDING, refs: ['access.membroTarefas', 'Access'], changeIn: ['access.membroTarefas', 'access.other'] },
+      { ...FINDING, refs: ['access.gestorTarefas'], changeIn: ['access.other'] },
+      { ...FINDING, kind: 'gap', refs: [], changeIn: ['journeys.criarTarefa'] },
+      { ...FINDING, text: '' },
+    ],
   }));
-  assert.deepEqual(passed.issues, []);
-  assert.deepEqual(passed.assumptions, [{ id: 'a1', ...ASSUMPTION }]);
-  assert.equal(passed.findings.length, 3);
-
-  const rejected = checkNs5Review(sources, answer({
-    assumptions: [{ ...ASSUMPTION, refs: [] }],
-    findings: [{ ...FINDING, stays: 'access.gestorTarefas' }, { ...FINDING, kind: 'gap' }],
-  }));
-  assert.deepEqual(rejected.issues, [
-    'assumptions[0].refs must have at least one place of the design',
-    'findings[0].stays "access.gestorTarefas" must be one of its refs, or request',
-    'findings[1].stays of a gap is request',
+  assert.deepEqual(read.issues, []);
+  assert.deepEqual(read.findings.map(item => [item.refs, item.changeIn, isNs5ReviewSent(item)]), [
+    [['access.membroTarefas'], ['access.membroTarefas'], true],
+    [['access.gestorTarefas'], [], false],
+    [['journeys.criarTarefa'], ['journeys.criarTarefa'], true],
   ]);
-  assert.deepEqual([rejected.assumptions, rejected.findings], [[], []]);
+  assert.ok(read.normalizations.some(item => item.detail === 'findings[0].refs "Access" dropped: a ref is a heading of the input, such as `rules.<id>`'));
+  assert.deepEqual(checkNs5Review(sources, { assumptions: [] }).issues, ['findings must be a list']);
+  const assumed = checkNs5Assumptions(sources, [], { assumptions: [{ ...ASSUMPTION, refs: ['Access'] }], stillOpen: [1] });
+  assert.deepEqual([assumed.issues, assumed.assumptions[0].refs, assumed.stillOpen], [[], [], []]);
 });
 
-void test('review72 writes the assumptions on the module, keeps its details, and leaves the findings on the draft', async () => {
-  const host = installHost();
-  const accessBefore = host.read(accessFile(MODULE));
-  const moduleBefore = parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE)));
-
-  const settled = { ...FINDING, refs: [FINDING.stays] };
-  const intents = await after(answer({ findings: [settled] }));
-  assert.equal(statusOf(intents).status, 'completed');
-  assert.match(String(statusOf(intents).traceMsg), /review72 approved: .*; assumptions: 1; findings: 1$/);
-  assert.equal(addedSteps(intents)[0].planning?.planId, 'review72-done');
-
-  assert.deepEqual(parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE))), { ...moduleBefore, assumptions: [{ id: 'a1', ...ASSUMPTION }] });
-  assert.equal(host.read(accessFile(MODULE)), accessBefore);
-  const draft = JSON.parse(host.read(draftFile(MODULE, 'review72'))) as Ns5ReviewDraft;
-  assert.deepEqual(draft.findings, [settled]);
-  const state = host.pipeline().steps.review72;
-  assert.equal(state?.status, 'approved');
-  assert.equal(state?.compile?.status, 'clean');
-  assert.equal(state?.skipReason, undefined);
-});
-
-void test('review72 writes empty lists', async () => {
-  const host = installHost();
-  await after({ assumptions: [], findings: [] });
-  assert.deepEqual(parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE))).assumptions, []);
-});
-
-void test('review72 sends a missing place back once with the answer, then skips and leaves the module as it was', async () => {
+void test('review72 writes only its draft, records what it dropped and schedules no retry', async () => {
   const host = installHost();
   const moduleBefore = host.read(moduleFile(MODULE));
-  const wrong = answer({ assumptions: [{ ...ASSUMPTION, refs: ['access.other'] }] });
+  const unsent = { ...FINDING, refs: ['access.membroTarefas', 'Access'], changeIn: ['Access'] };
+  const intents = await after(answer({ findings: [unsent] }));
+  assert.equal(statusOf(intents).status, 'completed');
+  assert.equal(statusOf(intents).traceMsg, 'review72 approved; findings: 1');
+  assert.deepEqual(planIds(intents), ['review72-done']);
+  assert.equal(host.read(moduleFile(MODULE)), moduleBefore);
+  const draft = JSON.parse(host.read(draftFile(MODULE, 'review72'))) as Ns5ReviewDraft;
+  assert.deepEqual(draft.findings, [{ ...unsent, refs: ['access.membroTarefas'], changeIn: [] }]);
+  const state = host.pipeline().steps.review72;
+  assert.equal(state?.status, 'approved');
+  assert.equal(state?.skipReason, undefined);
+  assert.equal(state?.normalizations?.length, 3);
+  assert.deepEqual((await readNs5ReviewLeftovers(MODULE)).map(item => item.text), [FINDING.text]);
+});
 
-  const first = await after(wrong);
-  const args = retryArgs(first);
-  assert.equal(args.repairAttempt, 1);
-  assert.equal(args.gateFeedback, 'assumptions[0].refs[0] "access.other": there is no grant other');
-  assert.equal(host.pipeline().steps.review72?.status, 'running');
-  const [ready] = await before({ repairAttempt: 1, gateFeedback: args.gateFeedback }) as [mls.msg.AgentIntentPromptReady];
-  assert.match(String(ready.humanPrompt), /## Deterministic repair required\nassumptions\[0\]\.refs\[0\] "access\.other"/);
+void test('review72 sends a shapeless answer back once, as a transport retry, then skips', async () => {
+  const host = installHost();
+  const wrong = { nothing: true };
+  const args = retryArgs(await after(wrong));
+  assert.equal(args.transportAttempt, 1);
+  assert.equal(args.gateFeedback, 'findings must be a list');
+  const [ready] = await before({ transportAttempt: 1, gateFeedback: args.gateFeedback }) as [mls.msg.AgentIntentPromptReady];
   assert.ok(String(ready.humanPrompt).endsWith(`## Current draft; keep unrelated items\n${JSON.stringify(wrong)}`));
 
-  const second = await after(wrong, { repairAttempt: 1 });
-  assert.match(String(statusOf(second).traceMsg), /review72 skipped: assumptions\[0\]\.refs\[0\]/);
-  assert.equal(addedSteps(second)[0].planning?.planId, 'review72-done');
+  const second = await after(wrong, { transportAttempt: 1 });
+  assert.equal(statusOf(second).traceMsg, 'review72 skipped: findings must be a list');
+  assert.deepEqual(planIds(second), ['review72-done']);
   assert.equal(host.pipeline().steps.review72?.status, 'approved');
-  assert.match(String(host.pipeline().steps.review72?.skipReason), /there is no grant other/);
-  assert.equal(host.read(moduleFile(MODULE)), moduleBefore);
+  assert.equal(host.pipeline().steps.review72?.skipReason, 'findings must be a list');
 });
 
 void test('review72 with a failed model call retries once, then skips', async () => {
@@ -395,7 +393,7 @@ void test('review72 fails, and does not skip, when a module file cannot be read'
 
 const GRANT_FINDING = {
   kind: 'contradiction', text: 'The grant says less than the journeys.', refs: ['access.membroTarefas'],
-  stays: 'request', change: 'The grant says the same as the journeys.',
+  changeIn: ['access.membroTarefas'], change: 'The grant says the same as the journeys.',
 };
 
 /** Runs a scheduled step as the agent does, through the review wrapper. */
@@ -420,11 +418,11 @@ function accessAnswer(host: Host, description: string): Record<string, unknown> 
   return { grants: access.grants.map((grant, index) => index ? grant : { ...grant, description }), actorPersons: [] };
 }
 
-void test('a finding about a grant goes back to access60, and review72 reads again when it ends', async () => {
+void test('a finding about a grant goes back to access60, and nothing reads the L4 again', async () => {
   const host = installHost();
   const first = await after(answer({ findings: [GRANT_FINDING] }));
   assert.deepEqual(planIds(first), ['access60-review1']);
-  assert.match(String(statusOf(first).traceMsg), /repair round 1: access60$/);
+  assert.match(String(statusOf(first).traceMsg), /repairs: access60$/);
   assert.equal(host.pipeline().steps.review72?.status, 'running');
   const [owner] = addedSteps(first);
   assert.equal(promptOf(owner).planId, 'access60');
@@ -440,21 +438,31 @@ void test('a finding about a grant goes back to access60, and review72 reads aga
   assert.deepEqual(planIds(judged), ['access60-stat-1-review1']);
   assert.equal(promptOf(addedSteps(judged)[0]).reviewOwner, 'access60');
   const ended = await runScheduled(addedSteps(judged)[0], 'no tool result');
-  assert.deepEqual(planIds(ended), ['review72-review1'], 'and no second access60-done');
-  assert.equal(parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE))).grants[0].description, 'Says what the journeys say.');
-
-  const again = await after({ assumptions: [], findings: [] }, { reviewRound: 1 });
-  assert.deepEqual(planIds(again), ['review72-done']);
+  assert.deepEqual(planIds(ended), ['review72-done'], 'no second reading and no second access60-done');
   assert.equal(host.pipeline().steps.review72?.status, 'approved');
-  assert.deepEqual(parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE))).assumptions, [], 'the last reading is the one written');
+  assert.equal(parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE))).grants[0].description, 'Says what the journeys say.');
   assert.deepEqual(await readNs5ReviewLeftovers(MODULE), []);
+});
+
+void test('the owner comes from changeIn, and the other refs go with their content as what stays', async () => {
+  installHost();
+  const sources = (await readNs5ReviewSources(MODULE)).sources;
+  const tasks = planNs5ReviewTasks(sources, [{
+    ...GRANT_FINDING, kind: 'contradiction',
+    refs: ['journeys.criarTarefa.criar', 'access.membroTarefas'], changeIn: ['access.membroTarefas'],
+  }]);
+  assert.deepEqual(tasks.map(task => task.owner), ['access60']);
+  assert.match(tasks[0].feedback, /  Stays: journeys\.criarTarefa\.criar = \{/);
 });
 
 void test('two owners run one after the other, in the order of NS5', async () => {
   const host = installHost();
-  const both = { ...GRANT_FINDING, refs: ['access.membroTarefas', 'journeys.criarTarefa.criar'] };
+  const places = ['access.membroTarefas', 'journeys.criarTarefa.criar'];
+  const both = { ...GRANT_FINDING, refs: places, changeIn: places };
   const tasks = planNs5ReviewTasks((await readNs5ReviewSources(MODULE)).sources, [both as never]);
   assert.deepEqual(tasks.map(task => task.owner), ['journeys20', 'access60']);
+  assert.deepEqual(tasks[0].journeyIds, ['criarTarefa']);
+  assert.match(tasks[0].feedback, /This repair is partial: answer with only these journeys, each one whole: criarTarefa\. When an item asks for something that no journey has, write a new one\./);
   assert.match(tasks[0].feedback, /Change \(journeys\.criarTarefa\.criar\)/);
   assert.equal(tasks[0].feedback.includes('access.membroTarefas'), false);
 
@@ -484,7 +492,7 @@ void test('a repair the owner gate refuses puts the previous file back and the i
   const last = await runScheduled(step, refused);
 
   assert.equal(host.read(accessFile(MODULE)), accessBefore);
-  assert.deepEqual(planIds(last), ['review72-review1']);
+  assert.deepEqual(planIds(last), ['review72-done']);
   assert.equal(last.filter(intent => intent.type === 'update-status').length, 1, 'no sibling is drained');
   assert.equal(statusOf(last).status, 'completed');
   assert.match(String(statusOf(last).traceMsg), /access60 repair rejected, previous files restored/);
@@ -494,7 +502,8 @@ void test('a repair the owner gate refuses puts the previous file back and the i
 
 void test('a refused journeys repair takes the added file away, puts the others back, and the next owner runs', async () => {
   const host = installHost();
-  const both = { ...GRANT_FINDING, refs: ['access.membroTarefas', 'journeys.criarTarefa.criar'] };
+  const places = ['access.membroTarefas', 'journeys.criarTarefa.criar'];
+  const both = { ...GRANT_FINDING, refs: places, changeIn: places };
   const first = await after(answer({ findings: [both] }));
   const indexBefore = host.read(journeyIndexFile(MODULE));
   const journeysBefore = JOURNEYS.map(id => host.read(journeyFile(MODULE, id)));
@@ -504,7 +513,7 @@ void test('a refused journeys repair takes the added file away, puts the others 
   let step = addedSteps(first)[0];
   let last: mls.msg.AgentIntent[] = [];
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    last = await runScheduled(step, { journeys: [...journeys, added] });
+    last = await runScheduled(step, { journeys: [journeys[0], added] });
     step = addedSteps(last)[0];
   }
 
@@ -515,28 +524,29 @@ void test('a refused journeys repair takes the added file away, puts the others 
   assert.equal(host.alive(journeyFile(MODULE, 'addedByRepair')), false);
 });
 
-void test('a third repair round does not happen: what is left goes to the finalize report', async () => {
+void test('a partial journeys repair rewrites the cited journey, adds the new one and keeps the others', async () => {
   const host = installHost();
-  await after(answer({ findings: [GRANT_FINDING] }));
-  const third = await after(answer({ findings: [GRANT_FINDING] }), { reviewRound: 2 });
-  assert.deepEqual(planIds(third), ['review72-done']);
-  assert.equal(host.pipeline().steps.review72?.status, 'approved');
-
-  const pipeline = host.pipeline();
-  pipeline.steps.onboarding75 = { status: 'approved', updatedAt: '2026-12-22T00:00:00.000Z', skipReason: 'not in this test' };
-  host.write(pipelineFile(MODULE), JSON.stringify(pipeline));
-  const { context, root, step } = taskOf();
-  await beforeNs5FinalizePromptStep(AGENT, context, root, step, 1);
-  const report = JSON.parse(host.read(finalizeReportFile(MODULE))) as Ns5FinalizeReport;
-  assert.equal(report.finalStatus, 'passed');
-  assert.deepEqual(report.warnings.filter(issue => issue.code === NS5_FINALIZE_REVIEW_FINDING).map(issue => [issue.path, issue.message]), [
-    ['access.membroTarefas', `contradiction: ${GRANT_FINDING.text} | ${GRANT_FINDING.change}`],
-  ]);
+  const finding = { ...GRANT_FINDING, refs: ['journeys.criarTarefa.criar'], changeIn: ['journeys.criarTarefa.criar'] };
+  const first = await after(answer({ findings: [finding] }));
+  const [owner] = addedSteps(first);
+  assert.deepEqual(promptOf(owner).reviewJourneys, ['criarTarefa']);
+  const read = (id: string) => parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, id)));
+  const others = JOURNEYS.slice(1).map(read);
+  const businessOf = (journeys: Ns5JourneyArtifact[]) => journeys.map(journey => journey.business);
+  const cited = read('criarTarefa');
+  const rewritten = { ...cited, business: { ...cited.business, goal: 'Said by the repair.' } };
+  const look: Ns5JourneyStep = { stepId: 'look', kind: 'inspect', entity: 'Lista', title: 'Look', description: 'Look at the list.' };
+  const added = { ...cited, journeyId: 'addedByRepair', business: { ...cited.business, title: 'Added', steps: [look] } };
+  const ignored = { ...others[0], business: { ...others[0].business, goal: 'Not cited.' } };
+  await runScheduled(owner, { journeys: [rewritten, ignored, added] });
+  assert.equal(read('criarTarefa').business.goal, 'Said by the repair.');
+  assert.deepEqual(businessOf(JOURNEYS.slice(1).map(read)), businessOf(others));
+  assert.equal(read('addedByRepair').business.title, 'Added');
 });
 
 // --- a repair never fails the module ----------------------------------------
 
-const JOURNEY_FINDING = { ...GRANT_FINDING, refs: ['journeys.criarTarefa.criar'] };
+const JOURNEY_FINDING = { ...GRANT_FINDING, refs: ['journeys.criarTarefa.criar'], changeIn: ['journeys.criarTarefa.criar'] };
 const PLAN = { moduleName: MODULE, entities: [{ entityId: 'Tarefa', kind: 'entity' }, { entityId: 'Lista', kind: 'entity' }], relationships: [] };
 
 /** The journeys of the fixture as a repair returns them, with one more step on the first one. */
@@ -549,6 +559,7 @@ function journeysWith(host: Host, extra: Partial<Ns5JourneyStep>): Record<string
 function finalizeReport(host: Host) {
   const pipeline = host.pipeline();
   pipeline.steps.onboarding75 = { status: 'approved', updatedAt: '2026-12-22T00:00:00.000Z', skipReason: 'not in this test' };
+  pipeline.steps.assumptions74 ||= { status: 'approved', updatedAt: '2026-12-22T00:00:00.000Z', skipReason: 'not in this test' };
   host.write(pipelineFile(MODULE), JSON.stringify(pipeline));
   const { context, root, step } = taskOf();
   return beforeNs5FinalizePromptStep(AGENT, context, root, step, 1)
@@ -581,22 +592,18 @@ void test('an entity the repaired journeys use without a grant brings access60 i
   assert.match(String(promptOf(addedSteps(ended)[0]).gateFeedback), /ENTITY_WITHOUT_GRANT [^\n]+membro[^\n]+Lista/);
 });
 
-void test('a repair the oracle refuses after the rounds is undone whole, and the module finishes with the warnings', async () => {
+void test('a repair the oracle refuses after the round is undone whole, and the module finishes with the warnings', async () => {
   const host = installHost();
   const indexBefore = host.read(journeyIndexFile(MODULE));
   const journeysBefore = JOURNEYS.map(id => host.read(journeyFile(MODULE, id)));
   // No ontology30 plan draft here: the entity cannot join the round, and the net is what is left.
   const first = await after(answer({ findings: [JOURNEY_FINDING] }));
-  const moduleBefore = host.read(moduleFile(MODULE));
   const ended = await runScheduled(addedSteps(first)[0], journeysWith(host, { effect: 'transition', transitionRef: 'arquivar' }));
-  assert.deepEqual(planIds(ended), ['review72-review1']);
-
-  const again = await after({ assumptions: [{ ...ASSUMPTION, text: 'Said on the second reading.' }], findings: [] }, { reviewRound: 1 });
-  assert.deepEqual(planIds(again), ['review72-done']);
-  assert.match(String(statusOf(again).traceMsg), /repairs undone: [^;]*Unknown transition arquivar on Tarefa/);
+  assert.deepEqual(planIds(ended), ['review72-done']);
   assert.equal(host.read(journeyIndexFile(MODULE)), indexBefore);
   assert.deepEqual(JOURNEYS.map(id => host.read(journeyFile(MODULE, id))), journeysBefore);
-  assert.equal(host.read(moduleFile(MODULE)), moduleBefore, 'the assumptions of the first reading');
+  assert.equal(host.pipeline().steps.review72?.status, 'approved');
+  await assumptionsAfter({ assumptions: [], stillOpen: [] });
 
   const report = await finalizeReport(host);
   assert.equal(report.finalStatus, 'passed');
@@ -606,26 +613,84 @@ void test('a repair the oracle refuses after the rounds is undone whole, and the
   assert.match(warnings[0].message, /^contradiction: [^|]+\| [^|]+\| repairs undone: .*Unknown transition arquivar/);
 });
 
-void test('a reading that fails after a repair round undoes the repairs instead of failing the run', async () => {
+// --- assumptions74, beside onboarding75 --------------------------------------
+
+function assumptionsTask(extra: Record<string, unknown> = {}, payload?: unknown) {
+  const { context, root, step } = taskOf({ planId: 'assumptions74', ...extra }, payload);
+  step.planning = { planId: 'assumptions74', dependsOn: ['review72-done'], executionMode: 'sequential', executionHost: 'client' };
+  return { context, root, step };
+}
+
+function assumptionsAfter(payload: unknown, extra: Record<string, unknown> = {}) {
+  const { context, root, step } = assumptionsTask(extra, payload);
+  return afterNs5AssumptionsPromptStep(AGENT, context, root, step, 1);
+}
+
+/** A review whose one finding went to access60 and was repaired. */
+async function reviewed(): Promise<Host> {
   const host = installHost();
   const first = await after(answer({ findings: [GRANT_FINDING] }));
-  const accessBefore = host.read(accessFile(MODULE));
-  const judged = await runScheduled(addedSteps(first)[0], accessAnswer(host, 'Changed by the repair.'));
+  const judged = await runScheduled(addedSteps(first)[0], accessAnswer(host, 'Says what the journeys say.'));
   await runScheduled(addedSteps(judged)[0], 'no tool result');
-  host.remove(rulesFile(MODULE));
+  return host;
+}
 
-  const failed = await before({ reviewRound: 1 });
-  assert.equal(statusOf(failed).status, 'completed');
-  assert.deepEqual(planIds(failed), ['review72-done']);
-  assert.equal(host.read(accessFile(MODULE)), accessBefore);
-  assert.equal(host.alive(rulesFile(MODULE)), true);
-  assert.match(String(host.pipeline().steps.review72?.skipReason), /cannot read l4\/tarefas\/rules\.defs\.ts/);
-  assert.equal((await finalizeReport(host)).finalStatus, 'passed');
+void test('assumptions74 reads the repaired L4 and the numbered items, and writes the assumptions beside the rest', async () => {
+  const host = await reviewed();
+  const moduleBefore = parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE)));
+  const { context, root, step } = assumptionsTask();
+  const [ready] = await beforeNs5AssumptionsPromptStep(AGENT, context, root, step, 1) as [mls.msg.AgentIntentPromptReady];
+  assert.match(String(ready.systemPrompt), /<!-- modelType: reasoning -->\n<!-- reasoningEffort: medium -->/);
+  assert.equal(ready.tools?.[0].function.name, 'submitNs5Assumptions');
+  assert.match(String(ready.humanPrompt), /Says what the journeys say\./);
+  assert.ok(String(ready.humanPrompt).endsWith(
+    `## Items that were sent back\n1. ${GRANT_FINDING.text} | ${GRANT_FINDING.change}`));
+
+  const intents = await assumptionsAfter({ assumptions: [ASSUMPTION], stillOpen: [1, 7] });
+  assert.deepEqual(planIds(intents), ['assumptions74-done']);
+  assert.deepEqual(parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE))), { ...moduleBefore, assumptions: [{ id: 'a1', ...ASSUMPTION }] });
+  const state = host.pipeline().steps.assumptions74;
+  assert.equal(state?.status, 'approved');
+  assert.equal(state?.compile?.status, 'clean');
+  const draft = JSON.parse(host.read(draftFile(MODULE, 'assumptions74'))) as Ns5AssumptionsDraft;
+  assert.equal(draft.stillOpen.length, 1);
+
+  const report = await finalizeReport(host);
+  assert.equal(report.finalStatus, 'passed');
+  assert.deepEqual(report.warnings.filter(issue => issue.code === NS5_FINALIZE_REVIEW_FINDING).map(issue => [issue.path, issue.message]), [
+    ['access.membroTarefas', `contradiction: ${GRANT_FINDING.text} | ${GRANT_FINDING.change}`],
+  ]);
+});
+
+void test('a failed assumptions74 call retries once, then skips with a warning and the run still finishes', async () => {
+  const host = await reviewed();
+  const retry = await assumptionsAfter('no tool result');
+  assert.deepEqual(planIds(retry), ['assumptions74-transport-1']);
+  const skipped = await assumptionsAfter('no tool result', { transportAttempt: 1 });
+  assert.deepEqual(planIds(skipped), ['assumptions74-done']);
+  assert.equal(statusOf(skipped).status, 'completed');
+  const report = await finalizeReport(host);
+  assert.equal(report.finalStatus, 'passed');
+  assert.ok(report.warnings.some(issue => issue.code === 'NS5_FINALIZE_ASSUMPTIONS_SKIPPED'));
+
+  const other = await reviewed();
+  other.remove(rulesFile(MODULE));
+  const { context, root, step } = assumptionsTask();
+  const unread = await beforeNs5AssumptionsPromptStep(AGENT, context, root, step, 1);
+  assert.equal(statusOf(unread).status, 'completed');
+  assert.deepEqual(planIds(unread), ['assumptions74-done']);
+  assert.match(String(other.pipeline().steps.assumptions74?.skipReason), /cannot read/);
+});
+
+void test('finalize80 waits for assumptions74 and for onboarding75', () => {
+  assert.deepEqual(NS5_STEP_DEPENDS_ON.finalize80, ['onboarding75-done', 'assumptions74-done']);
+  assert.deepEqual(NS5_STEP_DEPENDS_ON.assumptions74, ['review72-done']);
+  assert.deepEqual(NS5_STEP_DEPENDS_ON.onboarding75, ['review72-done']);
 });
 
 void test('a finding about an entity goes to that entity call of ontology30, from the file as it is now', async () => {
   const host = installHost();
-  const finding = { ...GRANT_FINDING, refs: ['ontology.Tarefa.transitions.cancelar'] };
+  const finding = { ...GRANT_FINDING, refs: ['ontology.Tarefa.transitions.cancelar'], changeIn: ['ontology.Tarefa.transitions.cancelar'] };
   const plan = { moduleName: MODULE, entities: ['Tarefa', 'Lista'].map(entityId => ({ entityId })) };
   host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(plan));
   const first = await after(answer({ findings: [finding] }));

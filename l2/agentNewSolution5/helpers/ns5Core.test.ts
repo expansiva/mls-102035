@@ -78,9 +78,9 @@ void test('moduleTokenOk accepts lowerCamel only', () => {
   assert.equal(moduleTokenOk(''), false);
 });
 
-void test('planned tree is twelve sequential steps with module10 first', () => {
+void test('planned tree is thirteen sequential steps with module10 first', () => {
   const steps = buildNs5PlannedSteps('teste5');
-  assert.equal(steps.length, 12);
+  assert.equal(steps.length, 13);
   assert.deepEqual(steps.map(step => step.planning?.planId), [...NS5_STEP_IDS]);
   assert.equal(steps[0].status, 'waiting_human_input');
   assert.deepEqual(steps[0].planning?.dependsOn, []);

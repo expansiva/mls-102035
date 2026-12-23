@@ -73,6 +73,7 @@ export const NS5_STEP_IDS = [
   'access60',
   'integration70',
   'review72',
+  'assumptions74',
   'onboarding75',
   'finalize80',
 ] as const;
@@ -101,9 +102,9 @@ export interface Ns5AccessActor extends Ns5ModuleActor {
   personEntity?: string;
 }
 
-/** A decision of the design that the request does not state, for the client to confirm or deny. Writer: review72. */
+/** A decision of the design that the request does not state, for the client to confirm or deny. Writer: assumptions74. */
 export interface Ns5ModuleAssumption {
-  /** Position in the last reading of review72: `a1`, `a2`, in order. */
+  /** Position in the answer of assumptions74: `a1`, `a2`, in order. */
   id: string;
   /** One sentence in `userLanguage`. */
   text: string;
@@ -119,9 +120,9 @@ export interface Ns5ReviewFinding {
   text: string;
   /** Same form as `Ns5ModuleAssumption.refs`. */
   refs: string[];
-  /** The ref that stays as it is, or `request` when every ref has to change (always, on a gap). */
-  stays: string;
-  /** What the other places have to say instead. */
+  /** The refs where the correction is written; the others stay. Empty: the finding goes to no step. */
+  changeIn: string[];
+  /** What the places of `changeIn` have to say. */
   change: string;
 }
 
@@ -142,7 +143,7 @@ export interface Ns5ModuleArtifact {
   sourcePrompt: string;
   /** Organization-wide aggregates; ontology30 writes this at the end of the fan-out. */
   details?: Record<string, Ns5OntologyDetail>;
-  /** review72, over the finished L4. Empty is valid; absent on a module no review has read. */
+  /** assumptions74, over the finished L4. Empty is valid; absent on a module no review has read. */
   assumptions?: Ns5ModuleAssumption[];
 }
 
@@ -1034,7 +1035,7 @@ export interface Ns5PipelineStepState {
   /** Set when /fast auto-approves; later steps and the supervisor read this. */
   autoReason?: string;
   /**
-   * operation15, review72 and onboarding75: the step was approved without a usable answer (`l4_p4_388`, `l4_p4_414`, `l4_p4_402`).
+   * operation15, review72, assumptions74 and onboarding75: the step was approved without a usable answer (`l4_p4_388`, `l4_p4_414`, `l4_p4_419`, `l4_p4_402`).
    * Absent when the step produced a draft. There is no separate status: readers that
    * treat `approved` as done keep doing so. finalize80 copies this into a warning.
    */
