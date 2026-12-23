@@ -63,7 +63,8 @@
       "Only screen actions go back to L2: each cannot, each canIf of owner screen and each doubt, whole; the offers of every screen action go apart. An event, an arrival or a process answer opens no round.",
       "Offers alone send L2 back once, after the first round. If it changes and removes nothing, L1 is not called again.",
       "After round 2 and 3 of L2, an action that changed (itself, who does it and, on a see, what its page shows of the entities it brings, the ones its record points to included; planBroughtEntities of solution/plan/check) and is not in changed fails the task. Label, description, icon, page order, help, withoutScreen and a removed action are not changes. l2/frontend20/before-<n>.json keeps the pages to compare.",
-      "The conversation ends when nothing is open or after round 3; what is left stays in tobe_backend.json."
+      "The conversation ends when nothing is open or after round 3; what is left stays in tobe_backend.json.",
+      "At that end, check 6 of solution/plan/check (L4PLAN_UNANSWERED) runs over backend.json plus tobe_backend.json. Something without an answer (cannot and canIf are answers): the message and the result of l4files-done (unanswered) name it, pool/ stays, no other round. Nothing missing: every file of pool/ of the module is removed, and the folder where the program can; a failed task keeps pool/."
     ],
     "artifacts": {
       "tobeFrontend": "l4/{module}/tobe_frontend.json",

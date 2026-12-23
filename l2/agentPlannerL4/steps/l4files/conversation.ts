@@ -8,6 +8,7 @@
 import {
   displayPath,
   fileExists,
+  hostRemoveDir,
   indexedFile,
   moduleFile,
   moduleFolder,
@@ -18,7 +19,7 @@ import {
 } from '/_102035_/l2/solution/fs.js';
 import { plannerAgentPresent } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { changedPlanActions, planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
-import { planBroughtEntities } from '/_102035_/l2/solution/plan/check.js';
+import { checkBackendPlan, planBroughtEntities } from '/_102035_/l2/solution/plan/check.js';
 import {
   frontendPlanFile,
   readBackendPlan,
@@ -111,6 +112,53 @@ export async function clearPlConversation(moduleName: string, answersOnly: boole
     if (!file || file.status === 'deleted') continue;
     const { deleteFile } = await import('/_102027_/l2/libStor.js');
     await deleteFile(file);
+  }
+}
+
+/**
+ * The `answerId` that ask for an answer and have none, over the whole plan (ready and pending: an answer equal
+ * to the ready one does not enter the `tobe_`). `cannot` and `canIf` are answers. An action that changed,
+ * failed and has an old ready answer does not show here.
+ */
+export async function plUnanswered(moduleName: string): Promise<string[]> {
+  const [screens, ready, tobe, sources] = await Promise.all([
+    readScreens(moduleName),
+    readBackendPlan(moduleName),
+    readTobeBackendPlan(moduleName),
+    readL4PlanSources(moduleName),
+  ]);
+  const { answers } = effectiveBackend(ready, tobe);
+  return checkBackendPlan({ ...screens, answers }, sources)
+    .filter(item => item.code === 'L4PLAN_UNANSWERED')
+    .map(item => item.where.slice('answers['.length, -1));
+}
+
+/**
+ * The conversation ended well: every file of `pool/` of the module goes, and the folder where the program can
+ * remove one. Returns what could not be removed; empty when nothing stayed.
+ */
+export async function removePlPool(moduleName: string): Promise<string[]> {
+  const project = moduleFile(moduleName).project;
+  const folder = `${moduleFolder(moduleName)}/pool`;
+  const files = Object.values(mls.stor.files as Record<string, mls.stor.IFileInfo | undefined>).filter(
+    (file): file is mls.stor.IFileInfo => !!file && file.project === project && Number(file.level) === 4
+      && file.status !== 'deleted' && (file.folder === folder || String(file.folder || '').startsWith(`${folder}/`)),
+  );
+  const stayed: string[] = [];
+  for (const file of files) {
+    try {
+      const { deleteFile } = await import('/_102027_/l2/libStor.js');
+      await deleteFile(file);
+    } catch {
+      stayed.push(displayPath({ project, level: 4, folder: String(file.folder), shortName: String(file.shortName), extension: String(file.extension) }));
+    }
+  }
+  const removeDir = hostRemoveDir();
+  if (stayed.length || !removeDir) return stayed;
+  try {
+    return await removeDir(project, 4, folder);
+  } catch (error) {
+    return [`${folder} (${error instanceof Error ? error.message : String(error)})`];
   }
 }
 

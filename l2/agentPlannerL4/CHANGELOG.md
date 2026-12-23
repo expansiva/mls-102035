@@ -1,5 +1,11 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_440 s2)
+
+- A conversation that ends well removes every file of `pool/` of the module, and the folder where the program can; what stays is named in the message. A failed one keeps it.
+- Before that, `checkBackendPlan` runs over `backend.json` plus `tobe_backend.json`: with an answer missing, the message and the `l4files-done` result name it (`unanswered`), `pool/` stays and no other round is asked.
+- `frontend.json` and `tobe_frontend.json` take `notes`, carried to the ready file with `withoutScreen`.
+
 ## 2026-12-23 (l4_p4_440 s1)
 
 - The module picks the path (`usesL4Files`): a new module takes the conversation over the four files with or without `/l4files`; a module of the previous way refuses `/l4files` and is otherwise unchanged.

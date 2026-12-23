@@ -84,6 +84,11 @@ three rounds. No model call here.
 - A round of a side ends when its `round-<n>.json` exists, not when its step finishes. With every planner
   step finished and no file, the task fails naming the side and the round (also what happens with a planner
   that does not handle `l4Files`).
+- At the end of a conversation that did not fail, every file of `pool/` of the module is removed (and the
+  folder, where the program can remove one), so after a good run only the two `tobe_` files changed. What
+  could not be removed is named in the message and the plan stands. With something that asks for an answer
+  and has none in `backend.json` plus `tobe_backend.json`, `pool/` stays and the message and the
+  `l4files-done` result name it. An action that changed, failed and has an old ready answer does not show.
 - The messages and the rules are in `docs/flow.json` (`l4files`).
 
 ## What entry10 writes

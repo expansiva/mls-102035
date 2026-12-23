@@ -186,6 +186,19 @@ void test('a plan with no screen and no ready file is an error, not a silent los
   assert.deepEqual(Object.keys(files), []);
 });
 
+void test('notes go to the ready file with a moved page, and with a plan that has no screen', async () => {
+  reset();
+  const note = (subject: string) => ({ subject, l4Names: [], l4Says: 'Nothing.', decided: 'Kept.', ifWrong: 'Little.', l4ShouldSay: 'More.', importance: 'could' as const });
+  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), notes: [note('first')] });
+  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
+  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.notes, [note('first')]);
+  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'books' });
+  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.notes, [note('first')]);
+
+  await plan.writeTobeFrontendPlan({ ...onlyPlan(['books', 'loans']), notes: [note('later')] });
+  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.notes, [note('later')]);
+});
+
 void test('the planned menu order holds in the ready file, also for a new page', async () => {
   reset();
   await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [page('books')] });

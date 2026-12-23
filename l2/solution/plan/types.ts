@@ -137,6 +137,8 @@ export interface FrontendPlanFile {
   frontend: string;
   pages: PlanPage[];
   withoutScreen: PlanWithoutScreen[];
+  /** What the screen side left noted, of every round. */
+  notes?: ImproveNoteDraft[];
 }
 
 export interface BackendPlanFile {
@@ -147,6 +149,7 @@ export interface BackendPlanFile {
 }
 
 import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
+import type { ImproveNoteDraft } from '/_102035_/l2/solution/improve/notes.js';
 
 /** What only a `tobe_` item has. */
 export interface PlanPendingMark {
@@ -174,6 +177,8 @@ export interface TobeFrontendFile {
   frontend: string;
   pages: TobePage[];
   withoutScreen: PlanWithoutScreen[];
+  /** What the screen side left noted, of every round; it goes to the ready file with `withoutScreen`. */
+  notes?: ImproveNoteDraft[];
   /** Every `pageId` of the plan, the ready ones included, in the planned menu order. Set by code. */
   order?: string[];
 }

@@ -12,6 +12,7 @@ import { createAgent } from '/_102035_/l2/agentPlannerL4/agentPlannerL4.js';
 import { buildPlPlannedSteps, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import {
+  readBackendPlan,
   readFrontendPlan,
   readTobeBackendPlan,
   readTobeFrontendPlan,
@@ -20,6 +21,7 @@ import {
 } from '/_102035_/l2/solution/plan/files.js';
 import { effectiveFrontend, markBackend, markFrontend } from '/_102035_/l2/solution/plan/marks.js';
 import {
+  BACKEND_PLAN_SCHEMA_VERSION,
   planAnswerId,
   type FrontendPlanDraft,
   type PlanAnswer,
@@ -86,6 +88,7 @@ function put(path: string, value: unknown, level = 4): void {
   );
 }
 
+const poolFiles = (): string[] => Object.keys(files).filter(key => key.startsWith(`${PROJECT}_4_${POOL}/`));
 const has = (path: string): boolean => Object.keys(files).includes(`${PROJECT}_4_${path}`);
 const json = <T>(path: string): T => JSON.parse(files[`${PROJECT}_4_${path}`].content) as T;
 const snapshot = (): string => JSON.stringify(Object.entries(files).map(([key, file]) => [key, file.content, file.status]));
@@ -168,8 +171,8 @@ interface Screens {
 interface Script {
   /** By round; a round left out keeps the plan, changes nothing and replies to every open act. */
   l2?: Record<number, Screens>;
-  /** The answer of an action in a round; `can` when left out. */
-  l1?: (answerId: string, round: number) => PlanAnswer;
+  /** The answer of an action in a round; `can` when left out, none at all when null. */
+  l1?: (answerId: string, round: number) => PlanAnswer | null;
   /** Events the module publishes: answered by the backend, with no screen. */
   events?: PlanAnswer[];
   doubts?: Record<number, PlanDoubt[]>;
@@ -187,6 +190,8 @@ interface Engine {
   root: mls.msg.AIAgentStep;
   memory: Record<string, string>;
   calls: Call[];
+  /** What each side was handed in `file`: the pool does not survive a good conversation. */
+  asked: Record<string, unknown>;
   ran: string[];
   statuses: string[];
   failure: string;
@@ -203,7 +208,7 @@ function newEngine(): Engine {
     planning: { planId: 'root', dependsOn: [], executionMode: 'sequential', executionHost: 'client' },
   };
   const engine: Engine = {
-    root, memory: {}, calls: [], ran: [], statuses: [], failure: '',
+    root, memory: {}, calls: [], asked: {}, ran: [], statuses: [], failure: '',
     apply(intents) {
       for (const intent of intents) {
         const steps = all(root);
@@ -260,9 +265,9 @@ async function backendSide(args: PlanStepArgs, script: Script): Promise<void> {
   const [ready, tobe] = await Promise.all([readFrontendPlan(MODULE), readTobeFrontendPlan(MODULE)]);
   const answers = effectiveFrontend(ready, tobe).pages.flatMap(row => row.does.map(action => {
     const id = planAnswerId('web', row.pageId, action.actionId);
-    return script.l1?.(id, args.round) ?? can(id);
-  }));
-  await writeTobeBackendPlan(markBackend(MODULE, { answers: [...answers, ...script.events ?? []], tables: [] }, null));
+    return script.l1 ? script.l1(id, args.round) : can(id);
+  })).filter((answer): answer is PlanAnswer => !!answer);
+  await writeTobeBackendPlan(markBackend(MODULE, { answers: [...answers, ...script.events ?? []], tables: [] }, await readBackendPlan(MODULE)));
   put(`${POOL}/l1/answer20/round-${args.round}.json`, {
     round: args.round, answered: answers.map(answer => answer.answerId), doubts: script.doubts?.[args.round] ?? [], warnings: [],
   });
@@ -290,6 +295,7 @@ async function talk(script: Script = {}, command = `@@agentPlannerL4 ${MODULE} /
     const side = step.agentName === 'agentPlannerL2' ? 'l2' : 'l1';
     const args = JSON.parse(String(step.prompt)) as PlanStepArgs;
     engine.calls.push({ side, planId, args });
+    if (args.file) engine.asked[args.file] = json(`${POOL}/${args.file}`);
     if (!await script.run?.(side, args, step, engine)) {
       await (side === 'l2' ? screensSide(args, script) : backendSide(args, script));
     }
@@ -397,10 +403,7 @@ void test('a conversation that closes on the first round: screens, answers, done
   assert.equal(all(engine.root).some(step => step.planning?.planId === 'l4files-done'), true);
   assert.equal((await readTobeFrontendPlan(MODULE))?.pages.length, 2);
   assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 3);
-  for (const path of ['l2/frontend20-draft.json', 'l1/answer20-draft.json', 'l2/frontend20/open-2.json', 'l1/answer20/round-3.json']) {
-    assert.equal(has(`${POOL}/${path}`), false, path);
-  }
-  assert.equal(has(`${POOL}/l2/web/menu.json`), true);
+  assert.deepEqual(poolFiles(), []);
 });
 
 void test('three rounds: only screen acts go back, and what is left stays in tobe_backend', async () => {
@@ -450,7 +453,7 @@ void test('offers alone go back once, and when nothing changes the backend is no
   assert.deepEqual(asked?.items, []);
   assert.deepEqual(asked?.offers[0], { answerId: 'web.books.add', text: 'Search by title.', basis: ['ontology.Book'] });
   assert.equal(asked?.offers.length, 3);
-  assert.equal(has(`${POOL}/l1/answer20/input-2.json`), false);
+  assert.equal(engine.asked['l1/answer20/input-2.json'], undefined);
 });
 
 void test('offers that change an act are answered, and the offers of the second round open no other', async () => {
@@ -460,7 +463,7 @@ void test('offers that change an act are answered, and the offers of the second 
   const engine = await talk({ l2: { 2: { plan: next, changed: ['web.books.add'] } }, l1: id => offered(id) });
   assert.equal(engine.failure, '');
   assert.deepEqual(sequence(engine), ['frontend20', 'answer20', 'frontend20-2', 'answer20-2']);
-  assert.deepEqual(json<{ changed: string[] }>(`${POOL}/l1/answer20/input-2.json`).changed, ['web.books.add']);
+  assert.deepEqual((engine.asked['l1/answer20/input-2.json'] as { changed: string[] }).changed, ['web.books.add']);
 });
 
 void test('an act removed in an offers round still reaches the backend, which drops its answer', async () => {
@@ -505,7 +508,7 @@ void test('a change in what a page shows of a record the read one points to has 
   assert.match((await talkOver([])).failure, /did not list in 'changed': web\.books\.add/);
   const listed = await talkOver(['web.books.add']);
   assert.equal(listed.failure, '');
-  assert.deepEqual(json<{ changed: string[] }>(`${POOL}/l1/answer20/input-2.json`).changed, ['web.books.add']);
+  assert.deepEqual((listed.asked['l1/answer20/input-2.json'] as { changed: string[] }).changed, ['web.books.add']);
 });
 
 void test('a finished step with a child still open does not end the round; the round file does', async () => {
@@ -556,15 +559,23 @@ void test('/answers: only the first round of the backend, over the screens on di
   put(`${POOL}/l2/frontend20/round-1.json`, 'kept');
   const screens = files[`${PROJECT}_4_${MODULE}/tobe_frontend.json`].content;
 
-  const engine = await talk({ l1: id => offered(cannot(id).answerId) }, `@@agentPlannerL4 ${MODULE} /l4files /answers`);
+  let during: unknown[] = [];
+  const engine = await talk({
+    l1: id => offered(cannot(id).answerId),
+    run: async () => {
+      during = [
+        files[`${PROJECT}_4_${POOL}/l2/frontend20-draft.json`]?.content, files[`${PROJECT}_4_${POOL}/l2/frontend20/round-1.json`]?.content,
+        has(`${POOL}/l1/answer20-draft.json`), has(`${POOL}/l1/answer20/input-2.json`),
+      ];
+      return false;
+    },
+  }, `@@agentPlannerL4 ${MODULE} /l4files /answers`);
   assert.equal(engine.failure, '');
   assert.deepEqual(sequence(engine), ['answer20']);
   assert.equal(files[`${PROJECT}_4_${MODULE}/tobe_frontend.json`].content, screens);
-  assert.equal(files[`${PROJECT}_4_${POOL}/l2/frontend20-draft.json`].content, 'kept');
-  assert.equal(files[`${PROJECT}_4_${POOL}/l2/frontend20/round-1.json`].content, 'kept');
-  assert.equal(has(`${POOL}/l1/answer20-draft.json`), false);
-  assert.equal(has(`${POOL}/l1/answer20/input-2.json`), false);
+  assert.deepEqual(during, ['kept', 'kept', false, false]);
   assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 3);
+  assert.deepEqual(poolFiles(), []);
 });
 
 void test('entry: /answers needs tobe_frontend.json, and /l4files does not plan over ready screens; nothing is touched', async () => {
@@ -573,4 +584,97 @@ void test('entry: /answers needs tobe_frontend.json, and /l4files does not plan 
   put(`${MODULE}/frontend.json`, {});
   put(`${MODULE}/tobe_frontend.json`, 'pending');
   await refused(`@@agentPlannerL4 ${MODULE} /l4files`, /has ready screens/);
+});
+
+type Removed = [number, number, string];
+
+/** Gives the stor the folder removal of the program that holds the disk, for one test. */
+async function withRemoveDir(held: string[], run: (removed: Removed[]) => Promise<void>): Promise<void> {
+  const stor = (globalThis as unknown as { mls: { stor: { localStor: Record<string, unknown> } } }).mls.stor.localStor;
+  const removed: Removed[] = [];
+  stor.removeDir = (project: number, level: number, folder: string) => { removed.push([project, level, folder]); return held; };
+  try {
+    await run(removed);
+  } finally {
+    delete stor.removeDir;
+  }
+}
+
+const result = (engine: Engine): { open: string[]; unanswered: string[] } =>
+  JSON.parse(String((all(engine.root).find(step => step.planning?.planId === 'l4files-done') as mls.msg.AIResultStep).result));
+
+void test('a good conversation changes only the two tobe_ files, opens nothing of pipeline/ and removes pool/', async () => {
+  reset();
+  const opened: string[] = [];
+  const watch = (path: string, level = 4): void => {
+    put(path, `${path} stays`, level);
+    const file = files[`${PROJECT}_${level}_${path}`];
+    file.getContent = file.getValueInfo = async () => { opened.push(path); return { content: '' } as never; };
+  };
+  watch(`${MODULE}/pipeline/changes/c1/change.json`);
+  watch(`${MODULE}/pipeline/changes/c1/pool/kept.json`);
+  watch(`${MODULE}/poolside/kept.json`);
+  watch('otherModule/pool/l2/kept.json');
+  watch(`${MODULE}/pool/kept.json`, 2);
+  const live = (): Record<string, string> => Object.fromEntries(Object.entries(files)
+    .filter(([key, file]) => file.status !== 'deleted' && !key.startsWith(`${PROJECT}_4_${POOL}/`))
+    .map(([key, file]) => [key, file.content]));
+  const before = live();
+  put(`${POOL}/l4/old.json`, 'old');
+
+  await withRemoveDir([], async removed => {
+    const engine = await talk({ l1: id => cannot(id) }, `@@agentPlannerL4 ${MODULE}`);
+    assert.equal(engine.failure, '');
+    assert.match(lastStatus(engine), /after round 3: 3 act\(s\) still open in tobe_backend\.json\.$/);
+    assert.deepEqual(result(engine).unanswered, []);
+    assert.deepEqual(removed, [[PROJECT, 4, POOL]]);
+  });
+  assert.deepEqual(poolFiles(), []);
+  const after = live();
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => before[key] !== after[key]);
+  assert.deepEqual(changed.sort(), [`${PROJECT}_4_${MODULE}/tobe_backend.json`, `${PROJECT}_4_${MODULE}/tobe_frontend.json`]);
+  assert.deepEqual(opened, []);
+});
+
+void test('an act left without an answer in the last round: pool/ stays and the message and the result name it', async () => {
+  reset();
+  await withRemoveDir([], async removed => {
+    const engine = await talk({ l1: id => id === 'web.loans.lend' ? null : cannot(id) });
+    assert.equal(engine.failure, '');
+    assert.deepEqual(sequence(engine), ['frontend20', 'answer20', 'frontend20-2', 'answer20-2', 'frontend20-3', 'answer20-3']);
+    assert.match(lastStatus(engine), /after round 3: 1 without an answer: web\.loans\.lend; pool\/ kept\./);
+    assert.deepEqual(result(engine).unanswered, ['web.loans.lend']);
+    assert.deepEqual(removed, []);
+  });
+  assert.equal(has(`${POOL}/l1/answer20/round-3.json`), true);
+});
+
+void test('an answer equal to the ready one is not in tobe_backend and is not missing', async () => {
+  reset();
+  put(`${MODULE}/backend.json`, { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [can('web.books.add')], tables: [] });
+  const engine = await talk();
+  assert.equal(engine.failure, '');
+  assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 2);
+  assert.match(lastStatus(engine), /nothing open/);
+  assert.deepEqual(poolFiles(), []);
+});
+
+void test('a failed conversation keeps pool/', async () => {
+  reset();
+  await withRemoveDir([], async removed => {
+    const engine = await talk({ run: async side => side === 'l1' });
+    assert.notEqual(engine.failure, '');
+    assert.deepEqual(removed, []);
+  });
+  assert.equal(has(`${POOL}/l2/frontend20/round-1.json`), true);
+});
+
+void test('a pool/ that cannot be removed leaves the plan standing, and the message says the file', async () => {
+  reset();
+  await withRemoveDir([`${POOL}/unknown.bak`], async () => {
+    const engine = await talk();
+    assert.equal(engine.failure, '');
+    assert.match(lastStatus(engine), /nothing open\. pool\/ was not fully removed: townLibrary\/pool\/unknown\.bak\./);
+    assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 3);
+  });
 });

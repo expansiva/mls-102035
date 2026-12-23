@@ -107,6 +107,7 @@ export async function movePlanItemToReady(moduleName: string, ref: PlanItemRef):
       frontend: tobe.frontend,
       pages: orderPages(applyTobePage(ready?.pages ?? [], item), tobe.order),
       withoutScreen: tobe.withoutScreen,
+      ...notesOf(tobe.notes ?? ready?.notes),
     });
     await writeTobeFrontendPlan({ ...tobe, pages: tobe.pages.filter(page => page !== item) });
     return;
@@ -150,7 +151,7 @@ export async function blockPlanItem(moduleName: string, ref: PlanItemRef, reason
 }
 
 /**
- * With no screen to generate, what is left of the plan (the menu order and `withoutScreen`) goes straight to
+ * With no screen to generate, what is left of the plan (the menu order, `withoutScreen` and `notes`) goes straight to
  * the ready file. With no ready file either, the plan would be lost: that is an error.
  */
 async function applyUnmarkedFrontend(plan: TobeFrontendFile): Promise<void> {
@@ -158,8 +159,13 @@ async function applyUnmarkedFrontend(plan: TobeFrontendFile): Promise<void> {
   if (!ready) {
     throw new Error(`[l4Plan] the plan of ${plan.moduleName} has no screen and there is no ${displayPath(frontendPlanFile(plan.moduleName))}: nothing would be left of it.`);
   }
-  const next: FrontendPlanFile = { ...ready, pages: orderPages(ready.pages, plan.order), withoutScreen: plan.withoutScreen };
+  const next: FrontendPlanFile = { ...ready, pages: orderPages(ready.pages, plan.order), withoutScreen: plan.withoutScreen, ...notesOf(plan.notes) };
   if (canonicalPlanJson(next) !== canonicalPlanJson(ready)) await writeFrontendPlan(next);
+}
+
+/** No `notes` key when there is none. */
+function notesOf(notes: FrontendPlanFile['notes']): Pick<FrontendPlanFile, 'notes'> {
+  return notes ? { notes } : {};
 }
 
 interface PlanShape {

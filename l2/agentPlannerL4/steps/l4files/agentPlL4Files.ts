@@ -25,7 +25,9 @@ import {
   plTalkAskFile,
   plTalkFile,
   plTalkPlanId,
+  plUnanswered,
   readPlRound,
+  removePlPool,
   writePlOpenRound,
   type PlTalkSide,
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
@@ -183,9 +185,19 @@ function ownStep(planId: string, dependsOn: string[], prompt: Record<string, unk
   };
 }
 
-function finish(talk: Talk, rounds: number, open: string[]): mls.msg.AgentIntent[] {
+/**
+ * The end of a conversation that did not fail. With everything answered `pool/` goes; with something missing
+ * it did not end well: the plan stays as it is, `pool/` too, and no other round is asked.
+ */
+async function finish(talk: Talk, rounds: number, open: string[]): Promise<mls.msg.AgentIntent[]> {
   const { context, parentStep, step, hookSequential, moduleName } = talk;
-  const status = `l4files done after round ${rounds}: ${open.length ? `${open.length} act(s) still open in tobe_backend.json` : 'nothing open'}.`;
+  const unanswered = await plUnanswered(moduleName);
+  const stayed = unanswered.length ? [] : await removePlPool(moduleName);
+  const left = unanswered.length
+    ? `${unanswered.length} without an answer: ${unanswered.join(', ')}; pool/ kept`
+    : open.length ? `${open.length} act(s) still open in tobe_backend.json` : 'nothing open';
+  const pool = stayed.length ? ` pool/ was not fully removed: ${stayed.join(', ')}.` : '';
+  const status = `l4files done after round ${rounds}: ${left}.${pool}`;
   return [
     addPlStep(context, parentStep, {
       type: 'result',
@@ -194,7 +206,7 @@ function finish(talk: Talk, rounds: number, open: string[]): mls.msg.AgentIntent
       stepTitle: `${TITLE} done`,
       status: 'completed',
       nextSteps: [],
-      result: JSON.stringify({ moduleName, rounds, open, completedStep: PL_L4FILES_STEP_ID }),
+      result: JSON.stringify({ moduleName, rounds, open, unanswered, completedStep: PL_L4FILES_STEP_ID }),
       planning: { planId: `${PL_L4FILES_STEP_ID}-done`, dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
     } as mls.msg.AIResultStep),
     updateStatus(context, parentStep, step, hookSequential, 'completed', status),
