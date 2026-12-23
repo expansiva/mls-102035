@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s5)
+
+- New step `review72`, not in the chain yet: one call with tool `submitNs5Review` reads the request, the research and the whole L4, writes `assumptions` on `module.defs.ts` and leaves `findings` (contradiction or gap) on the draft. Code checks that every cited place exists; one repair, then `skipReason`.
+
 ## 2026-12-22 (l4_p4_414 s2)
 
 - `journeys20` declares one journey for each record someone keeps (find, register, correct, take out of use) and a way out for what a person opens by mistake, and limits what a person sees only when the request does. `ontology30`: the journey of a `crud` catalog only registers, corrects and takes out of use. Tests prove `writer: 'crud'` with an `act` passes the v3 ontology gates, `access60` and `finalize80`.

@@ -73,6 +73,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     defaultLanguage: { reader: 'solution/gates/module10/gate.ts', since: '2026-09-10' },
     sourcePrompt: { reader: 'resume and /rebuild all', since: '2026-09-10' },
     details: { reader: 'steps/ontology30/agentNs5Ontology.ts persist (typed module aggregates), later screens/backend', since: '2026-09-11' },
+    assumptions: { reader: 'planner / UI: the client confirms or denies each one', since: '2026-12-22' },
   },
   Ns5JourneyStep: {
     stepId: { reader: 'solution/gates/workflows50/gate.ts (handoff coverage), finalize80 I6', since: '2026-09-10' },

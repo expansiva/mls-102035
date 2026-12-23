@@ -76,7 +76,8 @@ export const NS5_STEP_IDS = [
   'finalize80',
 ] as const;
 
-export type Ns5StepId = typeof NS5_STEP_IDS[number];
+/** `review72` has its code and is not in the chain yet: it is not in `NS5_STEP_IDS`, so nothing plans it. */
+export type Ns5StepId = typeof NS5_STEP_IDS[number] | 'review72';
 
 export interface Ns5ModuleActor {
   /** journeys20 binds actorRef; access60 copies survivors onto access.defs.ts; finalize80 I3 checks coverage. */
@@ -100,6 +101,30 @@ export interface Ns5AccessActor extends Ns5ModuleActor {
   personEntity?: string;
 }
 
+/** A decision of the design that the request does not state, for the client to confirm or deny. Writer: review72. */
+export interface Ns5ModuleAssumption {
+  /** Position in the last reading of review72: `a1`, `a2`, in order. */
+  id: string;
+  /** One sentence in `userLanguage`. */
+  text: string;
+  /** `research`: the description written by operation15 says it. `design`: only the design does. */
+  origin: 'research' | 'design';
+  /** The places of the design that say it: `journeys.<journeyId>[.<stepId>]`, `ontology.<Entity>[.<path>]`, `rules.<id>`, `workflows.<id>`, `access.<grantId>`, `integration.<id>`. */
+  refs: string[];
+}
+
+/** A place where the design contradicts itself or the request, or lacks what a person has to do. Writer: review72, on its draft. */
+export interface Ns5ReviewFinding {
+  kind: 'contradiction' | 'gap';
+  text: string;
+  /** Same form as `Ns5ModuleAssumption.refs`. */
+  refs: string[];
+  /** The ref that stays as it is, or `request` when every ref has to change (always, on a gap). */
+  stays: string;
+  /** What the other places have to say instead. */
+  change: string;
+}
+
 export interface Ns5ModuleArtifact {
   /** Gate of module10; later steps refuse a different version. */
   schemaVersion: typeof NS5_MODULE_SCHEMA_VERSION;
@@ -117,6 +142,8 @@ export interface Ns5ModuleArtifact {
   sourcePrompt: string;
   /** Organization-wide aggregates; ontology30 writes this at the end of the fan-out. */
   details?: Record<string, Ns5OntologyDetail>;
+  /** review72, over the finished L4. Empty is valid; absent on a module no review has read. */
+  assumptions?: Ns5ModuleAssumption[];
 }
 
 export interface Ns5JourneyStep {
