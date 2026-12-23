@@ -69,7 +69,7 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 **Processo (workflow).** Algo que anda por gatilho de tempo ou de evento, com etapas humanas, mecânicas, de modelo ou de espera. *Não é* cópia dos passos da jornada nem a máquina de estados da entidade.
 
-**Integração.** O que entra e sai: evento para módulo irmão, chegada, sistema de fora (`externalSystems`, com as configurações que o admin informa e quais são segredo) e conexões do catálogo da plataforma.
+**Integração.** O que entra e sai: evento para módulo irmão, chegada, sistema de fora (`externalSystems`, com as configurações que o admin informa e quais são segredo) e conexões do catálogo da plataforma. Cada linha de `maps` sem origem diz o que o módulo faz sem o campo (`whenMissing`); linha de campo opcional sem origem não diz nada e o código a retira.
 
 ## 3. Os passos
 
