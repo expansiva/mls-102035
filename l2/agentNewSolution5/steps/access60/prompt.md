@@ -39,6 +39,10 @@ list. Every actor receives at least one grant. Every journey actor is covered. A
 
 An `external` actor only receives grants whose `dataScope.mode` is `own`.
 
+The scope follows the request and the journeys. For an `internal` actor it is `organization` unless one of them says that the person sees only her own, her team's or her assigned records. A link to who made the record is not a reason to narrow it. The `description` of a grant and of its scope says the same as the journeys of that actor.
+
+When a journey shows an actor who or what a record points at, a grant of that actor covers the entity pointed at, at least by its name.
+
 ### disclosure
 
 Name fields, not concepts. A reference is a **path of the record**, and every path listed in the human

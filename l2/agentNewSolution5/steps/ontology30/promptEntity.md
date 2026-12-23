@@ -44,7 +44,7 @@ own, prefixed with the module name — a number a person quotes comes from `sequ
 from `attach.document`, a note from `comment`. Never invent an id for something the catalog already has,
 and never declare an id of another family.
 
-A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise.
+A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise. A value the system fills says in its `description` where it comes from: the session, the moment of the act, another record, or a calculation. If nothing in the module or in the platform gives that value, the person informs it or the field does not exist.
 
 A field is a **column** only when something filters, sorts, deduplicates or searches by it. Everything
 else goes inside `details`, as a tree, however deep the business needs.
@@ -87,7 +87,7 @@ The record lives in a connection, outside this module. This pass only says what 
 - `relationships` repeats, for reading, the links of the frozen plan that touch this entity: `name`,
   the frozen `relationshipId`, `to`, `cardinality` **seen from this entity**, and a `title`. Use
   `requiredWhen` for a condition in the user language ("when under 18").
-- `capabilities` is one sentence per id: what it does, how, and who uses it. Pick ids from the platform
+- `capabilities` is one sentence per id: what it brings or what it changes, and only then who uses it. A capability that lists says which records it brings, including the ones out of use when it brings them, and by what they are filtered. A capability that writes says in which situation of the record it is accepted. Pick ids from the platform
   catalog and say what **this module** uses them for; create the module's own with the prefix
   `<moduleName>.`. A capability is never replaced by a field that fakes it. Aim for everything the
   journeys and the request really need.

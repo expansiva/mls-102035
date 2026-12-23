@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s1)
+
+- A link to who made a record no longer narrows a scope: `skills/mdm.md` and `access60` say when a scope is personal, and a grant covers what its journeys show. Taking a record out of use in the module is a field of `details.<moduleId>`, not `inactivate`. `ontology30` asks each capability what it brings or changes, and each system-filled value where it comes from. Prompts only.
+
 ## 2026-12-22 (l4_p4_402 s2)
 
 - New step `onboarding75`, between `integration70` and `finalize80`: one call with tool `submitNs5Onboarding` writes the text of `aboutModule` and of one `gettingStarted<EntityId>` per initial record; code picks the records and assembles the journeys. Business journeys are not rewritten; the index keeps their lines and gets the new ones at the end. The `journeys20` gate and the access check run over all journeys before writing.

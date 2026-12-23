@@ -79,6 +79,7 @@ e-mail belongs to another record, and issues the invitation. A journey never has
   status (active / inactive), and what happens to it is recorded by the module's own entities.
 - `capabilities` are chosen by id from the platform catalog, each with the sentence of this module, plus
   the module's own with the prefix `<moduleId>.`; `rules` are ids only.
+- Taking a record out of use **in this module** never touches the organization's record, which other modules use: it is a field of `details.<moduleId>` that this module writes and filters by, and that can be turned back on. `inactivate` is only for a record that ends for the whole organization.
 
 Creating a role is **create-or-attach**: the engine looks the record up by document (or contact), creates
 it only when absent, then attaches the role tag and writes the namespace. A role is never deleted; it is
@@ -102,6 +103,8 @@ authorities); she becomes an MDM entity only when the business needs to record s
 records are scoped to *her own*, *her team's* or *what is assigned to her* is a `Person` role of the
 module (the actor id as entity name is fine); team and assignment are level-1 relationships
 (`MemberOf`, `ReportsTo`, `Employs`) or a foreign key to that Person — never a free-text filter.
+
+A scope is personal only when the request or a journey says that the person sees or handles only her own records, her team's, or what is assigned to her. A record that keeps who opened, registered or approved it has a link to that person, and that link limits nothing: do not write in an entity, in a link or in a capability that the person sees it "as her own".
 
 ## Relationships
 
