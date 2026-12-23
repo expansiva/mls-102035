@@ -31,9 +31,8 @@
     "fieldPlain": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "required", "filledBy"],
+      "required": ["type", "id", "required", "filledBy"],
       "properties": {
-        "id": { "type": "string", "description": "Dotted path of the field from the record: a column is its own name, a field of the document starts with details." },
         "type": {
           "type": "string",
           "enum": [
@@ -42,6 +41,7 @@
           ],
           "description": "Storage form of the value."
         },
+        "id": { "type": "string", "description": "Dotted path of the field from the record: a column is its own name, a field of the document starts with details." },
         "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
         "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
         "required": { "type": "boolean", "description": "Whether a write must supply this value." },
@@ -63,10 +63,10 @@
     "fieldEnum": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "required", "filledBy", "values"],
+      "required": ["type", "id", "required", "filledBy", "values"],
       "properties": {
-        "id": { "type": "string", "description": "Dotted path of the field from the record: a column is its own name, a field of the document starts with details." },
         "type": { "type": "string", "const": "enum", "description": "Storage form of the value. An enum always carries values." },
+        "id": { "type": "string", "description": "Dotted path of the field from the record: a column is its own name, a field of the document starts with details." },
         "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
         "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
         "required": { "type": "boolean", "description": "Whether a write must supply this value." },
@@ -90,10 +90,10 @@
       "description": "A group of fields does not say who fills it; each field inside says it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "required"],
+      "required": ["type", "id", "required"],
       "properties": {
-        "id": { "type": "string", "description": "Dotted path of the field from the record: a column is its own name, a field of the document starts with details." },
         "type": { "type": "string", "const": "object", "description": "Storage form of the value. A group is an object whose children are fields." },
+        "id": { "type": "string", "description": "Dotted path of the field from the record: a column is its own name, a field of the document starts with details." },
         "title": { "type": "string", "description": "Label shown for the field, when it differs from the id." },
         "description": { "type": "string", "description": "What the value is. On a derived field, the calculation." },
         "required": { "type": "boolean", "description": "Whether a write must supply this value." },
@@ -147,9 +147,8 @@
     "derivedFieldPlain": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "title", "description", "ruleRefs"],
+      "required": ["type", "id", "title", "description", "ruleRefs"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the calculated value." },
         "type": {
           "type": "string",
           "enum": [
@@ -158,6 +157,7 @@
           ],
           "description": "Form of the calculated value."
         },
+        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the calculated value." },
         "title": { "type": "string", "description": "Label of the calculated value." },
         "description": { "type": "string", "description": "The calculation, in the user's language." },
         "ruleRefs": { "type": "array", "items": { "type": "string" }, "description": "Rules that state the calculation." }
@@ -166,10 +166,10 @@
     "derivedFieldEnum": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "title", "description", "ruleRefs", "values"],
+      "required": ["type", "id", "title", "description", "ruleRefs", "values"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the calculated value." },
         "type": { "type": "string", "const": "enum", "description": "Form of the calculated value. An enum always carries values." },
+        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "Name of the calculated value." },
         "title": { "type": "string", "description": "Label of the calculated value." },
         "description": { "type": "string", "description": "The calculation, in the user's language." },
         "ruleRefs": { "type": "array", "items": { "type": "string" }, "description": "Rules that state the calculation." },
