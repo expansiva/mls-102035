@@ -2,7 +2,7 @@
 
 ## 2026-12-23 (l4_p4_429 s1)
 
-- review72, a repair that makes the ontology cite a rule the catalog lacks is no longer undone for it: after `journeys20`, `workflows50` or `ontology30`, the new rule goes to `rules40` in the same round, with its id, entity and transition. The same I4 found before the reading goes to `rules40` too. The net is unchanged.
+- review72, a repair that makes the ontology cite a rule the catalog lacks is no longer undone for it: after `journeys20`, `workflows50` or `ontology30`, the new rule goes to `rules40` in the same round, with its id, entity and transition. After `ontology30`, what newly fails in the access goes to `access60` too (its entities are not asked again). The same I4 found before the reading goes to `rules40` too. The net is unchanged.
 
 ## 2026-12-23 (l4_p4_425 s2b)
 

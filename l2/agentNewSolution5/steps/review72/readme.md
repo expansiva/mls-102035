@@ -53,7 +53,7 @@ before the round undoes nothing, and what is left is an error of `finalize80`.
 
 - **Same round.** After a `journeys20`, `workflows50` or `ontology30` repair, a rule the ontology cites and the
   catalog lacks, new in the round, goes to `rules40` with its id, the entity and the transition (l4_p4_429).
-- **Same round, entities and access.** After a `journeys20` or `workflows50` repair, code runs the gates that exist over the
+- **Same round, entities and access.** After a `journeys20` or `workflows50` repair (after `ontology30`, the access only), code runs the gates that exist over the
   whole L4: the entity gate of `ontology30`, I1 and I2 of the oracle on an entity (a cited transition the
   entity does not have is only there) and the two checks of `access60`. What fails now and did not before
   the round goes to the `ontology30` entity call or to `access60` in the same round, with the gate message.

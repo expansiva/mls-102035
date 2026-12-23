@@ -65,7 +65,7 @@ import type { Ns5JourneyIndexArtifact, Ns5ReviewFinding } from '/_102035_/l2/sol
 const REVIEW_ROUND = 1;
 /** The entity plan ids carry the ontology round: its own are 0 to 2, judge35 starts at 10. */
 const ONTOLOGY_ROUND = 20;
-const DEPENDENT_HEADER = 'The repair of the journeys or processes made the checks below fail. Change only what they ask; keep everything else as it is.';
+const DEPENDENT_HEADER = 'The repairs of this round made the checks below fail. Change only what they ask; keep everything else as it is.';
 /** l4_p4_429: what rules40 reads of a rule the catalog lacks. */
 const MISSING_RULE_HEADER = 'The ontology cites a rule that the catalog does not have. Write it with exactly this `ruleId`, and keep every other rule as it is.';
 
@@ -461,7 +461,7 @@ async function joinDependents(
   const added = (text: string, lines: readonly string[], header = DEPENDENT_HEADER) =>
     [text, text.split('\n').includes(header) ? '' : header, ...lines.filter(line => !text.includes(line))].filter(Boolean).join('\n');
   const joined: string[] = [];
-  // After ontology30 only the rules are left to ask for: its entities and the access are not asked again.
+  // After ontology30 its entities are not asked again, so nothing goes back to the owner that just ran.
   const afterEntities = state.tasks[state.current].owner === 'ontology30';
   for (const [entityId, lines] of afterEntities ? [] : Object.entries(now.entities)) {
     const fresh = lines.filter(line => !before.entities[entityId]?.includes(line));
@@ -476,7 +476,7 @@ async function joinDependents(
     task.feedback = added(task.feedback, rules, MISSING_RULE_HEADER);
     joined.push('rules40');
   }
-  const access = afterEntities ? [] : now.access.filter(line => !before.access.includes(line));
+  const access = now.access.filter(line => !before.access.includes(line));
   if (access.length) {
     const task = taskOf('access60');
     task.feedback = added(task.feedback, access);

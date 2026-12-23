@@ -609,7 +609,7 @@ void test('a transition the repaired journeys cite and the entity lacks brings t
   const ended = await runScheduled(addedSteps(first)[0], journeysWith(host, { effect: 'transition', transitionRef: 'arquivar' }));
   assert.deepEqual(planIds(ended), ['ontology30-entities-20', 'ontology30-finalize-20']);
   const feedback = (promptOf(addedSteps(ended)[0]).entityFeedback as Record<string, string>).Tarefa;
-  assert.match(feedback, /^The repair of the journeys or processes made the checks below fail\./);
+  assert.match(feedback, /^The repairs of this round made the checks below fail\./);
   assert.match(feedback, /Unknown transition arquivar on Tarefa\./);
   assert.match(String(statusOf(ended).traceMsg), /joined the round: ontology30 Tarefa$/);
 });
@@ -901,21 +901,28 @@ const RULE_TEXT = 'A task is archived only after it is concluded.';
 const MISSING = 'The ontology cites a rule that the catalog does not have. Write it with exactly this `ruleId`, and keep every other rule as it is.';
 const ENTITY_FINDING = { ...GRANT_FINDING, refs: ['ontology.Tarefa'], changeIn: ['ontology.Tarefa'] };
 
-interface CitingEntity { transitions: Array<Record<string, unknown>>; rules: string[] }
+interface CitingEntity {
+  transitions: Array<Record<string, unknown>>;
+  rules: string[];
+  record: { fields: { details: { fields: Record<string, unknown> } } };
+}
+
+interface Cite { transition?: boolean; rules?: boolean; dropChecklist?: boolean }
 
 /** The entity as a repair of ontology30 leaves it: a new transition with a condition, a rule of its own, or both. */
-function citeOnTarefa(host: Host, cite: { transition?: boolean; rules?: boolean }): void {
+function citeOnTarefa(host: Host, cite: Cite): void {
   const file = ontologyEntityFile(MODULE, 'Tarefa');
   const entity = parsed<CitingEntity>(host.read(file));
   if (cite.transition) {
     entity.transitions.push({ ...entity.transitions[0], transitionId: 'arquivar', description: 'Archive the task.', ruleRefs: [RULE] });
   }
   if (cite.rules) entity.rules.push(RULE);
+  if (cite.dropChecklist) delete entity.record.fields.details.fields.checklist;
   host.write(file, renderDefsSource(file, `${MODULE}EntityTarefa`, entity, 'Ns5OntologyEntityV3'));
 }
 
 /** The review sends Tarefa to ontology30, and its finalize, stood for here, writes `cite`. */
-async function repairEntity(host: Host, cite: { transition?: boolean; rules?: boolean }): Promise<mls.msg.AgentIntent[]> {
+async function repairEntity(host: Host, cite: Cite): Promise<mls.msg.AgentIntent[]> {
   host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(PLAN));
   const first = await after(answer({ findings: [ENTITY_FINDING] }));
   const finalize = { ...addedSteps(first)[1], stepId: 500 } as mls.msg.AIAgentStep;
@@ -952,6 +959,18 @@ for (const [name, cite, line] of [
     assert.ok(host.read(ontologyEntityFile(MODULE, 'Tarefa')).includes(RULE));
   });
 }
+
+void test('l4_p4_429: an access that fails after ontology30 goes to access60, and nothing goes back to ontology30', async () => {
+  const host = installHost();
+  const access = parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE)));
+  access.grants[0].disclosure = { mode: 'fieldsOnly', description: 'Title and checklist.', allowedFields: ['Tarefa.titulo', 'Tarefa.details.checklist'] };
+  host.write(accessFile(MODULE), renderDefsSource(accessFile(MODULE), `${MODULE}Access`, access, 'Ns5AccessArtifact'));
+  const repaired = await repairEntity(host, { dropChecklist: true });
+  assert.deepEqual(planIds(repaired), ['access60-review1']);
+  assert.match(String(statusOf(repaired).traceMsg), /joined the round: access60$/);
+  const feedback = String(promptOf(addedSteps(repaired)[0]).gateFeedback);
+  assert.match(feedback, /^The repairs of this round made the checks below fail\. [\s\S]+Tarefa\.details\.checklist/);
+});
 
 void test('l4_p4_429: a rule the catalog already has calls no one', async () => {
   const host = installHost();
