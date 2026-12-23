@@ -622,6 +622,8 @@ async function ownerFiles(moduleName: string, owner: Ns5ReviewOwner): Promise<Ns
     // A column that takes the name `status` is renamed where these cite it (l4_p4_445).
     accessFile(moduleName),
     integrationFile(moduleName),
+    draftFile(moduleName, 'access60'),
+    draftFile(moduleName, 'integration70'),
     draft,
     draftFile(moduleName, 'ontology30-plan'),
     ...entityIds.map(entityId => entityDraftFile(moduleName, entityId)),

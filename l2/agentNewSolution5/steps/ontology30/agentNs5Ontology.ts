@@ -1188,36 +1188,51 @@ function renameStatusColumn(entity: Ns5OntologyEntityV3, normalizations: Ns5Onto
   return column;
 }
 
-/** In a repair, access and integration already exist and cite `Entity.<column>` by the old name. */
+/**
+ * In a repair, access and integration already exist and cite `Entity.<column>` by the old name: the files, and
+ * the drafts `access60` and `integration70` start their own repair from.
+ */
 async function renameCitedColumns(moduleName: string, renamed: ReadonlyArray<readonly [string, string]>): Promise<void> {
   if (!renamed.length) return;
   const names = new Map(renamed.map(([entityId, column]) => [`${entityId}.${column}`, `${entityId}.status`]));
-  let cited = 0;
+  let cited = false;
   const cite = (ref: string): string => {
     const name = names.get(ref);
-    if (name) cited += 1;
+    if (name) cited = true;
     return name ?? ref;
+  };
+  // Each says whether it changed anything, so a file that cites no renamed column is not written.
+  const citeGrants = (access: Pick<Ns5AccessArtifact, 'grants'> | null): boolean => {
+    cited = false;
+    for (const { disclosure } of access?.grants ?? []) {
+      if (disclosure.allowedFields) disclosure.allowedFields = disclosure.allowedFields.map(cite);
+      if (disclosure.deniedFields) disclosure.deniedFields = disclosure.deniedFields.map(cite);
+    }
+    return cited;
+  };
+  const citeRows = (integration: Pick<Ns5IntegrationArtifact, 'inbound' | 'outbound'> | null): boolean => {
+    cited = false;
+    for (const item of [...integration?.inbound ?? [], ...integration?.outbound ?? []]) {
+      if (item.maps) item.maps = item.maps.map(row => ({ ...row, field: cite(row.field) }));
+      if (item.carries) item.carries = item.carries.map(cite);
+    }
+    return cited;
   };
   const written: Array<ReturnType<typeof accessFile>> = [];
   const access = await readDefsJson<Ns5AccessArtifact>(accessFile(moduleName));
-  for (const { disclosure } of access?.grants ?? []) {
-    if (disclosure.allowedFields) disclosure.allowedFields = disclosure.allowedFields.map(cite);
-    if (disclosure.deniedFields) disclosure.deniedFields = disclosure.deniedFields.map(cite);
-  }
-  if (cited) {
+  if (citeGrants(access)) {
     await writeDefs(accessFile(moduleName), `${moduleName}Access`, access, 'Ns5AccessArtifact');
     written.push(accessFile(moduleName));
   }
-  cited = 0;
   const integration = await readDefsJson<Ns5IntegrationArtifact>(integrationFile(moduleName));
-  for (const item of [...integration?.inbound ?? [], ...integration?.outbound ?? []]) {
-    if (item.maps) item.maps = item.maps.map(row => ({ ...row, field: cite(row.field) }));
-    if (item.carries) item.carries = item.carries.map(cite);
-  }
-  if (cited) {
+  if (citeRows(integration)) {
     await writeDefs(integrationFile(moduleName), `${moduleName}Integration`, integration, 'Ns5IntegrationArtifact');
     written.push(integrationFile(moduleName));
   }
+  const accessDraft = await readJson<Ns5AccessArtifact>(draftFile(moduleName, 'access60'));
+  if (citeGrants(accessDraft)) await writeJson(draftFile(moduleName, 'access60'), accessDraft);
+  const integrationDraft = await readJson<Ns5IntegrationArtifact>(draftFile(moduleName, 'integration70'));
+  if (citeRows(integrationDraft)) await writeJson(draftFile(moduleName, 'integration70'), integrationDraft);
   if (!written.length) return;
   const compile = await compileNs5Defs(written);
   if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));

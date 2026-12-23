@@ -122,6 +122,12 @@ function install(options: Case = {}): void {
       inbound: [{ id: 'chegada', maps: [{ field: 'Conserto.situacao', from: 'Conserto.situacao' }] }],
       outbound: [{ id: 'saida', on: 'Conserto.concluir', carries: ['Conserto.situacao'] }],
     }));
+    put(draftFile(MODULE, 'access60'), JSON.stringify({
+      grants: [{ grantId: 'ver', disclosure: { mode: 'fieldsOnly', deniedFields: ['Conserto.situacao'] } }], normalizations: [],
+    }));
+    put(draftFile(MODULE, 'integration70'), JSON.stringify({
+      inbound: [], outbound: [{ id: 'saida', carries: ['Conserto.situacao', 'Conserto.name'] }],
+    }));
   }
   put(draftFile(MODULE, 'ontology30-entity-Conserto'), JSON.stringify({ entity: conserto }));
   put(draftFile(MODULE, 'ontology30-entity-Peca'), JSON.stringify({ entity: entity('Peca', {}, {}) }));
@@ -328,6 +334,15 @@ void test('l4_p4_445: the one column that holds the states becomes `status`, and
   assert.deepEqual(integration.inbound[0].maps, [{ field: 'Conserto.status', from: 'Conserto.situacao' }]);
   assert.deepEqual(integration.outbound[0].carries, ['Conserto.status']);
   assert.equal(integration.outbound[0].on, 'Conserto.concluir');
+});
+
+void test('l4_p4_445: the drafts access60 and integration70 start a repair from cite the new name too', async () => {
+  install({ columns: { situacao: stateColumn() } });
+  await runFinalize(0);
+  const access = await readJson<Ns5AccessArtifact>(draftFile(MODULE, 'access60'));
+  assert.deepEqual(access?.grants[0].disclosure.deniedFields, ['Conserto.status']);
+  const integration = await readJson<Ns5IntegrationArtifact>(draftFile(MODULE, 'integration70'));
+  assert.deepEqual(integration?.outbound[0].carries, ['Conserto.status', 'Conserto.name']);
 });
 
 void test('l4_p4_445: with no column that holds exactly the states, the repair and the last round stay as they were', async () => {

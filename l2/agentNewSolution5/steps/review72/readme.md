@@ -31,7 +31,7 @@ run through `runNs5ReviewOwnerHook` (dispatch in `agentNewSolution5.ts`): retrie
 the owner ends, the next step is scheduled; when it fails, the files go back to what they were before it,
 nothing is drained and its findings are kept as rejected. `ontology30` has one call per entity and one
 finalize; the entity drafts are first copied from the files. Its finalize may rename a column to `status`
-and rewrite `access` and `integration` where they cite it, so both are kept with its files.
+and rewrite `access` and `integration` where they cite it, so both and their drafts are kept with its files.
 
 A ref of `changeIn` to a journey with `group` (a settings journey) goes to no step, since `journeys20`
 does not get it. The finding, from the reading or from a check, is kept in `held` and is a warning of
