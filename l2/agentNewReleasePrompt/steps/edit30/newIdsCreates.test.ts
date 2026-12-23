@@ -185,3 +185,44 @@ void test('the create of a listed new journey is accepted, and the retry after a
   assert.equal(retry?.attempts, 1);
   assert.equal(nextNrpEditAfterRefusal(retry as NrpEditCursor, 'again', ['x']), null);
 });
+
+/** An invented module: a repair shop with one entity and one journey. */
+const SHOP = {
+  module: { userLanguage: 'en' },
+  journeyIndex: { journeys: [{ journeyId: 'openJob' }] },
+  journeys: [{ journeyId: 'openJob', business: { steps: [{ stepId: 'fillJob' }] } }],
+  ontologyIndex: { entities: [{ entityId: 'Job' }], relationships: [] },
+  entities: [{ entityId: 'Job', record: { fields: { status: { type: 'enum' } } } }],
+  rules: { rules: [] }, workflows: { processes: [] }, access: { actors: [], grants: [] }, integration: {},
+} as unknown as NrpModuleArtifacts;
+
+function shopCreates(targets: string[], newIds: NrpNewId[] | undefined): { ontology: string[]; journeys: string[] } {
+  const triage = {
+    artifacts: ['ontology', 'journeys'], targets, mechanical: [], ...(newIds ? { newIds } : {}),
+  } as unknown as NrpTriage;
+  return {
+    ontology: nrpFileScope(SHOP, 'ontology', triage, [], []).creates,
+    journeys: nrpFileScope(SHOP, 'journeys', triage, [], []).creates,
+  };
+}
+
+void test('l4_p4_434: a new journey the targets cite is created by journeys and not by the ontology', () => {
+  const creates = shopCreates(['Job', 'returnPart'], [{ id: 'returnPart', kind: 'journey', owner: 'journeys' }]);
+  assert.deepEqual(creates, { ontology: [], journeys: ['returnPart'] });
+});
+
+void test('l4_p4_434: a new field and a new transition the targets cite are no file of any kind', () => {
+  const creates = shopCreates(['Job', 'details.returnReason', 'giveBack'], [
+    { id: 'details.returnReason', kind: 'field', owner: 'ontology' },
+    { id: 'giveBack', kind: 'transition', owner: 'ontology' },
+  ]);
+  assert.deepEqual(creates, { ontology: [], journeys: [] });
+});
+
+void test('l4_p4_434: an unknown target outside newIds, or a triage without newIds, is created as before', () => {
+  assert.deepEqual(
+    shopCreates(['Part', 'giveBack'], [{ id: 'giveBack', kind: 'transition', owner: 'ontology' }]),
+    { ontology: ['Part'], journeys: ['Part'] },
+  );
+  assert.deepEqual(shopCreates(['Job', 'Part', 'giveBack'], undefined), { ontology: ['Part', 'giveBack'], journeys: ['Part', 'giveBack'] });
+});

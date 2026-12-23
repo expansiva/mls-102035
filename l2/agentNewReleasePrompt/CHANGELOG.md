@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-23 (l4_p4_434 s1)
+
+- `edit30`: an id the triage lists in `newIds` is no longer put in `creates` because the targets cite it. The new-id rule alone says whether it is a file and of which kind, so a new journey is not asked of the ontology call as an entity, and a new field or transition is not asked as a file.
+
 ## 2026-12-23 (l4_p4_427)
 
 - `edit30`: `carries` is defined with the sentence of integration70.

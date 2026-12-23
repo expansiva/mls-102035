@@ -938,8 +938,11 @@ function fileCreates(
   for (const id of newFileIds(kind, newIds)) {
     if (!known.has(id) && !existsOutside(artifacts, kind, id)) push(id);
   }
+  // An id the triage lists as new follows only the rule above, which says who declares it and what it is: cited in the targets
+  // too, a new journey is not an entity and a new field is not a file (l4_p4_434).
+  const listed = new Set(newIds.map(item => item.id));
   for (const id of targets) {
-    if (!known.has(id) && !existsOutside(artifacts, kind, id)) push(id);
+    if (!listed.has(id) && !known.has(id) && !existsOutside(artifacts, kind, id)) push(id);
   }
   for (const id of idsMissingFiles(artifacts, kind)) push(id);
   for (const id of pendingCreates) push(id);
