@@ -16,6 +16,7 @@ import { loadNrpArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/art
 import { applyNrpMechanical, nrpFreeTextHits, nrpModelKinds, type NrpTextMark } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import type { NrpAppliedEdit } from '/_102035_/l2/agentNewReleasePrompt/helpers/releaseGate.js';
+import { promptLanguage } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { pipelineJsonFileForProject, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { recordNrpAnswer } from '/_102035_/l2/agentNewReleasePrompt/helpers/answerLog.js';
 import { ns5IntegrationSchemaVersion, ns5UpgradeArrivalForm } from '/_102035_/l2/solution/gates/integration70/contracts.js';
@@ -476,22 +477,23 @@ export function nrpCreatedTwinMessage(scope: NrpFileScope, edited: readonly NrpE
  * By default it drops the lines the file already had before the edit: the files of the edit step are the module as it is on disk, and a
  * defect that was already there is not the answer's (the gate comparison with the base lets such an edit pass today). `wholeFile` keeps
  * every line; the gate repair sets it, because its files already carry the defect the repair has to remove.
+ * `triage` says who declares each new id: see `splitForeignCreates`. A dropped `create` is one of the `reasons`, in `language`.
  */
 export function normalizeNrpEdit(
   kind: NrpArtifactKind,
   value: unknown,
   scope: NrpFileScope,
-  options: { wholeFile?: boolean } = {},
+  options: { wholeFile?: boolean; triage?: Pick<NrpTriage, 'newIds' | 'artifacts'>; language?: string | null } = {},
 ): { files: NrpEditFile[]; reasons: string[] } {
   try {
-    const operations = readOperations(value);
+    const { operations, foreign } = splitForeignCreates(kind, readOperations(value), options.triage);
     const working = new Map<string, { artifact: unknown; created: boolean }>();
     for (const file of scope.files) working.set(file.id, { artifact: cloneJson(file.artifact), created: false });
     const creates = operations.filter(operation => operation.op === 'create');
     for (const operation of operations) {
       if (operation.op !== 'create') applyOperation(kind, scope, working, operation);
     }
-    for (const operation of creates) applyOperation(kind, scope, working, operation);
+    for (const operation of creates) applyOperation(kind, scope, working, operation, options.triage);
     const files: NrpEditFile[] = [];
     const shape: string[] = [];
     for (const [id, item] of working) {
@@ -509,7 +511,10 @@ export function normalizeNrpEdit(
       files.push({ id, artifact: item.artifact });
     }
     if (shape.length) throw new NrpEditRefusal(shape.join('\n'), value);
-    const reasons = [...new Set(operations.map(operation => operation.reason.trim()).filter(Boolean))];
+    const reasons = [...new Set([
+      ...operations.map(operation => operation.reason.trim()).filter(Boolean),
+      ...foreign.map(item => foreignCreateNote(kind, item, options.language)),
+    ])];
     return { files, reasons };
   } catch (error) {
     if (error instanceof NrpEditRefusal) throw error;
@@ -534,6 +539,45 @@ function dropFalseRequired(artifact: unknown, base: unknown): void {
     }
   };
   walk(fieldsOf(artifact), fieldsOf(base));
+}
+
+interface NrpForeignCreate {
+  id: string;
+  owner: NrpArtifactKind;
+}
+
+/**
+ * l4_p4_434: a `create` of an id the triage lists as new for another kind leaves the list when this change edits that kind:
+ * the call of the owner makes the file, in its own form. The other operations go on. With the owner outside `artifacts`
+ * nobody else makes it, so the `create` stays and `createFile` judges it as any other.
+ */
+function splitForeignCreates(
+  kind: NrpArtifactKind,
+  operations: readonly NrpEditOperation[],
+  triage?: Pick<NrpTriage, 'newIds' | 'artifacts'>,
+): { operations: NrpEditOperation[]; foreign: NrpForeignCreate[] } {
+  const foreign: NrpForeignCreate[] = [];
+  const kept = operations.filter(operation => {
+    if (operation.op !== 'create') return true;
+    const owner = foreignOwner(kind, operation.file, triage?.newIds);
+    if (!owner || !triage?.artifacts.includes(owner)) return true;
+    foreign.push({ id: operation.file, owner });
+    return false;
+  });
+  return { operations: kept, foreign };
+}
+
+/** The kind the triage says declares this new id, when it is not this one. */
+function foreignOwner(kind: NrpArtifactKind, id: string, newIds: readonly NrpNewId[] = []): NrpArtifactKind | null {
+  const listed = newIds.filter(item => item.id === id);
+  if (listed.some(item => item.owner === kind)) return null;
+  return listed[0]?.owner ?? null;
+}
+
+function foreignCreateNote(kind: NrpArtifactKind, item: NrpForeignCreate, language: string | null | undefined): string {
+  return promptLanguage(language) === 'pt'
+    ? `o create de ${item.id} saiu da edição de ${kind}: quem declara esse id é ${item.owner}`
+    : `the create of ${item.id} was left out of the ${kind} edit: ${item.owner} declares that id`;
 }
 
 function readOperations(value: unknown): NrpEditOperation[] {
@@ -561,9 +605,10 @@ function applyOperation(
   scope: NrpFileScope,
   working: Map<string, { artifact: unknown; created: boolean }>,
   operation: NrpEditOperation,
+  triage?: Pick<NrpTriage, 'newIds'>,
 ): void {
   if (operation.op === 'create') {
-    createFile(kind, scope, working, operation);
+    createFile(kind, scope, working, operation, triage);
     return;
   }
   if (!scope.present.includes(operation.file) || !working.has(operation.file)) {
@@ -589,11 +634,14 @@ function createFile(
   scope: NrpFileScope,
   working: Map<string, { artifact: unknown; created: boolean }>,
   operation: NrpEditOperation,
+  triage?: Pick<NrpTriage, 'newIds'>,
 ): void {
   if (kind !== 'journeys' && kind !== 'ontology') throw new Error('create only adds a journey file or an ontology entity.');
   const indexed = indexIdSet(kind, working.get('index')?.artifact);
   if (!scope.creates.includes(operation.file) && !indexed.has(operation.file)) {
-    throw new Error(`Edit file ${operation.file} is not a target. Allowed: ${nrpAllowedFiles(scope)}.`);
+    const owner = foreignOwner(kind, operation.file, triage?.newIds);
+    const whose = owner ? ` The triage says ${owner} declares ${operation.file}, and this change does not edit ${owner}.` : '';
+    throw new Error(`Edit file ${operation.file} is not a target. Allowed: ${nrpAllowedFiles(scope)}.${whose}`);
   }
   if (operation.pointer !== '') throw new Error('create uses an empty pointer.');
   if (working.has(operation.file)) throw new Error(`Edit file ${operation.file} already exists.`);
@@ -1240,7 +1288,9 @@ export async function afterNrpEditStep(
     setModuleRoot(parsed.moduleName, `${parsed.moduleName}/${NRP_CANDIDATE_REL}`);
     const loaded = applyNrpMechanical(await loadNrpArtifacts(parsed.moduleName), parsed.order.triage.mechanical);
     const scope = nrpFileScope(loaded.artifacts, parsed.order.kind, parsed.order.triage, loaded.textMarks, parsed.order.pendingCreates || []);
-    const artifact = normalizeNrpEdit(parsed.order.kind, payload, scope);
+    const artifact = normalizeNrpEdit(parsed.order.kind, payload, scope, {
+      triage: parsed.order.triage, language: loaded.artifacts.module.userLanguage,
+    });
     const gaps = nrpIndexFileGaps(parsed.order.kind, scope, artifact.files);
     if (gaps.messages.length) {
       throw new NrpEditRefusal(gaps.messages.join('\n'), payload, gaps.createIds);

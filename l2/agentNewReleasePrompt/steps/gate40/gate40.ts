@@ -367,7 +367,7 @@ export async function afterNrpGateStep(
         const asked = nrpReviewIssues(found.sent, pending);
         const scope = repairScope(merged, pending, triage, marks, asked);
         const answer = unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(step.interaction?.payload?.[0]), 'repair');
-        const artifact = acceptNrpRepair(pending, asked, scope, answer, nrpKindCatalog(merged, pending));
+        const artifact = acceptNrpRepair(pending, asked, scope, answer, nrpKindCatalog(merged, pending), triage, merged.module.userLanguage);
         await recordNrpAnswer({ project, moduleName: cursor.moduleName, context, step, kind: 'repair', attempt: 1 });
         applied = [...applied, { mode: 'model', kind: pending, artifact }];
       } catch (error) {
@@ -392,7 +392,9 @@ export async function afterNrpGateStep(
     const marks = applyNrpMechanical(baseArtifacts, cursor.triage.mechanical).textMarks;
     const scope = repairScope(merged, decision.kind, triage, marks, issues);
     const payload = unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(step.interaction?.payload?.[0]), 'repair');
-    const artifact = acceptNrpRepair(decision.kind, issues, scope, payload, nrpKindCatalog(merged, decision.kind));
+    const artifact = acceptNrpRepair(
+      decision.kind, issues, scope, payload, nrpKindCatalog(merged, decision.kind), triage, merged.module.userLanguage,
+    );
     const spentBefore = cursor.repaired.filter(round => round.kind === decision.kind).length;
     await recordNrpAnswer({ project, moduleName: cursor.moduleName, context, step, kind: 'repair', attempt: spentBefore + 1 });
     const next: NrpGateCursor = {
@@ -587,9 +589,11 @@ function acceptNrpRepair(
   scope: { present: string[]; creates: string[]; files: NrpRepairFile[] },
   payload: unknown,
   catalog: readonly NrpRepairFile[],
+  triage: NrpTriage,
+  language: string | null | undefined,
 ): { files: NrpRepairFile[] } {
   try {
-    const artifact = normalizeNrpEdit(kind, payload, scope, { wholeFile: true });
+    const artifact = normalizeNrpEdit(kind, payload, scope, { wholeFile: true, triage, language });
     const indexOnly = nrpIndexOnlyRepairMessage(kind, issues, artifact.files);
     if (indexOnly) throw new NrpEditRefusal(indexOnly, payload);
     const gaps = nrpIndexFileGaps(kind, scope, artifact.files);

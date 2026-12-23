@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-23 (l4_p4_434 s1b)
+
+- `edit30` and the `gate40` repair (`normalizeNrpEdit`): a `create` of an id the triage lists as new for another kind leaves the list when `artifacts` has that kind. The other operations are applied and the edit's reasons name the id and the owner. With the owner outside `artifacts` the refusal stays, and it says whose id it is.
+
 ## 2026-12-23 (l4_p4_434 s1)
 
 - `edit30`: an id the triage lists in `newIds` is no longer put in `creates` because the targets cite it. The new-id rule alone says whether it is a file and of which kind, so a new journey is not asked of the ontology call as an entity, and a new field or transition is not asked as a file.
