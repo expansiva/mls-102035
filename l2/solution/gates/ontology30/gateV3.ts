@@ -563,13 +563,14 @@ function isWordListPattern(pattern: string): boolean {
 
 /**
  * l4_p4_445: a list of choices written without its values, as a `record` with no target or as a text whose
- * `pattern` is the list. Every level of the record, derived fields included (they are folded into it).
+ * `pattern` is the list. Every level of the record, derived fields included (they are folded into it); a
+ * calculated `record` needs no `to`: the tool has none there and nobody picks its value.
  */
 function checkChoiceFields(fields: Ns5OntologyFieldsV3, where: string): Ns5OntologyV3Issue[] {
   return Object.entries(fields).flatMap(([id, field]) => {
     const at = `${where}.${id}`;
     const nested = field.fields ? checkChoiceFields(field.fields, `${at}.fields`) : [];
-    const code = field.type === 'record' && !field.to?.length
+    const code = field.type === 'record' && !field.to?.length && !field.derived
       ? 'NS5_ONTOLOGY_RECORD_WITHOUT_TO'
       : (field.type === 'string' || field.type === 'text') && field.pattern && isWordListPattern(field.pattern)
         ? 'NS5_ONTOLOGY_TEXT_IS_LIST'

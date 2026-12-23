@@ -34,7 +34,7 @@ function refused(fields: Record<string, unknown>[], derived: Record<string, unkn
   return issues.map(issue => [issue.code, issue.path]);
 }
 
-void test('l4_p4_445: a record with no `to` is refused on a column, inside a group and on a derived field', () => {
+void test('l4_p4_445: a record with no `to` is refused on a column and inside a group, not on a derived field', () => {
   assert.deepEqual(refused([
     { id: 'carrier', type: 'record', title: 'Carrier' },
     { id: 'details', type: 'object', fields: [
@@ -46,7 +46,6 @@ void test('l4_p4_445: a record with no `to` is refused on a column, inside a gro
   ], [{ id: 'nextHandler', type: 'record', title: 'Next handler', description: 'x', ruleRefs: [] }]), [
     ['NS5_ONTOLOGY_RECORD_WITHOUT_TO', 'entities.Parcel.record.fields.carrier'],
     ['NS5_ONTOLOGY_RECORD_WITHOUT_TO', 'entities.Parcel.record.fields.details.fields.packing.fields.material'],
-    ['NS5_ONTOLOGY_RECORD_WITHOUT_TO', 'entities.Parcel.record.fields.details.fields.nextHandler'],
   ]);
 });
 

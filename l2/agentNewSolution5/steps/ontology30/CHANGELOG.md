@@ -2,7 +2,7 @@
 
 ## 2026-12-23 (l4_p4_445 s2, the gate)
 
-- The entity gate sends back a `record` field with no `to` (`NS5_ONTOLOGY_RECORD_WITHOUT_TO`) and a `string` or `text` whose `pattern` only enumerates fixed words (`NS5_ONTOLOGY_TEXT_IS_LIST`), at every level of the record, derived fields included. A format pattern passes. The tool schema did not change.
+- The entity gate sends back a `record` field with no `to` (`NS5_ONTOLOGY_RECORD_WITHOUT_TO`) and a `string` or `text` whose `pattern` only enumerates fixed words (`NS5_ONTOLOGY_TEXT_IS_LIST`), at every level of the record, derived fields included. A format pattern passes. The tool schema did not change. A calculated (`derived`) record is left alone: the tool has no `to` there and nobody picks its value.
 
 ## 2026-12-23 (l4_p4_445 s3 to s6)
 

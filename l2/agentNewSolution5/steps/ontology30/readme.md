@@ -175,7 +175,7 @@ one-sentence `description`. Organization-wide aggregates go in typed `module.det
 
 ## A list of choices with no values (l4_p4_445)
 
-The entity gate sends two forms back to the model, at every level of the record, derived fields included: a `record` with no `to` (`NS5_ONTOLOGY_RECORD_WITHOUT_TO`), and a `string` or `text` whose `pattern` only enumerates fixed words, as `^(a|b|c)$` (`NS5_ONTOLOGY_TEXT_IS_LIST`). The message is one: a `record` names in `to` what it points at, and a closed list is an `enum` with its `values`. A format pattern passes. The derived form of the tool has no `to`, so a derived `record` can only come back as another type.
+The entity gate sends two forms back to the model, at every level of the record: a `record` with no `to` (a calculated one is left alone) (`NS5_ONTOLOGY_RECORD_WITHOUT_TO`), and a `string` or `text` whose `pattern` only enumerates fixed words, as `^(a|b|c)$` (`NS5_ONTOLOGY_TEXT_IS_LIST`). The message is one: a `record` names in `to` what it points at, and a closed list is an `enum` with its `values`. A format pattern passes. The derived form of the tool has no `to`, so a derived `record` can only come back as another type.
 
 ## What the code normalizes on an entity (l4_p4_420)
 
