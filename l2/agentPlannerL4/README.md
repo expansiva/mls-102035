@@ -102,6 +102,8 @@ three rounds. No model call here.
 - `files.ts`: `writeClosedPlan` writes the four at the end of a conversation; `readPlanScreens` gives the
   screens of a round; `planFromScratchRefusal` says whether the module can be planned from scratch.
   `actors.ts`: `planActionActors`, who does an action, from its steps.
+- `check.ts`: what code checks on a proposed plan. Who does an action comes from its steps; access and denied
+  fields are checked against who does the action that brings the record.
 - Until the conversation is rewritten (l4_p4_444 s3), `/l4files` above still writes its own marked `tobe_`
   files and does not call `writeClosedPlan`.
 

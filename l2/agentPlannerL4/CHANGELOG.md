@@ -1,5 +1,11 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_444 s2)
+
+- `solution/plan/check.ts`: who does an action is the actor of the journey of each step it cites (`planActionActors`). New codes: `L4PLAN_NO_STEP`, `L4PLAN_STEP_ACTOR`, `L4PLAN_PAGE_ACTORS`, `L4PLAN_SETTINGS_PAGE`, `L4PLAN_INFORM_WHAT`, `L4PLAN_EXPLAIN_EMPTY`. `order` is checked like the fields; check 5 also asks a place for the `act` steps of the settings journeys; `basis` accepts `ontology.<Entity>.uniqueKeys`. Check 8 and `help` are gone.
+- Who has a record on a page, for denied fields: the actors of the `see` actions that bring the entity; with none, those of the `see` actions that bring a record that points to it.
+- `changed.ts`: the actors of a page no longer change an action (its steps do); what comes empty is the same as absent. `touched.ts`: `help` is no longer read.
+
 ## 2026-12-23 (l4_p4_444 s1)
 
 The four plan files take form 4.0 (`solution/plan/`). Step 1: types, reading, writing and the task list.

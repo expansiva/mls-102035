@@ -41,13 +41,12 @@ export function planPageCites(page: PlanPageDraft): PlanCites {
   return cites(
     [
       ...page.shows.flatMap(shown => [shown.entity, ...shown.fields.map(head)]),
-      ...page.does.flatMap(action => action.informs.flatMap(inform => inform.field === null ? [] : [head(inform.field)])),
+      ...page.does.flatMap(action => action.informs.flatMap(inform => inform.field ? [head(inform.field)] : [])),
+      ...page.does.flatMap(action => (action.order ?? []).map(head)),
       ...from.entities,
     ],
     [
       ...page.does.flatMap(action => action.steps.map(step => `journeys.${step}`)),
-      // The form no longer has `help`; a page that carries it is still reached by those journeys.
-      ...((page as PlanPageDraft & { help?: string[] }).help ?? []).map(journeyId => `journeys.${journeyId}`),
       ...from.places,
     ],
   );

@@ -485,7 +485,10 @@ void test('label, icon, order, withoutScreen and a removed act are not changes; 
   assert.deepEqual(sequence(fine), ['frontend20', 'answer20', 'frontend20-2', 'answer20-2']);
 
   reset();
-  const silent = plan(page('books', ['add', 'fix']), page('loans', ['lend'], { actors: ['reader'] }));
+  // Who does an action is told by its steps.
+  const moved = page('loans', ['lend']);
+  moved.does[0].steps = ['borrow.lend'];
+  const silent = plan(page('books', ['add', 'fix']), moved);
   const wrong = await talk({ l2: { 2: { plan: silent } }, l1: stillOpen });
   assert.match(wrong.failure, /did not list in 'changed': web\.loans\.lend/);
   assert.deepEqual(sequence(wrong), ['frontend20', 'answer20', 'frontend20-2']);

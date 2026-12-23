@@ -67,7 +67,12 @@ function writeModule(root: string, title = 'Book'): void {
   put(`${root}/workflows`, { processes: [] });
   put(`${root}/integration`, { inbound: [], outbound: [{ id: 'bookAdded' }], plugins: [] });
   put(`${root}/journeys/index`, { journeys: [{ journeyId: 'keepBooks' }] });
-  put(`${root}/journeys/keepBooks`, { journeyId: 'keepBooks', business: { steps: [{ stepId: 'add', kind: 'act', entity: 'Book' }] } });
+  put(`${root}/journeys/keepBooks`, {
+    journeyId: 'keepBooks',
+    group: 'settings',
+    tables: [{ entity: 'Book', maintenance: 'CRUD' }],
+    business: { actorRef: 'librarian', steps: [{ stepId: 'add', kind: 'act', entity: 'Book' }] },
+  });
   put(`${root}/ontology/index`, { schemaVersion: '2026-09-17-ns5-ontology-v3.1', entities: [{ entityId: 'Book' }] });
   put(`${root}/ontology/Book`, {
     schemaVersion: '2026-09-17-ns5-ontology-v3.1',
@@ -94,7 +99,8 @@ void test('a whole module is read, by its indexes, and only the L4', async () =>
   assert.deepEqual(sources.integration.outbound.map(row => row.id), ['bookAdded']);
   assert.deepEqual(read.filter(path => /improve|pool|pipeline/.test(path)), []);
   // What was read is what the check takes.
-  assert.deepEqual(checkFrontendPlan({ pages: [], withoutScreen: [] }, sources).map(item => item.where), ['Book.create', 'keepBooks.add']);
+  // The group and the tables of a journey come with it: they ask for the `settings` page.
+  assert.deepEqual(checkFrontendPlan({ pages: [], withoutScreen: [] }, sources).map(item => item.where), ['Book.create', 'keepBooks.add', 'pages']);
   assert.deepEqual(checkBackendPlan({ frontend: 'web', pages: [], answers: [] }, sources).map(item => item.where), ['answers[event.bookAdded]']);
 });
 

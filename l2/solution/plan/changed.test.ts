@@ -7,10 +7,10 @@ import { changedPlanActions } from '/_102035_/l2/solution/plan/changed.js';
 import type { PlanAction, PlanPageDraft } from '/_102035_/l2/solution/plan/types.js';
 
 const act = (actionId: string, kind: PlanAction['kind'], from: string): PlanAction =>
-  ({ actionId, kind, from: [from], steps: [], informs: [] });
+  ({ actionId, kind, from: [from], steps: ['buy.look'], informs: [] });
 
 const page = (): PlanPageDraft => ({
-  pageId: 'orders', label: 'Orders', icon: 'truck', actors: ['librarian'], explain: { short: 'What to buy.', more: 'More.' },
+  pageId: 'orders', label: 'Orders', explain: { short: 'What to buy.', more: 'How.' }, icon: 'truck', actors: ['librarian'],
   shows: [
     { entity: 'Supplier', fields: ['Supplier.name'] },
     { entity: 'Book', fields: ['Book.title'] },
@@ -32,8 +32,27 @@ void test('a see action changes with what its page shows of the entity it brings
   assert.deepEqual(changed(after => { after.shows[0].fields = []; }), ['web.orders.seeSuppliers']);
 });
 
-void test('a new action and a change of who does it are changes; a removal and the look of the page are not', () => {
+void test('a new action and a change of its steps, order or detail are changes; a removal and the look of the page are not', () => {
   assert.deepEqual(changed(after => { after.does.push(act('fixBook', 'do', 'Book.update')); }), ['web.orders.fixBook']);
-  assert.deepEqual(changed(after => { after.actors = ['reader']; }), ['web.orders.seeSuppliers', 'web.orders.seeBooks', 'web.orders.addBook']);
-  assert.deepEqual(changed(after => { after.does.pop(); after.label = 'Buy'; after.icon = 'box'; after.explain.short = 'Else.'; }), []);
+  // The steps say who does it.
+  assert.deepEqual(changed(after => { after.does[2].steps = ['sell.add']; }), ['web.orders.addBook']);
+  assert.deepEqual(changed(after => { after.does[1].order = ['Book.title']; after.does[2].detail = 'Only open ones.'; }), ['web.orders.seeBooks', 'web.orders.addBook']);
+  assert.deepEqual(changed(after => {
+    after.does.pop();
+    after.label = 'Buy';
+    after.icon = 'box';
+    after.actors = ['reader'];
+    after.explain = { short: 'Else.', more: 'Else.' };
+  }), []);
+});
+
+void test('what a proposed plan carries empty is the same as absent', () => {
+  assert.deepEqual(changed(after => {
+    after.does[0].detail = '';
+    after.does[0].order = [];
+  }), []);
+  const informing = (what?: string): PlanPageDraft => ({
+    ...page(), does: [{ ...act('seeBooks', 'see', 'Book.count'), informs: [{ ...(what === undefined ? {} : { what }), field: 'Book.title', required: false }] }],
+  });
+  assert.deepEqual(changedPlanActions([informing()], [informing('')], 'web', entitiesOf), []);
 });

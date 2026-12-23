@@ -4,14 +4,17 @@
  * What code checks on a proposed plan before it becomes a `tobe_` file. PURE: the L4 comes in as objects.
  * Every issue says what is wrong and what would be valid, ready to go back to the model. Nothing is cut or
  * completed. Both sides are checked on the WHOLE plan (see `effectiveFrontend` / `effectiveBackend`).
+ * Who does an action is not written in it: it is the actor of the journey of each step it cites.
  */
 
+import { planActionActors } from '/_102035_/l2/solution/plan/actors.js';
 import {
   GENERIC_TRANSITION_CAPABILITY,
   isReadOnlyCapability,
 } from '/_102035_/l2/solution/plan/capabilities.js';
 import {
   planAnswerId,
+  PLAN_SETTINGS_PAGE_ID,
   type FrontendPlanDraft,
   type PlanAction,
   type PlanAnswer,
@@ -26,6 +29,7 @@ import {
   type Ns5AccessGrant,
   type Ns5IntegrationArtifact,
   type Ns5JourneyArtifact,
+  type Ns5JourneyGroup,
   type Ns5OntologyAnyEntity,
   type Ns5OntologyFieldsV3,
   type Ns5RulesAny,
@@ -66,12 +70,14 @@ export type L4PlanIssueCode =
   | 'L4PLAN_ANSWER_SURPLUS'
   // 7
   | 'L4PLAN_SHOWS_WITHOUT_SEE'
-  // 8
-  | 'L4PLAN_UNKNOWN_HELP'
-  | 'L4PLAN_HELP_MISSING'
-  | 'L4PLAN_HELP_REPEATED'
-  | 'L4PLAN_HELP_ACTOR'
-  | 'L4PLAN_HELP_NO_SCREEN';
+  // the steps of an action, and the actors that come from them
+  | 'L4PLAN_NO_STEP'
+  | 'L4PLAN_STEP_ACTOR'
+  | 'L4PLAN_PAGE_ACTORS'
+  // the `settings` page, and what a page and an inform say
+  | 'L4PLAN_SETTINGS_PAGE'
+  | 'L4PLAN_INFORM_WHAT'
+  | 'L4PLAN_EXPLAIN_EMPTY';
 
 export interface L4PlanIssue extends PlanWarning {
   code: L4PlanIssueCode;
@@ -80,17 +86,13 @@ export interface L4PlanIssue extends PlanWarning {
 /** These go back to the model once; what is left after that is a warning, not a stop. */
 export const L4_PLAN_WARN_AFTER_ONE_RETURN: ReadonlySet<L4PlanIssueCode> = new Set<L4PlanIssueCode>([
   'L4PLAN_NO_PLACE',
-  'L4PLAN_HELP_MISSING',
-  'L4PLAN_HELP_REPEATED',
-  'L4PLAN_HELP_ACTOR',
-  'L4PLAN_HELP_NO_SCREEN',
 ]);
 
 /**
- * These are only warnings: the model cannot correct them, so they do not go back at all. They are also in
- * `L4_PLAN_WARN_AFTER_ONE_RETURN`, so they never stop a caller that does not read this set.
+ * These are only warnings: the model cannot correct them, so they do not go back at all. One put here is also
+ * put in `L4_PLAN_WARN_AFTER_ONE_RETURN`, so it never stops a caller that does not read this set. None today.
  */
-export const L4_PLAN_WARN_ONLY: ReadonlySet<L4PlanIssueCode> = new Set<L4PlanIssueCode>(['L4PLAN_HELP_NO_SCREEN']);
+export const L4_PLAN_WARN_ONLY: ReadonlySet<L4PlanIssueCode> = new Set<L4PlanIssueCode>();
 
 export interface BackendPlanCheckInput {
   frontend: string;
@@ -108,7 +110,7 @@ export function planBroughtEntities(sources: L4PlanSources): (from: string) => s
   return from => broughtBy(l4, from);
 }
 
-/** The frontend side: references, access, what the person informs, transition actors, places, reads and help. */
+/** The frontend side: references, steps and actors, access, what the person informs, places, reads and settings. */
 export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSources): L4PlanIssue[] {
   const l4 = indexL4(sources);
   const issues: L4PlanIssue[] = [];
@@ -123,14 +125,16 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
     pageIds.add(page.pageId);
     checkId('pageId', page.pageId, at, issues);
     checkActors(page.actors, at, l4, issues);
+    checkExplain(page, at, issues);
 
     for (const shown of page.shows) {
       if (!l4.views.has(shown.entity)) {
         issues.push(issue('L4PLAN_UNKNOWN_ENTITY', at, `shows cites entity '${shown.entity}', which the L4 does not have. ${valid('Entities', [...l4.views.keys()])}`));
       }
+      const readers = readersOf(page, shown.entity, l4);
       for (const field of shown.fields) {
         if (!checkField(field, `${at}.shows`, l4, issues)) continue;
-        checkVisible(field, page.actors, `${at}.shows`, l4, issues);
+        checkVisible(field, readers, `${at}.shows`, l4, issues);
       }
     }
 
@@ -142,19 +146,17 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
       }
       actionIds.add(action.actionId);
       checkId('actionId', action.actionId, where, issues);
-      // The form no longer has the actors of an action: without them it is done by the ones of its page.
-      // l4_p4_444 s2 reads who does it from its steps (`planActionActors`).
-      const own = actorsCarried(action);
-      checkAction(action, own.length ? own : page.actors, where, l4, issues);
+      checkAction(action, actorsOf(action, l4), where, l4, issues);
       for (const ref of [...action.from, ...action.steps]) placed.add(ref);
       for (const ref of action.from) for (const step of l4.from.get(ref)?.usedBy ?? []) placed.add(step);
     }
 
     checkShownAreRead(page, at, l4, issues);
+    checkPageActors(page, at, l4, issues);
   }
 
   checkPlaces(plan, placed, l4, issues);
-  checkHelp(plan.pages, l4, issues);
+  checkSettingsPage(plan.pages, l4, issues);
   return issues;
 }
 
@@ -215,10 +217,13 @@ interface L4Index {
   from: Map<string, FromAddress>;
   /** By entity, the records it points to. */
   links: Map<string, PointingLink[]>;
-  steps: Set<string>;
+  journeys: readonly Ns5JourneyArtifact[];
+  /** By `<journeyId>.<stepId>`: the group of its journey (absent on a business one) and its entity. */
+  steps: Map<string, { group?: Ns5JourneyGroup; entity: string }>;
   needPlace: PlaceNeeded[];
-  /** The onboarding journeys, each to be shown on one page its actor uses. */
-  help: { journeyId: string; actor: string }[];
+  /** The tables the settings journeys keep; `settings` says whether the module has any of those journeys. */
+  settings: boolean;
+  tables: Set<string>;
   basis: Set<string>;
 }
 
@@ -229,9 +234,11 @@ function indexL4(sources: L4PlanSources): L4Index {
     views: new Map(),
     from: new Map(),
     links: new Map(),
-    steps: new Set(),
+    journeys: sources.journeys,
+    steps: new Map(),
     needPlace: [],
-    help: [],
+    settings: false,
+    tables: new Set(),
     basis: new Set(),
   };
   for (const entity of sources.entities) indexEntity(ns5OntologyEntityView(entity), l4);
@@ -260,6 +267,8 @@ function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
   const id = view.entityId;
   l4.views.set(id, view);
   for (const ref of view.fieldRefs) l4.basis.add(`ontology.${ref}`);
+  // The refusal of a repeated value rests on it.
+  if (view.uniqueKeys.length) l4.basis.add(`ontology.${id}.uniqueKeys`);
 
   const source = view.source;
   if (isNs5OntologyEntityV3(source)) {
@@ -290,30 +299,19 @@ function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
   }
 }
 
+/** An `about` journey only explains: it asks for no place. Business and settings ones do. */
 function indexJourney(journey: Ns5JourneyArtifact, l4: L4Index): void {
   l4.basis.add(`journeys.${journey.journeyId}`);
-  const business = !isGettingStarted(journey);
-  if (!business) l4.help.push({ journeyId: journey.journeyId, actor: journey.business.actorRef });
+  if (journey.group === 'settings') {
+    l4.settings = true;
+    for (const table of journey.tables ?? []) l4.tables.add(table.entity);
+  }
   for (const step of journey.business.steps) {
     const ref = `${journey.journeyId}.${step.stepId}`;
-    l4.steps.add(ref);
+    l4.steps.set(ref, { group: journey.group, entity: step.entity });
     l4.basis.add(`journeys.${ref}`);
-    if (business && step.kind === 'act') l4.needPlace.push({ ref, kind: 'journey step' });
+    if (journey.group !== 'about' && step.kind === 'act') l4.needPlace.push({ ref, kind: 'journey step' });
   }
-}
-
-/**
- * An onboarding journey (`gettingStarted…`: one entity, explanations and at most its creation at the end)
- * is help, not business. `aboutModule` only explains, so it has no `act` step to leave out.
- */
-function isGettingStarted(journey: Ns5JourneyArtifact): boolean {
-  if (!journey.journeyId.startsWith('gettingStarted')) return false;
-  const steps = journey.business.steps;
-  if (new Set(steps.map(step => step.entity)).size !== 1) return false;
-  if (!steps.some(step => step.kind === 'explain')) return false;
-  const rest = steps.filter(step => step.kind !== 'explain');
-  if (!rest.length) return true;
-  return rest.length === 1 && rest[0] === steps[steps.length - 1] && rest[0].kind === 'act' && rest[0].effect === 'create';
 }
 
 function indexOtherBasis(sources: L4PlanSources, l4: L4Index): void {
@@ -351,8 +349,25 @@ function checkBasis(basis: readonly string[], where: string, l4: L4Index, issues
   }
 }
 
+/** See `planActionActors`. */
+function actorsOf(action: PlanAction, l4: L4Index): string[] {
+  return planActionActors(action.steps, l4.journeys);
+}
+
+/**
+ * Who has a record of `entity` on the page: the actors of the `see` actions that bring it. With none, those of
+ * the `see` actions that bring a record that points to it.
+ */
+function readersOf(page: PlanPageDraft, entity: string, l4: L4Index): string[] {
+  const seeing = page.does.filter(action => action.kind === 'see');
+  const bringing = (brought: (from: string) => readonly string[]): PlanAction[] =>
+    seeing.filter(action => action.from.some(ref => brought(ref).includes(entity)));
+  const own = bringing(ref => l4.from.get(ref)?.entityIds ?? []);
+  const readers = own.length ? own : bringing(ref => broughtBy(l4, ref));
+  return [...new Set(readers.flatMap(action => actorsOf(action, l4)))];
+}
+
 function checkAction(action: PlanAction, actors: readonly string[], where: string, l4: L4Index, issues: L4PlanIssue[]): void {
-  checkActors(actorsCarried(action), where, l4, issues);
   const known = actors.filter(actor => l4.actors.includes(actor));
   const writing = (): string[] => [...l4.from].filter(([, address]) => address.writes).map(([ref]) => ref);
 
@@ -398,14 +413,19 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
     }
   }
 
-  for (const step of action.steps) {
-    if (l4.steps.has(step)) continue;
-    const near = [...l4.steps].filter(item => item.startsWith(`${entityOf(step)}.`));
-    issues.push(issue('L4PLAN_UNKNOWN_STEP', where, `step '${step}' is not in the journeys. ${valid('Valid steps', near.length ? near : [...l4.steps])}`));
+  checkSteps(action, actors, where, l4, issues);
+
+  for (const field of action.order ?? []) {
+    if (checkField(field, `${where}.order`, l4, issues)) checkVisible(field, actors, `${where}.order`, l4, issues);
   }
 
   for (const inform of action.informs) {
-    if (inform.field === null) continue;
+    if (Boolean(inform.field) === Boolean(inform.what?.trim())) {
+      issues.push(issue('L4PLAN_INFORM_WHAT', `${where}.informs`, inform.field
+        ? `'${inform.field}' came with a \`what\`: the field already says what it is. Leave \`what\` empty.`
+        : 'an inform has neither `field` nor `what`. Cite the field, or leave `field` null and say in `what` what the person informs (a search text, a period).'));
+    }
+    if (!inform.field) continue;
     if (!checkField(inform.field, `${where}.informs`, l4, issues)) continue;
     checkVisible(inform.field, actors, `${where}.informs`, l4, issues);
     const view = l4.views.get(entityOf(inform.field));
@@ -417,8 +437,71 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
   }
 }
 
-function actorsCarried(action: PlanAction): readonly string[] {
-  return (action as PlanAction & { actors?: string[] }).actors ?? [];
+/** An action has at least one step, and a `do` one step of each actor who does it. */
+function checkSteps(action: PlanAction, actors: readonly string[], where: string, l4: L4Index, issues: L4PlanIssue[]): void {
+  const all = [...l4.steps.keys()];
+  if (!action.steps.length) {
+    const entities = new Set(action.from.flatMap(ref => l4.from.get(ref)?.entityIds ?? []));
+    const near = all.filter(ref => entities.has(l4.steps.get(ref)!.entity));
+    issues.push(issue('L4PLAN_NO_STEP', where, `the action cites no journey step. Put in \`steps\` the step it ${action.kind === 'do' ? 'does' : 'serves'}, or take the action out and note what it was for. ${valid('Valid steps', near.length ? near : all)}`));
+  }
+  for (const step of action.steps) {
+    if (l4.steps.has(step)) continue;
+    const near = all.filter(item => item.startsWith(`${entityOf(step)}.`));
+    issues.push(issue('L4PLAN_UNKNOWN_STEP', where, `step '${step}' is not in the journeys. ${valid('Valid steps', near.length ? near : all)}`));
+  }
+  if (action.kind !== 'do') return;
+  for (const actor of actors) {
+    const theirs = [...new Set(action.steps)].filter(step => planActionActors([step], l4.journeys).includes(actor));
+    if (theirs.length < 2) continue;
+    issues.push(issue('L4PLAN_STEP_ACTOR', where, `a 'do' action cites one step of each actor who does it; ${theirs.join(', ')} are all of '${actor}'. Keep one of them here and give each other one its own action.`));
+  }
+}
+
+function checkExplain(page: PlanPageDraft, at: string, issues: L4PlanIssue[]): void {
+  const empty = (['short', 'more'] as const).filter(key => !page.explain?.[key]?.trim());
+  if (!empty.length) return;
+  issues.push(issue('L4PLAN_EXPLAIN_EMPTY', `${at}.explain`, `${empty.map(key => `\`explain.${key}\``).join(' and ')} of page '${page.pageId}' cannot be empty: \`short\` says what the screen is for, \`more\` how it is used.`));
+}
+
+/** The actors of a page are the ones of its actions, no more and no less. */
+function checkPageActors(page: PlanPageDraft, at: string, l4: L4Index, issues: L4PlanIssue[]): void {
+  // An action without a known step has no actor yet: its own issue goes back first.
+  if (page.does.some(action => !action.steps.length || action.steps.some(step => !l4.steps.has(step)))) return;
+  const doing = [...new Set(page.does.flatMap(action => actorsOf(action, l4)))];
+  if (doing.every(actor => page.actors.includes(actor)) && page.actors.every(actor => doing.includes(actor))) return;
+  issues.push(issue('L4PLAN_PAGE_ACTORS', `${at}.actors`, `\`actors\` of a page are the ones who do its actions (the actor of the journey of each step), no more and no less; it has ${page.actors.join(', ') || 'none'}. ${valid('Its actions are done by', doing)}`));
+}
+
+/**
+ * With a settings journey there is the `settings` page: the settings steps are in its actions and in no
+ * other, no other step is in them, and each table the journeys keep has its row in `shows`.
+ */
+function checkSettingsPage(pages: readonly PlanPageDraft[], l4: L4Index, issues: L4PlanIssue[]): void {
+  if (!l4.settings) return;
+  const settingsSteps = [...l4.steps].filter(([, step]) => step.group === 'settings').map(([ref]) => ref);
+  for (const page of pages) {
+    const inside = page.pageId === PLAN_SETTINGS_PAGE_ID;
+    for (const action of page.does) {
+      const wrong = action.steps.filter(ref => {
+        const step = l4.steps.get(ref);
+        return step && (step.group === 'settings') !== inside;
+      });
+      if (!wrong.length) continue;
+      issues.push(issue('L4PLAN_SETTINGS_PAGE', `pages[${page.pageId}].does[${action.actionId}]`, inside
+        ? `the \`${PLAN_SETTINGS_PAGE_ID}\` page only has the actions of the settings, and ${wrong.join(', ')} is not a settings step. Take the step out, or move the action to the page of that work.`
+        : `${wrong.join(', ')} is a settings step: only an action of the page with pageId '${PLAN_SETTINGS_PAGE_ID}' cites it. Move the action there, or take the step out of this one.`));
+    }
+  }
+  const page = pages.find(item => item.pageId === PLAN_SETTINGS_PAGE_ID);
+  if (!page) {
+    issues.push(issue('L4PLAN_SETTINGS_PAGE', 'pages', `the module has settings journeys and no page with pageId '${PLAN_SETTINGS_PAGE_ID}'. Add that one page, with the actions of the settings. ${valid('Settings steps', settingsSteps)}`));
+    return;
+  }
+  for (const entity of l4.tables) {
+    if (page.shows.some(shown => shown.entity === entity)) continue;
+    issues.push(issue('L4PLAN_SETTINGS_PAGE', `pages[${PLAN_SETTINGS_PAGE_ID}].shows`, `the settings keep '${entity}' and \`shows\` of the page has no row for it. Add one, with the fields the person sees.`));
+  }
 }
 
 /**
@@ -520,41 +603,6 @@ function checkPlaces(plan: FrontendPlanDraft, placed: ReadonlySet<string>, l4: L
     if (placed.has(ref) || reasons.get(ref)) continue;
     const list = kind === 'journey step' ? '`steps`' : '`from`';
     issues.push(issue('L4PLAN_NO_PLACE', ref, `${kind} '${ref}' has no place. Put it in the ${list} of the action that does it, or list it in withoutScreen with the reason.`));
-  }
-}
-
-/**
- * Each onboarding journey is in the `help` of one page, and of one only, that its actor uses; nothing else
- * goes in `help`. With no page of the actor there is nowhere to put it: that is only a warning.
- */
-function checkHelp(pages: readonly PlanPageDraft[], l4: L4Index, issues: L4PlanIssue[]): void {
-  const known = l4.help.map(row => row.journeyId);
-  // The form no longer has `help`: a page shows none. Check 8 leaves with l4_p4_444 s2.
-  const helpOf = (page: PlanPageDraft): readonly string[] => (page as PlanPageDraft & { help?: string[] }).help ?? [];
-  for (const page of pages) {
-    for (const id of helpOf(page)) {
-      if (known.includes(id)) continue;
-      issues.push(issue('L4PLAN_UNKNOWN_HELP', `pages[${page.pageId}].help`, `help '${id}' is not an onboarding journey of the module. ${valid('Valid help', known)}`));
-    }
-  }
-  for (const { journeyId, actor } of l4.help) {
-    const listing = pages.flatMap(page => helpOf(page).filter(id => id === journeyId).map(() => page));
-    const usable = pages.filter(page => page.actors.includes(actor)).map(page => page.pageId);
-    const where = `help[${journeyId}]`;
-    if (listing.length > 1) {
-      issues.push(issue('L4PLAN_HELP_REPEATED', where, `'${journeyId}' is in the \`help\` of ${listing.map(page => page.pageId).join(', ')}: keep it once, on one page. ${valid(`Pages of '${actor}'`, usable)}`));
-    }
-    for (const page of new Set(listing)) {
-      if (page.actors.includes(actor)) continue;
-      const fix = usable.length ? 'Move it to one of them.' : 'Take it out of `help`.';
-      issues.push(issue('L4PLAN_HELP_ACTOR', `pages[${page.pageId}].help[${journeyId}]`, `'${journeyId}' is the help of '${actor}', who does not use page '${page.pageId}'. ${valid(`Pages of '${actor}'`, usable)} ${fix}`));
-    }
-    if (listing.length) continue;
-    if (usable.length) {
-      issues.push(issue('L4PLAN_HELP_MISSING', where, `the onboarding journey '${journeyId}' of '${actor}' is in no page's \`help\`. Put it in the \`help\` of one page of this actor. ${valid(`Pages of '${actor}'`, usable)}`));
-    } else {
-      issues.push(issue('L4PLAN_HELP_NO_SCREEN', where, `'${actor}' uses no page, so the onboarding journey '${journeyId}' has nowhere to show.`));
-    }
   }
 }
 

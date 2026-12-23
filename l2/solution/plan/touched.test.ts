@@ -17,11 +17,11 @@ const SOURCES = {
 } as unknown as L4PlanSources;
 
 const PAGE: PlanPageDraft = {
-  pageId: 'loans', label: 'Loans', icon: 'book', actors: ['librarian'], explain: { short: 'The loans.', more: 'More.' },
+  pageId: 'loans', label: 'Loans', explain: { short: 'The loans.', more: 'How.' }, icon: 'book', actors: ['librarian'],
   shows: [{ entity: 'Loan', fields: ['Loan.dueDate'] }],
   does: [{
     actionId: 'lend', kind: 'do', from: ['Loan.create'], steps: ['lendBook.pick'],
-    informs: [{ field: 'Member.id', required: true }],
+    informs: [{ field: 'Member.id', required: true }], order: ['Copy.code'],
   }],
 };
 
@@ -71,9 +71,10 @@ void test('a cited journey step, and not another of the same journey', () => {
   assert.deepEqual(reached([change('journey', 'lendBook')]), ['changed journey:lendBook']);
 });
 
-void test('a page that still carries help is reached by the text of its journey', () => {
-  const old = { ...PAGE, help: ['gettingStartedLoans'] };
-  assert.deepEqual(reached([change('step', 'gettingStartedLoans/explain')], old), ['changed step:gettingStartedLoans/explain']);
+void test('what a page informs and orders by are entities it cites', () => {
+  for (const id of ['Member', 'Copy']) {
+    assert.deepEqual(reached([change('field', `${id}.code`, { entity: id })]), [`changed field:${id}.code`]);
+  }
 });
 
 void test('an entity nobody cites reaches nothing', () => {
