@@ -1,15 +1,11 @@
 <!-- mls fileReference="_102035_/l2/agentNewSolution5/skills/mdm.md" enhancement="_blank" -->
 <!-- injected into the prompts of module10, journeys20, ontology30 and access60 (readAgentText('skills', 'mdm', '.md')); generic platform knowledge, no business domain -->
 
-# MDM — what the organization keeps for every module
+# MDM — how the platform keeps people, companies, products and places
 
-The organization has ONE master data store (MDM). It keeps the records that exist outside any one module and
-that the organization shares between them, so that every module recognizes the same record. A person and a
-company always are: this is what makes the same customer appear in every module as one record. A product or a
-service is one when it exists outside the module. A place or an asset is one only when the request treats it as
-a register the organization shares. What only this module understands, and what it operates and moves the state
-of, is a table of the module, even when the platform has a subtype with a similar name. Over a record kept in
-the MDM, a module declares a **role** and keeps only what is specific to the module in its own namespace.
+The organization has ONE master data store (MDM). A module never owns a person, a company, a product, a
+place or an asset: it declares a **role** over a level-1 record and keeps only what is specific to the
+module in its own namespace. This is what makes the same customer appear in every module as one record.
 
 ## The record
 
@@ -83,12 +79,10 @@ e-mail belongs to another record, and issues the invitation. A journey never has
   status (active / inactive), and what happens to it is recorded by the module's own entities.
 - `capabilities` are chosen by id from the platform catalog, each with the sentence of this module, plus
   the module's own with the prefix `<moduleId>.`; `rules` are ids only.
-- Taking a record out of use **in this module** never touches the organization's record, which other modules use: it is a field of `details.<moduleId>` that this module writes and filters by, and that can be turned back on. `inactivate` is only for a record that ends for the whole organization.
 
-Creating a role is **create-or-attach**: the engine looks the record up by document (or contact), creates it
-only when absent, then attaches the role tag and writes the namespace. A role is never deleted. `inactivate` has
-no way back in the platform catalog today, so nothing in the design promises that a record inactivated through
-it returns; what goes out of use and comes back in this module is the field of its namespace.
+Creating a role is **create-or-attach**: the engine looks the record up by document (or contact), creates
+it only when absent, then attaches the role tag and writes the namespace. A role is never deleted; it is
+inactivated and can be reactivated.
 
 Organization users are chosen, not registered — this comes before the registration paths above. A person
 who works inside the organization (a team member, a manager, an approver, whoever is responsible for
@@ -109,8 +103,6 @@ records are scoped to *her own*, *her team's* or *what is assigned to her* is a 
 module (the actor id as entity name is fine); team and assignment are level-1 relationships
 (`MemberOf`, `ReportsTo`, `Employs`) or a foreign key to that Person — never a free-text filter.
 
-A scope is personal only when the request or a journey says that the person sees or handles only her own records, her team's, or what is assigned to her. A record that keeps who opened, registered or approved it has a link to that person, and that link limits nothing: do not write in an entity, in a link or in a capability that the person sees it "as her own".
-
 ## Relationships
 
 Relationships between records are typed, versioned and live in the MDM (`link` / `unlink`), from the
@@ -119,8 +111,8 @@ level-1 catalog: `Family`, `GuardianOf`, `CustomerOf`, `SupplierOf`, `Employs`, 
 keys (`family`, `guardians`, `customers`…) are kept on the record for fast reads.
 
 A module uses these instead of inventing a join entity when the fact is about two master records
-("this person is responsible for that person"). A module declares an entity of its own for a **business
-event or transaction** (an enrollment, an order, a payment) and for what only this module understands.
+("this person is responsible for that person"). A module invents an entity only for a **business event
+or transaction** of its own (an enrollment, an order, a payment).
 
 ## Ownership and scope
 
@@ -152,4 +144,4 @@ relationships, status history, attachments (photos, files), comments (notes), **
 write is logged and readable through the platform `audit` module — never create an audit, log or history entity),
 prospects with promotion, number sequences, and the `general` layer. The machine-readable list is the platform
 catalog (`platform.defs.ts`, emitted with the level-1 defs). If the request needs one
-of these for a record kept in the MDM, it is level-1 base data — reference it, do not redeclare it.
+of these for a person, company, product or place, it is level-1 base data — reference it, do not redeclare it.

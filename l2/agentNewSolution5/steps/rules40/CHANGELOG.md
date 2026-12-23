@@ -1,5 +1,9 @@
 # rules40
 
+## 2026-12-23 (l4_p4_442 s4)
+
+- `prompt.md` is again the text of `f928922b`. The code that cites a rule on the entity whose writing it refuses stays.
+
 ## 2026-12-23 (l4_p4_427, items 8 and 9)
 
 - The entity of `governs` always cites the rule; the citation the ontology had on another one stays.

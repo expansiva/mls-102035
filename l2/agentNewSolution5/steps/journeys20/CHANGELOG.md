@@ -1,5 +1,9 @@
 # journeys20
 
+## 2026-12-23 (l4_p4_442 s4)
+
+- `prompt.md` is again the text of `f928922b`.
+
 ## 2026-12-23 (l4_p4_427)
 
 - `prompt`: the way out of a record opened by mistake says what happens when it already has something in it.

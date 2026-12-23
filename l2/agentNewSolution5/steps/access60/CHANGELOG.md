@@ -1,5 +1,9 @@
 # access60
 
+## 2026-12-23 (l4_p4_442 s4)
+
+- `prompt.md` is again the text of `f928922b`. The gate that accepts a link that may be empty stays; the prompt no longer says what that link gives.
+
 ## 2026-12-23 (l4_p4_425 s3)
 
 - A `summaryOnly` whose `allowedFields` cover every field and deny none becomes `fullRecord`, as `fieldsOnly` already did.

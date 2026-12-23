@@ -3,10 +3,7 @@
 // l4_p4_425 s1: own/assigned/related take a link that may be empty. A record with no key is simply not one of
 // the person's; an external actor's own grant through such a link is told to the reviewer, never refused.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { buildNs5AccessHumanPrompt } from '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
 import {
@@ -21,8 +18,6 @@ import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import type { Ns5OracleSources } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import { ns5OntologyEdges, ns5OntologyEntityViews, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import type { Ns5AccessActor, Ns5AccessGrant, Ns5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
-
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const person: Ns5AccessActor = {
   actorId: 'holder', kind: 'external', origin: 'named', title: 'Holder', description: 'Outside person.', personEntity: 'Holder',
@@ -179,9 +174,7 @@ void test('I5 of finalize80 agrees with access60', () => {
   assert.equal(report(false, ['Loose']).errors.length, 1);
 });
 
-void test('the access prompt says what an optional link gives, and shows the links that may be empty', () => {
-  const prompt = readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
-  assert.ok(prompt.includes('When the link from a record to the person may be empty, an `own` grant reaches only the records that have that very person in it. A record with no person linked is shown to no `external` actor, and the `description` of the scope says so. For `own`, `assigned` and `related`, the `description` also says in words how each entity of the grant reaches the person, link by link.'));
+void test('the human prompt shows the links that may be empty', () => {
   const data = sample({ holderRequired: false });
   const human = buildNs5AccessHumanPrompt({
     sourcePrompt: 'A request.',

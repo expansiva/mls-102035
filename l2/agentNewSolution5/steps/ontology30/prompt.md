@@ -14,22 +14,19 @@ Ids and closed-domain codes are best in English (lowerCamel; UpperCamel for enti
 
 Three kinds, and only three.
 
-- **`role`** — the module's papel over a master record of the platform: a register that exists **outside this
-  module and that the organization shares between modules**. It carries `subtype`, one of the platform subtypes
-  listed in the catalog below. The module stores nothing of its own about it except its own namespace branch. A
-  person or a company is always a role, never a table. A product or a service is a role when it exists outside
-  this module: another module, which knows nothing about this one, would have to find **this same record** and
-  recognize it as the same thing, as with what the organization buys or keeps in stock. One that exists only as
-  a line of this module's own list is an `entity`. A place or an asset is a role only when the request treats it
-  as a register the organization shares. A sibling module that already keeps these same records is a reason; one
-  that keeps other records of the same subtype is not. When neither the request nor a sibling shows that another
-  module needs the record, it is an `entity`.
-- **`entity`** — a table of this module: the transactional record that only exists because this module exists
-  (an appointment, an order, a movement), **and also the object this module operates and whose state this module
-  moves**. Such an object is an `entity` of family `tdm` even when the platform has a subtype that looks like
-  it: what decides is who moves it. Whether the object is free or busy is never a column somebody types: it is a
-  `derived` field of its row, read from the movements that point at it. `class` is `core`, `event` or
-  `supporting`.
+- **`role`** — the module's papel over a master record of the platform: a register the organization
+  keeps **outside this module and shares between modules** — a person, a company, a product, a service,
+  an animal, an asset, a bank account, a document or a contact channel. It carries `subtype`, one of the
+  platform subtypes listed in the catalog below. The module stores nothing of its own about it except
+  its own namespace branch. A patient, a professional, a supplier, a student and a customer are all
+  roles over `Person` or `Company` — never tables.
+- **`entity`** — a table of this module: the transactional record that only exists because this module
+  exists (an appointment, an order, a movement), **and also the object this module operates and whose
+  state this module moves**. Such an object is an `entity` of family `tdm` even when the platform has a subtype that
+  looks like it: what decides is who moves it. A place or an asset is a `role` only when the request
+  treats it as a shared register the organization maintains for every module. Whether the object is
+  free or busy is never a column somebody types: it is a `derived` field of its row, read from the
+  movements that point at it. `class` is `core`, `event` or `supporting`.
 - **`external`** — a record that lives in another system and is reached through one connection of the platform
   catalog, or through a system a sibling module or this module declares in integration; `connectionId` names that
   connection, in lowerCamel. The module stores nothing of the row: no `class`, no `subtype`, no `initialData`;
@@ -61,8 +58,8 @@ position is not an entity — the entity pass puts it inside `details`.
 `displayField` is the path a person reads to recognise the record: `details.identification.name` on a
 role over a person or a company; on a table, the field's bare id (the entity pass decides whether it is a column or lives in `details`). Never guessed from a name suffix.
 
-`writer` says how the record is written: `journey` when an `act` writes it,
-`crud` for a reference catalog, whose journey only registers, corrects and takes out of use, `inbound` when another system creates it. On a `ddm` entity, where
+`writer` says how the record is written: `journey` when an `act` writes it, `crud` for a reference
+catalog nobody creates in a journey, `inbound` when another system creates it. On a `ddm` entity, where
 nobody writes anything, `writer` is `journey` — the neutral value; `crud` and `inbound` are refused.
 
 ## Relationships

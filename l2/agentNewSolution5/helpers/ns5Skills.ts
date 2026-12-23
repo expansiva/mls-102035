@@ -4,7 +4,7 @@ import { readAgentText } from '/_102035_/l2/solution/fs.js';
 
 /** First heading of `skills/mdm.md`; injected system prompts start with this line. */
 export const NS5_MDM_SKILL_HEADING =
-  '# MDM — what the organization keeps for every module';
+  '# MDM — how the platform keeps people, companies, products and places';
 
 /** First heading of `skills/ontologyTable.md`; the second block of the ontology30 system prompt. */
 export const NS5_ONTOLOGY_TABLE_SKILL_HEADING =

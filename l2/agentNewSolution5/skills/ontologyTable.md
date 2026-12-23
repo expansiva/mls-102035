@@ -52,7 +52,7 @@ Each field has `title`, `description`, `required`, and one of:
 <!-- only: entity -->
 | `type: object` + `of: <ValueType>` | reuse a platform value type (`Address`, `GeoPoint`, `PrivacyConsent`); list its sub-fields you use | `details.addresses: { type: object, of: Address, collection: true }` and one item per sub-field you use |
 <!-- /only -->
-| `type: record` + `to: [<Entity>]` | reference to another record (its uuid / mdmId); the link itself is a relationship | `customerId: { type: record, to: [Customer] }` |
+| `type: record` + `to: [<Entity|Subtype>]` | reference to another record (its uuid / mdmId); the link itself is a relationship | `operadora: { type: record, to: [Company] }` |
 | `collection: true` on any of the above | an array of that type — an **embedded table** when the type is `object` | items of an order, addresses of a person |
 
 Constraints of the type live on the field. Business policy ("max 12 installments") is a rule, cited by id. A value that varies per record is a field.
@@ -69,10 +69,9 @@ never on a role; without such a request, no `initialData`. Test data for the jou
 
 ## 4. A master-data record (MDM) — copy from the platform, then customize
 
-A person, a company, a document or a contact channel is **never a table of the module**; a product, a service, a
-place, an asset, an animal or a bank account is a table unless the plan declared it a `role`. For a record kept
-in the MDM, the module declares a **role** over the platform subtype (`kind: role`, `subtype: Person`, tag
-`<module>.<Entity>`) and describes the record the way the platform stores and returns it:
+A person, company, product, place, asset, animal, bank account, document or contact channel is **never a table of the module**. The module
+declares a **role** over the platform subtype (`kind: role`, `subtype: Person`, tag `<module>.<Entity>`) and describes the record the way
+the platform stores and returns it:
 
 ```
 <!-- only: plan -->

@@ -32,18 +32,12 @@ list. Every actor receives at least one grant. Every journey actor is covered. A
 - `organization` — records of the whole organization.
 - `own` / `assigned` / `related` — records tied to a person (MDM skill: `own` reaches the Person
   whose login row is the session). Name `anchorEntity` as the `party: person` entity those records
-  reach by relationships. Do not emit hops or field paths; the consumer derives the path.
+  reach by required relationships. Do not emit hops or field paths; the consumer derives the path.
   `docType`/`docId` is the national document and is not the own-anchor.
 - `public` — records anyone may see.
 - `custom` — a predicate that is not a person path; explain it in `description`.
 
 An `external` actor only receives grants whose `dataScope.mode` is `own`.
-
-When the link from a record to the person may be empty, an `own` grant reaches only the records that have that very person in it. A record with no person linked is shown to no `external` actor, and the `description` of the scope says so. For `own`, `assigned` and `related`, the `description` also says in words how each entity of the grant reaches the person, link by link.
-
-The scope follows the request and the journeys. For an `internal` actor it is `organization` unless one of them says that the person sees only her own, her team's or her assigned records. A link to who made the record is not a reason to narrow it. The `description` of a grant and of its scope says the same as the journeys of that actor.
-
-When a journey shows an actor who or what a record points at, a grant of that actor covers the entity pointed at, at least by its name.
 
 ### disclosure
 

@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_442 s4)
+
+- `prompt.md`, `promptEntity.md` and `skills/ontologyTable.md` are again the texts of `f928922b`. The heading constant of `skills/mdm.md` follows that file.
+
 ## 2026-12-23 (l4_p4_442 s2)
 
 - A fan-out child (`prompt` = `entity:<Name>`) reads the repair request from the parent step. Before, that text stayed on the parent and the entity call was built without it. An entity with no entry in `entityFeedback` still receives none of another entity's request.

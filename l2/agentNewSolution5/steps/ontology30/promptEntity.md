@@ -8,7 +8,7 @@ frozen: do not rename it, change its kind, subtype, class, displayField or write
 entities or links. The two skills above carry the form of a record; follow them.
 
 Call the tool `submitNs5Entity` once, for the requested entity. Do not write Markdown around the tool
-arguments. Ids, state codes and enum value codes are always in English (lowerCamel; UpperCamel for entities), or the platform's own codes, whatever the user language; human-facing text is in the user language.
+arguments. Ids and closed-domain codes are best in English (lowerCamel; UpperCamel for entities), or the platform's own codes, whatever the user language; human-facing text is in the user language.
 
 `fields` is a **flat list**, one item per field at any depth. Each `id` is the dotted path from the record: a column is `<column>`, a field of the document is `details.<field>`, a field inside a group is `details.<group>.<field>`. A group is an item of its own, of `type: object`, and its fields are other items of the same list. Never nest `fields`.
 
@@ -17,7 +17,7 @@ arguments. Ids, state codes and enum value codes are always in English (lowerCam
 The human prompt gives you `## Starting point (platform record for <Subtype>)`: the whole platform
 record, one line per field. **Copy and personalise it**:
 
-1. Keep the fields this role actually uses, in the branch they already live in. Drop the rest. A field that the platform fills when nobody sends it stays only when the request or a journey asks a person to read it or to fill it.
+1. Keep the fields this role actually uses, in the branch they already live in. Drop the rest.
 2. **Only tighten**: `required` false to true, a subset of `values`, a stricter `pattern` or
    `maxLength`. Never loosen, never rename, never change a type, never mark a derived field writable,
    never add a field the platform does not declare on a platform branch.
@@ -44,11 +44,7 @@ own, prefixed with the module name — a number a person quotes comes from `sequ
 from `attach.document`, a note from `comment`. Never invent an id for something the catalog already has,
 and never declare an id of another family.
 
-A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise. A value the system fills says in its `description` where it comes from: the session, the moment of the act, another record, or a calculation. If nothing in the module or in the platform gives that value, the person informs it or the field does not exist. A value that changes because of an act of a person, such as taking a record out of use and bringing it back, is `"person"`, even when she does not type it. A reference to a record that a person picks, or that she is working on when she acts, is `"person"`; it is `"module"` only when it comes from the session or from another record without her choosing. A value that a capability gives, such as a number in sequence, needs that capability in `capabilities`. Who did something (opened, closed, canceled) points at the person's `role` when the plan has one. When it has none, it is a `string` filled by the module with the name of the person in the session; never a `record` to something the plan does not declare.
-
-An amount, a price, a quantity or a discount that makes no sense below zero has `min: 0`. What is counted in whole units is `integer`, with `min: 1` when zero makes no sense; when a fraction is accepted, the `description` says so.
-
-Whether a record is in use is one `boolean` field. A calculated value with a list of values says which one applies in every case, including for a record out of use.
+A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise.
 
 A field is a **column** only when something filters, sorts, deduplicates or searches by it. Everything
 else goes inside `details`, as a tree, however deep the business needs.
@@ -91,7 +87,7 @@ The record lives in a connection, outside this module. This pass only says what 
 - `relationships` repeats, for reading, the links of the frozen plan that touch this entity: `name`,
   the frozen `relationshipId`, `to`, `cardinality` **seen from this entity**, and a `title`. Use
   `requiredWhen` for a condition in the user language ("when under 18").
-- `capabilities` is one sentence per id: what it brings or what it changes, and only then who uses it. A capability that lists says which records it brings, including the ones out of use when it brings them, and by what they are filtered. A capability that writes says in which situation of the record it is accepted. Pick ids from the platform
+- `capabilities` is one sentence per id: what it does, how, and who uses it. Pick ids from the platform
   catalog and say what **this module** uses them for; create the module's own with the prefix
   `<moduleName>.`. A capability is never replaced by a field that fakes it. Aim for everything the
   journeys and the request really need.
