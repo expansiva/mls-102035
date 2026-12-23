@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_432)
+
+- `/apply` with no command pending closes the Improve round of the applied revision, as the screen does: the suggestion leaves `proposed` and the next `improve: [ids]` is accepted. A round that does not close leaves the change applied; the answer carries `improveRoundNotClosed` with the reason.
+
 ## 2026-12-23 (l4_p4_428 s2, forma 3.5)
 
 - A screen of the plan has `help`: the `journeyId` of the onboarding journeys (`gettingStarted…`) it shows. Required; empty when none.

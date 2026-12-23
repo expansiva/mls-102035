@@ -10,7 +10,7 @@ import {
   type ReviewEntrySnapshot,
   type ReviewInventoryRuntime,
 } from './entrySnapshot.js';
-import { parseReviewInvocation } from './invocation.js';
+import { parseReviewInvocation, serializeReviewInvocation } from './invocation.js';
 
 const invocation = parseReviewInvocation({
   moduleName: 'agendaClinica',
@@ -145,6 +145,22 @@ test('p4_81 s3 inventory reads an added journey from the candidate only', async 
   });
   assert.equal(result.base['journeys/newJourney.defs.ts'], undefined);
   assert.equal((result.candidate['journeys/newJourney.defs.ts'] as { journeyId: string }).journeyId, 'newJourney');
+});
+
+test('l4_p4_432: an Improve request ending in a newline reaches the review as stored, and another text is refused', async () => {
+  const text = '- Add the field nickname.\n';
+  const parsed = parseReviewInvocation(serializeReviewInvocation({ ...invocation, request: text }), invocation.project);
+  assert.equal(parsed.request, text);
+  const stable = freezeReviewEntry(parsed, change, release, revision, revision.files);
+  const source = defsSource({ schemaVersion: 'v1', moduleName: 'agendaClinica', title: 'Title' });
+  const read = (stored: string) => readReviewInventories(parsed, {
+    readSnapshot: async () => ({ ...stable, originalHashes: {}, candidateHashes: {} }),
+    readRequest: async () => ({ changeId: stable.changeId, revisionId: stable.revisionId, text: stored, resultCurrent: false }),
+    readOriginalSource: async () => source,
+    readCandidateSource: async () => source,
+  });
+  assert.equal((await read(text)).persistedRequest.request, text);
+  await assert.rejects(() => read('- Add another field.\n'), /differs from the persisted candidate revision/u);
 });
 
 test('temporary inventory ignores improve.defs.ts at tobe/plan root', () => {

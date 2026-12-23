@@ -110,6 +110,7 @@ void test('l4_p4_164: applies the sealed revision like the button: the module be
   try {
     assert.equal(fixture.canonical('rules.defs.ts'), fixture.rulesBefore);
     const result = await applyL4Revision(project, moduleName, 'wagner@example.test');
+    assert.equal('improveRoundNotClosed' in result, false, 'a module with no Improve answers as before');
     assert.equal(result.revisionId, fixture.revisionId);
     assert.equal(result.acceptedBy, 'wagner@example.test');
     assert.equal(result.pendingCommands, 0);
@@ -166,7 +167,10 @@ void test('l4_p4_164: a failure after the application was sealed restores it and
 void test('l4_p4_164: when the effort still asks for L2/L1 phases, it applies and accepts but does not complete, and runs no agent', async () => {
   const fixture = await install({ structural: true });
   try {
-    const result = await applyL4Revision(project, moduleName, 'wagner@example.test');
+    const result = await applyL4Revision(project, moduleName, 'wagner@example.test', {
+      closeImprove: async () => { throw new Error('with commands pending the round is closed by /implemented'); },
+    });
+    assert.equal('improveRoundNotClosed' in result, false);
     assert.equal(result.completed, false);
     assert.ok(result.pendingCommands > 0);
     assert.equal(fixture.canonical('rules.defs.ts'), fixture.rulesAfter);
@@ -174,5 +178,20 @@ void test('l4_p4_164: when the effort still asks for L2/L1 phases, it applies an
     const change = await readActiveL4Change(project, moduleName);
     assert.equal(change?.promotedRevisionId, fixture.revisionId);
     assert.equal(fixture.contents.has(`${project}:4:${moduleName}/pipeline/changes/change1:confirmation.json`), false);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_432: an Improve round that does not close leaves the change applied, and the answer says why', async () => {
+  const fixture = await install();
+  try {
+    const calls: string[] = [];
+    const result = await applyL4Revision(project, moduleName, 'wagner@example.test', {
+      closeImprove: async (...args) => { calls.push(args.join(' ')); throw new Error('improve closure is ambiguous'); },
+    });
+    assert.deepEqual(calls, [`${project} ${moduleName} change1 ${fixture.revisionId}`]);
+    assert.equal(result.completed, true);
+    assert.equal(result.improveRoundNotClosed, 'improve closure is ambiguous');
+    assert.equal(fixture.canonical('rules.defs.ts'), fixture.rulesAfter);
+    assert.equal(await readActiveL4Change(project, moduleName), null);
   } finally { fixture.restore(); }
 });

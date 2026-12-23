@@ -7,6 +7,7 @@ import { promoteL4Revision, readActiveL4Change } from '/_102035_/l2/solution/can
 import { completeL4Implementation } from '/_102035_/l2/solution/candidate/tobeCompletion.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import { fileExists, readSourceText } from '/_102035_/l2/solution/fs.js';
+import { closeConfirmedImproveRound } from '/_102035_/l2/solution/improve/closeConfirmed.js';
 import { listPoolBoxForProject } from '/_102035_/l2/solution/pool.js';
 
 export interface ApplyL4Result {
@@ -17,6 +18,8 @@ export interface ApplyL4Result {
   /** Phases of L2 and L1 the accepted effort still asks for. Zero: the change is complete and the release confirmed. */
   pendingCommands: number;
   completed: boolean;
+  /** The change is applied and completed, but its Improve round did not close; why. */
+  improveRoundNotClosed?: string;
 }
 
 export interface ApplyL4Dependencies {
@@ -26,6 +29,7 @@ export interface ApplyL4Dependencies {
   restoreApplication?: typeof restoreModuleApplication;
   promote?: typeof promoteL4Revision;
   accept?: typeof acceptL4Implementation;
+  closeImprove?: typeof closeConfirmedImproveRound;
 }
 
 async function sha256Text(text: string): Promise<string> {
@@ -37,7 +41,8 @@ async function sha256Text(text: string): Promise<string> {
  * The sequence of the "Apply" button of the New Release screen, in one place (l4_p4_164): the effort is current →
  * the application is sealed → the layers are sealed → the revision is promoted → the implementation is accepted, and
  * the application is restored when something fails after it was sealed. The same refusals as the button, no way to force.
- * It applies; it does not run the L2/L1 agents. With nothing left to run the change is completed, as the screen does.
+ * It applies; it does not run the L2/L1 agents. With nothing left to run the change is completed and its
+ * Improve round is closed, as the screen does. A round that does not close does not undo the application.
  */
 export async function applyL4Revision(project: number, moduleName: string, acceptedBy: string, dependencies: ApplyL4Dependencies = {}): Promise<ApplyL4Result> {
   if (!acceptedBy) throw new Error('implementation.user_unavailable');
@@ -84,9 +89,18 @@ export async function applyL4Revision(project: number, moduleName: string, accep
     throw error;
   }
   const pendingCommands = implementationCommands(record, project, moduleName).length;
+  let improveRoundNotClosed = '';
   if (!pendingCommands) {
     await compactModuleApplication(project, moduleName, changeId, revisionId);
     await completeL4Implementation(project, moduleName, changeId, revisionId, acceptedBy);
+    try { await (dependencies.closeImprove ?? closeConfirmedImproveRound)(project, moduleName, changeId, revisionId); }
+    catch (error) {
+      console.error('[moduleApply] the change is applied; the Improve round did not close', error);
+      improveRoundNotClosed = error instanceof Error ? error.message : String(error);
+    }
   }
-  return { changeId, revisionId, baseId, acceptedBy, pendingCommands, completed: !pendingCommands };
+  return {
+    changeId, revisionId, baseId, acceptedBy, pendingCommands, completed: !pendingCommands,
+    ...(improveRoundNotClosed ? { improveRoundNotClosed } : {}),
+  };
 }

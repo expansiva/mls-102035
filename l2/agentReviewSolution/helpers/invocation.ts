@@ -55,7 +55,9 @@ export function parseReviewInvocation(value: string | unknown, project: number):
     throw new Error('Invalid expectedRevisionId.');
   }
   return {
-    project, moduleName, baseId, originalL4Path, temporaryL4Path, request: request.trim(),
+    project, moduleName, baseId, originalL4Path, temporaryL4Path,
+    // As stored: the review compares it byte for byte with the sealed revision (an Improve request ends in a newline).
+    request,
     ...('expectedRevisionId' in raw ? { expectedRevisionId: expected as string | null } : {}),
   };
 }
