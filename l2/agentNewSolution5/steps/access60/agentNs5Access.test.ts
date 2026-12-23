@@ -892,6 +892,29 @@ void test('l4_p4_424: custom of mine-or-unassigned passes without a warning; own
   assert.ok(own.issues.some(issue => issue.severity === 'error' && issue.code === 'NS5_ACCESS_ANCHOR_UNREACHABLE'));
 });
 
+void test('l4_p4_424: an external actor with a custom scope is still refused', () => {
+  const cliente = entity('Cliente', 'person', [], { idField: 'id' });
+  const orden = entity('Orden', 'none', ['id', 'clienteId'], { idField: 'id' });
+  const gate = gateOf({
+    grants: [{
+      grantId: 'portalCliente',
+      actorRef: 'cliente',
+      title: 'Portal',
+      description: 'El cliente ve sus ordenes.',
+      entityRefs: ['Orden'],
+      dataScope: { mode: 'custom', description: 'Sus ordenes.' },
+      disclosure: { mode: 'fullRecord', description: 'The record.' },
+    }],
+  }, {
+    actors: [{ ...actor('cliente'), kind: 'external', personEntity: 'Cliente' }],
+    entities: [cliente, orden],
+    relationships: [rel('cliente', 'Orden', 'Cliente')],
+    journeys: [{ journeyId: 'consultar', business: { actorRef: 'cliente' } }],
+  });
+  assert.equal(gate.ok, false);
+  assert.ok(gate.issues.some(issue => issue.severity === 'error' && issue.code === 'NS5_ACCESS_EXTERNAL_OWN'));
+});
+
 void test('l4_p4_336: custom that cites an actor with empty personEntity is not CUSTOM_HAS_ANCHOR', () => {
   const pessoa = entity('PessoaRegistro', 'person', [], { idField: 'pessoaId' });
   const item = entity('ItemSetor', 'none', ['itemId', 'pessoaId'], { idField: 'itemId' });
