@@ -1,5 +1,11 @@
 # integration70
 
+## 2026-12-23 (l4_p4_427)
+
+- A short `<Entity>.<name>` of `carries` or of a `maps` field that can only mean one field (the only path ending in the name, or the key of the N:1 link) is completed by code (`integrationPathCompleted`).
+- `NS5_INTEGRATION_CARRIES` lists the paths of the entity and asks to correct them, not to take values out.
+- `prompt` and the `carries` definition of the tool: the facts the act produced, since the receiver cannot read this database.
+
 ## 2026-12-23 (l4_p4_425 s3)
 
 - Normalize, each recorded: ids of an external system, of its settings and operations out of lowerCamel are joined, and the `connections` rows that name them follow (`idToLowerCamel`); `generated` on a setting that is not secret is removed (`dropGeneratedWithoutSecret`); a `maps` row written twice stays once (`dropRepeatedMapsRow`).

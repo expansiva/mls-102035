@@ -1,0 +1,176 @@
+{
+ "entities": [
+  {
+   "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+   "entityId": "Comanda",
+   "kind": "entity",
+   "relationships": {
+    "mesa": {
+     "via": "Comanda.mesaId",
+     "cardinality": "N:1"
+    },
+    "itens": {
+     "via": "ItemComanda.comandaId",
+     "cardinality": "1:N"
+    }
+   },
+   "record": {
+    "fields": {
+     "id": {
+      "type": "uuid"
+     },
+     "version": {
+      "type": "integer"
+     },
+     "numero": {
+      "type": "string"
+     },
+     "mesaId": {
+      "type": "record"
+     },
+     "status": {
+      "type": "enum"
+     },
+     "details": {
+      "type": "object",
+      "fields": {
+       "desconto": {
+        "type": "object",
+        "fields": {
+         "tipo": {
+          "type": "enum"
+         },
+         "valor": {
+          "type": "number"
+         }
+        }
+       },
+       "formaPagamento": {
+        "type": "enum"
+       },
+       "dataAbertura": {
+        "type": "timestamp"
+       },
+       "dataFechamento": {
+        "type": "timestamp"
+       },
+       "caixaResponsavel": {
+        "type": "string"
+       },
+       "totalItens": {
+        "type": "money"
+       },
+       "totalFinal": {
+        "type": "money"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "schemaVersion": "2026-09-17-ns5-ontology-v3.1",
+   "entityId": "ItemComanda",
+   "kind": "entity",
+   "relationships": {
+    "comanda": {
+     "via": "ItemComanda.comandaId",
+     "cardinality": "N:1"
+    },
+    "itemCardapio": {
+     "via": "ItemComanda.itemCardapioId",
+     "cardinality": "N:1"
+    }
+   },
+   "record": {
+    "fields": {
+     "id": {
+      "type": "uuid"
+     },
+     "version": {
+      "type": "integer"
+     },
+     "comandaId": {
+      "type": "record"
+     },
+     "itemCardapioId": {
+      "type": "record"
+     },
+     "status": {
+      "type": "enum"
+     },
+     "descricao": {
+      "type": "string"
+     },
+     "details": {
+      "type": "object",
+      "fields": {
+       "quantidade": {
+        "type": "number"
+       },
+       "observacao": {
+        "type": "text"
+       },
+       "precoUnitario": {
+        "type": "money"
+       },
+       "canceladoEm": {
+        "type": "timestamp"
+       },
+       "canceladoPor": {
+        "type": "string"
+       },
+       "subtotal": {
+        "type": "money"
+       }
+      }
+     }
+    }
+   }
+  }
+ ],
+ "outbound": [
+  {
+   "id": "comandaFechada",
+   "on": "Comanda.fechar",
+   "to": "any",
+   "kind": "event",
+   "event": "comandaFechada",
+   "carries": [
+    "Comanda.id",
+    "Comanda.mesa",
+    "Comanda.total",
+    "Comanda.desconto",
+    "Comanda.totalFinal",
+    "Comanda.formaPagamento",
+    "Comanda.dataFechamento",
+    "Comanda.caixaResponsavel"
+   ],
+   "entityRefs": [
+    "Comanda"
+   ],
+   "description": "x"
+  },
+  {
+   "id": "itemComandaCancelado",
+   "on": "ItemComanda.cancelar",
+   "to": "any",
+   "kind": "event",
+   "event": "itemComandaCancelado",
+   "carries": [
+    "ItemComanda.id",
+    "ItemComanda.comanda",
+    "ItemComanda.itemCardapio",
+    "ItemComanda.quantidade",
+    "ItemComanda.precoUnitario",
+    "ItemComanda.subtotal",
+    "ItemComanda.dataCancelamento",
+    "ItemComanda.usuarioCancelamento"
+   ],
+   "entityRefs": [
+    "ItemComanda"
+   ],
+   "description": "x"
+  }
+ ]
+}

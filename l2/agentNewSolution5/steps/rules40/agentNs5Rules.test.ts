@@ -496,7 +496,7 @@ void test('l4_p4_136 s1a (a): a new rule with entityId of a v3 entity is appende
     }],
   });
   const cited = collectNs5CitedRulesV3([entity]);
-  const rewritten = citeNs5NewRulesOnV3Entities([entity], governs, cited);
+  const rewritten = citeNs5NewRulesOnV3Entities([entity], governs);
   assert.equal(rules.discountWithinTotal.length > 0, true);
   assert.deepEqual(governs, { discountWithinTotal: 'Comanda' });
   assert.equal(rewritten.length, 1);
@@ -555,7 +555,7 @@ void test('l4_p4_136 s1a (c): a rule already cited by an entity is not recited',
     citedRuleIds: cited,
   });
   assert.equal(gate.ok, true, gate.issues.map(issue => issue.message).join('\n'));
-  const rewritten = citeNs5NewRulesOnV3Entities([entity], governs, cited);
+  const rewritten = citeNs5NewRulesOnV3Entities([entity], governs);
   assert.deepEqual(rewritten, []);
   assert.deepEqual(entity.rules, ['discountWithinTotal']);
 });
@@ -586,3 +586,11 @@ void test('rules human prompt appends part 1 after the request and stays byte-id
   assert.equal(human.includes(part2), false);
 });
 
+void test('l4_p4_427: a rule the ontology cites on one entity and rules40 gives to another stays on both, once', () => {
+  const a = { ...tableV3(), entityId: 'Tab', rules: ['inactiveStaysOut'] };
+  const b = { ...tableV3(), entityId: 'Line', rules: [] };
+  const rewritten = citeNs5NewRulesOnV3Entities([a, b], { inactiveStaysOut: 'Line' });
+  assert.deepEqual(rewritten.map(entity => [entity.entityId, entity.rules]), [['Line', ['inactiveStaysOut']]]);
+  assert.deepEqual(a.rules, ['inactiveStaysOut']);
+  assert.deepEqual(citeNs5NewRulesOnV3Entities([a, ...rewritten], { inactiveStaysOut: 'Line' }), []);
+});

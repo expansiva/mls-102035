@@ -18,7 +18,7 @@ Empty `inbound`, `outbound`, `plugins`, `connections` and `externalSystems` arra
 structural signal (no `kind: system` actor, no plugin term, no connection-catalog term, no sibling module, and no
 ontology entity whose connection this module must declare). This call does not run in that case.
 
-`outbound.on` is the entity record at that transition or create, and `carries` lists the fields of that record that another module may count on, as `<Entity>.<path>`: what identifies the record, who it is about when the record knows it, the values and the dates. A field the record does not have is never listed. The receiving module says in the inbound `description` what it does with that record (cite `inbound.id`); for an event from a sibling, `maps` says where each field it needs comes from (see Inbound).
+`outbound.on` is the entity record at that transition or create, and `carries` lists the fields of that record that another module may count on. The facts the act produced, as `<Entity>.<path>`: what identifies the record, who it is about when the record knows it, what changed, the values and when. Whoever receives the event cannot read this module's database, so an id alone tells it nothing. A field the record does not have is never listed. The receiving module says in the inbound `description` what it does with that record (cite `inbound.id`); for an event from a sibling, `maps` says where each field it needs comes from (see Inbound).
 
 ## Inbound
 

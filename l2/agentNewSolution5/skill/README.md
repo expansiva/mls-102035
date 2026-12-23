@@ -66,13 +66,13 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 **Estados e transição.** Só existem quando há um `act` com efeito `transition` ou um `decide`. A transição diz de onde, para onde e quem (`by`). Uma condição que decorre dos dados não é estado: é campo `derived`.
 
-**Regra.** Um nome e uma frase. *Não é* estrutura: nada lê a frase por código. A entidade reserva o nome da regra; o `rules40` escreve a frase depois. Quando uma jornada tira um registro de uso, uma regra diz o que deixa de se poder fazer com ele e outra se ele pode sair de uso com algo aberto que depende dele. Uma regra que compara um valor guardado no registro com um calculado diz em que atos é conferida, inclusive os que mudam a conta.
+**Regra.** Um nome e uma frase. *Não é* estrutura: nada lê a frase por código. A entidade reserva o nome da regra; o `rules40` escreve a frase depois. Quando uma jornada tira um registro de uso, uma regra diz o que deixa de se poder fazer com ele e outra se ele pode sair de uso com algo aberto que depende dele. Uma regra que compara um valor guardado no registro com um calculado diz em que atos é conferida, inclusive os que mudam a conta. A regra é da entidade cuja gravação ela recusa: essa passa a citá-la, mesmo que a ontologia já a tenha citado em outra.
 
 **Acesso (grant).** Um ator, as entidades, o alcance dos dados (toda a organização, só os próprios, sob medida) e o que é mostrado. É a única fonte de "quem pode". Para ator interno o alcance é a organização toda, salvo quando o pedido ou uma jornada diz que a pessoa vê só os seus; guardar quem fez o registro não restringe. "Só os próprios" vale mesmo quando a ligação com a pessoa pode ficar vazia: registro sem pessoa ligada não é de ninguém e não aparece para ator externo.
 
 **Processo (workflow).** Algo que anda por gatilho de tempo ou de evento, com etapas humanas, mecânicas, de modelo ou de espera. *Não é* cópia dos passos da jornada nem a máquina de estados da entidade.
 
-**Integração.** O que entra e sai: evento para módulo irmão, chegada, sistema de fora (`externalSystems`, com as configurações que o admin informa e quais são segredo) e conexões do catálogo da plataforma. Cada linha de `maps` sem origem diz o que o módulo faz sem o campo (`whenMissing`); linha de campo opcional sem origem não diz nada e o código a retira.
+**Integração.** O que entra e sai: evento para módulo irmão, chegada, sistema de fora (`externalSystems`, com as configurações que o admin informa e quais são segredo) e conexões do catálogo da plataforma. Cada linha de `maps` sem origem diz o que o módulo faz sem o campo (`whenMissing`); linha de campo opcional sem origem não diz nada e o código a retira. Um evento de saída leva (`carries`) os fatos do ato, porque quem recebe não lê o banco deste módulo. O caminho curto `<Entidade>.<nome>` que só pode ser um campo (o último pedaço de um só caminho, ou a ligação N:1, que vira a chave) é completado pelo código, em `carries` e no `field` de `maps`; com mais de um candidato ele volta ao modelo com a lista dos caminhos.
 
 ## 3. Os passos
 

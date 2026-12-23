@@ -277,18 +277,18 @@ export async function afterNs5RulesPromptStep(
   }
 }
 
-/** Append uncited new rules onto the v3 entity they govern. v2 entities are left untouched. */
+/**
+ * Every v3 entity a rule governs cites it, also when the ontology already cited it on another one, and that
+ * citation stays (l4_p4_427). v2 entities are left untouched.
+ */
 export function citeNs5NewRulesOnV3Entities(
   entities: readonly Ns5OntologyAnyEntity[],
   governs: Readonly<Record<string, string>>,
-  citedRuleIds: readonly string[],
 ): Ns5OntologyEntityV3[] {
-  const cited = new Set(citedRuleIds);
   const byId = new Map<string, Ns5OntologyAnyEntity>();
   for (const entity of entities) byId.set(entity.entityId, entity);
   const changed = new Map<string, Ns5OntologyEntityV3>();
   for (const [ruleId, entityId] of Object.entries(governs)) {
-    if (cited.has(ruleId)) continue;
     const entity = changed.get(entityId) || byId.get(entityId);
     if (!entity || !isNs5OntologyEntityV3(entity)) continue;
     if (entity.rules.includes(ruleId)) continue;
@@ -311,7 +311,7 @@ async function persistArtifacts(
   const artifact = buildNs5RulesArtifactV2(moduleName, rules);
   const artifactPath = await writeDefs(rulesFile(moduleName), `${moduleName}Rules`, artifact, 'Ns5RulesArtifactV2');
   await writeJson(draftFile(moduleName, 'rules40'), { ...artifact, governs });
-  const rewritten = citeNs5NewRulesOnV3Entities(entities, governs, citedRuleIds);
+  const rewritten = citeNs5NewRulesOnV3Entities(entities, governs);
   const entityPaths: string[] = [];
   for (const entity of rewritten) {
     entityPaths.push(await writeDefs(

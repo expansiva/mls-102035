@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/gates/integration70/contracts.ts" enhancement="_blank"/>
 
 import { ns5LowerCamelId } from '/_102035_/l2/solution/lowerCamelId.js';
+import { resolvableFieldPaths } from '/_102035_/l2/solution/ontologyPaths.js';
 import { ns5ArrivalEffects, type Ns5ArrivalEffect, type Ns5ArrivalEntityEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
 import { checkOwnEntityReads, type OwnEntityReadEntityRow, type OwnEntityReadStepRow } from '/_102035_/l2/solution/gates/ownEntityRead/contracts.js';
@@ -10,12 +11,14 @@ import {
   NS5_INTEGRATION_SCHEMA_VERSION,
   NS5_INTEGRATION_SCHEMA_VERSION_V4,
   NS5_INTEGRATION_SCHEMA_VERSION_V5,
+  isNs5OntologyEntityV3,
   type Ns5IntegrationArtifact,
   type Ns5IntegrationConnection,
   type Ns5IntegrationExternalSystem,
   type Ns5IntegrationItem,
   type Ns5IntegrationPlugin,
   type Ns5IntegrationWhenMissing,
+  type Ns5OntologyAnyEntity,
 } from '/_102035_/l2/solution/types.js';
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
@@ -70,6 +73,8 @@ export const NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW = 'dropEmptyOptionalMa
 export const NS5_INTEGRATION_DROP_REPEATED_MAPS_ROW = 'dropRepeatedMapsRow' as const;
 export const NS5_INTEGRATION_DROP_GENERATED_WITHOUT_SECRET = 'dropGeneratedWithoutSecret' as const;
 export const NS5_INTEGRATION_ID_TO_LOWER_CAMEL = 'idToLowerCamel' as const;
+/** l4_p4_427: a short `<Entity>.<name>` of `carries` or of a `maps` field written as the path of the record. */
+export const NS5_INTEGRATION_PATH_COMPLETED = 'integrationPathCompleted' as const;
 
 export interface Ns5IntegrationFormNormalization {
   kind: typeof NS5_INTEGRATION_DROP_TRANSITION_REF
@@ -81,8 +86,9 @@ export interface Ns5IntegrationFormNormalization {
     | typeof NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW
     | typeof NS5_INTEGRATION_DROP_REPEATED_MAPS_ROW
     | typeof NS5_INTEGRATION_DROP_GENERATED_WITHOUT_SECRET
-    | typeof NS5_INTEGRATION_ID_TO_LOWER_CAMEL;
-  /** The arrival id; for `dropOwnReadFromUsedBy`, the `connectionId.operationId` of the call row. */
+    | typeof NS5_INTEGRATION_ID_TO_LOWER_CAMEL
+    | typeof NS5_INTEGRATION_PATH_COMPLETED;
+  /** The arrival id (the outbound id on a `carries`); for `dropOwnReadFromUsedBy`, the `connectionId.operationId` of the call row. */
   inboundId: string;
   detail: string;
   /** `dropEmptyOptionalMapsRow`: the field of the removed row, and the `whenMissing` it carried, if any. */
@@ -256,6 +262,45 @@ export function dropOwnEntityReadsFromUsedBy(
 }
 
 /** True when `from` names a connection of the closed catalog (`cm`, `platform`). */
+/**
+ * l4_p4_427: `<Entity>.<name>` that is not a path of the entity becomes the one path it can mean: the only one that ends
+ * in that name, or the key of the N:1 link of that name (told by its `via`). With more than one it stays as written, for
+ * the gate. It applies to `carries` of an outbound event and to the `field` of `maps`.
+ */
+export function completeNs5IntegrationPaths(
+  inbound: readonly Ns5IntegrationItem[],
+  outbound: readonly Ns5IntegrationItem[],
+  entities: readonly Ns5OntologyAnyEntity[],
+  normalizations: Ns5IntegrationFormNormalization[],
+): { inbound: Ns5IntegrationItem[]; outbound: Ns5IntegrationItem[] } {
+  const byId = new Map(entities.map(entity => [entity.entityId, entity]));
+  const complete = (value: string, owner: string, where: string): string => {
+    const [entityId, name, ...rest] = value.split('.');
+    const entity = byId.get(entityId);
+    if (!entity || !name || rest.length) return value;
+    const paths = resolvableFieldPaths(entity);
+    if (paths.includes(value)) return value;
+    const found = new Set(paths.filter(path => path.endsWith(`.${name}`)));
+    const link = isNs5OntologyEntityV3(entity) ? entity.relationships?.[name] : undefined;
+    if (link?.cardinality === 'N:1' && paths.includes(link.via)) found.add(link.via);
+    if (found.size !== 1) return value;
+    const [path] = found;
+    normalizations.push({ kind: NS5_INTEGRATION_PATH_COMPLETED, inboundId: owner, detail: `${where} ${value} → ${path}` });
+    return path;
+  };
+  return {
+    inbound: inbound.map(item => Array.isArray(item.maps)
+      ? {
+        ...item,
+        maps: item.maps.map(row => typeof row?.field === 'string' ? { ...row, field: complete(row.field, item.id, 'maps field') } : row),
+      }
+      : item),
+    outbound: outbound.map(item => item.carries
+      ? { ...item, carries: unique(item.carries.map(value => complete(value, item.id, 'carries'))) }
+      : item),
+  };
+}
+
 export function isNs5ConnectionId(value: string): boolean {
   return ns5ConnectionCatalogs().some(catalog => catalog.connectionId === value);
 }

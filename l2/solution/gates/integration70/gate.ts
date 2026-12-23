@@ -469,7 +469,8 @@ function validateCarries(
   carries.forEach((value: unknown, index: number) => {
     const ok = typeof value === 'string' && value.startsWith(`${entityId}.`) && (!held || held.includes(value));
     if (ok) return;
-    error(ctx.issues, 'NS5_INTEGRATION_CARRIES', `carries ${String(value)} is not a path of ${entityId}, the record of on. List only <Entity>.<path> the record has.`, `${where}[${index}]`);
+    const paths = held ? ` Paths of ${entityId}: ${held.join(', ')}.` : '';
+    error(ctx.issues, 'NS5_INTEGRATION_CARRIES', `carries ${String(value)} is not a path of ${entityId}, the record of on.${paths} Correct each path; do not take out a value the event should bring.`, `${where}[${index}]`);
   });
 }
 

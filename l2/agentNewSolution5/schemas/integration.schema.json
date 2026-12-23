@@ -137,6 +137,7 @@
         "on": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*\\.(create|[a-z][A-Za-z0-9]*)$" },
         "carries": {
           "type": "array",
+          "description": "The facts the act produced, as `<Entity>.<path>`: what identifies the record, who it is about when the record knows it, what changed, the values and when. Whoever receives the event cannot read this module's database, so an id alone tells it nothing.",
           "minItems": 1,
           "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*$" }
         },

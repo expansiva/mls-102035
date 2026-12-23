@@ -72,6 +72,7 @@ import {
   buildNs5IntegrationArtifact,
   collectNs5IntegrationSignals,
   parseNs5InboundEventRef,
+  completeNs5IntegrationPaths,
   dropEmptyOptionalMaps,
   dropOwnEntityReadsFromUsedBy,
   normalizeNs5IntegrationPayload,
@@ -378,9 +379,11 @@ export async function afterNs5IntegrationPromptStep(
     ]);
     const entities = ns5OntologyEntityViews(rawEntities);
     const siblingSystems = (await readSiblingSystems(siblings)).flatMap(item => item.systems);
-    const { inbound: normalizedInbound, outbound, plugins, connections: normalizedConnections, externalSystems, normalizations } = normalizeNs5IntegrationPayload(payload, siblingSystems);
+    const normalized = normalizeNs5IntegrationPayload(payload, siblingSystems);
+    const { plugins, connections: normalizedConnections, externalSystems, normalizations } = normalized;
+    const { inbound: completedInbound, outbound } = completeNs5IntegrationPaths(normalized.inbound, normalized.outbound, rawEntities, normalizations);
     const inbound = dropEmptyOptionalMaps(
-      normalizedInbound,
+      completedInbound,
       new Set(optionalFieldsOfEntities(rawEntities.map(entity => entity.entityId), rawEntities).map(item => item.field)),
       normalizations,
     );

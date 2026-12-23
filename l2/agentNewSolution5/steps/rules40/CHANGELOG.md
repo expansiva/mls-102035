@@ -1,5 +1,10 @@
 # rules40
 
+## 2026-12-23 (l4_p4_427, items 8 and 9)
+
+- The entity of `governs` always cites the rule; the citation the ontology had on another one stays.
+- `prompt`: a rule belongs to the entity whose writing it refuses; the sentence on taking a record out of use is its own paragraph.
+
 ## 2026-12-23 (l4_p4_427)
 
 - `prompt`: a rule that compares a kept value with a calculated one says at which acts it is checked.
