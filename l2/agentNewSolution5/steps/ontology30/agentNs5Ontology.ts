@@ -707,16 +707,7 @@ async function finalizeOntology(
     readWorkflows(parsed.moduleName),
     readNs5Actors(parsed.moduleName),
   ]);
-  const gateContext = {
-    moduleName: parsed.moduleName,
-    mdm,
-    tdm,
-    ddm,
-    journeys,
-    workflows,
-    evidenceText: await evidenceText(context, parsed.moduleName, moduleArtifact, journeys),
-    actors: actors.map(actor => actor.actorId),
-  };
+  const gateContext = await ontologyGateContext(context, parsed.moduleName, moduleArtifact, journeys, workflows, actors);
   const invalid: string[] = [];
   // l4_p4_265 s3: the codes of the entity gates that rejected, for the failure record. A missing draft has none.
   const invalidCodes: string[] = [];
@@ -834,6 +825,52 @@ async function finalizeOntology(
   const openNotice = stillOpen.map(issue => ` | entity ${issue.entityId} concluded with ${issue.code} for judge35 to repair: ${issue.message}`).join('');
   intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}${openNotice}`));
   return intents;
+}
+
+async function ontologyGateContext(
+  context: mls.msg.ExecutionContext,
+  moduleName: string,
+  moduleArtifact: Ns5ModuleArtifact,
+  journeys: Ns5JourneyArtifact[],
+  workflows: Ns5WorkflowsArtifact | null,
+  actors: readonly Ns5ModuleActor[],
+) {
+  return {
+    moduleName,
+    mdm,
+    tdm,
+    ddm,
+    journeys,
+    workflows,
+    evidenceText: await evidenceText(context, moduleName, moduleArtifact, journeys),
+    actors: actors.map(actor => actor.actorId),
+  };
+}
+
+/**
+ * The entity gate of this step over the entity files as they are now, by entityId: what a later step
+ * changed around them is read here. Only error issues, one line each; an entity that passes is absent.
+ */
+export async function checkNs5OntologyEntityFiles(
+  context: mls.msg.ExecutionContext,
+  moduleName: string,
+): Promise<Record<string, string[]>> {
+  const plan = await readPlanDraft(moduleName);
+  const [moduleArtifact, journeys, workflows, actors] = await Promise.all([
+    readModule(moduleName),
+    readJourneys(moduleName),
+    readWorkflows(moduleName),
+    readNs5Actors(moduleName),
+  ]);
+  const gateContext = await ontologyGateContext(context, moduleName, moduleArtifact, journeys, workflows, actors);
+  const found: Record<string, string[]> = {};
+  for (const { entityId } of plan.entities) {
+    const entity = await readDefsJson<Ns5OntologyEntityV3>(ontologyEntityFile(moduleName, entityId));
+    if (!entity) continue;
+    const errors = validateNs5OntologyEntityV3(entity, plan, gateContext).issues.filter(issue => issue.severity === 'error');
+    if (errors.length) found[entityId] = errors.map(issue => formatNs5OntologyV3Gate([issue]));
+  }
+  return found;
 }
 
 function moduleNamespaceDescription(moduleName: string): string {

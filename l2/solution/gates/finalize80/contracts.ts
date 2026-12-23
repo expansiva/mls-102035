@@ -157,8 +157,12 @@ export function buildNs5FinalizeReport(
   };
 }
 
-/** One warning for each finding of review72 that is left, with the places it names. */
-export function withReviewFindingWarnings(report: Ns5FinalizeReport, findings: readonly Ns5ReviewFinding[]): Ns5FinalizeReport {
+/** One warning for each finding of review72 that is left, with the places it names. `undone`: why its repairs were. */
+export function withReviewFindingWarnings(
+  report: Ns5FinalizeReport,
+  findings: readonly Ns5ReviewFinding[],
+  undone?: string,
+): Ns5FinalizeReport {
   if (!findings.length) return report;
   return buildNs5FinalizeReport(report.moduleName, report.errors, [
     ...report.warnings,
@@ -166,7 +170,7 @@ export function withReviewFindingWarnings(report: Ns5FinalizeReport, findings: r
       checkId: 'I1' as const,
       code: NS5_FINALIZE_REVIEW_FINDING,
       path: finding.refs.join(', '),
-      message: `${finding.kind}: ${finding.text} | ${finding.change}`,
+      message: `${finding.kind}: ${finding.text} | ${finding.change}${undone ? ` | repairs undone: ${undone}` : ''}`,
     })),
   ], report.counts);
 }

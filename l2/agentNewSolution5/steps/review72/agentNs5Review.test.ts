@@ -54,6 +54,7 @@ import type {
   Ns5AccessArtifact,
   Ns5IntegrationArtifact,
   Ns5JourneyArtifact,
+  Ns5JourneyStep,
   Ns5ModuleArtifact,
   Ns5PipelineState,
   Ns5PipelineStepState,
@@ -531,6 +532,95 @@ void test('a third repair round does not happen: what is left goes to the finali
   assert.deepEqual(report.warnings.filter(issue => issue.code === NS5_FINALIZE_REVIEW_FINDING).map(issue => [issue.path, issue.message]), [
     ['access.membroTarefas', `contradiction: ${GRANT_FINDING.text} | ${GRANT_FINDING.change}`],
   ]);
+});
+
+// --- a repair never fails the module ----------------------------------------
+
+const JOURNEY_FINDING = { ...GRANT_FINDING, refs: ['journeys.criarTarefa.criar'] };
+const PLAN = { moduleName: MODULE, entities: [{ entityId: 'Tarefa', kind: 'entity' }, { entityId: 'Lista', kind: 'entity' }], relationships: [] };
+
+/** The journeys of the fixture as a repair returns them, with one more step on the first one. */
+function journeysWith(host: Host, extra: Partial<Ns5JourneyStep>): Record<string, unknown> {
+  const journeys = JOURNEYS.map(id => parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, id))));
+  journeys[0].business.steps.push({ stepId: 'extra', kind: 'act', entity: 'Tarefa', title: 'Extra', description: 'One more thing.', ...extra });
+  return { journeys };
+}
+
+function finalizeReport(host: Host) {
+  const pipeline = host.pipeline();
+  pipeline.steps.onboarding75 = { status: 'approved', updatedAt: '2026-12-22T00:00:00.000Z', skipReason: 'not in this test' };
+  host.write(pipelineFile(MODULE), JSON.stringify(pipeline));
+  const { context, root, step } = taskOf();
+  return beforeNs5FinalizePromptStep(AGENT, context, root, step, 1)
+    .then(() => JSON.parse(host.read(finalizeReportFile(MODULE))) as Ns5FinalizeReport);
+}
+
+void test('a transition the repaired journeys cite and the entity lacks brings the entity into the same round', async () => {
+  const host = installHost();
+  host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(PLAN));
+  const first = await after(answer({ findings: [JOURNEY_FINDING] }));
+  const ended = await runScheduled(addedSteps(first)[0], journeysWith(host, { effect: 'transition', transitionRef: 'arquivar' }));
+  assert.deepEqual(planIds(ended), ['ontology30-entities-20', 'ontology30-finalize-20']);
+  const feedback = (promptOf(addedSteps(ended)[0]).entityFeedback as Record<string, string>).Tarefa;
+  assert.match(feedback, /^The repair of the journeys or processes made the checks below fail\./);
+  assert.match(feedback, /Unknown transition arquivar on Tarefa\./);
+  assert.match(String(statusOf(ended).traceMsg), /joined the round: ontology30 Tarefa$/);
+});
+
+void test('an entity the repaired journeys use without a grant brings access60 into the same round', async () => {
+  const host = installHost();
+  const access = parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE)));
+  access.grants[0].entityRefs = ['Tarefa'];
+  // Without its person the actor owes no grant on what a record it creates requires: nothing fails yet.
+  delete access.actors[0].personEntity;
+  host.write(accessFile(MODULE), renderDefsSource(accessFile(MODULE), `${MODULE}Access`, access, 'Ns5AccessArtifact'));
+  host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(PLAN));
+  const first = await after(answer({ findings: [JOURNEY_FINDING] }));
+  const ended = await runScheduled(addedSteps(first)[0], journeysWith(host, { kind: 'locate', entity: 'Lista' }));
+  assert.deepEqual(planIds(ended), ['access60-review1']);
+  assert.match(String(promptOf(addedSteps(ended)[0]).gateFeedback), /ENTITY_WITHOUT_GRANT [^\n]+membro[^\n]+Lista/);
+});
+
+void test('a repair the oracle refuses after the rounds is undone whole, and the module finishes with the warnings', async () => {
+  const host = installHost();
+  const indexBefore = host.read(journeyIndexFile(MODULE));
+  const journeysBefore = JOURNEYS.map(id => host.read(journeyFile(MODULE, id)));
+  // No ontology30 plan draft here: the entity cannot join the round, and the net is what is left.
+  const first = await after(answer({ findings: [JOURNEY_FINDING] }));
+  const moduleBefore = host.read(moduleFile(MODULE));
+  const ended = await runScheduled(addedSteps(first)[0], journeysWith(host, { effect: 'transition', transitionRef: 'arquivar' }));
+  assert.deepEqual(planIds(ended), ['review72-review1']);
+
+  const again = await after({ assumptions: [{ ...ASSUMPTION, text: 'Said on the second reading.' }], findings: [] }, { reviewRound: 1 });
+  assert.deepEqual(planIds(again), ['review72-done']);
+  assert.match(String(statusOf(again).traceMsg), /repairs undone: [^;]*Unknown transition arquivar on Tarefa/);
+  assert.equal(host.read(journeyIndexFile(MODULE)), indexBefore);
+  assert.deepEqual(JOURNEYS.map(id => host.read(journeyFile(MODULE, id))), journeysBefore);
+  assert.equal(host.read(moduleFile(MODULE)), moduleBefore, 'the assumptions of the first reading');
+
+  const report = await finalizeReport(host);
+  assert.equal(report.finalStatus, 'passed');
+  assert.equal(host.pipeline().status, 'complete');
+  const warnings = report.warnings.filter(issue => issue.code === NS5_FINALIZE_REVIEW_FINDING);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0].message, /^contradiction: [^|]+\| [^|]+\| repairs undone: .*Unknown transition arquivar/);
+});
+
+void test('a reading that fails after a repair round undoes the repairs instead of failing the run', async () => {
+  const host = installHost();
+  const first = await after(answer({ findings: [GRANT_FINDING] }));
+  const accessBefore = host.read(accessFile(MODULE));
+  const judged = await runScheduled(addedSteps(first)[0], accessAnswer(host, 'Changed by the repair.'));
+  await runScheduled(addedSteps(judged)[0], 'no tool result');
+  host.remove(rulesFile(MODULE));
+
+  const failed = await before({ reviewRound: 1 });
+  assert.equal(statusOf(failed).status, 'completed');
+  assert.deepEqual(planIds(failed), ['review72-done']);
+  assert.equal(host.read(accessFile(MODULE)), accessBefore);
+  assert.equal(host.alive(rulesFile(MODULE)), true);
+  assert.match(String(host.pipeline().steps.review72?.skipReason), /cannot read l4\/tarefas\/rules\.defs\.ts/);
+  assert.equal((await finalizeReport(host)).finalStatus, 'passed');
 });
 
 void test('a finding about an entity goes to that entity call of ontology30, from the file as it is now', async () => {

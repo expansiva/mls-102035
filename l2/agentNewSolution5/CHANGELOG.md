@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s5c)
+
+- A repair of `review72` cannot fail the module. After a `journeys20` or `workflows50` repair the entity gate, I1 and I2 of the oracle and the access checks run over the whole L4, and what newly fails joins the same round with the gate message. The L4 is kept before the first round; if the `finalize80` oracle newly fails after the rounds, or the reading that follows a round fails, it comes back whole with the assumptions of the first reading and every finding becomes a warning with the reason.
+
 ## 2026-12-22 (l4_p4_414 s6)
 
 - `review72` is in the chain, between `integration70` and `onboarding75`, which now waits for `review72-done`. `module.defs.ts` is one of its writes, so `finalize80` requires its compile record and adds `NS5_FINALIZE_REVIEW_SKIPPED` when it was skipped. In the L4 diff, a change of `assumptions` generates no work for L2 or L1, as a change of `sourcePrompt` does not.

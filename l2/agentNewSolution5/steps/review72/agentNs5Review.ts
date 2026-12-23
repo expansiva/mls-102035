@@ -49,6 +49,7 @@ import {
 import {
   NS5_REVIEW_MAX_ROUNDS,
   clearNs5ReviewRepairState,
+  concludeNs5ReviewRepairs,
   startNs5ReviewRound,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
 import type {
@@ -112,9 +113,11 @@ export async function beforeNs5ReviewPromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   if (!context.task) throw new Error('[agentNewSolution5:review72] task invalid');
   let moduleName = '';
+  let reviewRound = 0;
   try {
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
+    reviewRound = parsed.reviewRound;
     await requireIntegration70(moduleName);
     const { sources } = await readNs5ReviewSources(moduleName);
     const [prompt, schema, draft] = await Promise.all([
@@ -132,7 +135,7 @@ export async function beforeNs5ReviewPromptStep(
       buildNs5ReviewTool(schema, createStrictArtifactTool),
     )];
   } catch (error) {
-    return failStep(context, parentStep, step, hookSequential, moduleName, error);
+    return failReading(context, parentStep, step, hookSequential, moduleName, reviewRound, error);
   }
 }
 
@@ -144,9 +147,11 @@ export async function afterNs5ReviewPromptStep(
   hookSequential: number,
 ): Promise<mls.msg.AgentIntent[]> {
   let moduleName = '';
+  let reviewRound = 0;
   try {
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
+    reviewRound = parsed.reviewRound;
     const mutationParent = findMutableParent(context, parentStep);
     const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
     if (!isRecord(payload) && parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
@@ -194,6 +199,8 @@ export async function afterNs5ReviewPromptStep(
     if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
     if (!parsed.reviewRound) await clearNs5ReviewRepairState(moduleName);
     const tasks = parsed.reviewRound < NS5_REVIEW_MAX_ROUNDS ? planNs5ReviewTasks(sources, findings) : [];
+    // After repair rounds the L4 has to pass the oracle of finalize80, or it goes back to what it was.
+    const reverted = !tasks.length && parsed.reviewRound ? await concludeNs5ReviewRepairs(moduleName) : '';
     // While an owner repairs, the step is not approved and there is no done anchor: nothing after it starts.
     pipeline = await writeStepState(pipeline, {
       status: tasks.length ? 'running' : 'approved',
@@ -202,11 +209,11 @@ export async function afterNs5ReviewPromptStep(
       compile,
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
-    const counts = `assumptions: ${assumptions.length}; findings: ${findings.length}`;
+    const counts = `assumptions: ${assumptions.length}; findings: ${findings.length}${reverted ? `; repairs undone: ${reverted}` : ''}`;
     if (tasks.length) {
       const round = parsed.reviewRound + 1;
       return [
-        ...await startNs5ReviewRound(context, mutationParent, step, moduleName, round, tasks),
+        ...await startNs5ReviewRound(context, mutationParent, step, moduleName, round, tasks, findings),
         updateStatus(context, mutationParent, step, hookSequential, 'completed',
           `review72 ${counts}; repair round ${round}: ${tasks.map(task => task.owner).join(', ')}`),
       ];
@@ -217,8 +224,28 @@ export async function afterNs5ReviewPromptStep(
         `review72 approved: ${artifactPaths.join(', ')}; ${counts}`),
     ];
   } catch (error) {
-    return failStep(context, parentStep, step, hookSequential, moduleName, error);
+    return failReading(context, parentStep, step, hookSequential, moduleName, reviewRound, error);
   }
+}
+
+/** A reading that fails after a repair round does not fail the run: the L4 goes back and the step ends. */
+async function failReading(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  moduleName: string,
+  reviewRound: number,
+  error: unknown,
+): Promise<mls.msg.AgentIntent[]> {
+  if (reviewRound) {
+    try {
+      const message = errorMessage(error);
+      await concludeNs5ReviewRepairs(moduleName, message);
+      return await approveSkipped(context, findMutableParent(context, parentStep), step, hookSequential, moduleName, reviewRound, message);
+    } catch { /* the files cannot be put back: the failure below is the truth */ }
+  }
+  return failStep(context, parentStep, step, hookSequential, moduleName, error);
 }
 
 /** Every file here was written by an approved step: one that cannot be read is a failure, not a skip. */
@@ -263,7 +290,8 @@ async function approveSkipped(
   reviewRound: number,
   reason: string,
 ): Promise<mls.msg.AgentIntent[]> {
-  if (!reviewRound) {
+  if (reviewRound) await concludeNs5ReviewRepairs(moduleName);
+  else {
     // Nothing was read in this run: what an earlier one left does not reach the report.
     await clearNs5ReviewRepairState(moduleName);
     const empty: Ns5ReviewDraft = { response: {}, assumptions: [], findings: [] };

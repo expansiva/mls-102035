@@ -31,3 +31,15 @@ Plan ids: `<owner>-review<n>`, `<retry plan id>-review<n>`, `ontology30-entities
 `ontology30-finalize-<19+n>`, `review72-review<n>`.
 
 `finalize80` warns once for each finding left: the last reading and the rejected repairs.
+
+## A repair never fails the module
+
+- **Same round.** After a `journeys20` or `workflows50` repair, code runs the gates that exist over the
+  whole L4: the entity gate of `ontology30`, I1 and I2 of the oracle on an entity (a cited transition the
+  entity does not have is only there) and the two checks of `access60`. What fails now and did not before
+  the rounds goes to the `ontology30` entity call or to `access60` in the same round, with the gate message.
+- **Net.** Before the first round the whole L4 (every `.defs.ts`) and the findings of the first reading are
+  kept in the repair state. When the rounds end, the oracle of `finalize80` runs: if it says something it
+  did not say before, the kept set comes back whole, with the assumptions of the first reading, and
+  `finalize80` warns once for each finding of that reading, with the reason. A reading after a round that
+  fails for any reason does the same and the step ends skipped.

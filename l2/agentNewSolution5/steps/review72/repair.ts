@@ -1,7 +1,9 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/review72/repair.ts" enhancement="_blank"/>
 
 // The findings of review72 go back to the step that wrote each part, one owner after the other, and
-// review72 reads the L4 again. An owner repair that does not pass its own gate is undone.
+// review72 reads the L4 again. An owner repair that does not pass its own gate is undone. What a new
+// journey or process asks of the entities and of the access joins the same round, and after the rounds
+// the whole L4 goes back to what it was when the oracle of finalize80 no longer passes it.
 
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
@@ -12,8 +14,10 @@ import {
   type Ns5StepBeforePrompt,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { readNs5OracleSources } from '/_102035_/l2/agentNewSolution5/helpers/ns5OracleSources.js';
 import {
   accessFile,
+  displayPath,
   draftFile,
   indexedFile,
   integrationFile,
@@ -32,8 +36,13 @@ import {
   writeSourceText,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
-import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
+import { ns5OntologyEdges, ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
+import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import { formatNs5AccessGate, validateNs5Access } from '/_102035_/l2/solution/gates/access60/gate.js';
+import { checkJourneyEntityGrants, ENTITY_WITHOUT_GRANT } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
+import type { Ns5OracleIssue, Ns5OracleSources } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import {
+  checkNs5OntologyEntityFiles,
   createFinalizeStep,
   entityDraftFile,
   parallelEntityStep,
@@ -45,11 +54,12 @@ import {
   type Ns5ReviewTask,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
 import type { Ns5OntologyV3PlanDraft } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
-import type { Ns5JourneyIndexArtifact, Ns5ReviewFinding } from '/_102035_/l2/solution/types.js';
+import type { Ns5JourneyIndexArtifact, Ns5ModuleArtifact, Ns5ReviewFinding } from '/_102035_/l2/solution/types.js';
 
 export const NS5_REVIEW_MAX_ROUNDS = 2;
 /** The entity plan ids carry the ontology round: its own are 0 to 2, judge35 starts at 10. */
 const ONTOLOGY_ROUND = 20;
+const DEPENDENT_HEADER = 'The repair of the journeys or processes made the checks below fail. Change only what they ask; keep everything else as it is.';
 
 /** Carried on the prompt of every step an owner runs for a review, its retries included. */
 export interface Ns5ReviewRepairRef {
@@ -63,6 +73,21 @@ export interface Ns5ReviewRejection {
   reason: string;
 }
 
+/** What the existing gates say of the entities and of the access, one line for each error. */
+export interface Ns5ReviewDependents {
+  entities: Record<string, string[]>;
+  access: string[];
+}
+
+/** The L4 before the first round, which passed every gate, and what was already said of it. */
+export interface Ns5ReviewKept {
+  snapshot: Ns5ReviewRepairState['snapshot'];
+  /** The findings of the first reading: the ones of this L4. */
+  findings: Ns5ReviewFinding[];
+  oracle: string[];
+  dependents: Ns5ReviewDependents;
+}
+
 /** `pipeline/review72-repair-draft.json`: the round that runs and what could not be repaired so far. */
 export interface Ns5ReviewRepairState {
   round: number;
@@ -71,6 +96,9 @@ export interface Ns5ReviewRepairState {
   /** The files of the running owner as they were before it. */
   snapshot: Array<{ info: Ns5FileInfo; source: string }>;
   rejected: Ns5ReviewRejection[];
+  kept?: Ns5ReviewKept;
+  /** Why every repair was undone, when the oracle refused the L4 after the rounds. */
+  reverted?: string;
 }
 
 const stateFile = (moduleName: string) => draftFile(moduleName, 'review72-repair');
@@ -104,9 +132,143 @@ export async function startNs5ReviewRound(
   moduleName: string,
   round: number,
   tasks: Ns5ReviewTask[],
+  findings: Ns5ReviewFinding[],
 ): Promise<mls.msg.AgentIntent[]> {
-  const rejected = (await readNs5ReviewRepairState(moduleName))?.rejected || [];
-  return scheduleNext(context, parentStep, hostStep, moduleName, { round, tasks, current: 0, snapshot: [], rejected });
+  const prior = await readNs5ReviewRepairState(moduleName);
+  const rejected = prior?.rejected || [];
+  const kept = round === 1 ? await keepL4(context, moduleName, findings) : prior?.kept;
+  return scheduleNext(context, parentStep, hostStep, moduleName, { round, tasks, current: 0, snapshot: [], rejected, ...(kept ? { kept } : {}) });
+}
+
+/**
+ * After the rounds, or when the reading that follows them fails (`failure`): the kept set comes back
+ * whole when the oracle of finalize80 says something it did not say before. Returns why, or ''.
+ */
+export async function concludeNs5ReviewRepairs(moduleName: string, failure = ''): Promise<string> {
+  const state = await readNs5ReviewRepairState(moduleName);
+  const kept = state?.kept;
+  if (!state || !kept) return '';
+  let reason = failure;
+  if (!reason) {
+    try {
+      reason = (await oracleErrors(moduleName)).filter(line => !kept.oracle.includes(line)).join('; ');
+    } catch (error) {
+      reason = errorMessage(error);
+    }
+  }
+  if (!reason) return '';
+  await restoreSnapshot(moduleName, kept.snapshot);
+  await writeJson(stateFile(moduleName), { ...state, snapshot: [], rejected: [], reverted: reason });
+  // The module file that came back holds the assumptions of the first reading.
+  const moduleArtifact = await readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName));
+  const draft: Ns5ReviewDraft = { response: {}, assumptions: moduleArtifact?.assumptions || [], findings: kept.findings };
+  await writeJson(draftFile(moduleName, 'review72'), draft);
+  return reason;
+}
+
+async function keepL4(context: mls.msg.ExecutionContext, moduleName: string, findings: Ns5ReviewFinding[]): Promise<Ns5ReviewKept> {
+  const all = (await Promise.all(NS5_REVIEW_OWNERS.map(owner => ownerFiles(moduleName, owner)))).flat();
+  const files = new Map(all.filter(info => info.extension === '.defs.ts').map(info => [displayPath(info), info]));
+  return {
+    snapshot: await takeSnapshot([...files.values()]),
+    findings,
+    // What cannot be read here is nothing said before: the checks after the rounds then report all of it.
+    oracle: await oracleErrors(moduleName).catch(() => []),
+    dependents: await checkDependents(context, moduleName).catch(() => ({ entities: {}, access: [] })),
+  };
+}
+
+const oracleLine = (issue: Ns5OracleIssue): string => `${issue.code} ${issue.path}: ${issue.message}`;
+
+async function oracleErrors(moduleName: string): Promise<string[]> {
+  return runNs5Oracle(await readNs5OracleSources(moduleName)).errors.map(oracleLine);
+}
+
+/** The entity a journey, a process stage or a trigger named by an oracle path is about; '' when none. */
+function entityOfIssue(sources: Ns5OracleSources, path: string): string {
+  const step = /^journeys\.([^.]+)\.steps\[(\d+)\]/.exec(path);
+  const task = /^workflows\.processes\[(\d+)\]\.(?:tasks\[(\d+)\]|trigger)/.exec(path);
+  let ref = /^(?:ontology|entities)\.([A-Za-z0-9]+)/.exec(path)?.[1] || '';
+  if (step) ref = sources.journeys.find(journey => journey.journeyId === step[1])?.business.steps[Number(step[2])]?.entity || '';
+  if (task) {
+    const process = sources.workflows.processes[Number(task[1])];
+    ref = (task[2] === undefined ? process?.trigger.event : process?.tasks[Number(task[2])]?.entityRef) || '';
+  }
+  const entityId = ref.split('.')[0];
+  return sources.entities.some(entity => entity.entityId === entityId) ? entityId : '';
+}
+
+/**
+ * The gates that exist, over the L4 as it is: the entity gate and what I1 and I2 of the oracle say of
+ * an entity (a transition a journey cites and the entity does not have), and the two checks of access60.
+ */
+async function checkDependents(context: mls.msg.ExecutionContext, moduleName: string): Promise<Ns5ReviewDependents> {
+  const sources = await readNs5OracleSources(moduleName);
+  const entities = await checkNs5OntologyEntityFiles(context, moduleName);
+  for (const issue of runNs5Oracle(sources).errors) {
+    if (issue.checkId !== 'I1' && issue.checkId !== 'I2') continue;
+    const entityId = entityOfIssue(sources, issue.path);
+    if (entityId) (entities[entityId] ||= []).push(oracleLine(issue));
+  }
+  const relationships = ns5OntologyEdges(sources.ontologyIndex);
+  const gate = validateNs5Access(sources.access.grants, {
+    moduleName,
+    actors: sources.access.actors,
+    entities: sources.entities,
+    relationships,
+    journeys: sources.journeys,
+  });
+  return {
+    entities,
+    access: [
+      ...(gate.ok ? [] : gate.issues.filter(issue => issue.severity === 'error').map(issue => formatNs5AccessGate([issue]))),
+      ...checkJourneyEntityGrants(sources.journeys, sources.access.grants, relationships, sources.access.actors)
+        .map(issue => `${ENTITY_WITHOUT_GRANT} ${issue.path}: ${issue.message}`),
+    ],
+  };
+}
+
+/** What fails now and did not before the rounds joins this round, for the owners still to run. */
+async function joinDependents(
+  context: mls.msg.ExecutionContext,
+  moduleName: string,
+  state: Ns5ReviewRepairState,
+): Promise<string> {
+  const before = state.kept?.dependents;
+  if (!before) return '';
+  let now: Ns5ReviewDependents;
+  try {
+    now = await checkDependents(context, moduleName);
+  } catch (error) {
+    // The oracle after the rounds still protects the run.
+    return ` | dependent checks failed: ${errorMessage(error)}`;
+  }
+  const taskOf = (owner: Ns5ReviewOwner): Ns5ReviewTask => {
+    const waiting = state.tasks.slice(state.current + 1).find(task => task.owner === owner);
+    if (waiting) return waiting;
+    const task: Ns5ReviewTask = { owner, findings: [], feedback: '', entityFeedback: {} };
+    const rank = NS5_REVIEW_OWNERS.indexOf(owner);
+    const at = state.tasks.findIndex((item, index) => index > state.current && NS5_REVIEW_OWNERS.indexOf(item.owner) > rank);
+    state.tasks.splice(at < 0 ? state.tasks.length : at, 0, task);
+    return task;
+  };
+  const added = (text: string, lines: readonly string[]) =>
+    [text, text.includes(DEPENDENT_HEADER) ? '' : DEPENDENT_HEADER, ...lines.filter(line => !text.includes(line))].filter(Boolean).join('\n');
+  const joined: string[] = [];
+  for (const [entityId, lines] of Object.entries(now.entities)) {
+    const fresh = lines.filter(line => !before.entities[entityId]?.includes(line));
+    if (!fresh.length) continue;
+    const task = taskOf('ontology30');
+    task.entityFeedback[entityId] = added(task.entityFeedback[entityId] || '', fresh);
+    joined.push(`ontology30 ${entityId}`);
+  }
+  const access = now.access.filter(line => !before.access.includes(line));
+  if (access.length) {
+    const task = taskOf('access60');
+    task.feedback = added(task.feedback, access);
+    joined.push('access60');
+  }
+  return joined.length ? ` | joined the round: ${joined.join(', ')}` : '';
 }
 
 /** The owner at `state.current`, or review72 again when every owner of the round ran. */
@@ -122,7 +284,7 @@ async function scheduleNext(
     await writeJson(stateFile(moduleName), { ...state, snapshot: [] });
     return [addStep(context, parentStep, reviewAgainStep(moduleName, state.round))];
   }
-  state.snapshot = await takeSnapshot(moduleName, task.owner);
+  state.snapshot = await takeSnapshot(await ownerFiles(moduleName, task.owner));
   await writeJson(stateFile(moduleName), state);
   const ref: Ns5ReviewRepairRef = { reviewRound: state.round, reviewOwner: task.owner };
   if (task.owner !== 'ontology30') {
@@ -211,9 +373,9 @@ async function ownerFiles(moduleName: string, owner: Ns5ReviewOwner): Promise<Ns
   ];
 }
 
-async function takeSnapshot(moduleName: string, owner: Ns5ReviewOwner): Promise<Ns5ReviewRepairState['snapshot']> {
+async function takeSnapshot(files: readonly Ns5FileInfo[]): Promise<Ns5ReviewRepairState['snapshot']> {
   const snapshot: Ns5ReviewRepairState['snapshot'] = [];
-  for (const info of await ownerFiles(moduleName, owner)) {
+  for (const info of files) {
     const file = indexedFile(info);
     if (!file || file.status === 'deleted') continue;
     snapshot.push({ info, source: await readSourceText(info) });
@@ -259,7 +421,7 @@ export async function runNs5ReviewOwnerHook(
     const intents = await hook(agent, context, parentStep, step, hookSequential, args);
     return await settleOwner(context, parentStep, step, ref, intents);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
       updateStatus(context, parentStep, step, hookSequential, 'failed', message),
@@ -301,8 +463,14 @@ async function settleOwner(
   }
   state.rejected = state.rejected.filter(item => item.owner !== task.owner
     || !task.findings.some(finding => finding.refs.some(place => item.finding.refs.includes(place))));
+  const joined = task.owner === 'journeys20' || task.owner === 'workflows50' ? await joinDependents(context, moduleName, state) : '';
   state.current += 1;
-  return [...await scheduleNext(context, findMutableParent(context, parentStep), step, moduleName, state), ...intents];
+  return [
+    ...await scheduleNext(context, findMutableParent(context, parentStep), step, moduleName, state),
+    ...intents.map(intent => joined && own.includes(intent as mls.msg.AgentIntentUpdateStatus)
+      ? { ...intent, traceMsg: `${(intent as mls.msg.AgentIntentUpdateStatus).traceMsg || ''}${joined}` }
+      : intent),
+  ];
 }
 
 function isAgentStepIntent(intent: mls.msg.AgentIntent): intent is mls.msg.AgentIntentAddStep {
@@ -355,6 +523,10 @@ function findMutableParent(
   if (open(owner)) return owner;
   const root = context.task?.iaCompressed?.nextSteps?.[0];
   return root?.type === 'agent' ? root : parentStep;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function parseRecord(value: unknown): Record<string, unknown> {

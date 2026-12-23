@@ -233,8 +233,8 @@ void test('I1 still fails PainelGerencial when it was not recorded as lifted', (
 });
 
 void test('loadSources reads ontology30 liftedAggregateEntities from pipeline.json', () => {
-  const source = readFileSync(path.join(HERE, 'agentNs5Finalize.ts'), 'utf8');
-  const load = source.slice(source.indexOf('async function loadSources'));
+  const source = readFileSync(path.join(HERE, '../../helpers/ns5OracleSources.ts'), 'utf8');
+  const load = source.slice(source.indexOf('async function readNs5OracleSources'));
   assert.match(load, /liftedAggregateEntities/);
   assert.match(load, /ontology30/);
 });
