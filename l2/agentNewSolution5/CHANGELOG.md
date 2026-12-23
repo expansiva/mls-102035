@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_443 s6)
+
+- One rule for what is a record of the organization, the passages of `3bfa4dc5` (ns5_47): `ontology30/prompt.md` items `role` and `entity`; the opening of `skills/mdm.md` and "of these for a record kept in the MDM"; `skills/ontologyTable.md` §4, "A person, a company…". The `inactivate` sentence and the MDM title stay as in `f928922b`. The other four of the seven texts do not change.
+
 ## 2026-12-23 (l4_p4_442 s7a2)
 
 - `ontology30` waits for the detail (and for fix 1) on a sequential step before it opens the per-table judge. The counting fan is created inside that step; the check is created beside it.

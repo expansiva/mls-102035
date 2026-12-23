@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_443 s6)
+
+- `prompt.md` items `role` and `entity` are again the ns5_47 text of `3bfa4dc5`: a person or a company is always a role; a product, a service, a place or an asset is a role only when another module needs the same record. `skills/ontologyTable.md` §4 says the same. No other line of the prompt changes.
+
 ## 2026-12-23 (l4_p4_442 s7a2)
 
 - The table judge is a sequential step (`Ontology · judge`, then `Ontology · judge 2`) that waits for the detail or for fix 1. When it unlocks, it opens the counting fan inside itself and `Ontology · check` beside it. A parallel step would arm its children at creation and ignore that wait.

@@ -69,9 +69,10 @@ never on a role; without such a request, no `initialData`. Test data for the jou
 
 ## 4. A master-data record (MDM) — copy from the platform, then customize
 
-A person, company, product, place, asset, animal, bank account, document or contact channel is **never a table of the module**. The module
-declares a **role** over the platform subtype (`kind: role`, `subtype: Person`, tag `<module>.<Entity>`) and describes the record the way
-the platform stores and returns it:
+A person, a company, a document or a contact channel is **never a table of the module**; a product, a service, a
+place, an asset, an animal or a bank account is a table unless the plan declared it a `role`. For a record kept
+in the MDM, the module declares a **role** over the platform subtype (`kind: role`, `subtype: Person`, tag
+`<module>.<Entity>`) and describes the record the way the platform stores and returns it:
 
 ```
 <!-- only: plan -->

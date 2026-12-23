@@ -76,6 +76,20 @@ void test('composeNs5SystemPrompt keeps two skills in order and drops their html
   assert.doesNotMatch(composed, /<!-- header -->/);
 });
 
+void test('ns5_47: a shared organization record is a role; the module table is not, and inactivate stays', () => {
+  const mdm = readFileSync(path.join(AGENT_ROOT, 'skills', 'mdm.md'), 'utf8');
+  const table = readFileSync(path.join(AGENT_ROOT, 'skills', 'ontologyTable.md'), 'utf8');
+  const prompt = readFileSync(path.join(AGENT_ROOT, 'steps', 'ontology30', 'prompt.md'), 'utf8');
+  assert.match(mdm, /A person and a\s+company always are/);
+  assert.match(mdm, /of these for a record kept in the MDM/);
+  assert.match(mdm, /A role is never deleted; it is\s+inactivated and can be reactivated/);
+  assert.equal(mdm.includes('# MDM — how the platform keeps people, companies, products and places'), true);
+  assert.match(table, /a product, a service, a\s+place, an asset, an animal or a bank account is a table unless the plan declared it a `role`/);
+  assert.match(prompt, /A\s+person or a company is always a role, never a table/);
+  assert.match(prompt, /When neither the request nor a sibling shows that another\s+module needs the record, it is an `entity`/);
+  assert.doesNotMatch(prompt, /A patient, a professional/);
+});
+
 void test('the injected ontology table skill teaches the v3 grammar, not origin/layer', () => {
   const skill = readFileSync(path.join(AGENT_ROOT, 'skills', 'ontologyTable.md'), 'utf8');
   assert.match(skill, /`indexed: true` says so and a column without it is refused/);
