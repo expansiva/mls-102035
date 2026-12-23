@@ -21,6 +21,8 @@ The six approved sources plus `pipeline.json` with `onboarding75: approved`. A s
 
 I10 asks `solution/entityWriter.ts` who writes an entity (`ns5WriterPlanOfOntology`) and passes `ns5WrittenOutsideJourneys` (process, inbound, serve) into the resolver.
 
+When the run passes, everything in `l4/<mod>/pipeline/` is deleted after the run summary: the report, `pipeline.json` and the run file above do not remain. The `finalize80-done` result keeps the report `warnings`. A failed run keeps the folder, for `/resume`.
+
 ## Oracle
 
 | check | meaning | on fail |

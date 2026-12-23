@@ -40,7 +40,10 @@ import { formatNs5WorkflowsGate, validateNs5Workflows } from '/_102035_/l2/solut
 import { isNs5OntologyV3Entity, ns5OntologyEntityViews } from '/_102035_/l2/solution/ontologyView.js';
 import agendaClinicaConsulta from '/_102035_/l2/solution/fixtures/ontology30/agendaClinica-v3/Consulta.defs.js';
 import type { Ns5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
-import { ns5DefsOrphans } from '/_102035_/l2/solution/fs.js';
+import { ns5DefsOrphans, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import { NS5_FLOW_ID, ns5ResumeRefusal } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { NS5_DEFS_WRITING_STEPS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { NS5_PIPELINE_SCHEMA_VERSION, NS5_STEP_IDS } from '/_102035_/l2/solution/types.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1362,4 +1365,141 @@ void test('l4_p4_140: I14 charges an external catalog entity with no call, and s
     if (row.direction === 'call') row.entityRefs = [];
   }
   assert.deepEqual(i14(declared), []);
+});
+
+const P439_PROJECT = 102999;
+const P439_MODULE = 'cantinaInventada';
+
+/** The disk of an invented module that passes: the comandaRestaurante5 sources under another name. */
+function p439Disk() {
+  const previous = (globalThis as { mls?: unknown }).mls;
+  const files: Record<string, Ns5FileInfo & { status: string }> = {};
+  const values = new Map<string, string>();
+  const refused = new Set<string>();
+  const key = (info: Ns5FileInfo) => `${info.project}:${info.level}:${info.folder}/${info.shortName}${info.extension}`;
+  function add(info: Ns5FileInfo, value: string) {
+    const at = key(info);
+    values.set(at, value);
+    return files[at] = {
+      ...info, status: 'unchanged', versionRef: '1',
+      getContent: async () => values.get(at) ?? '',
+      getValueInfo: async () => ({ content: values.get(at) ?? '' }),
+    } as typeof files[string];
+  }
+  (globalThis as { mls?: unknown }).mls = {
+    actualProject: P439_PROJECT,
+    events: { fireFileAction: () => undefined },
+    stor: {
+      files, getKeyToFile: key, addOrUpdateFile: async (info: Ns5FileInfo) => add(info, ''),
+      localStor: {
+        setContent: async (info: Ns5FileInfo, value: { content: string }) => { values.set(key(info), value.content); },
+        deleteFile: async (info: Ns5FileInfo) => {
+          if (refused.has(info.shortName)) throw new Error('disk says no');
+          delete files[key(info)];
+        },
+      },
+    },
+  };
+  const file = (folder: string, shortName: string, extension: string, value: unknown) => {
+    const json = JSON.stringify(value).replaceAll('comandaRestaurante', P439_MODULE);
+    add({ project: P439_PROJECT, level: 4, folder: folder ? `${P439_MODULE}/${folder}` : P439_MODULE, shortName, extension },
+      extension === '.defs.ts' ? `export const value = ${json} as const;\n` : json);
+  };
+  const sources = loadSources('comandaRestaurante.json');
+  file('', 'module', '.defs.ts', sources.module);
+  file('journeys', 'index', '.defs.ts', sources.journeyIndex);
+  for (const journey of sources.journeys) file('journeys', journey.journeyId, '.defs.ts', journey);
+  file('ontology', 'index', '.defs.ts', sources.ontologyIndex);
+  for (const entity of sources.entities) file('ontology', entity.entityId, '.defs.ts', entity.source);
+  file('', 'rules', '.defs.ts', sources.rules);
+  file('', 'workflows', '.defs.ts', sources.workflows);
+  file('', 'access', '.defs.ts', sources.access);
+  file('', 'integration', '.defs.ts', sources.integration);
+  const at = '2026-12-23T00:00:00.000Z';
+  const steps = Object.fromEntries(NS5_STEP_IDS.filter(id => id !== 'finalize80').map(id => [id, {
+    status: 'approved', updatedAt: at,
+    ...((NS5_DEFS_WRITING_STEPS as readonly string[]).includes(id) ? { compile: { status: 'clean', files: 1 } } : {}),
+  }]));
+  const pipeline = {
+    schemaVersion: NS5_PIPELINE_SCHEMA_VERSION, flowId: NS5_FLOW_ID, moduleName: P439_MODULE, status: 'inProgress',
+    sourcePrompt: 'cantina', invocation: {}, updatedAt: at, steps,
+  };
+  file('pipeline', 'pipeline', '.json', pipeline);
+  file('pipeline', 'module10-draft', '.json', {});
+  file('pipeline/improve/revisions', 'r1', '.json', {});
+  add({ project: P439_PROJECT, level: 4, folder: `${P439_MODULE}Extra/pipeline`, shortName: 'pipeline', extension: '.json' }, '{}');
+  const paths = () => Object.values(files).map(item => `${item.folder}/${item.shortName}${item.extension}`);
+  return {
+    refused,
+    inPipeline: () => paths().filter(item => item.startsWith(`${P439_MODULE}/pipeline/`)).sort(),
+    outside: () => paths().filter(item => !item.startsWith(`${P439_MODULE}/pipeline/`)).sort(),
+    state: () => JSON.parse(values.get(`${P439_PROJECT}:4:${P439_MODULE}/pipeline/pipeline.json`) || 'null'),
+    drop: (folder: string, shortName: string) => { delete files[`${P439_PROJECT}:4:${P439_MODULE}/${folder}/${shortName}.defs.ts`]; },
+    restore: () => { (globalThis as { mls?: unknown }).mls = previous; },
+  };
+}
+
+async function p439Run(done: boolean) {
+  const anchor = { type: 'result', stepId: 90, planning: { planId: 'finalize80-done' } };
+  const root = { type: 'agent', stepId: 1, status: 'waiting_human_input', nextSteps: done ? [anchor] : [] } as unknown as mls.msg.AIAgentStep;
+  const step = { type: 'agent', stepId: 80, status: 'waiting_human_input', prompt: JSON.stringify({ moduleName: P439_MODULE }) } as unknown as mls.msg.AIAgentStep;
+  const context = {
+    message: { orderAt: 'msg-1', threadId: 'thread-1', content: '' },
+    task: { PK: 'task-1', iaCompressed: { nextSteps: [root], longMemory: {} } },
+  } as unknown as mls.msg.ExecutionContext;
+  const intents = await beforeNs5FinalizePromptStep({ agentName: 'agentNewSolution5' } as IAgentMeta, context, root, step, 1);
+  const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status' && intent.stepId === 80);
+  const added = intents.find((intent): intent is mls.msg.AgentIntentAddStep => intent.type === 'add-step');
+  return {
+    status: status?.status,
+    trace: String(status?.traceMsg || ''),
+    result: added ? JSON.parse((added.step as mls.msg.AIResultStep).result || '{}') : null,
+  };
+}
+
+void test('l4_p4_439 s2: a run that passed deletes pipeline/ and nothing else, and a second call ends well', async () => {
+  const disk = p439Disk();
+  try {
+    const before = disk.outside();
+    const run = await p439Run(false);
+    assert.equal(run.status, 'completed', run.trace);
+    assert.deepEqual(disk.inPipeline(), []);
+    assert.deepEqual(before.filter(item => !disk.outside().includes(item)), []);
+    assert.ok(Array.isArray(run.result.warnings));
+    for (const warning of run.result.warnings) assert.deepEqual(Object.keys(warning), ['code', 'message']);
+    const again = await p439Run(true);
+    assert.equal(again.status, 'completed', again.trace);
+    assert.equal(again.result, null);
+    assert.deepEqual(disk.inPipeline(), []);
+  } finally {
+    disk.restore();
+  }
+});
+
+void test('l4_p4_439 s2: a run that failed deletes nothing and /resume accepts it', async () => {
+  const disk = p439Disk();
+  try {
+    disk.drop('journeys', 'index');
+    const before = disk.inPipeline();
+    const run = await p439Run(false);
+    assert.equal(run.status, 'failed');
+    for (const item of before) assert.ok(disk.inPipeline().includes(item), item);
+    assert.equal(ns5ResumeRefusal(P439_MODULE, disk.state()), '');
+  } finally {
+    disk.restore();
+  }
+});
+
+void test('l4_p4_439 s2: a file that cannot be deleted leaves the module approved and is named', async () => {
+  const disk = p439Disk();
+  try {
+    disk.refused.add('module10-draft');
+    const run = await p439Run(false);
+    assert.equal(run.status, 'completed', run.trace);
+    assert.match(run.trace, /l4\/cantinaInventada\/pipeline\/module10-draft\.json could not be deleted: disk says no/u);
+    assert.equal(disk.state().status, 'complete');
+    assert.equal(disk.state().steps.finalize80.status, 'approved');
+  } finally {
+    disk.restore();
+  }
 });

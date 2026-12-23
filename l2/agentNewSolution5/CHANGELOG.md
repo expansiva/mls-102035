@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_439 s2)
+
+- A run that passes deletes `l4/<mod>/pipeline/`; a run that fails keeps it.
+
 ## 2026-12-23 (l4_p4_439 s1)
 
 - `/rebuild all` checks what it deleted: `removeModule` lists the module again and stops, with the paths, if a file is left, before anything is written. The `module10` message says, per level, how many files there were and how many are left.

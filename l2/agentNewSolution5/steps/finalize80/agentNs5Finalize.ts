@@ -20,11 +20,15 @@ import {
   collectNs5InboundPending,
 } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import {
+  displayPath,
+  fileExists,
   finalizeReportFile,
   integrationFitFile,
   integrationRequestFile,
   listPipelineJsonShortNames,
   moduleFile,
+  moduleFolder,
+  pipelineFile,
   pipelineJsonFile,
   readDefsJson,
   readPipeline,
@@ -85,6 +89,7 @@ import { readNs5ReviewLeftovers, readNs5ReviewRepairState } from '/_102035_/l2/a
 import { readNs5OracleSources } from '/_102035_/l2/agentNewSolution5/helpers/ns5OracleSources.js';
 
 const REQUIRED_STEP = 'onboarding75' as const;
+const ALREADY_RECORDED = 'finalize80 completion was already recorded.';
 
 interface FinalizeArgs {
   planId: string;
@@ -104,6 +109,10 @@ export async function beforeNs5FinalizePromptStep(
   try {
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
+    // l4_p4_439 s2: the run that passed deleted `pipeline/`; a second call has nothing left to check.
+    if (moduleName && finalizeRecorded(context) && !fileExists(pipelineFile(moduleName))) {
+      return [updateStatus(context, findMutableParent(context, parentStep), step, hookSequential, 'completed', `${ALREADY_RECORDED} Never dispatched CB/CF.`)];
+    }
     const sources = await loadSources(moduleName);
     // p4_20: the oracle runs only after a clean Studio compile of every step that wrote a .defs.ts;
     // "no compile capability" is not clean.
@@ -174,12 +183,10 @@ export async function beforeNs5FinalizePromptStep(
     pipeline = markNs5Complete(pipeline, approvedAt);
     await writePipeline(pipeline);
     const mutationParent = findMutableParent(context, parentStep);
-    const already = getAllSteps(context.task?.iaCompressed?.nextSteps).some(
-      item => item.planning?.planId === 'finalize80-done',
-    );
-    const extra = already ? [] : [doneAnchor(context, mutationParent, moduleName, artifactPaths)];
+    const already = finalizeRecorded(context);
+    const extra = already ? [] : [doneAnchor(context, mutationParent, moduleName, artifactPaths, report)];
     const base = already
-      ? 'finalize80 completion was already recorded.'
+      ? ALREADY_RECORDED
       : `finalize80 passed; pipeline complete.${
         publishIssues.issues.length
           ? ` PUBLISH CHECKLIST (${publishIssues.issues.length}): ${publishIssues.issues.slice(0, 8).join('; ')}`
@@ -187,9 +194,10 @@ export async function beforeNs5FinalizePromptStep(
       }`;
     const verdict = publishIssues.issues.length ? 'degraded' : 'completed';
     await persistRunSummary(context, moduleName, verdict, base, report, publishIssues.issues);
+    const kept = await deletePipeline(moduleName);
     return [
       ...extra,
-      updateStatus(context, mutationParent, step, hookSequential, 'completed', `${base} Never dispatched CB/CF.`),
+      updateStatus(context, mutationParent, step, hookSequential, 'completed', `${base}${kept} Never dispatched CB/CF.`),
     ];
   } catch (error) {
     const message = errorMessage(error);
@@ -219,6 +227,35 @@ export async function afterNs5FinalizePromptStep(
     await recordFailure(parsed.moduleName, message, '');
   } catch { /* trace is authoritative */ }
   return [updateStatus(context, parentStep, step, hookSequential, 'failed', message)];
+}
+
+function finalizeRecorded(context: mls.msg.ExecutionContext): boolean {
+  return getAllSteps(context.task?.iaCompressed?.nextSteps).some(item => item.planning?.planId === 'finalize80-done');
+}
+
+/**
+ * l4_p4_439 s2: `pipeline/` is the trace of the run, and a run that passed leaves none. It never throws:
+ * the module is already approved, so a file that stays is only named in the returned note.
+ * `pipeline.json` goes last, so a deletion that stops halfway still says the module is complete.
+ */
+async function deletePipeline(moduleName: string): Promise<string> {
+  const project = mls.actualProject || 0;
+  const folder = `${moduleFolder(moduleName)}/pipeline`;
+  const state = mls.stor.getKeyToFile(pipelineFile(moduleName));
+  const files = Object.values(mls.stor.files).filter(file => !!file && file.project === project && file.level === 4
+    && file.status !== 'deleted' && (file.folder === folder || String(file.folder || '').startsWith(`${folder}/`)));
+  files.sort((a, b) => Number(mls.stor.getKeyToFile(a) === state) - Number(mls.stor.getKeyToFile(b) === state));
+  let current = `l4/${folder}/`;
+  try {
+    const { deleteFile } = await import('/_102027_/l2/libStor.js');
+    for (const file of files) {
+      current = displayPath(file);
+      await deleteFile(file);
+    }
+    return '';
+  } catch (error) {
+    return ` The module stays approved, but ${current} could not be deleted: ${errorMessage(error)}.`;
+  }
 }
 
 async function loadSources(moduleName: string): Promise<Ns5OracleSources> {
@@ -495,6 +532,7 @@ function doneAnchor(
   parentStep: mls.msg.AIAgentStep,
   moduleName: string,
   artifactPaths: string[],
+  report: Ns5FinalizeReport,
 ): mls.msg.AgentIntentAddStep {
   return addStep(context, parentStep, {
     type: 'result',
@@ -503,7 +541,14 @@ function doneAnchor(
     stepTitle: 'Finalize done',
     status: 'completed',
     nextSteps: [],
-    result: JSON.stringify({ moduleName, artifactPaths, completedStep: 'finalize80', nextStep: 'complete' }),
+    // l4_p4_439 s2: the report file goes with `pipeline/`, so its warnings stay in the task.
+    result: JSON.stringify({
+      moduleName,
+      artifactPaths,
+      completedStep: 'finalize80',
+      nextStep: 'complete',
+      warnings: report.warnings.map(({ code, message }) => ({ code, message })),
+    }),
     planning: { planId: 'finalize80-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
   } as mls.msg.AIResultStep);
 }
