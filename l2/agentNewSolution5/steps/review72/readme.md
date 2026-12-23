@@ -6,7 +6,10 @@ search), after `integration70`; `assumptions74` and `onboarding75` wait for `rev
 access and integration, each block headed by the ref that names it.
 
 Writes only `pipeline/review72-draft.json` (`response`, `findings`, `normalizations`). A finding has
-`refs` (the places involved) and `changeIn` (the ones that change).
+`refs` (the places involved) and `changeIn` (the ones that change). A `gap` counts an action the request
+names, getting back to a record that stays open, and leaving a record opened by mistake. A record an event,
+another module or the daily work creates, or that only keeps history, does not need the last of those
+(l4_p4_442 s4b).
 
 No item of an answer sends the call back: code drops a ref that names nothing and records it, drops an item
 with no text, and a finding with no valid `changeIn` or no `change` goes to no step (a warning). One retry

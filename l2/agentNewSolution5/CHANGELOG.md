@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_442 s4b)
+
+- `review72` prompt: a gap no longer counts registering, correcting or taking out of use a record that a person keeps. The same sentence now says a record an event, another module or the daily work creates, or that only keeps history, does not need the last one.
+
 ## 2026-12-23 (l4_p4_442 s4)
 
 - Seven texts are again the ones of `f928922b`, whole: `skills/mdm.md`, `skills/ontologyTable.md`, `ontology30/prompt.md`, `ontology30/promptEntity.md`, `journeys20/prompt.md`, `access60/prompt.md`, `rules40/prompt.md`. `NS5_MDM_SKILL_HEADING` is the heading of that `mdm.md`. `integration70`, `onboarding75` and the `module10` title stay. The reread sentence in `review72` is not part of this step.
