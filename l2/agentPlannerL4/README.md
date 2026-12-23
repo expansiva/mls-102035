@@ -80,7 +80,7 @@ three rounds. No model call here.
   the first round. `/answers` deletes only what is of L1 and runs only its first round, over the
   `tobe_frontend.json` on disk.
 - Refused with `/adopt`, `/apply`, `/seal`, `/implemented`, `/languages` and `/candidate`; `/answers` alone
-  is refused. A full run over a module with `frontend.json` is refused: it would be a revision.
+  is refused. A full run over a module whose `frontend.json` has a screen is refused: it would be a revision. A conversation that did not fail leaves the four files: `frontend.json` and `backend.json` are written empty when missing, an empty one is removed before the first round and written back, and one with an item is never removed.
 - A round of a side ends when its `round-<n>.json` exists, not when its step finishes. With every planner
   step finished and no file, the task fails naming the side and the round (also what happens with a planner
   that does not handle `l4Files`).

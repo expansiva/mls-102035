@@ -5,11 +5,12 @@ not one of the four steps of the previous way.
 
 ## Input
 
-A module in `l4/` without `pipeline/pipeline.json` and both planners in the project. A full run needs no `frontend.json`; `/answers` needs `tobe_frontend.json`.
+A module in `l4/` without `pipeline/pipeline.json` and both planners in the project. A full run goes over a missing or empty `frontend.json` (one with a screen is refused); `/answers` needs `tobe_frontend.json`.
 
 ## Output
 
 - `l4/<mod>/tobe_frontend.json` (written by L2) and `tobe_backend.json` (written by L1).
+- `frontend.json` and `backend.json`: written empty at the end when missing. An empty one is removed before the first round and written back; one with an item is never removed.
 - `pool/l1/answer20/input-<n>.json`, `pool/l2/frontend20/open-<n>.json` and `before-<n>.json`.
 - `l4files-done`, with the rounds run, the `answerId` still open and the ones `unanswered`.
 - With nothing unanswered the pool files above are gone at the end: `pool/` of the module is removed.

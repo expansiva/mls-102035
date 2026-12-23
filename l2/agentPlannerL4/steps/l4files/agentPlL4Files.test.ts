@@ -13,6 +13,7 @@ import { buildPlPlannedSteps, parsePlInvocation, plL4FilesRefusal } from '/_1020
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import {
   readBackendPlan,
+  movePlanItemToReady,
   readFrontendPlan,
   readTobeBackendPlan,
   readTobeFrontendPlan,
@@ -22,6 +23,7 @@ import {
 import { effectiveFrontend, markBackend, markFrontend } from '/_102035_/l2/solution/plan/marks.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
+  FRONTEND_PLAN_SCHEMA_VERSION,
   planAnswerId,
   type FrontendPlanDraft,
   type PlanAnswer,
@@ -581,9 +583,38 @@ void test('/answers: only the first round of the backend, over the screens on di
 void test('entry: /answers needs tobe_frontend.json, and /l4files does not plan over ready screens; nothing is touched', async () => {
   reset();
   await refused(`@@agentPlannerL4 ${MODULE} /l4files /answers`, /\/answers needs l4\/townLibrary\/tobe_frontend\.json/);
-  put(`${MODULE}/frontend.json`, {});
+  put(`${MODULE}/frontend.json`, readyFile([page('books', ['add'])]));
   put(`${MODULE}/tobe_frontend.json`, 'pending');
   await refused(`@@agentPlannerL4 ${MODULE} /l4files`, /has ready screens/);
+});
+
+const readyFile = (pages: Draft[]) => ({
+  schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, frontend: 'web', pages, withoutScreen: [],
+});
+const four = (): string[] => ['frontend', 'backend', 'tobe_frontend', 'tobe_backend']
+  .map(name => files[`${PROJECT}_4_${MODULE}/${name}.json`].content);
+
+void test('running again over the empty ready files works and gives the same four, and an item moves into them', async () => {
+  reset();
+  assert.equal((await talk()).failure, '');
+  const first = four();
+  assert.equal((await talk()).failure, '');
+  assert.deepEqual(four(), first);
+  await movePlanItemToReady(MODULE, { list: 'pages', id: 'books' });
+  await movePlanItemToReady(MODULE, { list: 'answers', id: 'web.books.add' });
+  assert.deepEqual((await readFrontendPlan(MODULE))?.pages.map(row => row.pageId), ['books']);
+  assert.deepEqual((await readBackendPlan(MODULE))?.answers.map(row => row.answerId), ['web.books.add']);
+  await refused(`@@agentPlannerL4 ${MODULE} /l4files`, /has ready screens/);
+});
+
+void test('a ready backend with an item stays through the conversation, also with an empty ready frontend', async () => {
+  reset();
+  put(`${MODULE}/frontend.json`, readyFile([]));
+  put(`${MODULE}/backend.json`, { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [can('web.books.add')], tables: [] });
+  const ready = files[`${PROJECT}_4_${MODULE}/backend.json`].content;
+  assert.equal((await talk()).failure, '');
+  assert.equal(files[`${PROJECT}_4_${MODULE}/backend.json`].content, ready);
+  assert.deepEqual((await readFrontendPlan(MODULE))?.pages, []);
 });
 
 type Removed = [number, number, string];
@@ -632,7 +663,12 @@ void test('a good conversation changes only the two tobe_ files, opens nothing o
   assert.deepEqual(poolFiles(), []);
   const after = live();
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => before[key] !== after[key]);
-  assert.deepEqual(changed.sort(), [`${PROJECT}_4_${MODULE}/tobe_backend.json`, `${PROJECT}_4_${MODULE}/tobe_frontend.json`]);
+  assert.deepEqual(changed.sort(), ['backend', 'frontend', 'tobe_backend', 'tobe_frontend']
+    .map(name => `${PROJECT}_4_${MODULE}/${name}.json`));
+  assert.deepEqual(await readFrontendPlan(MODULE), {
+    schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [],
+  });
+  assert.deepEqual(await readBackendPlan(MODULE), { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [], tables: [] });
   assert.deepEqual(opened, []);
 });
 

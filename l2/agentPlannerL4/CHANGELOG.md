@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_441 s1)
+
+- A conversation of the plan that did not fail leaves the four files on disk: `frontend.json` and `backend.json` are born empty. The entry refuses only a ready frontend with a screen; an empty ready file is removed before the first round and written back at the end.
+
 ## 2026-12-23 (l4_p4_440 s2)
 
 - A conversation that ends well removes every file of `pool/` of the module, and the folder where the program can; what stays is named in the message. A failed one keeps it.

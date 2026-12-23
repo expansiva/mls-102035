@@ -21,6 +21,7 @@ import { plannerAgentPresent } from '/_102035_/l2/agentPlannerL4/helpers/plCore.
 import { changedPlanActions, planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
 import { checkBackendPlan, planBroughtEntities } from '/_102035_/l2/solution/plan/check.js';
 import {
+  backendPlanFile,
   frontendPlanFile,
   readBackendPlan,
   readFrontendPlan,
@@ -28,11 +29,15 @@ import {
   readTobeFrontendPlan,
   tobeBackendPlanFile,
   tobeFrontendPlanFile,
+  writeBackendPlan,
+  writeFrontendPlan,
 } from '/_102035_/l2/solution/plan/files.js';
 import { effectiveBackend, effectiveFrontend } from '/_102035_/l2/solution/plan/marks.js';
 import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
-import type {
-  PlanBackendInput,
+import {
+  BACKEND_PLAN_SCHEMA_VERSION,
+  FRONTEND_PLAN_SCHEMA_VERSION,
+  type PlanBackendInput,
   PlanBackendRound,
   PlanAnswer,
   PlanDoubt,
@@ -88,7 +93,8 @@ export async function plL4FilesEntryRefusal(moduleName: string, answersOnly: boo
       ? ''
       : `/answers needs ${displayPath(tobeFrontendPlanFile(moduleName))}: run @@agentPlannerL4 ${moduleName} /l4files first.`;
   }
-  return fileExists(frontendPlanFile(moduleName))
+  // An empty ready file is what a new module has; planning over ready screens would be a revision.
+  return (await readFrontendPlan(moduleName))?.pages.length
     ? `${displayPath(frontendPlanFile(moduleName))} has ready screens: planning over them is a revision, which /l4files does not do yet.`
     : '';
 }
@@ -99,7 +105,15 @@ export async function plL4FilesEntryRefusal(moduleName: string, answersOnly: boo
  */
 export async function clearPlConversation(moduleName: string, answersOnly: boolean): Promise<void> {
   const sides: PlTalkSide[] = answersOnly ? ['l1'] : ['l2', 'l1'];
+  // An empty ready file goes too: during the conversation its presence says there is something ready, to the
+  // planners and to the plan files. `writeMissingReadyPlans` puts it back. One with an item never goes.
+  const [screens, backend] = await Promise.all([
+    answersOnly ? null : readFrontendPlan(moduleName),
+    readBackendPlan(moduleName),
+  ]);
   const targets = [
+    ...screens && !screens.pages.length ? [frontendPlanFile(moduleName)] : [],
+    ...backend && !backend.answers.length && !backend.tables.length ? [backendPlanFile(moduleName)] : [],
     tobeBackendPlanFile(moduleName),
     ...answersOnly ? [] : [tobeFrontendPlanFile(moduleName)],
     ...sides.flatMap(side => [
@@ -112,6 +126,24 @@ export async function clearPlConversation(moduleName: string, answersOnly: boole
     if (!file || file.status === 'deleted') continue;
     const { deleteFile } = await import('/_102027_/l2/libStor.js');
     await deleteFile(file);
+  }
+}
+
+/**
+ * A conversation that did not fail leaves the four files on disk: a ready file that does not exist is written
+ * empty, and one that exists is left as it is.
+ */
+export async function writeMissingReadyPlans(moduleName: string): Promise<void> {
+  if (!await readFrontendPlan(moduleName)) {
+    const tobe = await readTobeFrontendPlan(moduleName);
+    if (tobe) {
+      await writeFrontendPlan({
+        schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName, frontend: tobe.frontend, pages: [], withoutScreen: [],
+      });
+    }
+  }
+  if (!await readBackendPlan(moduleName)) {
+    await writeBackendPlan({ schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName, answers: [], tables: [] });
   }
 }
 

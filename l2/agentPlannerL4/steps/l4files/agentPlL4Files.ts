@@ -18,6 +18,7 @@ import {
 import { addPlStep, PL_STEP_HOOKS, updateStatus } from '/_102035_/l2/agentPlannerL4/helpers/plDispatch.js';
 import {
   clearPlConversation,
+  writeMissingReadyPlans,
   PL_TALK_MAX_ROUND,
   PL_TALK_SIDES,
   plBackendInput,
@@ -191,6 +192,7 @@ function ownStep(planId: string, dependsOn: string[], prompt: Record<string, unk
  */
 async function finish(talk: Talk, rounds: number, open: string[]): Promise<mls.msg.AgentIntent[]> {
   const { context, parentStep, step, hookSequential, moduleName } = talk;
+  await writeMissingReadyPlans(moduleName);
   const unanswered = await plUnanswered(moduleName);
   const stayed = unanswered.length ? [] : await removePlPool(moduleName);
   const left = unanswered.length
