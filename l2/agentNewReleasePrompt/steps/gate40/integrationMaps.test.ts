@@ -240,10 +240,10 @@ void test('a from that the producer does not publish is refused: a fresh NS5_INT
 
 void test('a field that is not a path of an entity of the module is refused with NS5_INTEGRATION_MAPS_FIELD', async () => {
   installDisk('financeiro', withoutMaps(load('financeiro').integration));
-  const bad = edited({ id: 'comandaFechada', field: 'Titulo.details.valor', set: { field: 'Titulo.valor' } });
-  const index = bad.inbound[0].maps?.findIndex(row => row.field === 'Titulo.valor');
+  const bad = edited({ id: 'comandaFechada', field: 'Titulo.details.valor', set: { field: 'Titulo.nope' } });
+  const index = bad.inbound[0].maps?.findIndex(row => row.field === 'Titulo.nope');
   const human = promptOf(await gate(cursorOf('financeiro', ['integration'], bad)));
-  assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/${index}/field: maps field Titulo\\.valor is not a path of Titulo\\.`));
+  assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/${index}/field: maps field Titulo\\.nope is not a path of Titulo\\.`));
   assert.ok(human.includes(SECTION));
 });
 
@@ -377,3 +377,16 @@ void test('a row the release adds on an optional field with an empty from is rem
   assert.ok(write.notes?.some(note => note.includes('Titulo.details.descricao') && note.includes('comandaFechada') && note.includes('fixed: Always the same text.')), String(write.notes));
 });
 
+void test('l4_p4_427: a short path the edit wrote in carries or maps is completed, as integration70 does', async () => {
+  installDisk('financeiro');
+  const change = edited({ id: 'comandaFechada', field: 'Titulo.details.valor', set: { field: 'Titulo.valor' } });
+  const written: Ns5IntegrationArtifact = {
+    ...change,
+    outbound: [{ id: 'tituloAberto', kind: 'event', to: 'any', event: 'tituloAberto', on: 'Titulo.create', carries: ['Titulo.id', 'Titulo.valor'], entityRefs: ['Titulo'], description: 'x' }],
+  };
+  const payload = writeOf(await gate(cursorOf('financeiro', ['integration'], written)));
+  const integration = payload.artifacts.integration as Ns5IntegrationArtifact;
+  assert.deepEqual(integration.outbound[0].carries, ['Titulo.id', 'Titulo.details.valor']);
+  const fields = integration.inbound.find(item => item.id === 'comandaFechada')?.maps?.map(row => row.field) || [];
+  assert.ok(fields.includes('Titulo.details.valor') && !fields.includes('Titulo.valor'));
+});

@@ -13,7 +13,7 @@ import { promptHoldSummary, promptTwinSummary } from '/_102035_/l2/agentNewRelea
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_EVIDENCE, NRP_JOURNEY_RULES, nrpModuleLanguageLine, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 import { promptLanguage } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
-import { dropEmptyOptionalMaps, type Ns5IntegrationFormNormalization } from '/_102035_/l2/solution/gates/integration70/contracts.js';
+import { completeNs5IntegrationPaths, dropEmptyOptionalMaps, type Ns5IntegrationFormNormalization } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import { optionalFieldsOfEntities } from '/_102035_/l2/solution/integrationFit.js';
 import type { Ns5IntegrationExternalSystem, Ns5IntegrationItem } from '/_102035_/l2/solution/types.js';
 import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
@@ -83,13 +83,26 @@ export const NRP_REPAIR_ROUNDS = 2;
 export const NRP_REPAIR_KINDS = 2;
 
 export function overlayNrpEdits(base: NrpModuleArtifacts, applied: NrpAppliedEdit[]): NrpModuleArtifacts {
-  return dropEmptyOptionalRows(base, assembleCandidateModule(base, applied)).artifacts;
+  return dropEmptyOptionalRows(base, completeShortPaths(base, assembleCandidateModule(base, applied))).artifacts;
+}
+
+/**
+ * l4_p4_427: the completion of integration70 on the edited module, with its function. A change that leaves the
+ * integration as it was writes nothing there.
+ */
+function completeShortPaths(base: NrpModuleArtifacts, candidate: NrpModuleArtifacts): NrpModuleArtifacts {
+  const integration = candidate.integration;
+  if (!Array.isArray(integration?.inbound) || !Array.isArray(integration.outbound)) return candidate;
+  if (JSON.stringify(integration) === JSON.stringify(base.integration)) return candidate;
+  const normalizations: Ns5IntegrationFormNormalization[] = [];
+  const { inbound, outbound } = completeNs5IntegrationPaths(integration.inbound, integration.outbound, candidate.entities, normalizations);
+  return normalizations.length ? { ...candidate, integration: { ...integration, inbound, outbound } } : candidate;
 }
 
 /** One sentence, for the summary, per `maps` row the edit wrote and `overlayNrpEdits` removed. */
 export function nrpDroppedMapsNotes(base: NrpModuleArtifacts, applied: NrpAppliedEdit[], language: string | null | undefined): string[] {
   const pt = promptLanguage(language) === 'pt';
-  return dropEmptyOptionalRows(base, assembleCandidateModule(base, applied)).dropped.map(row => {
+  return dropEmptyOptionalRows(base, completeShortPaths(base, assembleCandidateModule(base, applied))).dropped.map(row => {
     // What the removed row said goes with the note, so nothing is lost without a trace.
     const said = row.whenMissing ? `${row.whenMissing.source}: ${row.whenMissing.how}` : '';
     return pt

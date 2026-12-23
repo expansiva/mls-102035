@@ -277,7 +277,7 @@ export function completeNs5IntegrationPaths(
   const complete = (value: string, owner: string, where: string): string => {
     const [entityId, name, ...rest] = value.split('.');
     const entity = byId.get(entityId);
-    if (!entity || !name || rest.length) return value;
+    if (!entity || !name || rest.length || (isNs5OntologyEntityV3(entity) && !entity.record?.fields)) return value;
     const paths = resolvableFieldPaths(entity);
     if (paths.includes(value)) return value;
     const found = new Set(paths.filter(path => path.endsWith(`.${name}`)));
@@ -289,13 +289,13 @@ export function completeNs5IntegrationPaths(
     return path;
   };
   return {
-    inbound: inbound.map(item => Array.isArray(item.maps)
+    inbound: inbound.map(item => Array.isArray(item?.maps)
       ? {
         ...item,
         maps: item.maps.map(row => typeof row?.field === 'string' ? { ...row, field: complete(row.field, item.id, 'maps field') } : row),
       }
       : item),
-    outbound: outbound.map(item => item.carries
+    outbound: outbound.map(item => Array.isArray(item?.carries) && item.carries.every(value => typeof value === 'string')
       ? { ...item, carries: unique(item.carries.map(value => complete(value, item.id, 'carries'))) }
       : item),
   };

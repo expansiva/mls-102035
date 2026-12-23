@@ -1,5 +1,10 @@
 # agentNewReleasePrompt
 
+## 2026-12-23 (l4_p4_427)
+
+- `edit30`: `carries` is defined with the sentence of integration70.
+- `gate40`: a short `<Entity>.<name>` of `carries` or of a `maps` field in an edited integration is completed by the function of integration70 (`completeNs5IntegrationPaths`), before the gate.
+
 ## 2026-12-22 (l4_p4_420 s1)
 
 - `edit30`: the normalizer of a created entity gets the table catalogs, so a capability a field description cites is added there too, and `status` of a new record with a lifecycle is `filledBy: "module"`. Skill unchanged: the text about this step says it uses the NS5 normalizer.

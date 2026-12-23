@@ -21,16 +21,6 @@
       "fresh": [
         {
           "kind": "integration",
-          "code": "NS5_INTEGRATION_MAPS_FIELD",
-          "path": "inbound[0].maps[0].field"
-        },
-        {
-          "kind": "integration",
-          "code": "NS5_INTEGRATION_MAPS_FIELD",
-          "path": "inbound[0].maps[1].field"
-        },
-        {
-          "kind": "integration",
           "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
           "path": "inbound[0].maps[3].whenMissing"
         },
@@ -41,16 +31,6 @@
         },
         {
           "kind": "integration",
-          "code": "NS5_INTEGRATION_MAPS_FIELD",
-          "path": "inbound[1].maps[0].field"
-        },
-        {
-          "kind": "integration",
-          "code": "NS5_INTEGRATION_MAPS_FIELD",
-          "path": "inbound[1].maps[1].field"
-        },
-        {
-          "kind": "integration",
           "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
           "path": "inbound[1].maps[3].whenMissing"
         },
@@ -58,16 +38,6 @@
           "kind": "integration",
           "code": "NS5_INTEGRATION_MAPS_FIELD",
           "path": "inbound[1].maps[4].field"
-        },
-        {
-          "kind": "integration",
-          "code": "NS5_INTEGRATION_MAPS_FIELD",
-          "path": "inbound[2].maps[0].field"
-        },
-        {
-          "kind": "integration",
-          "code": "NS5_INTEGRATION_MAPS_FIELD",
-          "path": "inbound[2].maps[1].field"
         },
         {
           "kind": "integration",

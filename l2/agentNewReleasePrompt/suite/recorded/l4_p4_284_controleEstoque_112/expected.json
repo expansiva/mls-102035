@@ -22,11 +22,6 @@
         {
           "kind": "integration",
           "code": "NS5_INTEGRATION_MAPS_FIELD",
-          "path": "inbound[0].maps[1].field"
-        },
-        {
-          "kind": "integration",
-          "code": "NS5_INTEGRATION_MAPS_FIELD",
           "path": "inbound[0].maps[2].field"
         },
         {
