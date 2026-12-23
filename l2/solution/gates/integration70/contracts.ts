@@ -76,8 +76,9 @@ export interface Ns5IntegrationFormNormalization {
   /** The arrival id; for `dropOwnReadFromUsedBy`, the `connectionId.operationId` of the call row. */
   inboundId: string;
   detail: string;
-  /** `dropEmptyOptionalMapsRow`: the field of the removed row. */
+  /** `dropEmptyOptionalMapsRow`: the field of the removed row, and the `whenMissing` it carried, if any. */
   field?: string;
+  whenMissing?: Ns5IntegrationWhenMissing;
 }
 
 export interface Ns5IntegrationNormalization {
@@ -188,11 +189,13 @@ export function dropEmptyOptionalMaps(
     const kept = item.maps.filter(row => {
       if (!row || row.from !== '' || !optionalFields.has(row.field)) return true;
       if (before.some(old => old.field === row.field && old.from === '')) return true;
+      const said = row.whenMissing;
       normalizations.push({
         kind: NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW,
         inboundId: item.id,
         field: row.field,
-        detail: `maps row ${row.field} of ${item.id} has an empty from and the field is optional; removed.`,
+        detail: `maps row ${row.field} of ${item.id} has an empty from and the field is optional; removed.${said ? ` It said whenMissing ${said.source}: ${said.how}` : ''}`,
+        ...(said ? { whenMissing: said } : {}),
       });
       return false;
     });

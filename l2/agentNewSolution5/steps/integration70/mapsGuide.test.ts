@@ -505,6 +505,12 @@ void test('a maps row of an optional field with an empty from is removed and rec
   const [kept] = dropEmptyOptionalMaps([found], new Set(context.optional.Titulo), normalizations);
   assert.deepEqual(kept.maps?.map(row => row.field), ['Titulo.vencimento', 'Titulo.details.valor']);
   assert.deepEqual(normalizations.map(item => [item.kind, item.inboundId, item.field]), [['dropEmptyOptionalMapsRow', 'comandaFechada', optional]]);
+  // What a removed row said in whenMissing stays in the record.
+  assert.equal('whenMissing' in normalizations[0], false);
+  const said: Parameters<typeof dropEmptyOptionalMaps>[2] = [];
+  dropEmptyOptionalMaps(arrivalWith([{ field: optional, from: '', whenMissing: HOW }]), new Set(context.optional.Titulo), said);
+  assert.deepEqual(said[0].whenMissing, HOW);
+  assert.match(said[0].detail, /It said whenMissing person: Someone completes it\./);
   // A required field stays, and so does a row the module already had; a maps left empty is no maps.
   const required = arrivalWith([{ field: 'Titulo.vencimento', from: '' }]);
   assert.equal(dropEmptyOptionalMaps(required, new Set(context.optional.Titulo), []), required);

@@ -89,9 +89,13 @@ export function overlayNrpEdits(base: NrpModuleArtifacts, applied: NrpAppliedEdi
 /** One sentence, for the summary, per `maps` row the edit wrote and `overlayNrpEdits` removed. */
 export function nrpDroppedMapsNotes(base: NrpModuleArtifacts, applied: NrpAppliedEdit[], language: string | null | undefined): string[] {
   const pt = promptLanguage(language) === 'pt';
-  return dropEmptyOptionalRows(base, assembleCandidateModule(base, applied)).dropped.map(row => (pt
-    ? `a linha de maps do campo ${row.field} na chegada ${row.inboundId} foi retirada (campo opcional sem origem)`
-    : `the maps row of ${row.field} in the arrival ${row.inboundId} was removed (optional field with no source)`));
+  return dropEmptyOptionalRows(base, assembleCandidateModule(base, applied)).dropped.map(row => {
+    // What the removed row said goes with the note, so nothing is lost without a trace.
+    const said = row.whenMissing ? `${row.whenMissing.source}: ${row.whenMissing.how}` : '';
+    return pt
+      ? `a linha de maps do campo ${row.field} na chegada ${row.inboundId} foi retirada (campo opcional sem origem)${said ? `; ela dizia ${said}` : ''}`
+      : `the maps row of ${row.field} in the arrival ${row.inboundId} was removed (optional field with no source)${said ? `; it said ${said}` : ''}`;
+  });
 }
 
 /** The rule of integration70 on the edited module: a row of an optional field with `from` "" that `base` did not have. */

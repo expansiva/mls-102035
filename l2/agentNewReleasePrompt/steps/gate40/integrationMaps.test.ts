@@ -362,7 +362,7 @@ void test('a row the release adds on an optional field with an empty from is rem
   const { integration } = load('financeiro');
   installDisk('financeiro', withoutMaps(integration));
   const added = answered(integration);
-  const optionalRow = { field: 'Titulo.details.descricao', from: '' };
+  const optionalRow = { field: 'Titulo.details.descricao', from: '', whenMissing: { source: 'fixed' as const, how: 'Always the same text.' } };
   const edit: Ns5IntegrationArtifact = {
     ...added,
     inbound: added.inbound.map(item => (item.id === 'comandaFechada' ? { ...item, maps: [...(item.maps || []), optionalRow] } : item)),
@@ -374,6 +374,6 @@ void test('a row the release adds on an optional field with an empty from is rem
   const written = write.artifacts.integration.inbound.find(item => item.id === 'comandaFechada');
   assert.equal(written?.maps?.some(row => row.field === optionalRow.field), false);
   assert.equal(written?.maps?.length, added.inbound.find(item => item.id === 'comandaFechada')?.maps?.length);
-  assert.ok(write.notes?.some(note => note.includes('Titulo.details.descricao') && note.includes('comandaFechada')), String(write.notes));
+  assert.ok(write.notes?.some(note => note.includes('Titulo.details.descricao') && note.includes('comandaFechada') && note.includes('fixed: Always the same text.')), String(write.notes));
 });
 

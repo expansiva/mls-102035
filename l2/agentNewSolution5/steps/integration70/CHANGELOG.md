@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-22 (l4_p4_415)
+
+- The record of a removed empty optional `maps` row keeps the text of its `whenMissing`.
+
 ## 2026-12-22 (l4_p4_415, planner's second review)
 
 - A `maps` row of an optional field with an empty `from` is removed by code and recorded, with no repair round. The guide also appears when the arrival's entities have only optional fields, with `(none)` as the required part.

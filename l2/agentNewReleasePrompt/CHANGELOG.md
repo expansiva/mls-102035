@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-22 (l4_p4_415)
+
+- The note of a removed empty optional `maps` row keeps the text of its `whenMissing`.
+
 ## 2026-12-22 (l4_p4_415, planner's second review)
 
 - A `maps` row the edit adds on an optional field with an empty `from` is removed before the gate and said in the notes; no repair round.
