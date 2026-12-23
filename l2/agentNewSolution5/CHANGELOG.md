@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_433 s2)
+
+- review72 prompt, `kind: gap`: when the change gives a person an act that the entity has no field, state or capability for, the entity is in `changeIn` too. A repair had written "deactivate" in a journey only, on an entity with nowhere to keep it.
+
 ## 2026-12-23 (l4_p4_433 s1)
 
 - review72, a role of the module that nobody gives anyone (no act on it, no create act attaching it through a required link, nothing outside the journeys) is a `gap` finding of the repair round, for `journeys20`: the journeys that cite it, else a new one. Before, the list a person chose from stayed empty and no check saw it (I10 only sees a role with fields of the module). A finding only: no gate refuses for it. `ns5RootedJourneys` is exported by the `finalize80` gate.

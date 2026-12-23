@@ -18,6 +18,6 @@ Go record by record. For each one, take every actor who works on it, one at a ti
 - Silence is not a contradiction, and a detail that only one place gives is not one either.
 
 **`findings`** of `kind: gap`: something a person has to do and no journey, or no grant, lets her do. Only these count: an action the request names; getting back to a record that stays open, for each actor who works on it; registering, correcting or taking out of use a record that a person keeps; leaving a record opened by mistake. A record that an event, another module or the daily work creates, or that only keeps history, needs none of the last two.
-- `refs` are all the places involved, each one a heading of the input. `changeIn` are the ones among them that have to change: the place where the correction is written, not the place that shows the problem. `change` says what they have to say.
+- `refs` are all the places involved, each one a heading of the input. `changeIn` are the ones among them that have to change: the place where the correction is written, not the place that shows the problem. `change` says what they have to say. When the change gives a person an act that the entity has no field, state or capability for, the entity is in `changeIn` too.
 
 Do not report a function the request does not need, a better way to do something, or how a screen shows it. Empty lists are valid answers.
