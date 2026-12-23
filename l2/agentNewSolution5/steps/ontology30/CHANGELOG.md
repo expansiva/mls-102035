@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_422 s1)
+
+- What is only form no longer reaches the model again (`normalizePlanForm`, `normalizeEntityForm`, `chooseDisplayField`, before the gate): a module capability, rule or relationship id outside the spelling is joined as lowerCamel (`idToLowerCamel`; when the result already exists it stays for the gate); a `displayField` the entity did not create is picked by the code and written on the plan too (`displayFieldChosen`); the other form checks of the gate are written by the code and recorded as `formFixed`, `detail` starting with the gate code.
+
 ## 2026-12-23 (l4_p4_421 s1b)
 
 - The entity normalizer writes a `record` the module fills as a `string` when its target is a platform subtype the plan declares neither as an entity nor as the subtype of a role (`recordWithoutRoleToString`). The message of `NS5_ONTOLOGY_RECORD_TARGET_UNKNOWN` lists the entities of the plan.

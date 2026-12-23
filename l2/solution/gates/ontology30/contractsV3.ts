@@ -196,7 +196,13 @@ export type Ns5OntologyV3NormalizationKind =
   /** l4_p4_420: the `status` of a record with a lifecycle is written by its transitions. */
   | 'statusFilledByModule'
   /** l4_p4_421: the module writes who did something, and the plan has no role of that subtype: it is text. */
-  | 'recordWithoutRoleToString';
+  | 'recordWithoutRoleToString'
+  /** l4_p4_422: a capability, rule or relationship id outside the spelling is joined as lowerCamel. */
+  | 'idToLowerCamel'
+  /** l4_p4_422: the plan froze a displayField the entity did not create; the code picks one the entity has. */
+  | 'displayFieldChosen'
+  /** l4_p4_422: a check that is only about form; `detail` starts with the code of the gate it would have failed. */
+  | 'formFixed';
 
 export interface Ns5OntologyV3Normalization {
   kind: Ns5OntologyV3NormalizationKind;
@@ -287,6 +293,7 @@ export function normalizeNs5OntologyPlanV3(value: unknown, moduleName: string): 
   const relationships = list(root.relationships)
     .map(item => normalizePlanRelationship(item, known))
     .filter(item => item.relationshipId);
+  normalizePlanForm(entities, relationships, normalizations);
   return {
     moduleName: text(root.moduleName) || moduleName,
     businessDomain: text(root.businessDomain),
@@ -399,6 +406,257 @@ function normalizePlanRelationship(value: unknown, known: ReadonlySet<string>): 
 }
 
 // ---------------------------------------------------------------------------
+// l4_p4_422 — what is only form: the code writes what the gate would ask for, and records it
+// ---------------------------------------------------------------------------
+
+/** An id written with dots, underscores, hyphens or a capital first letter, joined as lowerCamel; else as written. */
+function lowerCamelId(id: string): string {
+  if (MEMBER_ID.test(id)) return id;
+  const joined = id.split(/[.\-_\s]+/u).filter(Boolean)
+    .map((part, index) => (index ? part[0].toUpperCase() + part.slice(1) : uncapitalize(part)))
+    .join('');
+  return MEMBER_ID.test(joined) ? joined : id;
+}
+
+/** The plan rows of the table of l4_p4_422. */
+function normalizePlanForm(
+  entities: Ns5OntologyV3PlanEntity[],
+  relationships: Ns5OntologyV3PlanRelationship[],
+  normalizations: Ns5OntologyV3Normalization[],
+): void {
+  const fixed = (entityId: string, detail: string) => normalizations.push({ kind: 'formFixed', entityId, detail });
+  for (const entity of entities) {
+    if (entity.family === 'ddm' && entity.writer) {
+      fixed(entity.entityId, `NS5_ONTOLOGY_DDM_HAS_WRITER: writer ${entity.writer} removed`);
+      delete entity.writer;
+    }
+    if (entity.kind === 'external' && entity.retentionDays !== undefined) {
+      fixed(entity.entityId, 'NS5_ONTOLOGY_EXTERNAL_RETENTION: retentionDays removed');
+      delete entity.retentionDays;
+    }
+  }
+  const taken = new Set(relationships.map(row => row.relationshipId));
+  const renamed: Array<[string, string]> = [];
+  for (const row of relationships) {
+    const id = lowerCamelId(row.relationshipId);
+    if (id === row.relationshipId || taken.has(id)) continue;
+    taken.add(id);
+    renamed.push([row.relationshipId, id]);
+    normalizations.push({ kind: 'idToLowerCamel', entityId: row.from, detail: `relationship ${row.relationshipId} → ${id}` });
+    row.relationshipId = id;
+  }
+  for (const row of relationships) {
+    for (const [was, id] of renamed) {
+      if (row.path) row.path = row.path.replace(new RegExp(`(?<!\\w)${was.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?!\\w)`, 'gu'), id);
+    }
+  }
+}
+
+/** Cardinality seen from this entity, given the plan row. */
+export function expectedNs5CardinalityV3(type: string, side: 'from' | 'to'): '1:1' | '1:N' | 'N:1' | 'N:N' {
+  if (type === 'oneToOne') return '1:1';
+  if (type === 'manyToMany') return 'N:N';
+  if (type === 'oneToMany') return side === 'from' ? '1:N' : 'N:1';
+  return side === 'from' ? 'N:1' : '1:N';
+}
+
+/**
+ * The entity rows of the table of l4_p4_422, called before the gate. The rows the normalizer already covers
+ * elsewhere (details, external record, namespace text, the id of the relationship) are not repeated here.
+ */
+function normalizeEntityForm(
+  entity: Ns5OntologyEntityV3,
+  family: Ns5OntologyV3Family,
+  context: Ns5OntologyV3EntityContext,
+  normalizations: Ns5OntologyV3Normalization[],
+): void {
+  const entityId = entity.entityId;
+  const fixed = (detail: string) => normalizations.push({ kind: 'formFixed', entityId, detail });
+  const joined = (detail: string) => normalizations.push({ kind: 'idToLowerCamel', entityId, detail });
+
+  // capabilities: the spelling of a module id, and the sentence of a catalog id
+  if (entity.kind === 'external') {
+    if (Object.keys(entity.capabilities).length) {
+      fixed('NS5_ONTOLOGY_EXTERNAL_CAPABILITIES: capabilities removed');
+      entity.capabilities = {};
+    }
+  } else {
+    const prefix = `${context.moduleName}.`;
+    const catalog: Readonly<Record<string, unknown>> | undefined =
+      (family === 'mdm' ? context.mdm : family === 'ddm' ? context.ddm : context.tdm)?.capabilities;
+    const written = Object.entries(entity.capabilities as Record<string, string>);
+    const taken = new Set(written.map(([id]) => id));
+    const capabilities: Record<string, string> = {};
+    for (const [was, sentence] of written) {
+      let id = was;
+      if (was.startsWith(prefix)) {
+        const next = `${prefix}${lowerCamelId(was.slice(prefix.length))}`;
+        if (next !== was && !taken.has(next)) {
+          id = next;
+          taken.add(next);
+          joined(`capability ${was} → ${next}`);
+        }
+      }
+      if (sentence) {
+        capabilities[id] = sentence;
+        continue;
+      }
+      const entry = catalog?.[id];
+      const fromCatalog = typeof entry === 'string' ? entry : text(record(entry).sentence);
+      if (fromCatalog) {
+        capabilities[id] = fromCatalog;
+        fixed(`NS5_ONTOLOGY_CAPABILITY_EMPTY: ${id} took the sentence of the catalog`);
+      } else if (id.startsWith(prefix)) {
+        fixed(`NS5_ONTOLOGY_CAPABILITY_EMPTY: ${id} removed`);
+      } else {
+        capabilities[id] = sentence;
+      }
+    }
+    entity.capabilities = capabilities;
+  }
+
+  // rules, and the transitions that cite them
+  const rules = new Set(entity.rules);
+  const renamed = new Map<string, string>();
+  for (const id of entity.rules) {
+    // A module prefix that stayed is a collision `stripModulePrefixFromRules` left for the gate.
+    if (id in context.mdm.rules || id.startsWith('rule-') || id.startsWith(`${context.moduleName}.`)) continue;
+    const next = lowerCamelId(id);
+    if (next === id || rules.has(next)) continue;
+    rules.add(next);
+    renamed.set(id, next);
+    joined(`rule ${id} → ${next}`);
+  }
+  if (renamed.size) {
+    entity.rules = entity.rules.map(id => renamed.get(id) ?? id);
+    if (entity.kind === 'entity' && entity.transitions) {
+      entity.transitions = entity.transitions.map(item => item.ruleRefs
+        ? { ...item, ruleRefs: item.ruleRefs.map(id => renamed.get(id) ?? id) }
+        : item);
+    }
+  }
+
+  // links: only the plan's, with the plan's cardinality
+  const rows = new Map(context.plan.relationships.map(row => [row.relationshipId, row]));
+  const links: Record<string, Ns5OntologyRelationshipV3> = {};
+  for (const [name, link] of Object.entries(entity.relationships)) {
+    const row = rows.get(link.relationshipId);
+    const side = row?.from === entityId ? 'from' : row?.to === entityId ? 'to' : undefined;
+    if (!row || !side) {
+      fixed(`${row ? 'NS5_ONTOLOGY_RELATIONSHIP_SIDE' : 'NS5_ONTOLOGY_RELATIONSHIP_UNKNOWN'}: relationships.${name} (${link.relationshipId}) removed`);
+      continue;
+    }
+    const cardinality = expectedNs5CardinalityV3(row.type, side);
+    if (link.cardinality !== cardinality) {
+      fixed(`NS5_ONTOLOGY_CARDINALITY_INCOHERENT: ${name} ${link.cardinality} → ${cardinality}`);
+    }
+    links[name] = { ...link, cardinality };
+  }
+  entity.relationships = links;
+
+  if (entity.kind === 'entity') normalizeTableForm(entity, family, context, fixed);
+}
+
+function normalizeTableForm(
+  entity: Ns5OntologyEntityV3 & { kind: 'entity' },
+  family: Ns5OntologyV3Family,
+  context: Ns5OntologyV3EntityContext,
+  fixed: (detail: string) => void,
+): void {
+  const fields = { ...entity.record.fields } as Record<string, FieldDraftV3>;
+  const details: Record<string, FieldDraftV3> = { ...(fields.details?.fields ?? {}) };
+  // the key of an fk is the column the plan declared
+  const planned = new Set(context.plan.entities.map(item => item.entityId));
+  const own = `${entity.entityId}.`;
+  for (const row of context.plan.relationships) {
+    if (row.mode !== 'fk' || !row.field?.startsWith(own)) continue;
+    const id = row.field.slice(own.length);
+    if (!id || id.includes('.') || id in fields || !planned.has(row.to)) continue;
+    const inside = details[id];
+    delete details[id];
+    fields[id] = {
+      ...(inside?.title ? { title: inside.title } : {}),
+      ...(inside?.description ? { description: inside.description } : {}),
+      type: 'record',
+      to: [row.to],
+      indexed: true,
+      ...(row.required ? { required: true } : {}),
+      ...(family === 'ddm' ? { derived: true } : {}),
+    };
+    fixed(`NS5_ONTOLOGY_FK_FIELD_UNRESOLVED: column ${id} created for ${row.relationshipId}`);
+  }
+  for (const [id, field] of Object.entries(fields)) {
+    if (id === 'id' || id === 'version' || id === 'details') continue;
+    if (field.type === 'object') {
+      if (id in details) continue;
+      const { indexed: _indexed, ...moved } = field;
+      details[id] = moved;
+      delete fields[id];
+      fixed(`NS5_ONTOLOGY_COLUMN_IS_OBJECT: ${id} moved into details`);
+    } else if (field.indexed !== true) {
+      fields[id] = { ...field, indexed: true };
+      fixed(`NS5_ONTOLOGY_COLUMN_WITHOUT_INDEX: ${id} indexed`);
+    }
+  }
+  if (fields.details) fields.details = { ...fields.details, fields: details };
+  const groups = (items: Record<string, FieldDraftV3>, prefix: string) => {
+    for (const [id, field] of Object.entries(items)) {
+      if (!field.fields) continue;
+      if (field.filledBy !== undefined) {
+        delete field.filledBy;
+        fixed(`NS5_ONTOLOGY_GROUP_FILLED_BY: ${prefix}${id}.filledBy removed`);
+      }
+      groups(field.fields as Record<string, FieldDraftV3>, `${prefix}${id}.`);
+    }
+  };
+  groups(fields, '');
+  entity.record = { fields: closeFields(fields) };
+  if (entity.storage.timeField !== undefined && entity.storage.kind !== 'timeSeries') {
+    const { timeField, ...storage } = entity.storage;
+    entity.storage = storage;
+    fixed(`NS5_ONTOLOGY_TIMEFIELD_NOT_TIMESERIES: timeField ${timeField} removed`);
+  }
+  if (family === 'ddm' && entity.uniqueKeys?.length) {
+    delete entity.uniqueKeys;
+    fixed('NS5_ONTOLOGY_DDM_UNIQUE_KEY: uniqueKeys removed');
+  }
+}
+
+/**
+ * The plan freezes `displayField` before any field exists, and the entity repair cannot change it. When the
+ * entity did not create it, the code picks: the same field id elsewhere in the record, the first required and
+ * unique text, the first required text, the sequence number. None of them: the gate says so.
+ */
+function chooseDisplayField(
+  entity: Ns5OntologyEntityV3,
+  normalizations: Ns5OntologyV3Normalization[],
+): void {
+  if (!entity.displayField || ns5ResolvableFieldIdsV3(entity).includes(entity.displayField)) return;
+  const scalars = (fields: Ns5OntologyFieldsV3, prefix = ''): Array<[string, Ns5OntologyFieldV3]> =>
+    Object.entries(fields).flatMap(([id, field]): Array<[string, Ns5OntologyFieldV3]> => {
+      if (field.collection || (!prefix && (id === 'id' || id === 'version'))) return [];
+      return field.fields ? scalars(field.fields, `${prefix}${id}.`) : field.type === 'object' ? [] : [[`${prefix}${id}`, field]];
+    });
+  const candidates = scalars(entity.record.fields);
+  const name = entity.displayField.split('.').pop() as string;
+  const requiredText = ([, field]: [string, Ns5OntologyFieldV3]) =>
+    !!field.required && (field.type === 'string' || field.type === 'text');
+  const uniqueKeys = 'uniqueKeys' in entity ? entity.uniqueKeys ?? [] : [];
+  const sequence = () => candidates.find(([, field]) => field.description?.includes('sequence.next'))
+    ?? ('sequence.next' in entity.capabilities
+      ? candidates.find(([path]) => /(number|numero|sequence)$/iu.test(path))
+      : undefined);
+  const chosen = candidates.find(([path]) => path === name || path.endsWith(`.${name}`))
+    ?? candidates.find(item => requiredText(item)
+      && (!!item[1].unique || uniqueKeys.some(key => key.length === 1 && key[0] === item[0])))
+    ?? candidates.find(requiredText)
+    ?? sequence();
+  if (!chosen) return;
+  normalizations.push({ kind: 'displayFieldChosen', entityId: entity.entityId, detail: `${entity.displayField} → ${chosen[0]}` });
+  entity.displayField = chosen[0];
+}
+
+// ---------------------------------------------------------------------------
 // T3 / T4 — the entity
 // ---------------------------------------------------------------------------
 
@@ -469,7 +727,7 @@ export function normalizeNs5OntologyEntityV3(
   const frozen = context.plan.entities.find(item => item.entityId === entityId);
   if (!frozen) return null;
   const raw = record(value);
-  const relationships = normalizeEntityRelationships(raw.relationships, entityId, context);
+  const relationships = normalizeEntityRelationships(raw.relationships, entityId, context, normalizations);
   const capabilities = normalizeCapabilities(raw.capabilities);
   const family = ns5FamilyOfV3(frozen);
   // A `ddm` row is derived whole (`normalizeTableRecord` marks every field), so a `derived[]` item on it
@@ -543,7 +801,9 @@ export function normalizeNs5OntologyEntityV3(
       ...(initialState ? { initialState } : {}),
       ...(transitions.length ? { transitions } : {}),
     };
+  normalizeEntityForm(built, family, context, normalizations);
   resolveBareDisplayField(built, frozen.displayField, normalizations);
+  chooseDisplayField(built, normalizations);
   addCitedCapabilities(built, family, context, normalizations);
   clearChosenLinks(built, context, normalizations);
   fillStatusByModule(built, normalizations);
@@ -855,7 +1115,7 @@ function normalizeCapabilities(value: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [id, entry] of Object.entries(keyed(value))) {
     const written = typeof entry === 'string' ? entry.trim() : text(record(entry).sentence);
-    if (id && written) out[id] = written;
+    if (id) out[id] = written; // without a sentence: `normalizeEntityForm` fills it or takes it out
   }
   return out;
 }
@@ -1069,9 +1329,13 @@ function mergeWithPlatform(
   if (mine.max !== undefined) out.max = mine.max;
   if (mine.to) out.to = mine.to;
   if (mine.fields) out.fields = mine.fields;
-  if (mine.values?.length) {
+  const wider = new Set((platform.values ?? []).map(String));
+  const outside = wider.size > 0
+    && (mine.values ?? []).some(item => !wider.has(typeof item === 'string' ? item : item.value));
+  if (outside) {
+    normalizations.push({ kind: 'formFixed', entityId, detail: `NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED: ${path}.values back to the platform domain` });
+  } else if (mine.values?.length) {
     out.values = mine.values;
-    const wider = new Set((platform.values ?? []).map(String));
     const narrower = mine.values.length < wider.size
       && mine.values.every(item => wider.has(typeof item === 'string' ? item : item.value));
     if (narrower) {
@@ -1160,12 +1424,17 @@ function normalizeEntityRelationships(
   value: unknown,
   entityId: string,
   context: Ns5OntologyV3EntityContext,
+  normalizations: Ns5OntologyV3Normalization[],
 ): Record<string, Ns5OntologyRelationshipV3> {
   const out: Record<string, Ns5OntologyRelationshipV3> = {};
   const rows = new Map(context.plan.relationships.map(row => [row.relationshipId, row]));
   for (const [name, raw] of Object.entries(keyed(value, 'name'))) {
     const mine = record(raw);
-    const relationshipId = text(mine.relationshipId);
+    let relationshipId = text(mine.relationshipId);
+    if (!rows.has(relationshipId) && rows.has(lowerCamelId(relationshipId))) {
+      normalizations.push({ kind: 'idToLowerCamel', entityId, detail: `relationship ${relationshipId} → ${lowerCamelId(relationshipId)}` });
+      relationshipId = lowerCamelId(relationshipId);
+    }
     const row = rows.get(relationshipId);
     const to = text(mine.to);
     const link: Ns5OntologyRelationshipV3 = {

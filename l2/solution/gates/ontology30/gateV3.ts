@@ -32,6 +32,7 @@ import {
 } from '/_102035_/l2/solution/gates/ontology30/contracts.js';
 import {
   NS5_NAMESPACE_EMPTY_DESCRIPTION,
+  expectedNs5CardinalityV3,
   NS5_ONTOLOGY_V3_CLASSES,
   NS5_ONTOLOGY_V3_EXTERNAL_STORAGE_KIND,
   NS5_ONTOLOGY_V3_MODES,
@@ -818,14 +819,6 @@ function checkRules(
   return issues;
 }
 
-/** Cardinality seen from this entity, given the index row. */
-function expectedCardinality(type: string, side: 'from' | 'to'): string {
-  if (type === 'oneToOne') return '1:1';
-  if (type === 'manyToMany') return 'N:N';
-  if (type === 'oneToMany') return side === 'from' ? '1:N' : 'N:1';
-  return side === 'from' ? 'N:1' : '1:N';
-}
-
 function checkEntityRelationships(
   entity: Ns5OntologyEntityV3,
   plan: Ns5OntologyV3PlanDraft,
@@ -866,7 +859,7 @@ function checkEntityRelationships(
       });
       continue;
     }
-    const expected = expectedCardinality(row.type, side);
+    const expected = expectedNs5CardinalityV3(row.type, side);
     if (link.cardinality !== expected) {
       issues.push({
         severity: 'error',

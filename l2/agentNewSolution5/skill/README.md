@@ -35,7 +35,7 @@ Um módulo que já existe é recusado sem `/rebuild all`, e nada muda.
 
 Cada arquivo guarda só o que é dele e cita o resto **por id**: nada de cópia de regra, de texto de história ou de referência a tela e operação.
 
-O que o sistema ajusta sozinho na resposta do modelo fica gravado em `pipeline.json`, em `steps.<passo>.normalizations`.
+O que o sistema ajusta sozinho na resposta do modelo fica gravado em `pipeline.json`, em `steps.<passo>.normalizations`. Na ontologia, o que é só de forma (grafia de um id, cardinalidade, coluna da chave que o plano declarou, índice, chave que sobra) o código conserta antes da conferência, e o nome de exibição que a entidade não criou é escolhido pelo código entre os campos que ela tem; o que é de sentido volta ao modelo (l4_p4_422).
 
 Não escreve o `pool/` (é do `agentPlannerL4`), nem L2, nem L1.
 

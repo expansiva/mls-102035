@@ -220,7 +220,18 @@ function groupIssues(fields: Record<string, unknown>[]) {
     record: { fields: [{ id: 'name', type: 'string', title: 'Name', indexed: true }, ...fields] },
     relationships: [], capabilities: [], rules: [], entityId: 'Bot',
   } as never, 'Bot', { moduleName: 'bots', mdm, plan }, [])!;
-  return validateNs5OntologyEntityV3(entity, plan, { moduleName: 'bots', mdm, tdm, ddm }).issues
+  // l4_p4_422: the normalizer takes the mark out; the gate is read on the form as the model wrote it.
+  const marked = structuredClone(entity);
+  const mark = (into: Record<string, any>, written: Record<string, unknown>[]) => {
+    for (const item of written) {
+      const field = into[item.id as string];
+      if (!item.fields) continue;
+      if (item.filledBy) field.filledBy = item.filledBy;
+      mark(field.fields, item.fields as Record<string, unknown>[]);
+    }
+  };
+  mark((marked.record.fields as Record<string, any>), fields);
+  return validateNs5OntologyEntityV3(marked, plan, { moduleName: 'bots', mdm, tdm, ddm }).issues
     .filter(issue => issue.code === 'NS5_ONTOLOGY_GROUP_FILLED_BY');
 }
 
@@ -328,7 +339,7 @@ void test('l4_p4_420: a declared capability keeps its sentence, and a longer or 
   });
   assert.equal(declared.entity.capabilities['sequence.next'], 'Numbers the entry.');
   const other = depotEntry({
-    fields: [{ id: 'number', type: 'integer', title: 'Number', description: 'See my.sequence.next, sequence.nextValue, sequence.next.old and depot.count.' }],
+    fields: [{ id: 'number', type: 'integer', title: 'Number', indexed: true, description: 'See my.sequence.next, sequence.nextValue, sequence.next.old and depot.count.' }],
   });
   assert.deepEqual(other.entity.capabilities, {});
   assert.deepEqual(other.normalizations, []);

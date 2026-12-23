@@ -769,6 +769,15 @@ async function finalizeOntology(
       ns5IssueCodes(invalidCodes.map(code => ({ code }))),
     );
   }
+  // l4_p4_422: a displayField the code resolved or picked is the plan's too, so both say the same.
+  let displayMoved = false;
+  for (const planned of plan.entities) {
+    const written = entities.find(entity => entity.entityId === planned.entityId)?.displayField;
+    if (!written || written === planned.displayField) continue;
+    planned.displayField = written;
+    displayMoved = true;
+  }
+  if (displayMoved) await writeJson(draftFile(parsed.moduleName, 'ontology30-plan'), plan);
   // A panel is not a table: an entity nobody writes, with no lifecycle and no link, is lifted into
   // `module.details` and leaves the ontology (ns5_42 T6, the v3 form of the v2 aggregate lift).
   const lift = liftNs5AggregateOnlyEntitiesV3(plan, entities, journeys, workflows);

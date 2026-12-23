@@ -1023,7 +1023,9 @@ void test('ns5_46 probe: a derived table has no state, no unique key, and every 
 
   const issues = codes(validateNs5OntologyEntityV3(built, plan, gateContext).issues);
   assert.ok(issues.includes('NS5_ONTOLOGY_DDM_HAS_STATE'));
-  assert.ok(issues.includes('NS5_ONTOLOGY_DDM_UNIQUE_KEY'));
+  // l4_p4_422: the key of a derived table is taken out by the code.
+  assert.equal('uniqueKeys' in built, false);
+  assert.equal(issues.includes('NS5_ONTOLOGY_DDM_UNIQUE_KEY'), false);
   assert.equal(issues.includes('NS5_ONTOLOGY_CAPABILITY_UNKNOWN'), false, 'the ddm catalog is the one consulted');
 
   // Restored: without the lifecycle and the unique key, the same entity is clean.
@@ -1780,21 +1782,15 @@ void test('l4_p4_414: a required platform field with a default reads as optional
   assert.deepEqual(filledPaths(other as unknown as typeof mdm, 'Person'), ['details.identification.name']);
 });
 
-void test('l4_p4_47: two paths with the same bare name stay unresolved', () => {
+void test('l4_p4_47: two paths with the same bare name: the code takes the first (l4_p4_422)', () => {
   const normalizations: Ns5OntologyV3Normalization[] = [];
   const built = ns5_47Normalize('descricao', [
     { id: 'descricao', type: 'text', title: 'Descricao' },
     { id: 'extra', type: 'object', fields: [{ id: 'descricao', type: 'text', title: 'Outra' }] },
   ], normalizations)!;
-  assert.equal(built.displayField, 'descricao');
+  assert.equal(built.displayField, 'details.descricao');
   assert.equal(normalizations.some(item => item.kind === 'displayFieldResolved'), false);
-  const issue = validateNs5OntologyEntityV3(built, ns5_47Plan('descricao'), { moduleName: 'tarefas', mdm, tdm, ddm })
-    .issues.find(item => item.code === 'NS5_ONTOLOGY_DISPLAY_FIELD_UNRESOLVED');
-  assert.ok(issue);
-  assert.equal(
-    issue!.message,
-    "displayField 'descricao' is not a path of record.fields. Put it as a column, or freeze the full path (details.<…>).",
-  );
+  assert.deepEqual(normalizations.filter(item => item.kind === 'displayFieldChosen').map(item => item.detail), ['descricao → details.descricao']);
 });
 
 void test('l4_p4_47: a bare name that exists nowhere is a gate error', () => {
@@ -1856,7 +1852,8 @@ void test('l4_p4_152: retentionDays lands in storage of a table, is absent when 
   assert.ok(gate({ storageKind: 'timeSeries', retentionDays: 1.5 }).includes('NS5_ONTOLOGY_RETENTION_RANGE'));
   assert.equal(gate({ storageKind: 'timeSeries', retentionDays: 90 }).some(code => code.includes('RETENTION')), false);
   assert.ok(gate({ kind: 'role', subtype: 'Person', displayField: 'details.identification.name', retentionDays: 90 }).includes('NS5_ONTOLOGY_RETENTION_ON_ROLE'));
-  assert.ok(gate({ kind: 'external', connectionId: 'cm', retentionDays: 90 }).includes('NS5_ONTOLOGY_EXTERNAL_RETENTION'));
+  // l4_p4_422: retentionDays on an external record is taken out by the code.
+  assert.equal(gate({ kind: 'external', connectionId: 'cm', retentionDays: 90 }).includes('NS5_ONTOLOGY_EXTERNAL_RETENTION'), false);
 });
 
 void test('l4_p4_157: a written timeSeries table keeps writer journey in the artifact; relational and ddm do not; retentionDays is refused on ddm', () => {
@@ -1906,7 +1903,10 @@ void test('l4_p4_158: timeField lands in storage; a unique key on a series needs
   assert.ok(build('timeSeries', { timeField: 'writtenAt' }, { required: false }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_INVALID'));
   assert.ok(build('timeSeries', { timeField: 'writtenAt' }, { type: 'date' }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_INVALID'));
   assert.ok(build('timeSeries', { timeField: 'missing' }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_INVALID'));
-  assert.ok(build('relational', { timeField: 'writtenAt' }).issues.includes('NS5_ONTOLOGY_TIMEFIELD_NOT_TIMESERIES'));
+  // l4_p4_422: a timeField on a table that is not a series is taken out by the code.
+  const relational = build('relational', { timeField: 'writtenAt' });
+  assert.equal(relational.built.kind === 'entity' && 'timeField' in relational.built.storage, false);
+  assert.equal(relational.issues.includes('NS5_ONTOLOGY_TIMEFIELD_NOT_TIMESERIES'), false);
 });
 
 void test('l4_p4_187: a field marked secret is kept by the normalizer; no mark, no change', () => {
@@ -2167,9 +2167,10 @@ void test('l4_p4_108: a fk name with no column of its own, or with no relationsh
   const missing: Ns5OntologyV3Normalization[] = [];
   const plan = agentsPlan('tool');
   const noColumn = normalizeNs5OntologyEntityV3(agentToolRaw([{ id: 'enabled', type: 'boolean', required: true, title: 'On' }]), 'AgentTool', { moduleName: 'agents', mdm, plan }, missing)!;
-  assert.equal(noColumn.displayField, 'tool');
-  assert.equal(missing.some(item => item.kind === 'displayFieldFromRelationship'), false);
-  assert.ok(codes(validateNs5OntologyEntityV3(noColumn, plan, { moduleName: 'agents', mdm, tdm, ddm }).issues).includes('NS5_ONTOLOGY_DISPLAY_FIELD_UNRESOLVED'));
+  // l4_p4_422: the column the plan declared is created, and the relationship name resolves to it.
+  assert.equal(noColumn.displayField, 'toolId');
+  assert.equal(missing.some(item => item.kind === 'displayFieldFromRelationship'), true);
+  assert.equal(codes(validateNs5OntologyEntityV3(noColumn, plan, { moduleName: 'agents', mdm, tdm, ddm }).issues).includes('NS5_ONTOLOGY_DISPLAY_FIELD_UNRESOLVED'), false);
   const other = agentsPlan('nothing');
   const unknownName = normalizeNs5OntologyEntityV3(agentToolRaw([TOOL_ID_COLUMN]), 'AgentTool', { moduleName: 'agents', mdm, plan: other }, [])!;
   assert.equal(unknownName.displayField, 'nothing');
