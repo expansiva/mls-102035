@@ -1,5 +1,9 @@
 # rules40
 
+## 2026-12-23 (l4_p4_427)
+
+- `prompt`: a rule that compares a kept value with a calculated one says at which acts it is checked.
+
 ## 2026-12-23 (l4_p4_425 s3)
 
 - A `ruleId` written twice with the same sentence is one rule (`repeatedRuleDropped`); with another sentence it is still `NS5_RULES_ID_DUPLICATE`.

@@ -37,7 +37,7 @@ Some records must exist before the work can happen, and the request often does n
 - Taking out of use is an `act` with `effect: update`: the record stays in the history, stops being offered, and can come back.
 - When the record is a person who already signs in to the organization, registering is choosing that person among its users: an `act` with `effect: create`, because the role begins in this module.
 - A record that another module or another system delivers has no such journey, and neither does one that only the daily work or an event creates.
-- What a person opens by mistake has a way out: some journey lets her correct it, cancel it or take it out of use. When the request does not say how, choose the simplest way.
+- What a person opens by mistake has a way out: some journey lets her correct it, cancel it or take it out of use. When the request does not say how, choose the simplest way. Say what happens when it already has something in it: whether it may still be canceled, and what becomes of what is inside.
 
 ## Records that stay open
 

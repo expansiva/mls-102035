@@ -32,6 +32,8 @@ messages, acceptance cases, implementation advice or technical fields.
 Do not duplicate a rule because several journeys or entities use it. One id, one description. A
 second entry with an id already written is rejected: the catalog has one line per id.
 
+A rule that compares a value kept in the record with a calculated one says at which acts it is checked, including the ones that change the calculation.
+
 ## Language
 
 Write every `description` in the module `userLanguage`. Ids stay lowerCamel.

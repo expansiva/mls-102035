@@ -222,3 +222,25 @@ test('NAMESPACE_EMPTY_TEXT and PLATFORM_FIELD_LOOSENED: a role gets back what th
   assert.ok(fixed(out.details, 'NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED'));
   assert.equal(validateNs5OntologyEntityV3(out.entity, plan, gateContext).issues.some(issue => issue.code === 'NS5_ONTOLOGY_NAMESPACE_EMPTY_TEXT'), false);
 });
+
+const reading = (name: string, relationshipId: string, to: string, cardinality = 'N:1'): Raw =>
+  ({ name, relationshipId, to, cardinality, requiredWhen: 'always' });
+
+test('l4_p4_427: a link over a required key is required whatever requiredWhen says; a condition over an empty key stays', () => {
+  const keyed = build({ ...fields(code), relationships: [reading('table', 'tabTable', 'Table')] }, planOf([], [link('tabTable')]));
+  assert.equal(keyed.entity.relationships.table.required, true);
+  assert.ok(keyed.details.includes('relationships.table.required: true, the key Tab.tableId is required'));
+  const empty = build({ ...fields(code), relationships: [reading('table', 'tabTable', 'Table')] }, planOf([], [link('tabTable', { required: false })]));
+  assert.equal(empty.entity.relationships.table.required, 'always');
+});
+
+test('l4_p4_427: the side without the key never says required, and via decides the side, never direction', () => {
+  const other = build({ ...fields(code), relationships: [reading('tabs', 'tabTable', 'Tab', '1:N')] }, planOf([], [link('tabTable')]), 'Table');
+  assert.equal(other.entity.relationships.tabs.direction, 'to');
+  assert.equal('required' in other.entity.relationships.tabs, false);
+  // The key on the side `direction` calls 'to'.
+  const plan = planOf([], [link('tableTabs', { from: 'Table', to: 'Tab', type: 'oneToMany' })]);
+  const keyed = build({ ...fields(code), relationships: [reading('table', 'tableTabs', 'Table')] }, plan);
+  assert.equal(keyed.entity.relationships.table.direction, 'to');
+  assert.equal(keyed.entity.relationships.table.required, true);
+});

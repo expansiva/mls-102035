@@ -1,5 +1,10 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_427)
+
+- `promptEntity`: an amount, price, quantity or discount that makes no sense below zero has `min: 0`; whole units are `integer`.
+- A link over a required key column is `required: true` (`formFixed`), whatever `requiredWhen` says. The side without the key, told by `via`, carries no `required`.
+
 ## 2026-12-23 (l4_p4_422 s1)
 
 - s1b (bench): a capability or rule whose module prefix differs only in case, `_` or `-` (`comandarestaurante.locateFree`, the table name) takes the module's spelling.

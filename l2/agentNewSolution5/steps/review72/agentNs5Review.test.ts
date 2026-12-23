@@ -336,6 +336,24 @@ void test('a ref names a place of the design, and one that does not says why', a
   assert.match(ns5ReviewRefIssue(all, 'request'), /^a ref is a heading/);
 });
 
+void test('l4_p4_427: a field path without the `fields` of the file is the same place, written as the file writes it', async () => {
+  const sources = await sourcesOf();
+  const entity = sources.entities.find(item => item.entityId === 'Tarefa') as unknown as { record: { fields: Record<string, { fields?: object }> } };
+  const name = Object.keys(entity.record.fields.details.fields!)[0];
+  const full = `ontology.Tarefa.record.fields.details.fields.${name}`;
+  const read = checkNs5Review(sources, answer({
+    findings: [{
+      ...FINDING,
+      refs: [`ontology.Tarefa.record.fields.details.${name}`, full, 'ontology.Tarefa.record.fields.details.other'],
+      changeIn: [`ontology.Tarefa.record.fields.details.${name}`],
+    }],
+  }));
+  assert.deepEqual(read.findings[0].refs, [full]);
+  assert.deepEqual(read.findings[0].changeIn, [full]);
+  assert.ok(read.normalizations.some(item => item.kind === 'reviewRefPath'));
+  assert.ok(read.normalizations.some(item => item.kind === 'dropReviewRef' && item.detail.includes('details.other')));
+});
+
 void test('an unknown ref is dropped by code and never sends the call back', async () => {
   const sources = await sourcesOf();
   const read = checkNs5Review(sources, answer({

@@ -26,7 +26,9 @@ void test('l4_p4_263: derived is only the value calculated on read, never stored
   const inUse = 'Whether a record is in use is one `boolean` field. A calculated value with a list of values says which one applies in every case, including for a record out of use.';
   // l4_p4_421 ends it with who did something.
   const who = 'Who did something (opened, closed, canceled) points at the person\'s `role` when the plan has one. When it has none, it is a `string` filled by the module with the name of the person in the session; never a `record` to something the plan does not declare.';
-  assert.ok(afterSource.slice(act.length).startsWith(` ${picked} ${who}\n\n${inUse}\n\nA field is a **column** only when`));
+  // l4_p4_427 adds the lower bound of a value, in its own paragraph.
+  const bound = 'An amount, a price, a quantity or a discount that makes no sense below zero has `min: 0`. What is counted in whole units is `integer`, with `min: 1` when zero makes no sense; when a fraction is accepted, the `description` says so.';
+  assert.ok(afterSource.slice(act.length).startsWith(` ${picked} ${who}\n\n${bound}\n\n${inUse}\n\nA field is a **column** only when`));
   for (const old of [
     'A column the system fills — the number `sequence.next` issues, the moment the row is created or received — is',
     'The moment or the data of something that happened',

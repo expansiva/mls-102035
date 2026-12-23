@@ -153,17 +153,20 @@ export function ns5ReviewStaying(sources: Ns5ReviewSources, finding: Ns5ReviewFi
 /** The keys an item of a list in an entity file is named by. */
 const ITEM_ID_KEYS = ['id', 'fieldId', 'transitionId', 'relationshipId', 'state'] as const;
 
-/** What `segments` names inside `node`: keys of objects (a key may itself hold dots) and ids of list items. */
-function walk(node: unknown, segments: readonly string[]): { node: unknown } | undefined {
-  if (!segments.length) return { node };
+/**
+ * What `segments` names inside `node`: keys of objects (a key may itself hold dots) and ids of list items.
+ * `at` is the path as the file has it: a field of a group may be named without the `fields` between the two.
+ */
+function walk(node: unknown, segments: readonly string[]): { node: unknown; at: string[] } | undefined {
+  if (!segments.length) return { node, at: [] };
   if (Array.isArray(node)) {
     for (const item of node) {
       if (typeof item === 'string') {
-        if (item === segments.join('.')) return { node: item };
+        if (item === segments.join('.')) return { node: item, at: [...segments] };
         continue;
       }
       const found = isRecord(item) && ITEM_ID_KEYS.some(key => item[key] === segments[0]) ? walk(item, segments.slice(1)) : undefined;
-      if (found) return found;
+      if (found) return { node: found.node, at: [segments[0], ...found.at] };
     }
     return undefined;
   }
@@ -171,20 +174,21 @@ function walk(node: unknown, segments: readonly string[]): { node: unknown } | u
   for (let end = 1; end <= segments.length; end += 1) {
     const key = segments.slice(0, end).join('.');
     const found = Object.prototype.hasOwnProperty.call(node, key) ? walk(node[key], segments.slice(end)) : undefined;
-    if (found) return found;
+    if (found) return { node: found.node, at: [key, ...found.at] };
   }
-  return undefined;
+  const inGroup = isRecord(node.fields) ? walk(node.fields, segments) : undefined;
+  return inGroup ? { node: inGroup.node, at: ['fields', ...inGroup.at] } : undefined;
 }
 
-/** The place a ref names, or why it names none. */
-export type Ns5ReviewRefTarget = { issue: ''; node: unknown } | { issue: string };
+/** The place a ref names, with the ref as the file writes it, or why it names none. */
+export type Ns5ReviewRefTarget = { issue: ''; node: unknown; ref: string } | { issue: string };
 
 export function resolveNs5ReviewRef(sources: Ns5ReviewSources, ref: string): Ns5ReviewRefTarget {
   const dot = ref.indexOf('.');
   const space = dot < 0 ? ref : ref.slice(0, dot);
   const rest = dot < 0 ? '' : ref.slice(dot + 1);
   if (!rest) return { issue: 'a ref is a heading of the input, such as `rules.<id>`' };
-  const found = (node: unknown): Ns5ReviewRefTarget => ({ issue: '', node });
+  const found = (node: unknown, written = ref): Ns5ReviewRefTarget => ({ issue: '', node, ref: written });
   if (space === 'journeys') {
     const [journeyId, ...tail] = rest.split('.');
     const journey = sources.journeys.find(item => item.journeyId === journeyId);
@@ -199,7 +203,7 @@ export function resolveNs5ReviewRef(sources: Ns5ReviewSources, ref: string): Ns5
     const entity = sources.entities.find(item => item.entityId === entityId);
     if (!entity) return { issue: `there is no entity ${entityId}` };
     const walked = walk(entity, path);
-    if (walked) return found(walked.node);
+    if (walked) return found(walked.node, [space, entityId, ...walked.at].join('.'));
     // A field may be named without the `record.fields` above it, as journeys and grants name it.
     return ns5OntologyEntityView(entity).fieldRefs.includes(rest)
       ? found(entity)
@@ -229,7 +233,10 @@ export function ns5ReviewRefIssue(sources: Ns5ReviewSources, ref: string): strin
   return resolveNs5ReviewRef(sources, ref).issue;
 }
 
-/** The refs that name a place of the design. One that does not is dropped and recorded: it never sends the call back. */
+/**
+ * The refs that name a place of the design, written as the file writes them. One that does not is dropped and
+ * recorded: it never sends the call back.
+ */
 export function keepNs5ReviewRefs(
   sources: Ns5ReviewSources,
   value: unknown,
@@ -239,9 +246,13 @@ export function keepNs5ReviewRefs(
   const kept: string[] = [];
   for (const entry of Array.isArray(value) ? value : []) {
     const ref = typeof entry === 'string' ? entry.trim() : '';
-    const reason = ns5ReviewRefIssue(sources, ref);
-    if (reason) normalizations.push({ kind: 'dropReviewRef', detail: `${path} "${ref}" dropped: ${reason}` });
-    else if (!kept.includes(ref)) kept.push(ref);
+    const target = resolveNs5ReviewRef(sources, ref);
+    if (!('node' in target)) {
+      normalizations.push({ kind: 'dropReviewRef', detail: `${path} "${ref}" dropped: ${target.issue}` });
+      continue;
+    }
+    if (target.ref !== ref) normalizations.push({ kind: 'reviewRefPath', detail: `${path} "${ref}" written as "${target.ref}".` });
+    if (!kept.includes(target.ref)) kept.push(target.ref);
   }
   return kept;
 }

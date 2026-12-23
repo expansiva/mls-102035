@@ -52,7 +52,7 @@ Each field has `title`, `description`, `required`, and one of:
 <!-- only: entity -->
 | `type: object` + `of: <ValueType>` | reuse a platform value type (`Address`, `GeoPoint`, `PrivacyConsent`); list its sub-fields you use | `details.addresses: { type: object, of: Address, collection: true }` and one item per sub-field you use |
 <!-- /only -->
-| `type: record` + `to: [<Entity|Subtype>]` | reference to another record (its uuid / mdmId); the link itself is a relationship | `operadora: { type: record, to: [Company] }` |
+| `type: record` + `to: [<Entity>]` | reference to another record (its uuid / mdmId); the link itself is a relationship | `customerId: { type: record, to: [Customer] }` |
 | `collection: true` on any of the above | an array of that type — an **embedded table** when the type is `object` | items of an order, addresses of a person |
 
 Constraints of the type live on the field. Business policy ("max 12 installments") is a rule, cited by id. A value that varies per record is a field.

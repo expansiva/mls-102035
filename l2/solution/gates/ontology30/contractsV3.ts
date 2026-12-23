@@ -808,7 +808,23 @@ export function normalizeNs5OntologyEntityV3(
   clearChosenLinks(built, context, normalizations);
   fillStatusByModule(built, normalizations);
   writeUnplannedRecordAsString(built, context, normalizations);
+  requireKeyedLinks(built, normalizations);
   return built;
+}
+
+/**
+ * l4_p4_427: the link of the side that holds a required key is required, whatever sentence came in
+ * `requiredWhen`. A condition over a key that may be empty stays as written.
+ */
+function requireKeyedLinks(entity: Ns5OntologyEntityV3, normalizations: Ns5OntologyV3Normalization[]): void {
+  const own = `${entity.entityId}.`;
+  const fields = new Map(fieldsWithPath(entity.record.fields));
+  for (const [name, link] of Object.entries(entity.relationships)) {
+    if (link.required === true || link.mode !== 'fk' || !link.via.startsWith(own)) continue;
+    if (fields.get(link.via.slice(own.length))?.required !== true) continue;
+    entity.relationships = { ...entity.relationships, [name]: { ...link, required: true } };
+    normalizations.push({ kind: 'formFixed', entityId: entity.entityId, detail: `relationships.${name}.required: true, the key ${link.via} is required` });
+  }
 }
 
 /** Every field of a record with its dotted path, groups included. */
@@ -1468,6 +1484,8 @@ function normalizeEntityRelationships(
     const requiredWhen = text(mine.requiredWhen) || (typeof mine.required === 'string' ? text(mine.required) : '');
     if (requiredWhen) link.required = requiredWhen;
     else if (mine.required === true) link.required = true;
+    // l4_p4_427: the side without the key never says `required`. The key is where `via` says, never `direction`.
+    if (link.mode === 'fk' && link.via.includes('.') && !link.via.startsWith(`${entityId}.`)) delete link.required;
     const role = text(mine.role);
     if (role && !link.roles) link.role = role;
     const target = record(mine.target);

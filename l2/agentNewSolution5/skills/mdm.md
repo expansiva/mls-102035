@@ -1,7 +1,7 @@
 <!-- mls fileReference="_102035_/l2/agentNewSolution5/skills/mdm.md" enhancement="_blank" -->
 <!-- injected into the prompts of module10, journeys20, ontology30 and access60 (readAgentText('skills', 'mdm', '.md')); generic platform knowledge, no business domain -->
 
-# MDM — how the platform keeps people, companies, products and places
+# MDM — what the organization keeps for every module
 
 The organization has ONE master data store (MDM). It keeps the records that exist outside any one module and
 that the organization shares between them, so that every module recognizes the same record. A person and a
@@ -119,8 +119,8 @@ level-1 catalog: `Family`, `GuardianOf`, `CustomerOf`, `SupplierOf`, `Employs`, 
 keys (`family`, `guardians`, `customers`…) are kept on the record for fast reads.
 
 A module uses these instead of inventing a join entity when the fact is about two master records
-("this person is responsible for that person"). A module invents an entity only for a **business event
-or transaction** of its own (an enrollment, an order, a payment).
+("this person is responsible for that person"). A module declares an entity of its own for a **business
+event or transaction** (an enrollment, an order, a payment) and for what only this module understands.
 
 ## Ownership and scope
 

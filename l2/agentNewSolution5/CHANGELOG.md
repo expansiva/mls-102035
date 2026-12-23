@@ -1,5 +1,10 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_427, items 1 to 6)
+
+- `skills/ontologyTable.md`: a reference points at an entity, not at a platform subtype. `skills/mdm.md`: new title, and a module declares its own entity also for what only it understands.
+- A field path cited without the `fields` of the file (`record.fields.details.<name>`) is kept, written as the file writes it (`reviewRefPath`), in the findings and in the assumptions.
+
 ## 2026-12-23 (l4_p4_429 s1)
 
 - review72, a repair that makes the ontology cite a rule the catalog lacks is no longer undone for it: after `journeys20`, `workflows50` or `ontology30`, the new rule goes to `rules40` in the same round, with its id, entity and transition. After `ontology30`, what newly fails in the access goes to `access60` too (its entities are not asked again). The same I4 found before the reading goes to `rules40` too. The net is unchanged.
