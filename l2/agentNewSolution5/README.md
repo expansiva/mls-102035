@@ -63,6 +63,7 @@ live now in `/_102035_/l2/solution/helpers/` (`ns4Types.ts` etc).
 ## Pipeline
 
 `docs/flow.json` is the contract: `module10 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → review72 → {assumptions74, onboarding75} → finalize80`.
+Inside `ontology30`: table list → `Ontology · settings` (one call; journeys `settings<Actor>`, `group: "settings"`, written by the code) → detail.
 `finalize80` writes `pipeline/finalize-report.json` and `pipeline/runNN_newsolution5.json`.
 A run that passes then deletes `pipeline/`; a run that fails keeps it.
 Oracle errors fail the run; warnings do not. The step never dispatches CF (CB was deleted).

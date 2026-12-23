@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_443 s3)
+
+- `ontology30` has a new stage, `Ontology · settings`, between the table list and the detail: one `reasoning` call says who keeps each record, with which steps, what is left out and why. The code checks the form and writes one journey `settings<Actor>` (`group: "settings"`, `tables` marked `CRUD`) before the detail. A record the settings creates and no business journey creates becomes `writer: "crud"`. If the call fails, the run goes on without settings, with a warning.
+
 ## 2026-12-23 (l4_p4_443 s2)
 
 - A journey `act` may declare `effect: delete`. An unknown effect is refused by name. `group` is `settings` or `about` when the code sets it; absent is a business journey. `group: settings` carries `tables` (`entity`, `maintenance: CRUD`, optional `without`). The business journey schema stays `create | update | transition`. A process task and an integration arrival do not gain `delete`. `finalize80` accepts the effect and requires the `delete` capability on the table. The plan asks for that capability; conference 5 still covers the act. The New Release effect list includes Delete. `docs/flow.json` gains no step.

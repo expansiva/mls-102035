@@ -1,0 +1,86 @@
+{
+  "$id": "https://collab.codes/schemas/agentNewSolution5/ontology-settings/2026-12-23-ns5-ontology-settings-v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["records", "leftOut", "journeys"],
+  "properties": {
+    "records": {
+      "type": "array",
+      "description": "The records kept in the settings. Each record of the input is here or in leftOut, once.",
+      "items": { "$ref": "#/$defs/record" }
+    },
+    "leftOut": {
+      "type": "array",
+      "description": "The records that are not kept in the settings.",
+      "items": { "$ref": "#/$defs/leftOut" }
+    },
+    "journeys": {
+      "type": "array",
+      "description": "One item for each actor that keeps a record of `records`: what that person's settings work is called and what it is for. Empty when `records` is empty.",
+      "items": { "$ref": "#/$defs/journey" }
+    }
+  },
+  "$defs": {
+    "operation": {
+      "type": "string",
+      "enum": ["see", "create", "change", "retire", "restore", "delete"],
+      "description": "see; create: register it; change: correct it; retire: take it out of use; restore: bring it back; delete."
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entityId", "actorRef", "steps", "without"],
+      "properties": {
+        "entityId": { "type": "string" },
+        "actorRef": { "type": "string", "description": "Who keeps the record: one actor of the input." },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "without": {
+          "type": "array",
+          "description": "The operations of see, create, change, retire or delete, and restore that have no step, each with its reason. Empty when none is missing.",
+          "items": { "$ref": "#/$defs/without" }
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation", "title", "description"],
+      "properties": {
+        "operation": { "$ref": "#/$defs/operation" },
+        "title": { "type": "string", "description": "The short on-screen name of this step (2 to 6 words)." },
+        "description": { "type": "string" }
+      }
+    },
+    "without": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation", "why"],
+      "properties": {
+        "operation": { "$ref": "#/$defs/operation" },
+        "why": { "type": "string" }
+      }
+    },
+    "leftOut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entityId", "why"],
+      "properties": {
+        "entityId": { "type": "string" },
+        "why": { "type": "string" }
+      }
+    },
+    "journey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actorRef", "title", "goal", "statement", "evidence"],
+      "properties": {
+        "actorRef": { "type": "string" },
+        "title": { "type": "string" },
+        "goal": { "type": "string" },
+        "statement": { "type": "string", "description": "What is true when this work is done." },
+        "evidence": { "type": "array", "description": "What can be seen that shows it, in short texts. At least one.", "items": { "type": "string" } }
+      }
+    }
+  }
+}

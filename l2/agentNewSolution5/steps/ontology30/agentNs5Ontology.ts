@@ -107,6 +107,16 @@ import {
   validateNs5OntologyPlanV3,
 } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
 import { judgeDraftFile, judgeFindingLines, judgeGateStep, parallelJudgeStep } from '/_102035_/l2/agentNewSolution5/steps/ontology30/ontologyJudge.js';
+import {
+  applyNs5SettingsWriter,
+  checkNs5Settings,
+  formatNs5SettingsRecords,
+  ns5BusinessJourneys,
+  ns5SettingsActors,
+  ns5SettingsRecords,
+  ns5SettingsToolSchema,
+  type Ns5SettingsRecord,
+} from '/_102035_/l2/agentNewSolution5/steps/ontology30/ontologySettings.js';
 
 export function buildNs5OntologyPlanTool(
   schema: Record<string, unknown>,
@@ -212,7 +222,7 @@ function decideOnlyErrors(issues: readonly Ns5OntologyV3Issue[]): Ns5OntologyV3I
 interface OntologyArgs {
   planId: string;
   moduleName: string;
-  stage: 'plan' | 'finalize' | 'judge';
+  stage: 'plan' | 'settings' | 'finalize' | 'judge';
   repairAttempt: number;
   transportAttempt: number;
   entityRepairRound: number;
@@ -362,6 +372,9 @@ export async function beforeNs5OntologyPromptStep(
     if (parsed.stage === 'finalize') {
       return await finalizeOntology(context, parentStep, step, hookSequential, parsed);
     }
+    if (parsed.stage === 'settings') {
+      return await buildSettingsPrompt(context, parentStep, step, hookSequential, args || String(step.prompt || ''), parsed);
+    }
     return [await buildPlanPrompt(context, parentStep, hookSequential, args || String(step.prompt || ''), parsed)];
   } catch (error) {
     const message = errorMessage(error);
@@ -397,6 +410,9 @@ export async function afterNs5OntologyPromptStep(
     if (parsed.stage === 'finalize') {
       throw new Error('ontology30 finalize is deterministic and must not call a model.');
     }
+    if (parsed.stage === 'settings') {
+      return await handleSettingsResult(context, mutationParent, step, hookSequential, parsed);
+    }
     return await handlePlanResult(agent, context, mutationParent, step, hookSequential, parsed);
   } catch (error) {
     const message = errorMessage(error);
@@ -428,7 +444,7 @@ async function buildPlanPrompt(
 ): Promise<mls.msg.AgentIntentPromptReady> {
   const [moduleArtifact, journeys, workflows, prompt, schema, previous, siblings] = await Promise.all([
     readModule(parsed.moduleName),
-    readJourneys(parsed.moduleName),
+    readJourneys(parsed.moduleName).then(ns5BusinessJourneys),
     readWorkflows(parsed.moduleName),
     readAgentText('steps/ontology30', 'prompt', '.md'),
     readAgentJson<Record<string, unknown>>('schemas', 'ontology-plan-v3.schema', '.json'),
@@ -574,7 +590,7 @@ async function handlePlanResult(
     throw new Error(failure);
   }
   await readModule(parsed.moduleName);
-  const journeys = await readJourneys(parsed.moduleName);
+  const journeys = ns5BusinessJourneys(await readJourneys(parsed.moduleName));
   const workflows = await readWorkflows(parsed.moduleName);
   const plan = normalizeNs5OntologyPlanV3(payload, parsed.moduleName);
   plan.moduleName = parsed.moduleName;
@@ -602,9 +618,258 @@ async function handlePlanResult(
     throw ns5CheckFailure(feedback, codes);
   }
   return [
-    ...await scheduleOntologyWave(context, mutationParent, plan, 0),
-    updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 overview ready; detailing ${plan.entities.length} entities with maxParallel=${NS5_ONTOLOGY_V3_MAX_PARALLEL}.`),
+    addStep(context, mutationParent, settingsStep(parsed.moduleName)),
+    updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 overview ready: ${plan.entities.length} entities; settings next.`),
   ];
+}
+
+const SETTINGS_DRAFT = 'ontology30-settings';
+
+export interface Ns5SettingsRequestInput {
+  sourcePrompt: string;
+  operationBlock?: string;
+  userLanguage: string;
+  actors: Ns5ModuleActor[];
+  /** Every journey on disk; the ones a group marks are left out here. */
+  journeys: Ns5JourneyArtifact[];
+  /** The frozen table list (`pipeline/ontology30-plan-draft.json`). */
+  plan: Ns5OntologyV3PlanDraft;
+  /** `steps/ontology30/promptSettings.md`, whole: its comments carry model and effort. */
+  systemPrompt: string;
+  /** `schemas/ontology-settings.schema.json`. */
+  schema: Record<string, unknown>;
+  gateFeedback?: string;
+  previousDraft?: unknown;
+}
+
+export interface Ns5SettingsRequest {
+  records: Ns5SettingsRecord[];
+  actors: Ns5ModuleActor[];
+  systemPrompt: string;
+  humanPrompt: string;
+  tool: mls.msg.LLMTool;
+  /** The alias and effort the system prompt declares. */
+  modelType: string;
+  reasoningEffort: string;
+}
+
+/** The one model call of the settings. `null` when the list has no record to decide about. */
+export function buildNs5SettingsRequest(input: Ns5SettingsRequestInput): Ns5SettingsRequest | null {
+  const records = ns5SettingsRecords(input.plan, input.journeys);
+  if (!records.length) return null;
+  const actors = ns5SettingsActors(input.actors);
+  const humanPrompt = [
+    '## Source request',
+    input.sourcePrompt,
+    input.operationBlock || '',
+    '',
+    '## userLanguage',
+    input.userLanguage,
+    '',
+    '## Actors',
+    formatActors(actors),
+    '',
+    '## Journeys (business)',
+    formatJourneys(ns5BusinessJourneys(input.journeys)),
+    '',
+    '## Records',
+    formatNs5SettingsRecords(records),
+    input.gateFeedback ? `## Deterministic repair required\n${input.gateFeedback}` : '',
+    input.previousDraft ? `## Current draft; keep unrelated fields\n${JSON.stringify(input.previousDraft, null, 2)}` : '',
+  ].filter(Boolean).join('\n');
+  const tool = createStrictArtifactTool(
+    'submitNs5Settings',
+    'Submit the settings of the module: who keeps each record and with which steps, or why a record is left out.',
+    ns5SettingsToolSchema(input.schema, records, actors),
+  );
+  const marker = (name: string) => new RegExp(`<!--\\s*${name}:\\s*(\\w+)\\s*-->`).exec(input.systemPrompt)?.[1] || '';
+  return {
+    records,
+    actors,
+    systemPrompt: input.systemPrompt,
+    humanPrompt,
+    tool,
+    modelType: marker('modelType'),
+    reasoningEffort: marker('reasoningEffort'),
+  };
+}
+
+/** The settings call and its retries. Each has a plan id of its own: the plan's retries own `ontology30-repair-N`. */
+function settingsStep(
+  moduleName: string,
+  retry?: { kind: 'repair' | 'transport'; repairAttempt: number; transportAttempt: number; gateFeedback: string },
+): mls.msg.AIAgentStep {
+  const attempt = retry ? (retry.kind === 'repair' ? retry.repairAttempt : retry.transportAttempt) : 0;
+  const suffix = retry ? ` · ${retry.kind === 'repair' ? 'R' : 'T'}${attempt}` : '';
+  return {
+    type: 'agent',
+    stepId: 0,
+    interaction: null,
+    stepTitle: `Ontology · settings${suffix}`,
+    status: 'waiting_human_input',
+    nextSteps: [],
+    agentName: NS5_AGENT_NAME,
+    // A provider failure comes back to afterPrompt: without the settings the module still goes on.
+    onFailure: 'wait_after_prompt',
+    prompt: JSON.stringify({
+      planId: 'ontology30',
+      moduleName,
+      stage: 'settings',
+      ...(retry ? {
+        repairAttempt: retry.repairAttempt,
+        transportAttempt: retry.transportAttempt,
+        ...(retry.gateFeedback ? { gateFeedback: retry.gateFeedback } : {}),
+      } : {}),
+    }),
+    rags: [],
+    planning: {
+      planId: retry ? `ontology30-settings-${retry.kind}-${attempt}` : 'ontology30-settings',
+      dependsOn: [],
+      executionMode: 'sequential',
+      executionHost: 'client',
+    },
+  };
+}
+
+async function buildSettingsPrompt(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  args: string,
+  parsed: OntologyArgs,
+): Promise<mls.msg.AgentIntent[]> {
+  const [plan, moduleArtifact, journeys, prompt, schema, previous] = await Promise.all([
+    readPlanDraft(parsed.moduleName),
+    readModule(parsed.moduleName),
+    readJourneys(parsed.moduleName),
+    readAgentText('steps/ontology30', 'promptSettings', '.md'),
+    readAgentJson<Record<string, unknown>>('schemas', 'ontology-settings.schema', '.json'),
+    readJson<{ response?: unknown }>(draftFile(parsed.moduleName, SETTINGS_DRAFT)),
+  ]);
+  const request = buildNs5SettingsRequest({
+    sourcePrompt: await readSourcePrompt(context, parsed.moduleName, moduleArtifact),
+    operationBlock: await readNs5OperationBlock(parsed.moduleName),
+    userLanguage: moduleArtifact.userLanguage,
+    actors: await readNs5Actors(parsed.moduleName),
+    journeys,
+    plan,
+    systemPrompt: prompt,
+    schema,
+    gateFeedback: parsed.gateFeedback,
+    previousDraft: parsed.gateFeedback ? previous?.response : undefined,
+  });
+  if (!request) {
+    return concludeSettings(context, findMutableParent(context, parentStep), step, hookSequential, parsed.moduleName, [], 'no record to configure');
+  }
+  return [promptReady(context, parentStep, hookSequential, args, request.systemPrompt, request.humanPrompt, request.tool)];
+}
+
+async function handleSettingsResult(
+  context: mls.msg.ExecutionContext,
+  mutationParent: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  parsed: OntologyArgs,
+): Promise<mls.msg.AgentIntent[]> {
+  const retry = (kind: 'repair' | 'transport', gateFeedback: string, trace: string): mls.msg.AgentIntent[] => [
+    addStep(context, mutationParent, settingsStep(parsed.moduleName, {
+      kind,
+      repairAttempt: parsed.repairAttempt + (kind === 'repair' ? 1 : 0),
+      transportAttempt: parsed.transportAttempt + (kind === 'transport' ? 1 : 0),
+      gateFeedback,
+    })),
+    updateStatus(context, mutationParent, step, hookSequential, 'completed', trace),
+  ];
+  const skip = (reason: string): Promise<mls.msg.AgentIntent[]> => concludeSettings(
+    context, mutationParent, step, hookSequential, parsed.moduleName, [],
+    `WARNING: skipped, the module has no settings journey: ${reason}`,
+  );
+
+  const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+  if (!isRecord(payload)) {
+    const failure = readPromptFailure(step, 'ontology30 settings returned no usable artifact.');
+    if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
+      return retry('transport', parsed.gateFeedback, `ontology30 settings transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`);
+    }
+    return skip(failure);
+  }
+  const plan = await readPlanDraft(parsed.moduleName);
+  const check = checkNs5Settings(payload, {
+    records: ns5SettingsRecords(plan, await readJourneys(parsed.moduleName)),
+    actors: ns5SettingsActors(await readNs5Actors(parsed.moduleName)),
+    moduleName: parsed.moduleName,
+  });
+  await writeJson(draftFile(parsed.moduleName, SETTINGS_DRAFT), {
+    response: payload,
+    leftOut: check.leftOut,
+    journeys: check.journeys,
+    ...(check.issues.length ? { issues: check.issues } : {}),
+  });
+  if (check.issues.length) {
+    const feedback = check.issues.join('\n');
+    if (parsed.repairAttempt < MAX_REPAIRS) {
+      return retry('repair', feedback, `ontology30 settings gate scheduled repair ${parsed.repairAttempt + 1}: ${feedback}`);
+    }
+    return skip(feedback);
+  }
+  const note = check.journeys.map(journey => `${journey.journeyId} (${journey.tables?.map(table => table.entity).join(', ')})`).join(', ');
+  return concludeSettings(context, mutationParent, step, hookSequential, parsed.moduleName, check.journeys, note || 'nothing to configure');
+}
+
+/** The journeys on disk first, then the `writer` on the plan, and only then the detail: it reads both. */
+async function concludeSettings(
+  context: mls.msg.ExecutionContext,
+  mutationParent: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  moduleName: string,
+  settings: Ns5JourneyArtifact[],
+  note: string,
+): Promise<mls.msg.AgentIntent[]> {
+  const plan = await readPlanDraft(moduleName);
+  const business = ns5BusinessJourneys(await readJourneys(moduleName));
+  await persistSettingsJourneys(moduleName, settings);
+  if (applyNs5SettingsWriter(plan, business, settings)) await writeJson(draftFile(moduleName, 'ontology30-plan'), plan);
+  return [
+    ...await scheduleOntologyWave(context, mutationParent, plan, 0),
+    updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 settings: ${note}; detailing ${plan.entities.length} entities with maxParallel=${NS5_ONTOLOGY_V3_MAX_PARALLEL}.`),
+  ];
+}
+
+/** These replace the settings journeys on disk; the other journeys and their index lines stay as they are. */
+async function persistSettingsJourneys(moduleName: string, settings: Ns5JourneyArtifact[]): Promise<void> {
+  const index = await readDefsJson<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName));
+  if (!index) throw new Error(`journeys/index.defs.ts is missing for ${moduleName}; journeys20 must run first.`);
+  const others: Ns5JourneyIndexArtifact['journeys'] = [];
+  for (const entry of index.journeys) {
+    const artifact = await readDefsJson<Ns5JourneyArtifact>(journeyFile(moduleName, entry.journeyId));
+    if (artifact?.group !== 'settings') others.push(entry);
+  }
+  if (others.length === index.journeys.length && !settings.length) return;
+  const taken = new Set(others.map(entry => entry.journeyId));
+  for (const journey of settings) {
+    // A business journey is never overwritten by a settings one of the same name.
+    while (taken.has(journey.journeyId)) journey.journeyId = `${journey.journeyId}Records`;
+    taken.add(journey.journeyId);
+    await writeDefs(journeyFile(moduleName, journey.journeyId), `${journey.journeyId}Journey`, journey, 'Ns5JourneyArtifact');
+  }
+  const next: Ns5JourneyIndexArtifact = {
+    ...index,
+    journeys: [...others, ...settings.map(journey => ({
+      journeyId: journey.journeyId,
+      actorRef: journey.business.actorRef,
+      title: journey.business.title,
+    }))],
+  };
+  await writeDefs(journeyIndexFile(moduleName), `${moduleName}JourneyIndex`, next, 'Ns5JourneyIndexArtifact');
+  await reconcileModuleDefs(moduleName, 'journeys', next.journeys.map(entry => entry.journeyId));
+  const compile = await compileNs5Defs([
+    ...settings.map(journey => journeyFile(moduleName, journey.journeyId)),
+    journeyIndexFile(moduleName),
+  ]);
+  // The model only writes strings into these files: a compile error here is a generator defect.
+  if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
 }
 
 async function handleEntityResult(
@@ -1365,7 +1630,7 @@ function resolveArgs(context: mls.msg.ExecutionContext, value: unknown): Ontolog
   return {
     planId: text(root.planId) || 'ontology30',
     moduleName: text(root.moduleName) || memoryString(context, 'moduleName'),
-    stage: stage === 'finalize' || stage === 'judge' ? stage : 'plan',
+    stage: stage === 'settings' || stage === 'finalize' || stage === 'judge' ? stage : 'plan',
     repairAttempt: integer(root.repairAttempt),
     transportAttempt: integer(root.transportAttempt),
     entityRepairRound: integer(root.entityRepairRound),

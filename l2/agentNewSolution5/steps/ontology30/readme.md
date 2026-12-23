@@ -10,6 +10,25 @@ A repair asked by judge35 or the reread does not open that judge.
 Writes `l4/<mod>/ontology/<Entity>.defs.ts` and `ontology/index.defs.ts`. Clarification is reserved
 and has no screen; `/fast` auto-approves.
 
+## Settings (l4_p4_443)
+
+Order of the step: table list → `Ontology · settings` → detail. The settings is one sequential call
+(`promptSettings.md`, alias `reasoning`). It receives the request, the research, the actors (no `system`
+one), the business journeys and the records of the list except `external`, `ddm`, `inbound` and time
+series: title, description, organization or module, who points at it and what the journeys do with it.
+It never receives the `writer`. It answers who keeps each record and each step with its operation, the
+operations left `without` and why, or `leftOut` with the reason, and the title and goal of each keeper's
+journey.
+
+The code checks only the form (`ontologySettings.ts`): every record once; each table with see, create,
+change, and delete or retire, or the operation in `without` with its reason; who retires also restores,
+by the same rule. It writes `journeys/settings<Actor>.defs.ts` with `group: "settings"`, `tables` marked
+`CRUD` and the steps (`see` → `inspect`; `create`, `delete` → `act` of the same effect; `change`,
+`retire`, `restore` → `act` `update`), then the `writer` (`crud` for a record the settings creates and no
+business journey creates), and only then schedules the detail, which reads these journeys like any other.
+Nothing to configure writes no journey. A call or an answer that still fails after the retries leaves the
+module without settings, with a warning on the step: the code never makes a record up.
+
 ## v3 (ns5_42) — what the step generates today
 
 The step generates the **v3** ontology: a module ontology written ON TOP of the platform ontology

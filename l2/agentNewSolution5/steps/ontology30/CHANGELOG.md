@@ -1,5 +1,13 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_443 s3)
+
+- New stage `Ontology · settings`, between the table list and the detail: one call (`promptSettings.md`, `ontology-settings.schema.json`, tool `submitNs5Settings`) says who keeps each record and with which steps (`see`, `create`, `change`, `retire`, `restore`, `delete`), which are missing and why (`without`), or why the record is left out. The `writer` is not sent; external, `ddm`, inbound and time-series records stay out.
+- The code checks only the form and writes one journey `settings<Actor>` per keeper, with `group: "settings"` and `tables` (`maintenance: "CRUD"`), in `journeys/` and its index, before the detail is scheduled. A later run of the stage replaces them.
+- A record the settings creates and no business journey creates becomes `writer: "crud"` on the plan (`normalizations` `writerFromSettings`).
+- Plan ids `ontology30-settings`, `-settings-repair-<n>`, `-settings-transport-<n>`. A call that still fails or a form still wrong after the repairs: no settings journey, the warning on the step, the run goes on.
+- The table list is made from the business journeys only, so a resume does not read the settings back into it.
+
 ## 2026-12-23 (l4_p4_442 s7a, review)
 
 - The judge fan has its own plan id (`ontology30-judge-<n>-tables`). It had the gate's id, so the check would unlock when the gate finished, with a judge child still running.

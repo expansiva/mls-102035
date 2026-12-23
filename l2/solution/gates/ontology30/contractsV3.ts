@@ -177,6 +177,8 @@ export type Ns5OntologyV3NormalizationKind =
   | 'derivedFromPlatform'
   | 'tightened'
   | 'namespaceEmpty'
+  /** l4_p4_443: the settings creates the record and no business journey does; the plan says `crud`. */
+  | 'writerFromSettings'
   /** ns5_47: `by: ['system']` is not an actor — it is the absence of one, written as an empty list. */
   | 'systemByCollapsed'
   /** ns5_47: a `ddm` row is derived whole, so a `derived[]` item on it has nothing to add. */
