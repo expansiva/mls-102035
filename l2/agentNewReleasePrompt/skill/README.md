@@ -25,6 +25,16 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 | `l4/<módulo>/tobe/plan/` | a versão em edição: uma cópia do L4 com a mudança aplicada | `agentReviewSolution`, `agentPlannerL4 /candidate`, a tela do New Release |
 | `l4/<módulo>/pipeline/changes/<mudança>/revisions/<revisão>/l4` | a mudança ativa e a revisão selada, cópia imutável da versão em edição | `agentReviewSolution`, `agentPlannerL4 /adopt` e `/apply` |
 | `l4/<módulo>/pipeline/newReleasePrompt.json` | o relato: a triagem, o que mudou, as conferências, as chamadas | diagnóstico e a tela |
+| `l4/<módulo>/pipeline/newReleasePrompt-review.json` | só em módulo com `assumptions`: a versão que a próxima chamada lê e, depois da releitura, a versão lida e os achados | `review45`, `gate40` e `assumptions46` |
+
+**Releitura depois da edição (l4_p4_417).** Num módulo que tem `assumptions`, quando a edição muda algum arquivo, o L4 editado é relido contra os pedidos, com o pedido novo já entre os `laterRequests`, nas duas chamadas do NS5 (`solution/reviewReading.ts`, com os prompts e esquemas do `review72` e do `assumptions74`):
+
+1. **Achados (`review45`).** A chamada do `review72`, e neste passo cada achado diz também `fromLatest`: o pedido novo é o que o causa. Conta o achado com ao menos um lugar (`ref`) que é novo ou mudou de conteúdo com este pedido, **ou** com `fromLatest` verdadeiro (é o que pega o que uma remoção deixa para trás). Os outros vão só ao relato. Os que contam voltam **uma vez** à edição, um reparo por tipo de `changeIn` (o mesmo do `gate40`), que lê como pedido o original e os seguintes (vale o mais novo) e os outros lugares, com o conteúdo, como o que fica. Depois o L4 é conferido. **Não há segunda leitura de achados.**
+2. **Suposições (`assumptions46`).** A chamada do `assumptions74`, sobre a versão que vai ser gravada. As suposições do módulo passam a ser as desta resposta, e o que ela diz que continua aberto (`stillOpen`) é aviso no relato e na resposta. Também são aviso: achado que conta e não tem onde mudar, e o de um tipo cujo reparo foi recusado.
+
+**Nada recusa o pedido por causa disto.** Chamada de achados que falha avisa e as suposições são lidas assim mesmo. Chamada de suposições que falha grava a versão, mantém as suposições que o módulo tinha, e o que voltou à edição vira aviso. Reparo que não é aceito, ou que a conferência não aceita, grava a versão que foi lida, com aviso. Cada uma das duas chamadas tem uma retentativa, como no NS5, para chamada que falha ou resposta sem a lista; os avisos acima são de quando a retentativa também falha.
+
+**Pedidos seguintes (l4_p4_417).** Quando o `write50` grava uma mudança num módulo que tem `assumptions` no `module.defs.ts` (lista vazia conta), ele acrescenta `{changeId, at, text}` a `laterRequests` na versão em edição: na ordem, com a data ISO e o texto recebido (o do Improve já montado). O `sourcePrompt` não muda. Pedido que não grava nada não entra. Módulo sem `assumptions` fica como antes. O campo anda com o arquivo no `/apply` e na volta atrás. Quem lê: a releitura do L4 e o contexto do Improve.
 
 O L4 vigente (`l4/<módulo>/*.defs.ts`) **não é tocado** por este agente. Ele só muda quando a revisão é aplicada (`agentPlannerL4 /apply` ou o botão da tela).
 
@@ -49,12 +59,14 @@ O L4 vigente (`l4/<módulo>/*.defs.ts`) **não é tocado** por este agente. Ele 
 | `triage20` | decide o que o pedido pode mudar, ou para | modelo |
 | `edit30` | aplica as edições mecânicas e pede ao modelo o resto, um tipo por vez | código e modelo |
 | `gate40` | confere cada tipo mudado e o conjunto; um reparo por tipo | código, e modelo só no reparo |
+| `review45` | só em módulo com `assumptions`: relê o L4 editado contra o pedido, com a chamada de achados do `review72` do NS5, e manda os que contam uma vez ao reparo do `gate40` | modelo |
+| `assumptions46` | só em módulo com `assumptions`: depois do `review45` e dos reparos, a chamada do `assumptions74`: suposições e o que continua aberto | modelo |
 | `write50` | grava a versão em edição, a revisão selada e o relato, só depois de a conferência passar; se a gravação falha ou nada é gravado, descarta a mudança (apaga `tobe/plan`) | código |
 
 ## 4. O que o agente não faz, e de quem é
 
 - Não aplica a mudança ao módulo vigente: é o `/apply` do `agentPlannerL4` ou a tela.
-- Não revê a própria edição: é o `agentReviewSolution`.
+- Não faz a revisão da revisão selada: é o `agentReviewSolution`. A releitura do `review45` e do `assumptions46` só compara o L4 editado com os pedidos.
 - Não calcula esforço nem chama L2 e L1: é o `agentPlannerL4`.
 - Não cria módulo novo: é o `agentNewSolution5`.
 - Não decide o que deve mudar: recebe o pedido pronto. Quem sugere é o `agentImproveSolution` ou uma pessoa.

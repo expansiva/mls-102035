@@ -1,37 +1,15 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/review72/contracts.ts" enhancement="_blank"/>
 
-import { ns5OntologyEntityView } from '/_102035_/l2/solution/ontologyView.js';
-import type {
-  Ns5AccessArtifact,
-  Ns5IntegrationArtifact,
-  Ns5JourneyArtifact,
-  Ns5PipelineNormalization,
-  Ns5OntologyAnyEntity,
-  Ns5ReviewFinding,
-  Ns5Rule,
-  Ns5WorkflowProcess,
-} from '/_102035_/l2/solution/types.js';
+// What only NS5 does with a reading: keep its draft and send each finding back to the step that wrote it.
+// The reading itself is `solution/reviewReading.ts`.
 
-/** The request, the research and the whole L4 as written by the approved steps. */
-export interface Ns5ReviewSources {
-  moduleName: string;
-  request: string;
-  /** The block of operation15 the request steps receive; empty when it was skipped. */
-  operationBlock: string;
-  userLanguage: string;
-  journeys: Ns5JourneyArtifact[];
-  entities: Ns5OntologyAnyEntity[];
-  rules: Ns5Rule[];
-  processes: Ns5WorkflowProcess[];
-  access: Ns5AccessArtifact;
-  integration: Ns5IntegrationArtifact;
-}
-
-export interface Ns5ReviewReading {
-  findings: Ns5ReviewFinding[];
-  /** What the code dropped or fixed in the answer; no item of an answer sends the call back. */
-  normalizations: Ns5PipelineNormalization[];
-}
+import {
+  isNs5ReviewSent,
+  ns5ReviewStaying,
+  type Ns5ReviewReading,
+  type Ns5ReviewSources,
+} from '/_102035_/l2/solution/reviewReading.js';
+import type { Ns5ReviewFinding } from '/_102035_/l2/solution/types.js';
 
 /** `pipeline/review72-draft.json`: the answer as it came, and what was taken from it. */
 export interface Ns5ReviewDraft extends Ns5ReviewReading {
@@ -65,16 +43,8 @@ export interface Ns5ReviewTask {
 
 const FEEDBACK_HEADER = 'A review of the finished design found the items below. Change only what each item asks; keep everything else as it is.';
 
-/** A finding with a place to change and what it has to say goes back to a step; the others are only warnings. */
-export function isNs5ReviewSent(finding: Ns5ReviewFinding): boolean {
-  return finding.changeIn.length > 0 && !!finding.change;
-}
-
 function feedbackItem(sources: Ns5ReviewSources, finding: Ns5ReviewFinding, targets: readonly string[]): string {
-  const staying = finding.refs.filter(ref => !finding.changeIn.includes(ref)).map(ref => {
-    const target = resolveNs5ReviewRef(sources, ref);
-    return `${ref} = ${'node' in target ? JSON.stringify(target.node) : '(gone)'}`;
-  });
+  const staying = ns5ReviewStaying(sources, finding);
   return [
     `- ${finding.text}`,
     ...(staying.length ? staying.map(line => `  Stays: ${line}`) : ['  Stays: the client request']),
@@ -127,182 +97,4 @@ export function planNs5ReviewTasks(sources: Ns5ReviewSources, findings: readonly
       ...(journeyIds.length ? { journeyIds } : {}),
     };
   });
-}
-
-interface ReviewPart {
-  id: string;
-  value: unknown;
-}
-
-/** The rows of the integration that have an identity, by the id `integration.<id>` names. */
-function integrationParts(integration: Ns5IntegrationArtifact): ReviewPart[] {
-  return [
-    ...integration.inbound.map(item => ({ id: item.id, value: item })),
-    ...integration.outbound.map(item => ({ id: item.id, value: item })),
-    ...integration.plugins.map(item => ({ id: item.pluginId, value: item })),
-    ...(integration.connections || []).map(item => ({ id: `${item.connectionId}.${item.operationId}`, value: item })),
-    ...(integration.externalSystems || []).map(item => ({ id: item.id, value: item })),
-  ];
-}
-
-/** Each block is headed by the ref that names it, so the answer cites what it read. */
-export function buildNs5ReviewInput(sources: Ns5ReviewSources): string {
-  const block = (ref: string, value: unknown) => `### ${ref}\n${JSON.stringify(value)}`;
-  const section = (title: string, blocks: string[]) => ['', `## ${title}`, ...(blocks.length ? blocks : ['(none)'])];
-  return [
-    '## Source request',
-    sources.request,
-    ...(sources.operationBlock ? ['', sources.operationBlock] : []),
-    '',
-    '## userLanguage',
-    sources.userLanguage,
-    ...section('Journeys', sources.journeys.map(journey => block(`journeys.${journey.journeyId}`, journey.business))),
-    ...section('Ontology', sources.entities.map(entity => {
-      const { schemaVersion, moduleName, ...body } = entity;
-      return block(`ontology.${entity.entityId}`, body);
-    })),
-    ...section('Rules', sources.rules.map(rule => `### rules.${rule.ruleId}\n${rule.description}`)),
-    ...section('Processes', sources.processes.map(process => block(`workflows.${process.processId}`, process))),
-    ...section('Access', [
-      `actors: ${JSON.stringify(sources.access.actors)}`,
-      ...sources.access.grants.map(grant => block(`access.${grant.grantId}`, grant)),
-    ]),
-    ...section('Integration', integrationParts(sources.integration).map(part => block(`integration.${part.id}`, part.value))),
-  ].join('\n');
-}
-
-/** The keys an item of a list in an entity file is named by. */
-const ITEM_ID_KEYS = ['id', 'fieldId', 'transitionId', 'relationshipId', 'state'] as const;
-
-/** What `segments` names inside `node`: keys of objects (a key may itself hold dots) and ids of list items. */
-function walk(node: unknown, segments: readonly string[]): { node: unknown } | undefined {
-  if (!segments.length) return { node };
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      if (typeof item === 'string') {
-        if (item === segments.join('.')) return { node: item };
-        continue;
-      }
-      const found = isRecord(item) && ITEM_ID_KEYS.some(key => item[key] === segments[0]) ? walk(item, segments.slice(1)) : undefined;
-      if (found) return found;
-    }
-    return undefined;
-  }
-  if (!isRecord(node)) return undefined;
-  for (let end = 1; end <= segments.length; end += 1) {
-    const key = segments.slice(0, end).join('.');
-    const found = Object.prototype.hasOwnProperty.call(node, key) ? walk(node[key], segments.slice(end)) : undefined;
-    if (found) return found;
-  }
-  return undefined;
-}
-
-/** The place a ref names, or why it names none. */
-export type Ns5ReviewRefTarget = { issue: ''; node: unknown } | { issue: string };
-
-export function resolveNs5ReviewRef(sources: Ns5ReviewSources, ref: string): Ns5ReviewRefTarget {
-  const dot = ref.indexOf('.');
-  const space = dot < 0 ? ref : ref.slice(0, dot);
-  const rest = dot < 0 ? '' : ref.slice(dot + 1);
-  if (!rest) return { issue: 'a ref is a heading of the input, such as `rules.<id>`' };
-  const found = (node: unknown): Ns5ReviewRefTarget => ({ issue: '', node });
-  if (space === 'journeys') {
-    const [journeyId, ...tail] = rest.split('.');
-    const journey = sources.journeys.find(item => item.journeyId === journeyId);
-    if (!journey) return { issue: `there is no journey ${journeyId}` };
-    const stepId = tail.join('.');
-    if (!stepId) return found(journey.business);
-    const step = journey.business.steps.find(item => item.stepId === stepId);
-    return step ? found(step) : { issue: `journey ${journeyId} has no step ${stepId}` };
-  }
-  if (space === 'ontology') {
-    const [entityId, ...path] = rest.split('.');
-    const entity = sources.entities.find(item => item.entityId === entityId);
-    if (!entity) return { issue: `there is no entity ${entityId}` };
-    const walked = walk(entity, path);
-    if (walked) return found(walked.node);
-    // A field may be named without the `record.fields` above it, as journeys and grants name it.
-    return ns5OntologyEntityView(entity).fieldRefs.includes(rest)
-      ? found(entity)
-      : { issue: `entity ${entityId} has no ${path.join('.')}` };
-  }
-  if (space === 'rules') {
-    const rule = sources.rules.find(item => item.ruleId === rest);
-    return rule ? found(rule.description) : { issue: `there is no rule ${rest}` };
-  }
-  if (space === 'workflows') {
-    const process = sources.processes.find(item => item.processId === rest);
-    return process ? found(process) : { issue: `there is no process ${rest}` };
-  }
-  if (space === 'access') {
-    const grant = sources.access.grants.find(item => item.grantId === rest);
-    return grant ? found(grant) : { issue: `there is no grant ${rest}` };
-  }
-  if (space === 'integration') {
-    const part = integrationParts(sources.integration).find(item => item.id === rest);
-    return part ? found(part.value) : { issue: `there is no integration row ${rest}` };
-  }
-  return { issue: 'a ref starts with journeys, ontology, rules, workflows, access or integration' };
-}
-
-/** Why `ref` names nothing in the design; empty when it does. */
-export function ns5ReviewRefIssue(sources: Ns5ReviewSources, ref: string): string {
-  return resolveNs5ReviewRef(sources, ref).issue;
-}
-
-/** The refs that name a place of the design. One that does not is dropped and recorded: it never sends the call back. */
-export function keepNs5ReviewRefs(
-  sources: Ns5ReviewSources,
-  value: unknown,
-  path: string,
-  normalizations: Ns5PipelineNormalization[],
-): string[] {
-  const kept: string[] = [];
-  for (const entry of Array.isArray(value) ? value : []) {
-    const ref = typeof entry === 'string' ? entry.trim() : '';
-    const reason = ns5ReviewRefIssue(sources, ref);
-    if (reason) normalizations.push({ kind: 'dropReviewRef', detail: `${path} "${ref}" dropped: ${reason}` });
-    else if (!kept.includes(ref)) kept.push(ref);
-  }
-  return kept;
-}
-
-/** The answer read against the design. Only an answer with no list at all has an issue. */
-export function checkNs5Review(
-  sources: Ns5ReviewSources,
-  payload: Record<string, unknown>,
-): Ns5ReviewReading & { issues: string[] } {
-  const findings: Ns5ReviewFinding[] = [];
-  const normalizations: Ns5PipelineNormalization[] = [];
-  if (!Array.isArray(payload.findings)) return { findings, normalizations, issues: ['findings must be a list'] };
-  payload.findings.forEach((item: unknown, index) => {
-    const path = `findings[${index}]`;
-    const row = isRecord(item) ? item : {};
-    const description = typeof row.text === 'string' ? row.text.trim() : '';
-    if (!description) {
-      normalizations.push({ kind: 'dropReviewItem', detail: `${path} dropped: it has no text.` });
-      return;
-    }
-    const kind = row.kind === 'gap' ? 'gap' : 'contradiction';
-    if (row.kind !== kind) normalizations.push({ kind: 'reviewKind', detail: `${path}.kind read as ${kind}.` });
-    const refs = keepNs5ReviewRefs(sources, row.refs, `${path}.refs`, normalizations);
-    const changeIn = keepNs5ReviewRefs(sources, row.changeIn, `${path}.changeIn`, normalizations);
-    for (const ref of changeIn) if (!refs.includes(ref)) refs.push(ref);
-    const finding: Ns5ReviewFinding = {
-      kind,
-      text: description,
-      refs,
-      changeIn,
-      change: typeof row.change === 'string' ? row.change.trim() : '',
-    };
-    if (!isNs5ReviewSent(finding)) {
-      normalizations.push({ kind: 'reviewNotSent', detail: `${path} has no place to change or no change: it is only a warning.` });
-    }
-    findings.push(finding);
-  });
-  return { findings, normalizations, issues: [] };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

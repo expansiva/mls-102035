@@ -11,7 +11,7 @@ import {
   ns5IssueCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
-import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
+import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,

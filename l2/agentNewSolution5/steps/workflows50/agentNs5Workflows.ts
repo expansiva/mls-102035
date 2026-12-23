@@ -4,7 +4,7 @@ import { withNs5WorkflowReceivesForm } from '/_102035_/l2/solution/helpers/workf
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { readNs5Actors } from '/_102035_/l2/agentNewSolution5/helpers/ns5Actors.js';
-import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
+import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 import {
   createNs5RetryStep,
   markNs5Step,

@@ -14,6 +14,7 @@ import {
 } from '/_102035_/l2/agentNewReleasePrompt/helpers/releaseGate.js';
 import { nrpFieldTerms, nrpFreeTextHits } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import type { NrpTriage } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
+import type { NrpReviewOutcome } from '/_102035_/l2/agentNewReleasePrompt/steps/review45/contracts.js';
 import {
   accessFile,
   integrationFile,
@@ -24,6 +25,7 @@ import {
   fileExists,
   indexedFile,
   integrationFitFile,
+  moduleFile,
   pipelineJsonFileForProject,
   preserveModuleRoots,
   readSourceText,
@@ -36,10 +38,12 @@ import {
 } from '/_102035_/l2/solution/fs.js';
 import { scanNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import { ns5OntologyEntityIds } from '/_102035_/l2/solution/ontologyView.js';
+import { ns5WithLaterRequest } from '/_102035_/l2/solution/laterRequests.js';
+import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 import { tobeDiff } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { assertNewReleaseEditable } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { deactivateL4Change, editL4Candidate, prepareL4Change, readActiveL4Change, readChangeRequest, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
-import { promptAssumptionsLine, promptChangeSummary, promptNothingChangedSummary, type PromptSummaryFile } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
+import { promptAssumptionsLine, promptChangeSummary, promptNothingChangedSummary, promptReviewLines, type PromptSummaryFile } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 
 export interface NrpWritePayload {
   moduleName: string;
@@ -56,6 +60,8 @@ export interface NrpWritePayload {
   notes?: string[];
   /** l4_p4_284: the integration fit of the candidate, computed by gate40. Absent when it could not be run. */
   integrationFit?: NrpIntegrationFit;
+  /** l4_p4_417: what the reading left (review45 and assumptions46). Absent on a module without `assumptions`, which is not read. */
+  review?: NrpReviewOutcome;
 }
 
 export interface NrpFileState {
@@ -192,7 +198,7 @@ export async function persistNrpWithChange(payload: NrpWritePayload, taskId = ''
   if (active) {
     const stored = await readChangeRequest(project, moduleName);
     const screenSeals = stored?.text === payload.request;
-    const persisted = await persistNrp(payload, taskId);
+    const persisted = await persistNrp(payload, taskId, active.changeId);
     if (screenSeals || !persisted.files.length) return persisted;
     const revision = await sealL4Revision(project, moduleName, active.activeRevisionId, payload.request);
     return { ...persisted, changeId: active.changeId, revisionId: revision.revisionId };
@@ -201,7 +207,7 @@ export async function persistNrpWithChange(payload: NrpWritePayload, taskId = ''
   try {
     const first = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, payload.request);
     const { value, revision } = await editL4Candidate(project, moduleName, first.revisionId, prepared.change.changeId, async () => {
-      const persisted = await preserveModuleRoots(() => persistNrp(payload, taskId));
+      const persisted = await preserveModuleRoots(() => persistNrp(payload, taskId, prepared.change.changeId));
       if (!persisted.files.length) throw new NrpNothingWritten(persisted);
       return persisted;
     });
@@ -226,7 +232,7 @@ async function discardPreparedChange(project: number, moduleName: string): Promi
   });
 }
 
-export async function persistNrp(payload: NrpWritePayload, taskId = ''): Promise<NrpPersistResult> {
+export async function persistNrp(payload: NrpWritePayload, taskId = '', changeId = ''): Promise<NrpPersistResult> {
   setModuleRoot(payload.moduleName, `${payload.moduleName}/${NRP_CANDIDATE_REL}`);
   const written: string[] = [];
   const moduleName = payload.moduleName;
@@ -286,12 +292,33 @@ export async function persistNrp(payload: NrpWritePayload, taskId = ''): Promise
     if (mismatch) return nothingWritten(`${label}: ${mismatch}`);
     pending.push({ info: job.info, text, label, existed: false, before: undefined, after: job.value });
   }
+  // The request is recorded only with a write. It is no artifact change: no summary line and no work for the layers.
+  let moduleRecord: { info: Ns5FileInfo; text: string; label: string } | null = null;
+  if (pending.length || removed.length) {
+    const info = moduleFile(moduleName);
+    const current = fileExists(info) ? await readSourceText(info) : '';
+    const module = defsJson(current) as Ns5ModuleArtifact | undefined;
+    const recorded = module && ns5WithLaterRequest(module, { changeId, at: new Date().toISOString(), text: payload.request });
+    if (recorded && recorded !== module) {
+      const assumptions = payload.review?.assumptions;
+      const next = assumptions ? { ...recorded, assumptions } : recorded;
+      const label = `${info.folder}/${info.shortName}${info.extension}`;
+      const text = replaceDefsJsonLiteral(current, next);
+      const mismatch = nrpDefsRoundTripError(text, next);
+      if (mismatch) return nothingWritten(`${label}: ${mismatch}`);
+      moduleRecord = { info, text, label };
+    }
+  }
   const removedBodies: Array<{ path: string; before: unknown }> = [];
   const deleteError = await deleteDroppedTobeFiles(moduleName, removed, removedBodies);
   if (deleteError) return nothingWritten(deleteError);
   for (const job of pending) {
     await writeSourceText(job.info, job.text);
     written.push(job.label);
+  }
+  if (moduleRecord) {
+    await writeSourceText(moduleRecord.info, moduleRecord.text);
+    written.push(moduleRecord.label);
   }
   const touched: PromptSummaryFile[] = pending.map(job => ({
     file: candidateRelative(job.info, moduleName),
@@ -319,7 +346,12 @@ export async function persistNrp(payload: NrpWritePayload, taskId = ''): Promise
       summary: promptNothingChangedSummary(userLanguage, notes),
     };
   }
-  const summary = [promptChangeSummary(userLanguage, touched), promptAssumptionsLine(userLanguage, notes), payload.triage.l3Notice].filter(Boolean).join('\n');
+  const summary = [
+    promptChangeSummary(userLanguage, touched),
+    promptAssumptionsLine(userLanguage, notes),
+    promptReviewLines(userLanguage, payload.review),
+    payload.triage.l3Notice,
+  ].filter(Boolean).join('\n');
   if (touched.length) {
     const at = new Date();
     const record: NrpOperationRecord = {
@@ -510,7 +542,8 @@ export function nrpDefsRoundTripError(source: string, value: unknown): string | 
   return null;
 }
 
-function sameValue(left: unknown, right: unknown): boolean {
+/** Same JSON content, whatever the order of the keys. */
+export function sameValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
@@ -1041,6 +1074,7 @@ export function nrpReport(payload: NrpWritePayload, planned: NrpPersistPlan, sum
     pendingTextMarks: nrpPendingTextMarks(payload.artifacts, payload.triage),
     // l4_p4_284: warnings of the integration fit; the key is absent when there is none, so the report stays as it was.
     ...(payload.integrationFit?.warnings.length ? { integrationFitWarnings: payload.integrationFit.warnings } : {}),
+    ...(payload.review ? { review: payload.review } : {}),
   };
 }
 

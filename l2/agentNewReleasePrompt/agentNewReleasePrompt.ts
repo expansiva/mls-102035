@@ -12,6 +12,8 @@ import { beforeNrpIndexStep } from '/_102035_/l2/agentNewReleasePrompt/steps/ind
 import { afterNrpTriageStep, beforeNrpTriageStep } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
 import { afterNrpEditStep, beforeNrpEditStep } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
 import { afterNrpGateStep, beforeNrpGateStep } from '/_102035_/l2/agentNewReleasePrompt/steps/gate40/gate40.js';
+import { afterNrpReviewStep, beforeNrpReviewStep } from '/_102035_/l2/agentNewReleasePrompt/steps/review45/review45.js';
+import { afterNrpAssumptionsStep, beforeNrpAssumptionsStep } from '/_102035_/l2/agentNewReleasePrompt/steps/assumptions46/assumptions46.js';
 import { beforeNrpWriteStep } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
 import { prepareImproveCommandRequest } from '/_102035_/l2/solution/improve/commandRequest.js';
 
@@ -108,6 +110,8 @@ async function runBeforePromptStep(
   if (step.planning?.planId === 'triage20') return beforeNrpTriageStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'edit30') return beforeNrpEditStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'gate40') return beforeNrpGateStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'review45') return beforeNrpReviewStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'assumptions46') return beforeNrpAssumptionsStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'write50') return beforeNrpWriteStep(context, parentStep, step, hookSequential);
   if (!step.planning?.planId) {
     return [update(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed without LLM.')];
@@ -135,6 +139,8 @@ async function runAfterPromptStep(
   if (step.planning?.planId === 'triage20') return afterNrpTriageStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'edit30') return afterNrpEditStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'gate40') return afterNrpGateStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'review45') return afterNrpReviewStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'assumptions46') return afterNrpAssumptionsStep(context, parentStep, step, hookSequential);
   return [];
 }
 

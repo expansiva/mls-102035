@@ -58,6 +58,22 @@ void test('the before hook sends the request and the direction, no tool, with th
   assert.equal(ready.humanPrompt, `## Request\n${fixtureSourcePrompt()}\n\n## Direction\ncloser to the market leaders`);
 });
 
+void test('l4_p4_417: research20 reads the later requests right after the original one', async () => {
+  const files = installImproveHost();
+  const module = Object.values(files).find(file => file.folder === MODULE && file.shortName === 'module' && file.extension === '.defs.ts');
+  assert.ok(module);
+  const later = { changeId: 'change1', at: '2026-01-02T03:04:05.000Z', text: 'One more thing.' };
+  module.content = module.content.replace('"sourcePrompt":', () => `"laterRequests": [${JSON.stringify(later)}],\n  "sourcePrompt":`);
+  const intents = await beforePromptStep(META, context(), parent(), step(), 3);
+  assert.equal((intents[0] as mls.msg.AgentIntentPromptReady).humanPrompt, [
+    '## Request', fixtureSourcePrompt(), '',
+    '## Later requests',
+    'Each later request was accepted after the ones above it. Where they differ, the latest wins.',
+    '', later.at, later.text, '',
+    '## Direction', 'closer to the market leaders',
+  ].join('\n'));
+});
+
 void test('the before hook fails, asking nothing of the model, when the module is not there', async () => {
   installImproveHost();
   const intents = await beforePromptStep(META, context(), parent(), step(JSON.stringify({ moduleName: 'absentModule' })), 3);

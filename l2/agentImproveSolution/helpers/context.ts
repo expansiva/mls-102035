@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentImproveSolution/helpers/context.ts" enhancement="_blank" />
 
+import { ns5LaterRequestsBlock } from '/_102035_/l2/solution/laterRequests.js';
 import { isNs5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
 import type {
   Ns5AccessArtifact,
@@ -72,6 +73,8 @@ export interface ImproveContext {
   userLanguage: string;
   /** The request the module was generated from. */
   sourcePrompt: string;
+  /** The requests accepted after it, as the text of `ns5LaterRequestsBlock`. */
+  laterRequests?: string;
   /** Absent when the run has no direction (`notes` mode). */
   direction?: string;
   /** True when `entities` holds summaries instead of the whole entity files. */
@@ -251,13 +254,17 @@ function projectImprove(artifacts: ImproveArtifacts): ImproveContextImprove | un
 
 function assemble(artifacts: ImproveArtifacts, direction: string, summarized: boolean): ImproveContextBuild {
   const improve = projectImprove(artifacts);
+  // The later requests are read right after the original one, so the module goes without them.
+  const laterRequests = ns5LaterRequestsBlock(artifacts.module.laterRequests);
+  const { laterRequests: _listed, ...module } = artifacts.module;
   const context: ImproveContext = {
     moduleName: artifacts.module.moduleName,
     userLanguage: artifacts.module.userLanguage,
     sourcePrompt: artifacts.module.sourcePrompt,
+    ...(laterRequests ? { laterRequests } : {}),
     ...(direction ? { direction } : {}),
     entitiesSummarized: summarized,
-    module: artifacts.module,
+    module,
     ontologyIndex: artifacts.ontologyIndex,
     entities: summarized ? artifacts.entities.map(entitySummary) : artifacts.entities,
     rules: artifacts.rules,

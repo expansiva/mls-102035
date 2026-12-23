@@ -641,17 +641,19 @@ export function diffL4Snapshots(base: L4DiffSnapshot, candidate: L4DiffSnapshot)
 }
 
 /**
- * True when both module files parse and every field except `sourcePrompt` and `assumptions` matches.
- * Neither generates work: one is the recorded request, the other what the client confirms or denies.
+ * True when both module files parse and every field except `sourcePrompt`, `laterRequests` and `assumptions`
+ * matches. None generates work: two are the recorded requests, the other what the client confirms or denies.
  */
 async function moduleDefsOnlySourcePrompt(project: number, baseRoot: string, candidateRoot: string): Promise<boolean> {
   const before = await readDefsAt<Record<string, unknown>>(fileAt(project, baseRoot, 'module.defs.ts'));
   const after = await readDefsAt<Record<string, unknown>>(fileAt(project, candidateRoot, 'module.defs.ts'));
   if (!before || !after) return false;
-  const { sourcePrompt: beforePrompt, assumptions: beforeAssumptions, ...beforeRest } = before;
-  const { sourcePrompt: afterPrompt, assumptions: afterAssumptions, ...afterRest } = after;
+  const { sourcePrompt: beforePrompt, laterRequests: beforeLater, assumptions: beforeAssumptions, ...beforeRest } = before;
+  const { sourcePrompt: afterPrompt, laterRequests: afterLater, assumptions: afterAssumptions, ...afterRest } = after;
   void beforePrompt;
   void afterPrompt;
+  void beforeLater;
+  void afterLater;
   void beforeAssumptions;
   void afterAssumptions;
   return sameJson(beforeRest, afterRest);
@@ -785,7 +787,7 @@ export async function runPlDiff(moduleName: string): Promise<L4Diff> {
     const covered = new Set(items.map(item => item.source));
     for (const path of manifest.changedPaths) {
       if (path === 'catalog.defs.ts' || path === 'improve.defs.ts' || covered.has(path)) continue;
-      // sourcePrompt and assumptions do not generate work, same as a derived hash.
+      // The requests and the assumptions do not generate work, same as a derived hash.
       if (path === 'module.defs.ts' && await moduleDefsOnlySourcePrompt(project, resolved.root, candidate)) continue;
       covered.add(path);
       items.push({

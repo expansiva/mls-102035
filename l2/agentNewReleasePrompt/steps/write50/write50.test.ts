@@ -14,6 +14,7 @@ import { parseNrpInvocation, serializeNrpInvocation } from '/_102035_/l2/agentNe
 import { buildImproveRequest } from '/_102035_/l2/solution/improve/request.js';
 import { emptyImproveArtifact } from '/_102035_/l2/solution/improve/model.js';
 import { setModuleRoot, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 import { L4_REVISION_SCHEMA, originalL4FileInfo, promoteL4Revision, readSealedL4Candidate, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readReviewEntrySnapshot } from '/_102035_/l2/agentReviewSolution/helpers/entrySnapshot.js';
 import { sealModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
@@ -756,6 +757,70 @@ void test('l4_p4_163: a request that fails in the middle leaves no change and no
     assert.equal([...fixture.contents.keys()].some(key => key.includes(`${moduleName}/tobe/plan`)), false, 'no edited version left');
   } finally { fixture.restore(); }
 });
+
+// l4_p4_417: the module keeps the requests accepted after the one it was generated from.
+const moduleKey = `${project}:4:${moduleName}/tobe/plan:module.defs.ts`;
+const moduleOf = (source: string) => JSON.parse(extractNs4ClassicJsonObject(source)) as Ns5ModuleArtifact;
+
+function installModuleFixture(extra: Partial<Ns5ModuleArtifact>) {
+  const fixture = installRemovalFixture();
+  const moduleArt = { schemaVersion: '2026-09-10-ns5-module-v2', moduleName, sourcePrompt: 'original', ...extra };
+  for (const area of ['tobe', 'asis'] as const) {
+    fixture.add(tobeArtifactFileInfo(project, moduleName, 'module.defs.ts', area), defs(moduleArt));
+  }
+  return { ...fixture, moduleSource: defs(moduleArt), payload: { ...fixture.payload, artifacts: { ...fixture.payload.artifacts, module: moduleArt as Ns5ModuleArtifact } } };
+}
+
+void test('l4_p4_417 s1: a module without assumptions is written as before, with no new field', async () => {
+  const fixture = installModuleFixture({});
+  try {
+    const result = await persistNrpWithChange(fixture.payload, 'task417');
+    assert.equal(result.reason, null);
+    assert.equal(fixture.contents.get(moduleKey), fixture.moduleSource);
+    assert.equal(result.files.some(file => file.endsWith('module.defs.ts')), false);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_417 s1: a written request goes to laterRequests, in order, and sourcePrompt stays', async () => {
+  const earlier = { changeId: 'change0', at: '2026-01-02T03:04:05.000Z', text: 'pedido anterior' };
+  const fixture = installModuleFixture({ assumptions: [], laterRequests: [earlier] });
+  try {
+    const result = await persistNrpWithChange(fixture.payload, 'task417');
+    assert.equal(result.reason, null);
+    const written = moduleOf(fixture.contents.get(moduleKey)!);
+    assert.equal(written.sourcePrompt, 'original');
+    assert.equal(written.laterRequests?.length, 2);
+    assert.deepEqual(written.laterRequests?.[0], earlier);
+    const added = written.laterRequests![1];
+    assert.equal(added.changeId, 'change1');
+    assert.equal(added.text, fixture.payload.request);
+    assert.equal(new Date(added.at).toISOString(), added.at);
+    assert.equal(result.files.some(file => file.endsWith('tobe/plan/module.defs.ts')), true);
+    // It is a record, not an artifact change: no summary state for the module file.
+    assert.equal(result.fileStates.some(item => item.path === 'module.defs.ts'), false);
+    // Apply takes the field to the module with the file.
+    await sealModuleLayers(project, moduleName, 'base1');
+    await promoteL4Revision(project, moduleName, 'change1', result.revisionId!);
+    const applied = fixture.contents.get(`${project}:4:${moduleName}:module.defs.ts`)!;
+    assert.deepEqual(moduleOf(applied).laterRequests, written.laterRequests);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_417 s1: a request that writes nothing is not recorded', async () => {
+  const fixture = installModuleFixture({ assumptions: [] });
+  try {
+    fixture.payload.artifacts.journeyIndex = diskJourneyIndex(fixture);
+    fixture.payload.artifacts.journeys = [{ schemaVersion: 'fixture', journeyId: 'oldJourney' }] as unknown as NrpModuleArtifacts['journeys'];
+    const result = await persistNrp(fixture.payload, 'task417', 'change1');
+    assert.deepEqual(result.files, []);
+    assert.equal(fixture.contents.get(moduleKey), fixture.moduleSource);
+  } finally { fixture.restore(); }
+});
+
+function diskJourneyIndex(fixture: ReturnType<typeof installRemovalFixture>): NrpModuleArtifacts['journeyIndex'] {
+  const source = fixture.contents.get(`${project}:4:${moduleName}/tobe/plan/journeys:index.defs.ts`)!;
+  return JSON.parse(extractNs4ClassicJsonObject(source)) as NrpModuleArtifacts['journeyIndex'];
+}
 
 function keyOfOriginal(baseId: string, path: string): string {
   const info = originalL4FileInfo(project, moduleName, baseId, path as Ns5TobeArtifactPath);

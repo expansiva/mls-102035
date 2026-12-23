@@ -12,7 +12,7 @@ import {
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
-import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
+import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 import {
   accessFile,
   displayPath,
@@ -23,8 +23,6 @@ import {
   moduleFile,
   ontologyEntityFile,
   ontologyIndexFile,
-  readAgentJson,
-  readAgentText,
   readDefsJson,
   readJson,
   readPipeline,
@@ -34,16 +32,20 @@ import {
   writePipeline,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
-import { createStrictArtifactTool, unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
+import { unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
 import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import { ns5RuleEntries } from '/_102035_/l2/solution/rulesView.js';
 import {
-  buildNs5ReviewInput,
-  checkNs5Review,
   planNs5ReviewTasks,
   type Ns5ReviewDraft,
-  type Ns5ReviewSources,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
+import {
+  buildNs5ReviewInput,
+  buildNs5ReviewTool,
+  checkNs5Review,
+  readNs5ReviewCall,
+  type Ns5ReviewSources,
+} from '/_102035_/l2/solution/reviewReading.js';
 import {
   clearNs5ReviewRepairState,
   ns5ReviewDoneAnchor,
@@ -78,13 +80,6 @@ export interface Ns5ReviewRead {
   moduleArtifact: Ns5ModuleArtifact;
 }
 
-export function buildNs5ReviewTool(
-  schema: Record<string, unknown>,
-  createTool: (name: string, description: string, artifactSchema: Record<string, unknown>) => mls.msg.LLMTool,
-): mls.msg.LLMTool {
-  return createTool('submitNs5Review', 'Submit what the design contradicts and leaves without a way to be done.', schema);
-}
-
 export function buildNs5ReviewHumanPrompt(sources: Ns5ReviewSources, gateFeedback?: string, previous?: Record<string, unknown>): string {
   const input = buildNs5ReviewInput(sources);
   if (!gateFeedback) return input;
@@ -112,9 +107,8 @@ export async function beforeNs5ReviewPromptStep(
     moduleName = parsed.moduleName;
     await requireIntegration70(moduleName);
     const { sources } = await readNs5ReviewSources(moduleName);
-    const [prompt, schema, draft] = await Promise.all([
-      readAgentText('steps/review72', 'prompt', '.md'),
-      readAgentJson<Record<string, unknown>>('schemas', 'review.schema', '.json'),
+    const [call, draft] = await Promise.all([
+      readNs5ReviewCall(),
       parsed.gateFeedback ? readJson<Ns5ReviewDraft>(draftFile(moduleName, 'review72')) : Promise.resolve(null),
     ]);
     return [promptReady(
@@ -122,9 +116,9 @@ export async function beforeNs5ReviewPromptStep(
       parentStep,
       hookSequential,
       args || String(step.prompt || ''),
-      prompt,
+      call.systemPrompt,
       buildNs5ReviewHumanPrompt(sources, parsed.gateFeedback, draft?.response),
-      buildNs5ReviewTool(schema, createStrictArtifactTool),
+      buildNs5ReviewTool(call.schema),
     )];
   } catch (error) {
     return failStep(context, parentStep, step, hookSequential, moduleName, error);
@@ -227,6 +221,7 @@ export async function readNs5ReviewSources(moduleName: string): Promise<Ns5Revie
     sources: {
       moduleName,
       request: moduleArtifact.sourcePrompt || pipeline.sourcePrompt,
+      ...(moduleArtifact.laterRequests ? { laterRequests: moduleArtifact.laterRequests } : {}),
       operationBlock: await readNs5OperationBlock(moduleName),
       userLanguage: moduleArtifact.userLanguage,
       journeys,

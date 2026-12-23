@@ -25,19 +25,20 @@ import {
   afterNs5AssumptionsPromptStep,
   beforeNs5AssumptionsPromptStep,
 } from '/_102035_/l2/agentNewSolution5/steps/assumptions74/agentNs5Assumptions.js';
-import {
-  checkNs5Assumptions,
-  type Ns5AssumptionsDraft,
-} from '/_102035_/l2/agentNewSolution5/steps/assumptions74/contracts.js';
+import type { Ns5AssumptionsDraft } from '/_102035_/l2/agentNewSolution5/steps/assumptions74/contracts.js';
 import { NS5_STEP_DEPENDS_ON } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
+  planNs5ReviewTasks,
+  type Ns5ReviewDraft,
+} from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
+import {
+  buildNs5ReviewInput,
+  checkNs5Assumptions,
   checkNs5Review,
   isNs5ReviewSent,
   ns5ReviewRefIssue,
-  planNs5ReviewTasks,
-  type Ns5ReviewDraft,
   type Ns5ReviewSources,
-} from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
+} from '/_102035_/l2/solution/reviewReading.js';
 import {
   accessFile,
   agentFile,
@@ -283,6 +284,26 @@ void test('review72 sends the request, the research and the whole L4, each block
   assert.match(input, /\n## Rules\n/);
   assert.match(input, /\n## Integration\n\(none\)/);
   assert.equal(input.includes('## Deterministic repair required'), false);
+});
+
+void test('l4_p4_417: the later requests are read right after the source request, and a module without them sends the same input', async () => {
+  installHost();
+  const { sources } = await readNs5ReviewSources(MODULE);
+  assert.equal(sources.laterRequests, undefined);
+  const before = buildNs5ReviewInput(sources);
+  assert.equal(before.includes('## Later requests'), false);
+  const laterRequests = [
+    { changeId: 'change1', at: '2026-01-02T03:04:05.000Z', text: 'First change.' },
+    { changeId: 'change2', at: '2026-01-03T03:04:05.000Z', text: 'Second change.' },
+  ];
+  const block = [
+    '## Later requests',
+    'Each later request was accepted after the ones above it. Where they differ, the latest wins.',
+    '', laterRequests[0].at, laterRequests[0].text,
+    '', laterRequests[1].at, laterRequests[1].text,
+  ].join('\n');
+  const head = `## Source request\n${sources.request}`;
+  assert.equal(buildNs5ReviewInput({ ...sources, laterRequests }), before.replace(head, () => `${head}\n\n${block}`));
 });
 
 void test('a ref names a place of the design, and one that does not says why', async () => {

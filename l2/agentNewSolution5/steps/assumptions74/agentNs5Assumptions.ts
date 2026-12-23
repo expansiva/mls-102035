@@ -11,8 +11,6 @@ import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewS
 import {
   draftFile,
   moduleFile,
-  readAgentJson,
-  readAgentText,
   readJson,
   readPipeline,
   readSourceText,
@@ -20,14 +18,17 @@ import {
   writeJson,
   writeSourceText,
 } from '/_102035_/l2/solution/fs.js';
-import { createStrictArtifactTool, unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
+import { unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
 import { readNs5ReviewSources } from '/_102035_/l2/agentNewSolution5/steps/review72/agentNs5Review.js';
-import { isNs5ReviewSent, type Ns5ReviewDraft } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
+import type { Ns5ReviewDraft } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
 import {
   buildNs5AssumptionsInput,
+  buildNs5AssumptionsTool,
   checkNs5Assumptions,
-  type Ns5AssumptionsDraft,
-} from '/_102035_/l2/agentNewSolution5/steps/assumptions74/contracts.js';
+  isNs5ReviewSent,
+  readNs5AssumptionsCall,
+} from '/_102035_/l2/solution/reviewReading.js';
+import type { Ns5AssumptionsDraft } from '/_102035_/l2/agentNewSolution5/steps/assumptions74/contracts.js';
 import type {
   Ns5ModuleArtifact,
   Ns5PipelineState,
@@ -41,13 +42,6 @@ interface AssumptionsArgs {
   moduleName: string;
   transportAttempt: number;
   gateFeedback: string;
-}
-
-export function buildNs5AssumptionsTool(
-  schema: Record<string, unknown>,
-  createTool: (name: string, description: string, artifactSchema: Record<string, unknown>) => mls.msg.LLMTool,
-): mls.msg.LLMTool {
-  return createTool('submitNs5Assumptions', 'Submit what the design assumes and which items sent back are still open.', schema);
 }
 
 export async function beforeNs5AssumptionsPromptStep(
@@ -65,19 +59,16 @@ export async function beforeNs5AssumptionsPromptStep(
     moduleName = parsed.moduleName;
     await requireReview72(moduleName);
     const { sources } = await readNs5ReviewSources(moduleName);
-    const [prompt, schema] = await Promise.all([
-      readAgentText('steps/assumptions74', 'prompt', '.md'),
-      readAgentJson<Record<string, unknown>>('schemas', 'assumptions.schema', '.json'),
-    ]);
+    const call = await readNs5AssumptionsCall();
     const input = buildNs5AssumptionsInput(sources, await readSentItems(moduleName));
     return [promptReady(
       context,
       parentStep,
       hookSequential,
       args || String(step.prompt || ''),
-      prompt,
+      call.systemPrompt,
       parsed.gateFeedback ? `${input}\n\n## Deterministic repair required\n${parsed.gateFeedback}` : input,
-      buildNs5AssumptionsTool(schema, createStrictArtifactTool),
+      buildNs5AssumptionsTool(call.schema),
     )];
   } catch (error) {
     return approveSkipped(context, parentStep, step, hookSequential, moduleName, errorMessage(error));

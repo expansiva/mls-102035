@@ -1,0 +1,21 @@
+# agentNewReleasePrompt
+
+## 2026-12-22 (l4_p4_417, adapted to the review of l4_p4_419 s4)
+
+- `review45` is the findings call of the new design (`changeIn`, unknown refs dropped by code), with `fromLatest` on each finding, only here. A finding counts when it touches a changed item or has `fromLatest`, so what a removal leaves behind goes back too.
+- What counts goes back once to the `gate40` repair, and the findings are not read again. The new step `assumptions46` runs the call of `assumptions74` over the version to be written: assumptions, and `stillOpen` as warnings.
+- Both calls are asked once more when the call fails or the answer has no list, as in NS5.
+- The report of the reading is `warnings`, `sent`, `older`, `failures`, `reason`, `normalizations`. `failures` replaces `failure`; `assumptions` is a new kind of accepted answer.
+
+## 2026-12-22 (l4_p4_417, planner's review of s2)
+
+- A finding of `review45` counts by item, not by file: one of its refs has to be new or have other content after the request. A change elsewhere in the same file does not count it.
+- The repair of a finding reads as the request the original one and the later ones, the new one last: where they differ, the latest wins.
+
+## 2026-12-22 (l4_p4_417 s2)
+
+- New step `review45` between `gate40` and `write50`, on a module with `assumptions`: the reading of `review72` over the edited L4. Findings about changed files go back once to the `gate40` repair; what is left is a warning in the report and in the answer; a failed reading or repair writes what was approved. `write50` records the new assumptions.
+
+## 2026-12-22 (l4_p4_417 s1)
+
+- `write50` appends the request to `laterRequests` of `module.defs.ts` in the version in editing, with the change id and the date, only when it writes and only for a module that has `assumptions`. `sourcePrompt` stays.

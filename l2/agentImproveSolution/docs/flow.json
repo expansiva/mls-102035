@@ -78,6 +78,7 @@
       "webSearch": true,
       "reads": [
         "module.sourcePrompt (canonical l4/<module>/module.defs.ts)",
+        "module.laterRequests, when it has any",
         "the direction"
       ],
       "writes": [

@@ -8,8 +8,8 @@ import { appendJsonLine, displayPath, pipelineJsonFileForProject, type Ns5FileIn
  */
 export const NRP_ANSWERS_SHORT_NAME = 'newReleasePrompt-answers' as const;
 
-/** `edit` is the model call of edit30; `repair` is the model call of a gate40 repair round. */
-export type NrpAnswerKind = 'edit' | 'repair';
+/** `edit` is the model call of edit30; `repair` is the model call of a gate40 repair; `review` is the reading of review45; `assumptions` is the call of assumptions46. */
+export type NrpAnswerKind = 'edit' | 'repair' | 'review' | 'assumptions';
 
 /**
  * One line of `pipeline/newReleasePrompt-answers.jsonl`. No prompt and no context.

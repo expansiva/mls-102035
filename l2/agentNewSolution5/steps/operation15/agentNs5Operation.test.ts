@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createAgent } from '/_102035_/l2/agentNewSolution5/agentNewSolution5.js';
 import { NS5_STEP_HOOKS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
-import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
+import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 import { createEmptyPipeline } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import { buildNs5JourneysHumanPrompt } from '/_102035_/l2/agentNewSolution5/steps/journeys20/agentNs5Journeys.js';
 import {

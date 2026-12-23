@@ -52,8 +52,8 @@ Modo ideias: `entry10 → context10 → research20 → moscow30 → write40`. Mo
 | passo | o que faz | código ou modelo |
 |---|---|---|
 | `entry10` | confere o comando e que o módulo existe | código |
-| `context10` | monta o contexto: pedido original, L4 inteiro (jornadas com o texto dos passos e do resultado), relatos, decisões e uma linha por sugestão já gravada; no modo cadernos, guarda os números das anotações vistas | código |
-| `research20` | (ideias) notas curtas, em inglês e sem nome de produto, sobre o que sistemas desse tipo costumam ter; pede busca na web (o pedido não prova que houve busca: a plataforma só liga a busca se o modelo da vez a aceita) | modelo |
+| `context10` | monta o contexto: pedido original, os pedidos seguintes do módulo (`laterRequests`, logo depois dele; vale o mais novo), L4 inteiro (jornadas com o texto dos passos e do resultado), relatos, decisões e uma linha por sugestão já gravada; no modo cadernos, guarda os números das anotações vistas | código |
+| `research20` | (ideias) lê o pedido original, os seguintes do módulo (`laterRequests`; vale o mais novo) e a direção; notas curtas, em inglês e sem nome de produto, sobre o que sistemas desse tipo costumam ter; pede busca na web (o pedido não prova que houve busca: a plataforma só liga a busca se o modelo da vez a aceita) | modelo |
 | `moscow30` | (ideias) compara pedido, notas e módulo; devolve até 10 sugestões com prioridade | modelo |
 | `notes25` | (cadernos) junta as anotações por assunto, mede cada um contra o L4 e o pedido (`alreadyInL4`, `notL4` ou `suggestion`) e reavalia as sugestões abertas; não grava nada. Sem anotação e sem sugestão a reavaliar, conclui sem modelo. Quando dois trechos do L4 se contradizem, fica o mais próximo do pedido (l4_p4_412) | modelo |
 | `write40` | grava a análise, grava as sugestões no `improve.defs.ts` e escreve o pedido a partir das elegíveis | código |

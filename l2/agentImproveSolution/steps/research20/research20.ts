@@ -10,8 +10,9 @@ import { doneAnchorStep, errorText, intentBase, isRecord, readAnchorResult } fro
 import { modelTraceLines, webRequestedIn } from '/_102035_/l2/agentImproveSolution/helpers/trace.js';
 import { createMoscow30Step } from '/_102035_/l2/agentImproveSolution/steps/moscow30/moscow30.js';
 import { moduleFile, readDefsJson, readSourceText, setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { ns5LaterRequestsBlock } from '/_102035_/l2/solution/laterRequests.js';
 import { assertImproveAnalysisInputs, readImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
-import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
+import type { Ns5ModuleArtifact, Ns5ModuleLaterRequest } from '/_102035_/l2/solution/types.js';
 
 export const IMPROVE_RESEARCH_PROMPT_FILE = {
   project: 102035, level: 2, folder: 'agentImproveSolution/steps/research20', shortName: 'prompt', extension: '.md',
@@ -50,8 +51,13 @@ export function createResearch20Step(prompt: string): mls.msg.AIAgentStep {
   };
 }
 
-export function buildResearchHumanPrompt(input: { sourcePrompt: string; direction: string }): string {
-  return ['## Request', input.sourcePrompt, '', '## Direction', input.direction].join('\n');
+export function buildResearchHumanPrompt(input: {
+  sourcePrompt: string;
+  laterRequests?: readonly Ns5ModuleLaterRequest[];
+  direction: string;
+}): string {
+  const later = ns5LaterRequestsBlock(input.laterRequests);
+  return ['## Request', input.sourcePrompt, ...(later ? ['', later] : []), '', '## Direction', input.direction].join('\n');
 }
 
 async function readModule(invocation: ImproveInvocation): Promise<Ns5ModuleArtifact> {
@@ -76,7 +82,9 @@ export async function beforeImproveResearchStep(
     return [{
       type: 'prompt_ready', ...base, hookSequential, args: String(step.prompt || ''),
       systemPrompt,
-      humanPrompt: buildResearchHumanPrompt({ sourcePrompt: module.sourcePrompt, direction: invocation.direction }),
+      humanPrompt: buildResearchHumanPrompt({
+        sourcePrompt: module.sourcePrompt, laterRequests: module.laterRequests, direction: invocation.direction,
+      }),
     }];
   } catch (error) {
     console.error('[agentImproveSolution] research20 failed before the model', error);

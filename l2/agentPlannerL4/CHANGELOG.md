@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-22 (l4_p4_417 s1)
+
+- In the L4 diff, a change of `laterRequests` in `module.defs.ts` generates no work.
+
 ## 2026-12-22 (l4_p4_414 s6)
 
 - In the L4 diff, a change of `assumptions` in `module.defs.ts` generates no work, as a change of `sourcePrompt` does not.

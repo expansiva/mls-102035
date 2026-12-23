@@ -28,14 +28,15 @@ Must items. It never changes the L4 and never calls the New Release: sending the
 |---|---|---|---|
 | `entry10` | both | none | Checks the invocation and that `module.defs.ts` exists. Reads only. |
 | `context10` | both | none | Builds the analysis context in code and records its size. Plants `research20`, or `notes25` in `notes` mode. |
-| `research20` | ideas | `reasoning_max`, web search asked | Short working notes (English, no product, brand or company name) on what market systems of this kind have that matters for the request. |
+| `research20` | ideas | `reasoning_max`, web search asked | Short working notes (English, no product, brand or company name) on what market systems of this kind have that matters for the request. It reads the original request, the later ones of the module (`laterRequests`, the latest wins) and the direction. |
 | `moscow30` | ideas | `reasoning_max`, tool `submitImproveSuggestions`, strict | Compares request, market notes and module; returns at most 10 suggestions. |
 | `notes25` | notes | `reasoning_max`, tool `submitImproveNotes`, strict | Brings the layer notes together by subject, measures them against the L4 and the request, and reviews the open suggestions. |
 | `write40` | both | none | Writes the two files of the run and the run's suggestions in `improve.defs.ts`; plants nothing else. |
 
 ### Context (context10)
 
-Whole: `sourcePrompt` and `userLanguage` (request), module, ontology index and entities, rules, access,
+Whole: `sourcePrompt` and `userLanguage` (request), the later requests of the module right after it
+(`laterRequests`, the latest wins), module, ontology index and entities, rules, access,
 workflows, integration and journeys (`journeyId` and the whole `business` part, with the text of the
 steps and of the outcome). When the module has them, also the stored reports, suggestions and history.
 Above 600,000 characters the entities become a summary (`entityId`, `title`, first-level field ids);

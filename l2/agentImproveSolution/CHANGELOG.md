@@ -1,5 +1,13 @@
 # agentImproveSolution
 
+## 2026-12-22 (l4_p4_417, planner's review)
+
+- `research20` reads the module's later requests right after the original one, under `## Later requests`. A module without them sends the same prompt.
+
+## 2026-12-22 (l4_p4_417 s1)
+
+- The context carries the module's later requests (`laterRequests`) right after `sourcePrompt`, under `## Later requests`, and the module object goes without them. An `l4Quote` is not looked up in them.
+
 ## 2026-12-22 (l4_p4_412)
 
 - `notes25` prompt: when two passages of the L4 disagree, the one that stays is the closest to the request; a limit the request does not state does not win over what it allows.

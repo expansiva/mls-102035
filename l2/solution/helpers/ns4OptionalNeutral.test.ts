@@ -68,7 +68,6 @@ const nrpRead = readCalls(NRP_ROOT);
 void test('NS5 reads the v3 schemas through readAgentJson; the v2 ontology schemas are not read', () => {
   assert.deepEqual(ns5Read, [
     'access.schema',
-    'assumptions.schema',
     'integration.schema',
     'journey.schema',
     'judge.schema',
@@ -76,13 +75,15 @@ void test('NS5 reads the v3 schemas through readAgentJson; the v2 ontology schem
     'ontology-entity-v3.schema',
     'ontology-plan-v3.schema',
     'operation.schema',
-    'review.schema',
     'rules.schema',
     'workflows.schema',
   ]);
   assert.equal(ns5Read.includes('ontology-plan.schema'), false);
   assert.equal(ns5Read.includes('ontology-entity.schema'), false);
   assert.deepEqual(nrpRead, []);
+  // l4_p4_417: review.schema and assumptions.schema are loaded by the reading NS5 and the New Release share.
+  const shared = readFileSync(path.resolve(HERE, '../reviewReading.ts'), 'utf8');
+  for (const name of ['review', 'assumptions']) assert.match(shared, new RegExp(`readAgentJson<[^\\n]*>\\('schemas', '${name}\\.schema'`, 'u'));
 });
 
 void test('l4_p4_247: the mounted tool gains "none" only on an optional for real (of); class, subtype and effect get none', () => {

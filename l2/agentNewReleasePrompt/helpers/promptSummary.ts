@@ -58,6 +58,37 @@ export function promptAssumptionsLine(userLanguage: string | null | undefined, a
   return `${promptLanguage(userLanguage) === 'pt' ? 'Assumi' : 'Assumed'}: ${assumptions.join('; ')}`;
 }
 
+const REVIEW: Record<'en' | 'pt', { check: string; reading: string; repair: string; assumptions: string }> = {
+  en: {
+    check: 'To check',
+    reading: 'The module could not be read back against the request.',
+    repair: 'What the reading of the module found could not be corrected.',
+    assumptions: 'The assumptions of the module could not be updated; they stay as they were.',
+  },
+  pt: {
+    check: 'A conferir',
+    reading: 'Não foi possível reler o módulo contra o pedido.',
+    repair: 'Não foi possível corrigir o que a releitura do módulo encontrou.',
+    assumptions: 'Não foi possível atualizar as suposições do módulo; ficaram como estavam.',
+  },
+};
+
+/**
+ * What the reading of the edit leaves to the person: why it did not finish, and the findings still there about what
+ * this request changed. Empty when there is nothing of it, and on a module that is not read.
+ */
+export function promptReviewLines(
+  userLanguage: string | null | undefined,
+  review: { warnings: readonly { text: string }[]; failures?: readonly ('reading' | 'repair' | 'assumptions')[] } | undefined,
+): string {
+  if (!review) return '';
+  const words = REVIEW[promptLanguage(userLanguage)];
+  return [
+    ...(review.failures || []).map(failure => words[failure]),
+    review.warnings.length ? `${words.check}: ${review.warnings.map(finding => finding.text).join('; ')}` : '',
+  ].filter(Boolean).join('\n');
+}
+
 /** Question or refusal, in the user's language. Stock English sentences are translated. Free text is kept. */
 export function promptHoldSummary(text: string, userLanguage?: string | null): string {
   return localizeHold(text.trim(), promptLanguage(userLanguage));

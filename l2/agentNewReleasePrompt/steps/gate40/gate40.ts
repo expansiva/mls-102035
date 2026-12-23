@@ -72,8 +72,19 @@ import {
   recordNrpTriageRefusal,
 } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
 import { fieldsOnlyFix } from '/_102035_/l2/agentNewReleasePrompt/helpers/accessCoherence.js';
-import { createWrite50Step } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
+import { changedNrpPaths, createWrite50Step, type NrpWritePayload } from '/_102035_/l2/agentNewReleasePrompt/steps/write50/write50.js';
 import { recordNrpAnswer } from '/_102035_/l2/agentNewReleasePrompt/helpers/answerLog.js';
+import {
+  createReview45Step,
+  nrpReviewIssues,
+  nrpReviewRequests,
+  nrpReviewSources,
+  nrpReviewStayingLines,
+  nrpToAssumptions,
+  readNrpReviewFile,
+  writeNrpReviewFile,
+  type NrpFound,
+} from '/_102035_/l2/agentNewReleasePrompt/steps/review45/contracts.js';
 
 /** One statistic item the judge proposed and the code refused, with the reason. */
 export interface NrpStatDiscard {
@@ -105,6 +116,21 @@ export interface NrpGateCursor {
   repaired: NrpRepairRound[];
   modelCalls: number;
   stat?: NrpStatState;
+  review?: NrpReviewRepair;
+}
+
+/**
+ * l4_p4_417: the findings of review45 on their way back to the edit. While it is here the edit starts from the version
+ * that was read (on disk, `NrpFound.read`), and nothing refuses the request: whatever fails writes that version.
+ * Either way the chain goes on to assumptions46.
+ */
+export interface NrpReviewRepair {
+  /** Every kind sent back. */
+  kinds: NrpArtifactKind[];
+  /** The ones whose repair call has not run. */
+  pending: NrpArtifactKind[];
+  /** The ones whose repair was refused: their findings stay open. */
+  refused: NrpArtifactKind[];
 }
 
 /** The artifact kinds whose edit can change what an actor sees of an entity. */
@@ -118,7 +144,9 @@ export function createGate40Step(cursor: NrpGateCursor): mls.msg.AIAgentStep {
     nextSteps: [],
     status: 'waiting_human_input',
     agentName: NRP_AGENT_NAME,
-    stepTitle: cursor.stat?.phase === 'ask'
+    stepTitle: cursor.review?.pending.length
+      ? `Repair ${cursor.review.pending[0]} after the reading`
+      : cursor.stat?.phase === 'ask'
       ? 'Judge statistics'
       : cursor.repaired.length ? `Repair ${cursor.repaired[cursor.repaired.length - 1].kind}` : 'Verify the edit',
     prompt: JSON.stringify({ moduleName: cursor.moduleName, request: cursor.request, nrpGate: cursor }),
@@ -137,12 +165,15 @@ export async function beforeNrpGateStep(
     messageId: context.message.orderAt, threadId: context.message.threadId,
     taskId: context.task?.PK || '', parentStepId: parentStep.stepId,
   };
+  let reviewing: NrpReviewing | null = null;
   try {
     const project = mls.actualProject || 0;
     const cursor = readCursor(String(step.prompt || ''), project);
     setModuleRoot(cursor.moduleName, `${cursor.moduleName}/${NRP_CANDIDATE_REL}`);
+    const found = await readFound(project, cursor);
+    if (found) reviewing = { found, modelCalls: cursor.modelCalls };
     const baseArtifacts = await loadNrpArtifacts(cursor.moduleName);
-    const merged = overlayNrpEdits(baseArtifacts, cursor.applied);
+    const merged = overlayNrpEdits(found?.read.artifacts ?? baseArtifacts, cursor.applied);
     if (cursor.stat?.phase === 'ask') {
       const tool = buildNs5AccessStatTool(createNs4FlexibleWorkerTool);
       return [{
@@ -166,9 +197,33 @@ export async function beforeNrpGateStep(
       }];
     }
     const siblingSystems = await readGateSiblingSystems(cursor.moduleName);
-    const maps = await readGateIntegrationMaps(cursor, baseArtifacts, merged);
+    const triage = gateTriage(cursor);
+    const maps = await readGateIntegrationMaps({ ...cursor, triage }, baseArtifacts, merged);
+    const pending = cursor.review?.pending[0];
+    if (found && pending) {
+      const tool = buildNrpRepairTool();
+      const read = nrpReviewSources(cursor.moduleName, found.read.artifacts, cursor.request, '', '');
+      return [{
+        type: 'prompt_ready',
+        args: String(step.prompt || ''),
+        messageId: context.message.orderAt,
+        threadId: context.message.threadId,
+        taskId: context.task?.PK || '',
+        hookSequential,
+        parentStepId: parentStep.stepId,
+        systemPrompt: NRP_REPAIR_SYSTEM_PROMPT,
+        humanPrompt: repairPrompt(
+          nrpReviewRequests(found.read.artifacts.module, cursor.request, new Date().toISOString()),
+          cursor, triage, baseArtifacts, merged, pending, nrpReviewIssues(found.sent, pending), [], maps,
+          nrpReviewStayingLines(read, found.sent, pending),
+        ),
+        tools: [tool],
+        toolChoice: { type: 'function', function: { name: tool.function.name } },
+      }];
+    }
+    if (reviewing && !cursor.applied.length) return keptRead(context, parentStep, step, hookSequential, reviewing, 'No repair was accepted.');
     const issues = gateIssues(baseArtifacts, merged, siblingSystems, maps);
-    const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
+    const decision = nrpGateAction(issues, triage.artifacts, cursor.repaired);
     if (decision.action === 'write') {
       if (!cursor.stat && cursor.triage.artifacts.some(kind => NRP_STAT_KINDS.includes(kind))) {
         const asking: NrpGateCursor = { ...cursor, stat: { phase: 'ask', added: [], discarded: [] } };
@@ -185,28 +240,44 @@ export async function beforeNrpGateStep(
         ? { ...fixedArtifacts, access: { ...fixedArtifacts.access, grants: [...(fixedArtifacts.access.grants || []), ...statGrants] } }
         : fixedArtifacts;
       const changed = fixed || statGrants.length > 0;
+      const edited = changedNrpPaths(baseArtifacts, artifacts).length > 0;
+      if (reviewing && !edited) return keptRead(context, parentStep, step, hookSequential, reviewing, 'The repair took the edit back.');
       const integrationFit = await candidateIntegrationFit(cursor.moduleName, project, artifacts);
+      const notes = [...fix.notes, ...statNotes(cursor.stat)];
+      const payload: NrpWritePayload = {
+        moduleName: cursor.moduleName,
+        project,
+        request: cursor.request,
+        triage: cursor.triage,
+        artifacts,
+        applied: found ? [...found.read.applied, ...cursor.applied] : cursor.applied,
+        notes: found ? [...new Set([...(found.read.notes || []), ...notes])] : notes,
+        issues: changed ? gateIssues(baseArtifacts, artifacts, siblingSystems, maps) : issues,
+        allowWrite: true,
+        modelCalls: cursor.modelCalls,
+        repairRounds: cursor.repaired,
+        ...(integrationFit ? { integrationFit } : {}),
+      };
+      // The findings were repaired: they are not read again, only the assumptions are.
+      if (found) {
+        return await nrpToAssumptions(context, parentStep, step, hookSequential, payload,
+          { ...found, refused: cursor.review!.refused }, `gate40 passed. assumptions46 will read the version. Rounds: ${roundNote(cursor.repaired)}.`);
+      }
+      // Only a module a reading has already read is read again: any other one goes on as before.
+      if (edited && baseArtifacts.module.assumptions) {
+        await writeNrpReviewFile(project, cursor.moduleName, { payload });
+        return [
+          { type: 'add-step', ...base, step: createReview45Step(cursor.moduleName, cursor.request) },
+          done(base, step, hookSequential, `gate40 passed. review45 will read the version. Rounds: ${roundNote(cursor.repaired)}.`),
+        ];
+      }
       return [
-        {
-          type: 'add-step', ...base, step: createWrite50Step({
-            moduleName: cursor.moduleName,
-            project,
-            request: cursor.request,
-            triage: cursor.triage,
-            artifacts,
-            applied: cursor.applied,
-            notes: [...fix.notes, ...statNotes(cursor.stat)],
-            issues: changed ? gateIssues(baseArtifacts, artifacts, siblingSystems, maps) : issues,
-            allowWrite: true,
-            modelCalls: cursor.modelCalls,
-            repairRounds: cursor.repaired,
-            ...(integrationFit ? { integrationFit } : {}),
-          }),
-        },
+        { type: 'add-step', ...base, step: createWrite50Step(payload) },
         done(base, step, hookSequential, `gate40 passed. write50 will record the version. Rounds: ${roundNote(cursor.repaired)}.`),
       ];
     }
     if (decision.action === 'stop' || !decision.kind) {
+      if (reviewing) return keptRead(context, parentStep, step, hookSequential, reviewing, decision.reason || 'Verification failed.');
       const reason = decision.reason
         ? `${decision.reason} Nothing was written.`
         : 'Verification failed. Nothing was written.';
@@ -244,6 +315,7 @@ export async function beforeNrpGateStep(
     }];
   } catch (error) {
     console.error('[agentNewReleasePrompt] gate40 failed', error);
+    if (reviewing) return keptRead(context, parentStep, step, hookSequential, reviewing, errorText(error));
     return [fail(context, parentStep, step, hookSequential, error)];
   }
 }
@@ -254,22 +326,26 @@ export async function afterNrpGateStep(
   step: mls.msg.AIAgentStep,
   hookSequential: number,
 ): Promise<mls.msg.AgentIntent[]> {
-  if (!step.interaction?.payload?.[0]) return [];
+  // A repair of the reading goes on with no answer too: it is a kind left as it was.
+  if (!step.interaction?.payload?.[0] && !isReviewStep(step.prompt)) return [];
   const base = {
     messageId: context.message.orderAt, threadId: context.message.threadId,
     taskId: context.task?.PK || '', parentStepId: parentStep.stepId,
   };
+  let reviewing: NrpReviewing | null = null;
   try {
     const project = mls.actualProject || 0;
     const cursor = readCursor(String(step.prompt || ''), project);
     setModuleRoot(cursor.moduleName, `${cursor.moduleName}/${NRP_CANDIDATE_REL}`);
+    const found = await readFound(project, cursor);
+    if (found) reviewing = { found, modelCalls: cursor.modelCalls + 1 };
     const baseArtifacts = await loadNrpArtifacts(cursor.moduleName);
-    const merged = overlayNrpEdits(baseArtifacts, cursor.applied);
+    const merged = overlayNrpEdits(found?.read.artifacts ?? baseArtifacts, cursor.applied);
     if (cursor.stat?.phase === 'ask') {
       const settled: NrpGateCursor = {
         ...cursor,
         modelCalls: cursor.modelCalls + 1,
-        stat: settleStatistics(cursor, merged, step.interaction.payload[0]),
+        stat: settleStatistics(cursor, merged, step.interaction?.payload?.[0]),
       };
       return [
         { type: 'add-step', ...base, step: createGate40Step(settled) },
@@ -277,13 +353,43 @@ export async function afterNrpGateStep(
       ];
     }
     const siblingSystems = await readGateSiblingSystems(cursor.moduleName);
-    const maps = await readGateIntegrationMaps(cursor, baseArtifacts, merged);
+    const triage = gateTriage(cursor);
+    const maps = await readGateIntegrationMaps({ ...cursor, triage }, baseArtifacts, merged);
+    const pending = cursor.review?.pending[0];
+    if (found && pending) {
+      let applied = cursor.applied;
+      let refused = cursor.review!.refused;
+      let trace = `gate40 repaired ${pending} after the reading.`;
+      try {
+        const marks = applyNrpMechanical(baseArtifacts, triage.mechanical).textMarks;
+        const asked = nrpReviewIssues(found.sent, pending);
+        const scope = repairScope(merged, pending, triage, marks, asked);
+        const answer = unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(step.interaction?.payload?.[0]), 'repair');
+        const artifact = acceptNrpRepair(pending, asked, scope, answer, nrpKindCatalog(merged, pending));
+        await recordNrpAnswer({ project, moduleName: cursor.moduleName, context, step, kind: 'repair', attempt: 1 });
+        applied = [...applied, { mode: 'model', kind: pending, artifact }];
+      } catch (error) {
+        console.error('[agentNewReleasePrompt] gate40 refused a repair of the reading', error);
+        trace = `gate40 left ${pending} as it was after the reading: ${errorText(error)}`;
+        refused = [...refused, pending];
+      }
+      const next: NrpGateCursor = {
+        ...cursor,
+        applied,
+        review: { kinds: cursor.review!.kinds, pending: cursor.review!.pending.slice(1), refused },
+        modelCalls: cursor.modelCalls + 1,
+      };
+      return [
+        { type: 'add-step', ...base, step: createGate40Step(next) },
+        done(base, step, hookSequential, trace),
+      ];
+    }
     const issues = gateIssues(baseArtifacts, merged, siblingSystems, maps);
-    const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
+    const decision = nrpGateAction(issues, triage.artifacts, cursor.repaired);
     if (decision.action !== 'repair' || !decision.kind) return [];
     const marks = applyNrpMechanical(baseArtifacts, cursor.triage.mechanical).textMarks;
-    const scope = repairScope(merged, decision.kind, cursor.triage, marks, issues);
-    const payload = unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(step.interaction.payload[0]), 'repair');
+    const scope = repairScope(merged, decision.kind, triage, marks, issues);
+    const payload = unwrapNrpResult(unwrapNs4FlexibleWorkerPayload(step.interaction?.payload?.[0]), 'repair');
     const artifact = acceptNrpRepair(decision.kind, issues, scope, payload, nrpKindCatalog(merged, decision.kind));
     const spentBefore = cursor.repaired.filter(round => round.kind === decision.kind).length;
     await recordNrpAnswer({ project, moduleName: cursor.moduleName, context, step, kind: 'repair', attempt: spentBefore + 1 });
@@ -300,6 +406,7 @@ export async function afterNrpGateStep(
     ];
   } catch (error) {
     console.error('[agentNewReleasePrompt] gate40 repair rejected', error);
+    if (reviewing) return keptRead(context, parentStep, step, hookSequential, reviewing, errorText(error));
     const cited = await citeRepairRefusal(step, error);
     return [fail(context, parentStep, step, hookSequential, cited)];
   }
@@ -412,23 +519,43 @@ export function repairHumanPrompt(
   const issues = gateIssues(baseArtifacts, merged, siblingSystems, maps);
   const decision = nrpGateAction(issues, cursor.triage.artifacts, cursor.repaired);
   if (!decision.kind) return '';
-  const marks = applyNrpMechanical(baseArtifacts, cursor.triage.mechanical).textMarks;
-  const scope = repairScope(merged, decision.kind, cursor.triage, marks, issues);
-  const reference = scope.creates.length ? nrpShapeReference(merged, decision.kind) : null;
+  const earlier = earlierLines(cursor.repaired, decision.kind);
+  return repairPrompt(cursor.request, cursor, cursor.triage, baseArtifacts, merged, decision.kind, issues, earlier, maps);
+}
+
+/**
+ * The message of one repair call: an error of gate40 or a finding of review45.
+ * `request` is what the call reads as the request: the new one, or for a finding every one since the original.
+ */
+function repairPrompt(
+  request: string,
+  cursor: NrpGateCursor,
+  triage: NrpTriage,
+  baseArtifacts: NrpModuleArtifacts,
+  merged: NrpModuleArtifacts,
+  kind: NrpArtifactKind,
+  issues: readonly NrpGateIssue[],
+  earlier: readonly string[],
+  maps?: NrpIntegrationMapsRead,
+  more: readonly string[] = [],
+): string {
+  const marks = applyNrpMechanical(baseArtifacts, triage.mechanical).textMarks;
+  const scope = repairScope(merged, kind, triage, marks, issues);
+  const reference = scope.creates.length ? nrpShapeReference(merged, kind) : null;
   const shape = reference
-    ? { rule: decision.kind === 'journeys' ? NRP_JOURNEY_SHAPE : NRP_ONTOLOGY_SHAPE, file: reference }
+    ? { rule: kind === 'journeys' ? NRP_JOURNEY_SHAPE : NRP_ONTOLOGY_SHAPE, file: reference }
     : null;
   return buildNrpRepairHumanPrompt(
-    cursor.request,
-    decision.kind,
+    request,
+    kind,
     issues,
-    nrpKindCatalog(merged, decision.kind),
+    nrpKindCatalog(merged, kind),
     nrpAllowed(scope),
     shape,
-    earlierLines(cursor.repaired, decision.kind),
-    nrpRepairReferenceLines(merged, issues, decision.kind, cursor.triage.newIds ?? []),
-    decision.kind === 'integration' ? nrpIntegrationMapsSection(merged, cursor.request, maps) : '',
-    nrpNewObjectBlock(decision.kind, cursor.triage.newIds, baseArtifacts.journeys.map(journey => journey.journeyId)),
+    earlier,
+    [...nrpRepairReferenceLines(merged, issues, kind, triage.newIds ?? []), ...more],
+    kind === 'integration' ? nrpIntegrationMapsSection(merged, cursor.request, maps) : '',
+    nrpNewObjectBlock(kind, triage.newIds, baseArtifacts.journeys.map(journey => journey.journeyId)),
     merged.module.userLanguage,
   );
 }
@@ -472,6 +599,59 @@ function acceptNrpRepair(
     if (message === error.message) throw error;
     throw new NrpEditRefusal(message, error.raw);
   }
+}
+
+interface NrpReviewing {
+  found: NrpFound;
+  /** Calls spent up to this step, so the write reports them. */
+  modelCalls: number;
+}
+
+/** Undefined on every run whose findings did not go back: the file of the reading is not even read. */
+async function readFound(project: number, cursor: NrpGateCursor): Promise<NrpFound | undefined> {
+  if (!cursor.review) return undefined;
+  const file = await readNrpReviewFile(project, cursor.moduleName, cursor.request);
+  if (!file.found) throw new Error(`The reading of ${cursor.moduleName} kept no version.`);
+  return file.found;
+}
+
+/** While the findings are repaired, the kinds they went to are edited kinds too. */
+function gateTriage(cursor: NrpGateCursor): NrpTriage {
+  if (!cursor.review) return cursor.triage;
+  return { ...cursor.triage, artifacts: [...new Set([...cursor.triage.artifacts, ...cursor.review.kinds])] };
+}
+
+/** The repairs are dropped: the version review45 read goes on, with every finding sent back still open. */
+function keptRead(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  reviewing: NrpReviewing,
+  reason: string,
+): Promise<mls.msg.AgentIntent[]> {
+  const read = { ...reviewing.found.read, modelCalls: reviewing.modelCalls };
+  const found: NrpFound = {
+    ...reviewing.found,
+    read,
+    failures: [...reviewing.found.failures, 'repair'],
+    reasons: [...reviewing.found.reasons, reason],
+  };
+  return nrpToAssumptions(context, parentStep, step, hookSequential, read, found, `gate40 keeps the version the reading read: ${reason}`);
+}
+
+function isReviewStep(prompt: unknown): boolean {
+  try {
+    const raw: unknown = JSON.parse(String(prompt || ''));
+    return !!(raw as { nrpGate?: { review?: unknown } } | null)?.nrpGate?.review;
+  } catch (error) {
+    console.error('[agentNewReleasePrompt] gate prompt is not JSON', error);
+    return false;
+  }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function nrpAllowed(scope: { present: string[]; creates: string[] }): string[] {
@@ -555,7 +735,23 @@ function readCursor(prompt: string, project: number): NrpGateCursor {
     repaired,
     modelCalls,
     ...(body.stat === undefined ? {} : { stat: statOf(body.stat) }),
+    ...(body.review === undefined ? {} : { review: reviewOf(body.review) }),
   };
+}
+
+function reviewOf(value: unknown): NrpReviewRepair {
+  const root = record(value, 'Gate review');
+  return {
+    kinds: kindList(root.kinds, 'Gate review kinds'),
+    pending: kindList(root.pending, 'Gate review pending'),
+    refused: kindList(root.refused, 'Gate review refused'),
+  };
+}
+
+function kindList(value: unknown, label: string): NrpArtifactKind[] {
+  const list = stringList(value, label);
+  if (list.some(kind => !NRP_ARTIFACT_KINDS.includes(kind as NrpArtifactKind))) throw new Error(`${label} has an unknown kind.`);
+  return list as NrpArtifactKind[];
 }
 
 function statOf(value: unknown): NrpStatState {

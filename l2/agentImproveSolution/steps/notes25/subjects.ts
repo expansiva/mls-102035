@@ -123,7 +123,7 @@ export function normalizeImproveQuote(text: string): string {
 
 /** The text an `l4Quote` is looked up in: the context sent, without `improve`, the request and the direction. */
 export function improveL4Text(context: ImproveContext): string {
-  const { improve: _improve, sourcePrompt: _request, direction: _direction, module, ...l4 } = context;
+  const { improve: _improve, sourcePrompt: _request, laterRequests: _later, direction: _direction, module, ...l4 } = context;
   const { sourcePrompt: _moduleRequest, ...moduleL4 } = module;
   return normalizeImproveQuote(JSON.stringify({ ...l4, module: moduleL4 }));
 }

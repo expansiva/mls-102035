@@ -3,7 +3,8 @@
 One LLM call with tool `submitNs5Assumptions` (`schemas/assumptions.schema.json`, `modelType: reasoning`,
 effort `medium`, no search), after `review72-done`, beside `onboarding75`; `finalize80` waits for both.
 Input: the input of `review72` read again from the repaired files, and `## Items that were sent back`,
-numbered.
+numbered. Input, check, prompt and schema loading are in `solution/reviewReading.ts`, which `agentNewReleasePrompt`
+`assumptions46` runs too.
 
 Writes `assumptions` on `module.defs.ts` (ids `a1`, `a2`, in order; an empty list is written; the rest of
 the file stays) and `pipeline/assumptions74-draft.json` (`response`, `assumptions`, `stillOpen`,

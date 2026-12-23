@@ -1,5 +1,17 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_417, over l4_p4_419 s4)
+
+- The `assumptions74` call (input, check, prompt and schema loading) is in `solution/reviewReading.ts` too, so the New Release runs both calls of the review. No change of behaviour here.
+
+## 2026-12-22 (l4_p4_417 s2)
+
+- The reading of `review72` (input, ref resolver, check, prompt and schema) moved to `solution/reviewReading.ts`, and the `operation15` block reader to `solution/operationBlock.ts`, so the New Release runs the same call. No change of behaviour.
+
+## 2026-12-22 (l4_p4_417 s1)
+
+- `review72` reads `laterRequests` of the module right after the source request, under `## Later requests`: where they differ, the latest wins. A module without the field sends the same input.
+
 ## 2026-12-22 (l4_p4_419 s4)
 
 - The review is two calls and nothing reads the L4 twice: `review72` (`reasoning_max`) only lists findings (`changeIn` instead of `stays`), an unknown ref is dropped by code, one repair round (journeys20 writes only the cited journeys); the new `assumptions74` runs beside `onboarding75`, writes `assumptions` and says which repaired items are still open.

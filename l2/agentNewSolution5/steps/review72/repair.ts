@@ -51,11 +51,11 @@ import {
 } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
 import {
   NS5_REVIEW_OWNERS,
-  isNs5ReviewSent,
   type Ns5ReviewDraft,
   type Ns5ReviewOwner,
   type Ns5ReviewTask,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
+import { isNs5ReviewSent } from '/_102035_/l2/solution/reviewReading.js';
 import type { Ns5OntologyV3PlanDraft } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import type { Ns5JourneyIndexArtifact, Ns5ReviewFinding } from '/_102035_/l2/solution/types.js';
 

@@ -581,6 +581,22 @@ void test('p4_414: a module.defs.ts change that is only assumptions, with or wit
   }
 });
 
+void test('l4_p4_417: a module.defs.ts change that is only laterRequests, with assumptions, adds no item', async () => {
+  const later = '"laterRequests": [{ "changeId": "change1", "at": "2026-01-02T03:04:05.000Z", "text": "One more thing." }]';
+  const files = loadFixtureFiles();
+  const { root } = await sealFromCanonical(files, current => {
+    const moduleDefs = planFile(current, 'module.defs.ts');
+    moduleDefs.content = moduleDefs.content.replace('"title": "Mensalidades da academia"', `"title": "Mensalidades da academia",\n  "assumptions": [],\n  ${later}`);
+    assert.ok(moduleDefs.content.includes(later));
+  });
+  try {
+    setModuleRoot(MODULE, root);
+    assert.equal((await runPlDiff(MODULE)).items.length, 0);
+  } finally {
+    setModuleRoot(MODULE, null);
+  }
+});
+
 void test('p4_242: an unchanged sealed revision adds no module.defs.ts item', async () => {
   const files = loadFixtureFiles();
   const { root } = await sealFromCanonical(files);

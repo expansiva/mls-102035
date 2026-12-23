@@ -14,6 +14,7 @@ import {
   type ImproveContext,
   type ImproveEntitySummary,
 } from '/_102035_/l2/agentImproveSolution/helpers/context.js';
+import { improveL4Text } from '/_102035_/l2/agentImproveSolution/steps/notes25/subjects.js';
 import { IMPROVE_DEFAULT_DIRECTION } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
 import type { ImproveContextResult } from '/_102035_/l2/agentImproveSolution/steps/context10/context10.js';
 import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
@@ -230,6 +231,26 @@ void test('context10 fails, planting nothing, when the module has an incomplete 
   const last = intents[intents.length - 1] as mls.msg.AgentIntentUpdateStatus;
   assert.equal(last.status, 'failed');
   assert.match(String(last.traceMsg), /Incomplete L4/u);
+});
+
+void test('l4_p4_417: the context carries the later requests right after the original one, and the L4 text leaves them out', async () => {
+  installHost();
+  const artifacts = await loadImproveArtifacts(MODULE);
+  const today = buildImproveContext(artifacts, { direction: 'closer' });
+  assert.equal(Object.hasOwn(today.context, 'laterRequests'), false);
+
+  const laterRequests = [{ changeId: 'change1', at: '2026-01-02T03:04:05.000Z', text: 'Unmistakable later wording.' }];
+  const built = buildImproveContext({ ...artifacts, module: { ...artifacts.module, assumptions: [], laterRequests } }, { direction: 'closer' });
+  assert.equal(built.context.laterRequests, [
+    '## Later requests',
+    'Each later request was accepted after the ones above it. Where they differ, the latest wins.',
+    '', laterRequests[0].at, laterRequests[0].text,
+  ].join('\n'));
+  const keys = Object.keys(built.context);
+  assert.equal(keys[keys.indexOf('sourcePrompt') + 1], 'laterRequests');
+  assert.equal(Object.hasOwn(built.context.module, 'laterRequests'), false);
+  assert.equal(built.text.split(laterRequests[0].text).length, 2);
+  assert.equal(improveL4Text(built.context).includes(laterRequests[0].text), false);
 });
 
 const SCHEMA = '2026-12-10-improve-artifact-v1' as const;

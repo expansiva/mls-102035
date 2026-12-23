@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { draftFile } from '/_102035_/l2/solution/fs.js';
-import { readNs5OperationBlock } from '/_102035_/l2/agentNewSolution5/helpers/ns5Operation.js';
+import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 
 const MODULE = 'sampleModule';
 const PART1 = 'The clerk closes the record when the customer pays.';

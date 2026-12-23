@@ -2,7 +2,7 @@
 
 One LLM call with tool `submitNs5Review` (`schemas/review.schema.json`, `modelType: reasoning_max`, no
 search), after `integration70`; `assumptions74` and `onboarding75` wait for `review72-done`. Input
-(`contracts.ts`): the request, the block of `operation15`, and the journeys, ontology, rules, processes,
+(`solution/reviewReading.ts`, which `agentNewReleasePrompt` runs too; `contracts.ts` here plans the repairs): the request, the later requests of the module (`laterRequests`, under `## Later requests`, absent when there is none), the block of `operation15`, and the journeys, ontology, rules, processes,
 access and integration, each block headed by the ref that names it.
 
 Writes only `pipeline/review72-draft.json` (`response`, `findings`, `normalizations`). A finding has

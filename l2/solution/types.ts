@@ -102,7 +102,7 @@ export interface Ns5AccessActor extends Ns5ModuleActor {
   personEntity?: string;
 }
 
-/** A decision of the design that the request does not state, for the client to confirm or deny. Writer: assumptions74. */
+/** A decision of the design that the request does not state, for the client to confirm or deny. Writer: assumptions74; on a New Release, assumptions46. */
 export interface Ns5ModuleAssumption {
   /** Position in the answer of assumptions74: `a1`, `a2`, in order. */
   id: string;
@@ -145,6 +145,17 @@ export interface Ns5ModuleArtifact {
   details?: Record<string, Ns5OntologyDetail>;
   /** assumptions74, over the finished L4. Empty is valid; absent on a module no review has read. */
   assumptions?: Ns5ModuleAssumption[];
+  /** New Release: each request written after `sourcePrompt`, oldest first. Only a module with `assumptions` keeps them. */
+  laterRequests?: Ns5ModuleLaterRequest[];
+}
+
+export interface Ns5ModuleLaterRequest {
+  /** The L4 change that wrote it. */
+  changeId: string;
+  /** ISO 8601. */
+  at: string;
+  /** The request as the New Release received it. */
+  text: string;
 }
 
 export interface Ns5JourneyStep {
