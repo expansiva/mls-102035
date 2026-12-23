@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_429 s1)
+
+- review72, a repair that makes the ontology cite a rule the catalog lacks is no longer undone for it: after `journeys20`, `workflows50` or `ontology30`, the new rule goes to `rules40` in the same round, with its id, entity and transition. The same I4 found before the reading goes to `rules40` too. The net is unchanged.
+
 ## 2026-12-23 (l4_p4_425 s2b)
 
 - review72, I10 goes to who can solve it (the entity call cannot, `writer` is frozen): a record no act writes to `journeys20`, a missing arrival to `integration70`. A check that cannot run is now a `finalize80` warning (`checksSkipped`) instead of silent.

@@ -2,8 +2,9 @@
 
 // The findings of review72 go back to the step that wrote each part, one owner after the other, in one
 // round, and nothing reads the L4 again. An owner repair that does not pass its own gate is undone. What
-// a new journey or process asks of the entities and of the access joins the same round, and after it the
-// whole L4 goes back to what it was when the oracle of finalize80 no longer passes it.
+// a new journey or process asks of the entities and of the access joins the same round, and so does a rule
+// an entity cites and the catalog lacks. After the round the whole L4 goes back to what it was when the
+// oracle of finalize80 no longer passes it.
 
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
@@ -65,6 +66,8 @@ const REVIEW_ROUND = 1;
 /** The entity plan ids carry the ontology round: its own are 0 to 2, judge35 starts at 10. */
 const ONTOLOGY_ROUND = 20;
 const DEPENDENT_HEADER = 'The repair of the journeys or processes made the checks below fail. Change only what they ask; keep everything else as it is.';
+/** l4_p4_429: what rules40 reads of a rule the catalog lacks. */
+const MISSING_RULE_HEADER = 'The ontology cites a rule that the catalog does not have. Write it with exactly this `ruleId`, and keep every other rule as it is.';
 
 /** Carried on the prompt of every step an owner runs for a review, its retries included. */
 export interface Ns5ReviewRepairRef {
@@ -84,6 +87,8 @@ export interface Ns5ReviewRejection {
 export interface Ns5ReviewDependents {
   entities: Record<string, string[]>;
   access: string[];
+  /** The rules the catalog lacks: by ruleId, the entities and transitions that cite it. */
+  rules: Record<string, string>;
 }
 
 /** The L4 before the round, which passed every gate, and what was already said of it. */
@@ -220,7 +225,7 @@ async function keepL4(context: mls.msg.ExecutionContext, moduleName: string): Pr
     snapshot: await takeSnapshot([...files.values()]),
     // What cannot be read here is nothing said before: the checks after the rounds then report all of it.
     oracle: await oracleErrors(moduleName).catch(() => []),
-    dependents: await checkDependents(context, moduleName).catch(() => ({ entities: {}, access: [] })),
+    dependents: await checkDependents(context, moduleName).catch(() => ({ entities: {}, access: [], rules: {} })),
   };
 }
 
@@ -237,12 +242,16 @@ async function oracleErrors(moduleName: string): Promise<string[]> {
 export async function readNs5ReviewOracleFindings(moduleName: string): Promise<Ns5ReviewFinding[]> {
   const sources = await readNs5OracleSources(moduleName);
   const found: Ns5ReviewFinding[] = [];
-  const actors = new Set<string>();
-  for (const issue of runNs5Oracle(sources).errors) {
+  const said = new Set<string>();
+  const errors = runNs5Oracle(sources).errors;
+  const rules = missingRules(sources, errors);
+  for (const issue of errors) {
     const actorId = issue.checkId === 'I3' ? /^access\.actors\.(.+)$/.exec(issue.path)?.[1] : undefined;
-    // An actor with no journey and no grant is one finding for the two places.
-    if (actorId && actors.has(actorId)) continue;
-    if (actorId) actors.add(actorId);
+    const ruleId = missingRuleId(issue);
+    // An actor with no journey and no grant, or a rule cited in two places, is one finding.
+    const once = actorId ? `actor ${actorId}` : ruleId ? `rule ${ruleId}` : '';
+    if (once && said.has(once)) continue;
+    if (once) said.add(once);
     const changeIn = actorId ? actorPlaces(sources, actorId) : placesOfIssue(sources, issue);
     if (!changeIn.length) continue;
     found.push({
@@ -250,10 +259,35 @@ export async function readNs5ReviewOracleFindings(moduleName: string): Promise<N
       text: `A check of the finished design fails: ${issue.code} ${issue.path}.`,
       refs: changeIn,
       changeIn,
-      change: actorId ? actorChange(sources, actorId) : changeOfIssue(sources, issue),
+      change: actorId ? actorChange(sources, actorId)
+        : ruleId ? `${MISSING_RULE_HEADER}\n${rules[ruleId]}` : changeOfIssue(sources, issue),
     });
   }
   return found;
+}
+
+const missingRuleId = (issue: Ns5OracleIssue): string =>
+  issue.checkId === 'I4' ? /^Unknown rule (.+)\.$/.exec(issue.message)?.[1] || '' : '';
+
+/** l4_p4_429: the I4 errors by ruleId, one line for each entity, with the transitions that cite the rule. */
+function missingRules(sources: Ns5OracleSources, errors: readonly Ns5OracleIssue[]): Record<string, string> {
+  const rules = new Map<string, Map<string, string[]>>();
+  for (const issue of errors) {
+    const ruleId = missingRuleId(issue);
+    const at = /^ontology\.([A-Za-z0-9]+)(?:\.transitions\[(\d+)\])?/.exec(issue.path);
+    if (!ruleId || !at) continue;
+    const [, entityId, index] = at;
+    const entities = rules.get(ruleId) || new Map<string, string[]>();
+    rules.set(ruleId, entities);
+    const cited = entities.get(entityId) || [];
+    entities.set(entityId, cited);
+    const transition = index === undefined ? undefined
+      : sources.entities.find(entity => entity.entityId === entityId)?.transitions[Number(index)];
+    if (transition) cited.push(`transition ${transition.transitionId}: ${transition.description}`);
+  }
+  return Object.fromEntries([...rules].map(([ruleId, entities]) => [ruleId, [...entities]
+    .map(([entityId, cited]) => [`- ruleId \`${ruleId}\`, entity ${entityId}`, ...cited].join(', '))
+    .join('\n')]));
 }
 
 const hasJourney = (sources: Ns5OracleSources, actorId: string): boolean =>
@@ -301,6 +335,9 @@ function placesOfIssue(sources: Ns5OracleSources, issue: Ns5OracleIssue): string
     case 'I3':
       // A grant that is missing.
       return ['access'];
+    case 'I4':
+      // A rule the catalog lacks: rules40 writes it.
+      return missingRuleId(issue) ? ['rules'] : [];
     case 'I5':
       return path.startsWith('access.') ? [fileRefOfIssue(sources, path)] : entity();
     case 'I10': {
@@ -366,12 +403,14 @@ function entityOfIssue(sources: Ns5OracleSources, path: string): string {
 
 /**
  * The gates that exist, over the L4 as it is: the entity gate and what I1 and I2 of the oracle say of
- * an entity (a transition a journey cites and the entity does not have), and the two checks of access60.
+ * an entity (a transition a journey cites and the entity does not have), the two checks of access60, and
+ * the rules I4 of the oracle does not find in the catalog.
  */
 async function checkDependents(context: mls.msg.ExecutionContext, moduleName: string): Promise<Ns5ReviewDependents> {
   const sources = await readNs5OracleSources(moduleName);
   const entities = await checkNs5OntologyEntityFiles(context, moduleName);
-  for (const issue of runNs5Oracle(sources).errors) {
+  const errors = runNs5Oracle(sources).errors;
+  for (const issue of errors) {
     if (issue.checkId !== 'I1' && issue.checkId !== 'I2') continue;
     const entityId = entityOfIssue(sources, issue.path);
     if (entityId) (entities[entityId] ||= []).push(oracleLine(issue));
@@ -391,6 +430,7 @@ async function checkDependents(context: mls.msg.ExecutionContext, moduleName: st
       ...checkJourneyEntityGrants(sources.journeys, sources.access.grants, relationships, sources.access.actors)
         .map(issue => `${ENTITY_WITHOUT_GRANT} ${issue.path}: ${issue.message}`),
     ],
+    rules: missingRules(sources, errors),
   };
 }
 
@@ -418,17 +458,25 @@ async function joinDependents(
     state.tasks.splice(at < 0 ? state.tasks.length : at, 0, task);
     return task;
   };
-  const added = (text: string, lines: readonly string[]) =>
-    [text, text.includes(DEPENDENT_HEADER) ? '' : DEPENDENT_HEADER, ...lines.filter(line => !text.includes(line))].filter(Boolean).join('\n');
+  const added = (text: string, lines: readonly string[], header = DEPENDENT_HEADER) =>
+    [text, text.split('\n').includes(header) ? '' : header, ...lines.filter(line => !text.includes(line))].filter(Boolean).join('\n');
   const joined: string[] = [];
-  for (const [entityId, lines] of Object.entries(now.entities)) {
+  // After ontology30 only the rules are left to ask for: its entities and the access are not asked again.
+  const afterEntities = state.tasks[state.current].owner === 'ontology30';
+  for (const [entityId, lines] of afterEntities ? [] : Object.entries(now.entities)) {
     const fresh = lines.filter(line => !before.entities[entityId]?.includes(line));
     if (!fresh.length) continue;
     const task = taskOf('ontology30');
     task.entityFeedback[entityId] = added(task.entityFeedback[entityId] || '', fresh);
     joined.push(`ontology30 ${entityId}`);
   }
-  const access = now.access.filter(line => !before.access.includes(line));
+  const rules = Object.entries(now.rules).filter(([ruleId]) => !before.rules[ruleId]).map(([, line]) => line);
+  if (rules.length) {
+    const task = taskOf('rules40');
+    task.feedback = added(task.feedback, rules, MISSING_RULE_HEADER);
+    joined.push('rules40');
+  }
+  const access = afterEntities ? [] : now.access.filter(line => !before.access.includes(line));
   if (access.length) {
     const task = taskOf('access60');
     task.feedback = added(task.feedback, access);
@@ -628,7 +676,7 @@ async function settleOwner(
       traceMsg: `review72: ${task.owner} repair rejected, previous files restored: ${reason}`,
     }];
   }
-  const joined = task.owner === 'journeys20' || task.owner === 'workflows50' ? await joinDependents(context, moduleName, state) : '';
+  const joined = ['journeys20', 'workflows50', 'ontology30'].includes(task.owner) ? await joinDependents(context, moduleName, state) : '';
   state.current += 1;
   return [
     ...await scheduleNext(context, findMutableParent(context, parentStep), step, moduleName, state),

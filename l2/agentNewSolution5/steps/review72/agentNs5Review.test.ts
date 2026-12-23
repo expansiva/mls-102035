@@ -11,6 +11,7 @@ import { NS5_STEP_HOOKS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispat
 import { beforeNs5FinalizePromptStep } from '/_102035_/l2/agentNewSolution5/steps/finalize80/agentNs5Finalize.js';
 import '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
 import '/_102035_/l2/agentNewSolution5/steps/journeys20/agentNs5Journeys.js';
+import '/_102035_/l2/agentNewSolution5/steps/rules40/agentNs5Rules.js';
 import {
   readNs5ReviewLeftovers,
   readNs5ReviewOracleFindings,
@@ -891,4 +892,100 @@ void test('l4_p4_425: with no usable reading the checks still go back, and the r
   assert.ok(host.pipeline().steps.review72?.skipReason);
   const report = await finalizeReport(host);
   assert.equal(report.finalStatus, 'failed');
+});
+
+// --- l4_p4_429: a rule an entity cites and the catalog lacks goes to rules40 ---
+
+const RULE = 'arquivarExigeConclusao';
+const RULE_TEXT = 'A task is archived only after it is concluded.';
+const MISSING = 'The ontology cites a rule that the catalog does not have. Write it with exactly this `ruleId`, and keep every other rule as it is.';
+const ENTITY_FINDING = { ...GRANT_FINDING, refs: ['ontology.Tarefa'], changeIn: ['ontology.Tarefa'] };
+
+interface CitingEntity { transitions: Array<Record<string, unknown>>; rules: string[] }
+
+/** The entity as a repair of ontology30 leaves it: a new transition with a condition, a rule of its own, or both. */
+function citeOnTarefa(host: Host, cite: { transition?: boolean; rules?: boolean }): void {
+  const file = ontologyEntityFile(MODULE, 'Tarefa');
+  const entity = parsed<CitingEntity>(host.read(file));
+  if (cite.transition) {
+    entity.transitions.push({ ...entity.transitions[0], transitionId: 'arquivar', description: 'Archive the task.', ruleRefs: [RULE] });
+  }
+  if (cite.rules) entity.rules.push(RULE);
+  host.write(file, renderDefsSource(file, `${MODULE}EntityTarefa`, entity, 'Ns5OntologyEntityV3'));
+}
+
+/** The review sends Tarefa to ontology30, and its finalize, stood for here, writes `cite`. */
+async function repairEntity(host: Host, cite: { transition?: boolean; rules?: boolean }): Promise<mls.msg.AgentIntent[]> {
+  host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(PLAN));
+  const first = await after(answer({ findings: [ENTITY_FINDING] }));
+  const finalize = { ...addedSteps(first)[1], stepId: 500 } as mls.msg.AIAgentStep;
+  const root = { type: 'agent', stepId: 1, status: 'waiting_human_input', nextSteps: [finalize, ...anchors()] } as unknown as mls.msg.AIAgentStep;
+  const context = {
+    message: { orderAt: 'msg-1', threadId: 'thread-1', content: '' },
+    task: { PK: 'task-1', iaCompressed: { nextSteps: [root], longMemory: { moduleName: MODULE } } },
+  } as unknown as mls.msg.ExecutionContext;
+  return runNs5ReviewOwnerHook(async () => {
+    citeOnTarefa(host, cite);
+    return [{ type: 'update-status', stepId: 500, status: 'completed' } as unknown as mls.msg.AgentIntent];
+  }, AGENT, context, root, finalize, 1);
+}
+
+const rulesAnswer = (...ruleIds: string[]) => ({
+  rules: ruleIds.map(ruleId => ({ ruleId, entityId: 'Tarefa', description: RULE_TEXT })),
+});
+
+for (const [name, cite, line] of [
+  ['a new transition', { transition: true, rules: true }, `- ruleId \`${RULE}\`, entity Tarefa, transition arquivar: Archive the task.`],
+  ['only the rules of the entity', { rules: true }, `- ruleId \`${RULE}\`, entity Tarefa`],
+] as const) {
+  void test(`l4_p4_429: a new rule cited by ${name} goes to rules40 in the same round, and the repair stays`, async () => {
+    const host = installHost();
+    const repaired = await repairEntity(host, cite);
+    assert.deepEqual(planIds(repaired), ['rules40-review1']);
+    assert.match(String(statusOf(repaired).traceMsg), /joined the round: rules40$/);
+    const [owner] = addedSteps(repaired);
+    assert.equal(promptOf(owner).gateFeedback, `${MISSING}\n${line}`);
+    const ended = await runScheduled(owner, rulesAnswer(RULE));
+    assert.deepEqual(planIds(ended), ['review72-done']);
+    assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+    assert.ok(host.read(rulesFile(MODULE)).includes(RULE_TEXT));
+    assert.ok(host.read(ontologyEntityFile(MODULE, 'Tarefa')).includes(RULE));
+  });
+}
+
+void test('l4_p4_429: a rule the catalog already has calls no one', async () => {
+  const host = installHost();
+  const file = rulesFile(MODULE);
+  host.write(file, renderDefsSource(file, `${MODULE}Rules`,
+    { schemaVersion: '2026-09-16-ns5-rules-v2', moduleName: MODULE, rules: { [RULE]: RULE_TEXT } }, 'Ns5RulesArtifactV2'));
+  const repaired = await repairEntity(host, { transition: true });
+  assert.deepEqual(planIds(repaired), ['review72-done']);
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+});
+
+void test('l4_p4_429: when rules40 does not write the id asked for, the round is undone', async () => {
+  const host = installHost();
+  const entityBefore = host.read(ontologyEntityFile(MODULE, 'Tarefa'));
+  const rulesBefore = host.read(rulesFile(MODULE));
+  const [owner] = addedSteps(await repairEntity(host, { transition: true }));
+  const ended = await runScheduled(owner, rulesAnswer('anotherId'));
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.match(String((await readNs5ReviewRepairState(MODULE))?.reverted), new RegExp(`Unknown rule ${RULE}`));
+  assert.equal(host.read(ontologyEntityFile(MODULE, 'Tarefa')), entityBefore);
+  assert.equal(host.read(rulesFile(MODULE)), rulesBefore);
+});
+
+void test('l4_p4_429: the same I4 found before the reading goes to rules40, one finding for the two places', async () => {
+  const host = installHost();
+  citeOnTarefa(host, { transition: true, rules: true });
+  const first = await after(answer({ findings: [] }));
+  assert.equal(statusOf(first).traceMsg, 'review72 findings: 0; checks: 1; repairs: rules40');
+  assert.deepEqual(planIds(first), ['rules40-review1']);
+  const [owner] = addedSteps(first);
+  assert.ok(String(promptOf(owner).gateFeedback)
+    .includes(`Change (rules): ${MISSING}\n- ruleId \`${RULE}\`, entity Tarefa, transition arquivar: Archive the task.`));
+  const ended = await runScheduled(owner, rulesAnswer(RULE));
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+  assert.deepEqual(await readNs5ReviewOracleFindings(MODULE), []);
 });
