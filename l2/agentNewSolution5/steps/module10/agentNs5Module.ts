@@ -149,6 +149,8 @@ export async function afterNs5ModulePromptStep(
   hookSequential: number,
 ): Promise<mls.msg.AgentIntent[]> {
   let moduleName = '';
+  // l4_p4_439 s1: what `/rebuild all` deleted goes in this step's message, so the proof stays in the task.
+  let removalNote = '';
   try {
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
@@ -194,7 +196,10 @@ export async function afterNs5ModulePromptStep(
       parsed.repairAttempt,
       parsed.repairAttempt > 0 ? await readPipeline(moduleName) : null,
     );
-    if (invocation.rebuildAll) await startNs5Pipeline(moduleName, sourcePrompt, invocation, true, context.message.threadId);
+    if (invocation.rebuildAll) {
+      const { removalNote: note } = await startNs5Pipeline(moduleName, sourcePrompt, invocation, true, context.message.threadId);
+      if (note) removalNote = `\n${note}`;
+    }
     await assertModuleWritable(moduleName, invocation.rebuildAll || ownCompileRepair);
 
     let pipeline = await ensurePipeline(moduleName, sourcePrompt, invocation);
@@ -219,7 +224,7 @@ export async function afterNs5ModulePromptStep(
       if (parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('module10', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
-          updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 gate scheduled repair ${parsed.repairAttempt + 1}.`),
+          updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 gate scheduled repair ${parsed.repairAttempt + 1}.${removalNote}`),
         ];
       }
       const codes = ns5IssueCodes(gate.issues);
@@ -239,7 +244,7 @@ export async function afterNs5ModulePromptStep(
       if (parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('module10', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
-          updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 compile scheduled repair ${parsed.repairAttempt + 1}.`),
+          updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 compile scheduled repair ${parsed.repairAttempt + 1}.${removalNote}`),
         ];
       }
       throw new Error(feedback);
@@ -247,14 +252,14 @@ export async function afterNs5ModulePromptStep(
     const warningNote = i18nWarnings.map(item => `\nwarning: ${item}`).join('');
     return [
       doneAnchor(context, mutationParent, moduleName, artifactPath),
-      updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 approved: ${artifactPath}${warningNote}`),
+      updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 approved: ${artifactPath}${warningNote}${removalNote}`),
     ];
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', `${message}${removalNote}`),
     ];
   }
 }

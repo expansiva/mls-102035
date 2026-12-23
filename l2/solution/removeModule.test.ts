@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { ns4ClassicDefsSource } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import type { Ns4SolutionRegistryArtifact } from '/_102035_/l2/solution/helpers/organizationTypes.js';
-import { stripModuleFromJson, stripModuleFromRegistry } from '/_102035_/l2/solution/removeModule.js';
+import { formatRemovedLevels, stripModuleFromJson, stripModuleFromRegistry } from '/_102035_/l2/solution/removeModule.js';
 
 type StorInfo = {
   project: number;
@@ -155,7 +155,7 @@ function twoModuleFiles(): Record<string, StorInfo> {
   return files;
 }
 
-async function loadRemove(files: Record<string, StorInfo>, disk: StorInfo[] = []) {
+async function loadRemove(files: Record<string, StorInfo>, disk: StorInfo[] = [], stuck?: { file: StorInfo; reason?: string }) {
   const g = globalThis as unknown as { mls?: unknown };
   const prev = g.mls;
   const deletedCalls: string[] = [];
@@ -171,6 +171,10 @@ async function loadRemove(files: Record<string, StorInfo>, disk: StorInfo[] = []
         deleteFile: (file: StorInfo) => {
           const key = keyOf(file);
           deletedCalls.push(displayOf(file));
+          if (stuck && keyOf(stuck.file) === key) {
+            if (stuck.reason) throw new Error(stuck.reason);
+            return;
+          }
           delete files[key];
           const index = liveDisk.findIndex(item => keyOf(item) === key);
           if (index >= 0) liveDisk.splice(index, 1);
@@ -366,5 +370,45 @@ void test('venda does not collect vendaExterna files', async () => {
     assert.ok(files[keyOf(EXTERNA_L1)]);
   } finally {
     harness.restore();
+  }
+});
+
+void test('removeModule empties every level and folder of the module, counts them, and keeps the neighbour', async () => {
+  const files = twoModuleFiles();
+  const inner = ['venda/pool/l2', 'venda/tobe', 'venda/pipeline', 'venda/releases/r1'].map(folder => fileOf(
+    { project: PROJECT, level: 4, folder, shortName: 'item', extension: '.json' }, folder,
+  ));
+  inner.push(fileOf({ project: PROJECT, level: 4, folder: 'venda', shortName: 'tobe_module', extension: '.defs.ts' }, 'TOBE_'));
+  for (const file of inner) files[keyOf(file)] = file;
+  const harness = await loadRemove(files);
+  try {
+    const result = await harness.removeModule('venda');
+    assert.deepEqual(result.levels, [
+      { level: 1, found: 1, left: 0 },
+      { level: 2, found: 1, left: 0 },
+      { level: 4, found: 6, left: 0 },
+      { level: 5, found: 1, left: 0 },
+    ]);
+    assert.equal(formatRemovedLevels(result.levels!), 'removed: l1 1 found, 0 left; l2 1 found, 0 left; l4 6 found, 0 left; l5 1 found, 0 left');
+    assert.deepEqual(Object.values(files).filter(file => file.folder === 'venda' || file.folder.startsWith('venda/')), []);
+    for (const file of [EXTERNA_L1, EXTERNA_L2, EXTERNA_L4, EXTERNA_L5]) assert.ok(files[keyOf(file)]);
+  } finally {
+    harness.restore();
+  }
+});
+
+void test('a file that cannot be deleted stops the removal with its path, before any write', async () => {
+  for (const reason of ['locked', undefined]) {
+    const files = twoModuleFiles();
+    const harness = await loadRemove(files, [], { file: VENDA_L2, reason });
+    try {
+      await assert.rejects(
+        () => harness.removeModule('venda'),
+        (error: Error) => error.message.includes(displayOf(VENDA_L2)) && (!reason || error.message.includes(reason)),
+      );
+      assert.deepEqual(harness.written, {});
+    } finally {
+      harness.restore();
+    }
   }
 });

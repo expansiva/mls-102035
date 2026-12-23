@@ -15,6 +15,7 @@ import {
   collectTobeIntegrationFilesCiting,
   displayPath,
   isProtectedModuleFile,
+  MODULE_TREE_LEVELS,
   normalizeModuleName,
   readSolutionRegistry,
   registryFile,
@@ -24,10 +25,35 @@ export interface RemoveModuleResult {
   deleted: string[];
   edited: string[];
   skipped: string[];
+  /** Live files of the module per tree level, before and after the deletion. Only after a real run. */
+  levels?: RemovedLevel[];
+}
+
+export interface RemovedLevel {
+  level: number;
+  found: number;
+  left: number;
 }
 
 export interface RemoveModuleOpts {
   dryRun?: boolean;
+}
+
+/** The files the removal answers for: the module trees and the tobe/integration files that cite it. */
+function listModuleRemovalFiles(name: string): mls.stor.IFileInfo[] {
+  const byKey = new Map<string, mls.stor.IFileInfo>();
+  for (const file of [...collectExactModuleFiles(name), ...collectTobeIntegrationFilesCiting(name)]) {
+    byKey.set(mls.stor.getKeyToFile(file), file);
+  }
+  return [...byKey.values()];
+}
+
+function liveRemovableFiles(files: mls.stor.IFileInfo[]): mls.stor.IFileInfo[] {
+  return files.filter(file => file.status !== 'deleted' && !isProtectedModuleFile(file));
+}
+
+export function formatRemovedLevels(levels: readonly RemovedLevel[]): string {
+  return `removed: ${levels.map(item => `l${item.level} ${item.found} found, ${item.left} left`).join('; ')}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -152,16 +178,7 @@ export async function removeModule(moduleName: string, opts?: RemoveModuleOpts):
   if (!raw) return { deleted: [], edited: [], skipped: ['(empty)'] };
   const name = normalizeModuleName(raw);
 
-  const files = collectExactModuleFiles(name);
-  const tobeFiles = collectTobeIntegrationFilesCiting(name);
-  const allFiles = [...files];
-  const seenKeys = new Set(files.map(file => mls.stor.getKeyToFile(file)));
-  for (const file of tobeFiles) {
-    const key = mls.stor.getKeyToFile(file);
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    allFiles.push(file);
-  }
+  const allFiles = listModuleRemovalFiles(name);
   const deleted: string[] = [];
   const skipped: string[] = [];
   for (const file of allFiles) {
@@ -200,15 +217,33 @@ export async function removeModule(moduleName: string, opts?: RemoveModuleOpts):
   }
   if (opts?.dryRun) return { deleted, edited, skipped };
 
+  const found = liveRemovableFiles(allFiles);
+  const failures = new Map<string, string>();
   if (deleted.length) {
     const { deleteFile } = await import('/_102027_/l2/libStor.js');
     for (const file of allFiles) {
       if (isProtectedModuleFile(file)) continue;
-      await deleteFile(file);
+      try {
+        await deleteFile(file);
+      } catch (error) {
+        failures.set(displayPath(file), error instanceof Error ? error.message : String(error));
+      }
     }
   }
+  // l4_p4_439 s1: the deletion is checked before anything is written.
+  const left = liveRemovableFiles(listModuleRemovalFiles(name));
+  if (left.length) {
+    const paths = left.map(file => displayPath(file)).sort()
+      .map(path => failures.has(path) ? `${path} (${failures.get(path)})` : path);
+    throw new Error(`Module ${name} was not fully removed. ${left.length} file(s) left: ${paths.join(', ')}`);
+  }
+  const levels = MODULE_TREE_LEVELS.map(level => ({
+    level,
+    found: found.filter(file => Number(file.level) === level).length,
+    left: left.filter(file => Number(file.level) === level).length,
+  }));
   if (nextProject?.changed) await writeNs4L5Project(nextProject.value);
   if (nextConfig?.changed) await writeNs4L5Config(nextConfig.value);
   if (nextRegistry) await writeNs4SolutionRegistry(nextRegistry);
-  return { deleted, edited, skipped };
+  return { deleted, edited, skipped, levels };
 }

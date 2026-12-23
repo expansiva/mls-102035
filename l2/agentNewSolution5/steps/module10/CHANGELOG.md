@@ -1,5 +1,9 @@
 # module10
 
+## 2026-12-23 (l4_p4_439 s1)
+
+- Under `/rebuild all`, the step message (approved, repair or failed) carries `removed: l<n> <found> found, <left> left` for l1, l2, l4 and l5.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - A step that fails on a gate after the last repair records `codes` (the codes of the error issues that rejected it, once each) in its `pipeline.json` state next to `error`; the message is unchanged. The compile failure and any failure with no check behind it record no `codes`.

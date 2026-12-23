@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_439 s1)
+
+- `/rebuild all` checks what it deleted: `removeModule` lists the module again and stops, with the paths, if a file is left, before anything is written. The `module10` message says, per level, how many files there were and how many are left.
+
 ## 2026-12-23 (l4_p4_433 s2)
 
 - review72 prompt, `kind: gap`: when the change gives a person an act that the entity has no field, state or capability for, the entity is in `changeIn` too. A repair had written "deactivate" in a journey only, on an entity with nowhere to keep it.

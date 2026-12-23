@@ -9,7 +9,7 @@ import {
   readPipeline,
   writePipeline,
 } from '/_102035_/l2/solution/fs.js';
-import { removeModule } from '/_102035_/l2/solution/removeModule.js';
+import { formatRemovedLevels, removeModule } from '/_102035_/l2/solution/removeModule.js';
 import {
   NS5_PIPELINE_SCHEMA_VERSION,
   NS5_STEP_IDS,
@@ -336,13 +336,15 @@ export async function startNs5Pipeline(
   invocation: Ns5Invocation,
   rebuildAll: boolean,
   messageThreadId?: string,
-): Promise<Ns5PipelineState> {
+): Promise<Ns5PipelineState & { removalNote?: string }> {
+  let removalNote = '';
   let rebuildReport: Ns5RebuildAllReport | undefined;
   let keptThreadId: string | undefined;
   if (rebuildAll) {
     const existing = await readPipeline(moduleName);
     keptThreadId = existing?.messageThreadId;
     const result = await removeModule(moduleName);
+    if (result.levels) removalNote = formatRemovedLevels(result.levels);
     rebuildReport = { deleted: result.deleted, edited: result.edited, at: new Date().toISOString() };
   }
   const pipeline = createEmptyPipeline(
@@ -354,7 +356,7 @@ export async function startNs5Pipeline(
   );
   if (rebuildReport) pipeline.rebuildAll = rebuildReport;
   await writePipeline(pipeline);
-  return pipeline;
+  return removalNote ? { ...pipeline, removalNote } : pipeline;
 }
 
 export function moduleTokenOk(moduleName: string): boolean {

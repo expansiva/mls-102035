@@ -29,6 +29,8 @@ modules of the final leva (`NS5_LEVA_MODULES` minus `financeiro`, which failed o
   module from `l5/config.json`, `l5/project.json` and the organization registry, then recreates the
   pipeline. Neighbouring modules, `l4/organization` (except the registry block), `l2/designSystem.ts`
   and `l2/project.ts` stay.
+  It then lists the module again: a file left stops the run with its path, before anything is written.
+  The `module10` message gives the count per level.
 - An existing module without `/rebuild all` is refused.
 - `/resume` (l4_p4_426) continues a run that stopped, on the L4 on disk. It takes no request text and no
   `/rebuild all`; `/fast` follows `pipeline.json`. It refuses, writing nothing, a module that does not
