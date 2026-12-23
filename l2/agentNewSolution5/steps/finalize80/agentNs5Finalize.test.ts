@@ -561,6 +561,26 @@ void test('I10 fails Plano without a writer; crud plus Aluno act passes; crud wi
   assert.ok(missingGrant.errors.some(issue => issue.checkId === 'I10' && /internal actor/.test(issue.message)));
 });
 
+void test('l4_p4_414: a crud entity that a journey writes passes the oracle', () => {
+  const sources = withAcademiaEnrollment(clone(loadSources('comandaRestaurante.json')), 'act');
+  const plano = sources.entities.find(entity => entity.entityId === 'Plano')!;
+  plano.writer = 'crud';
+  sources.access.grants.push({
+    grantId: 'keeperPlans',
+    actorRef: sources.access.actors.find(actor => actor.kind === 'internal')!.actorId,
+    title: 'Plans',
+    description: 'Plan catalog.',
+    entityRefs: ['Plano', 'Matricula'],
+    dataScope: { mode: 'organization', description: 'All plans.' },
+    disclosure: { mode: 'fullRecord', description: 'Plan catalog.' },
+  });
+
+  const withAct = clone(sources);
+  const enroll = withAct.journeys.find(journey => journey.journeyId === 'matricularAlunoEmPlano')!;
+  enroll.business.steps.push({ stepId: 'registerPlan', kind: 'act', entity: 'Plano', effect: 'create', title: 'Register', description: 'Register.' });
+  assert.deepEqual(runNs5Oracle(withAct).errors, []);
+});
+
 void test('I9 fails uniqueKeys that cite an unknown field and passes a real composite key', () => {
   const sources = clone(loadSources('comandaRestaurante.json'));
   const comanda = sources.entities.find(entity => entity.entityId === 'Comanda')!;

@@ -58,8 +58,8 @@ position is not an entity — the entity pass puts it inside `details`.
 `displayField` is the path a person reads to recognise the record: `details.identification.name` on a
 role over a person or a company; on a table, the field's bare id (the entity pass decides whether it is a column or lives in `details`). Never guessed from a name suffix.
 
-`writer` says how the record is written: `journey` when an `act` writes it, `crud` for a reference
-catalog nobody creates in a journey, `inbound` when another system creates it. On a `ddm` entity, where
+`writer` says how the record is written: `journey` when an `act` writes it,
+`crud` for a reference catalog, whose journey only registers, corrects and takes out of use, `inbound` when another system creates it. On a `ddm` entity, where
 nobody writes anything, `writer` is `journey` — the neutral value; `crud` and `inbound` are refused.
 
 ## Relationships

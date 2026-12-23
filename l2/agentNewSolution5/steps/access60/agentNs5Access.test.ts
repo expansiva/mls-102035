@@ -310,6 +310,27 @@ void test('crud entity without an internal grant is NS5_ACCESS_CRUD_WITHOUT_INTE
   assert.equal(withInternal.ok, true, withInternal.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
 });
 
+void test('l4_p4_414: a crud entity that a journey writes passes with the grant of its actor', () => {
+  const catalog = entity('Catalog', 'none', ['id', 'label'], { idField: 'id' });
+  catalog.writer = 'crud';
+  const journeys = [{
+    journeyId: 'keepRecords',
+    business: { actorRef: 'keeper', steps: [{ stepId: 'register', kind: 'act', entity: 'Catalog', effect: 'create' }] },
+  }];
+  const gate = gateOf({
+    grants: [{
+      grantId: 'keeperCatalog',
+      actorRef: 'keeper',
+      title: 'Catalog',
+      description: 'Keep the catalog.',
+      entityRefs: ['Catalog'],
+      dataScope: { mode: 'organization', description: 'All records.' },
+      disclosure: { mode: 'fullRecord', description: 'The record.' },
+    }],
+  }, { actors: [actor('keeper')], entities: [catalog], relationships: [], journeys });
+  assert.equal(gate.ok, true, gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
+});
+
 void test('two internal organization actors pass without an anchor', () => {
   const payload = {
     grants: [

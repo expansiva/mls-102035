@@ -1727,6 +1727,43 @@ void test('l4_p4_47: a bare displayField resolves to the single details path', (
   assert.equal(codes(gate.issues).includes('NS5_ONTOLOGY_DISPLAY_FIELD_UNRESOLVED'), false);
 });
 
+void test('l4_p4_414: a crud table that a journey writes keeps the writer and passes the v3 gates', () => {
+  const journeys = [{
+    journeyId: 'keepRecords',
+    business: {
+      actorRef: 'keeper',
+      steps: [
+        { stepId: 'find', kind: 'locate' as const, entity: 'Catalog' },
+        { stepId: 'register', kind: 'act' as const, entity: 'Catalog', effect: 'create' as const },
+        { stepId: 'takeOut', kind: 'act' as const, entity: 'Catalog', effect: 'update' as const },
+      ],
+    },
+  }];
+  const context = { moduleName: 'sample', mdm, tdm, ddm, journeys };
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'Sample',
+    entities: [
+      { entityId: 'Catalog', kind: 'entity', class: 'supporting', title: 'Catalog', description: 'x', displayField: 'details.label', writer: 'crud' },
+    ],
+    relationships: [],
+  }, 'sample');
+  assert.equal(plan.entities[0].writer, 'crud');
+  const built = normalizeNs5OntologyEntityV3({
+    entityId: 'Catalog',
+    record: { fields: [{ id: 'details', type: 'object', fields: [{ id: 'label', type: 'string', title: 'Label' }] }] },
+    relationships: [],
+    capabilities: [],
+    rules: [],
+  }, 'Catalog', { moduleName: 'sample', mdm, plan }, [])!;
+  assert.equal(built.writer, 'crud');
+  const index = assembleNs5OntologyIndexV3(plan, 'ns');
+  for (const gate of [
+    validateNs5OntologyPlanV3(plan, context),
+    validateNs5OntologyEntityV3(built, plan, context),
+    validateNs5OntologyAssemblyV3(index, [built], context),
+  ]) assert.deepEqual(gate.issues.filter(issue => issue.severity === 'error'), []);
+});
+
 void test('l4_p4_47: two paths with the same bare name stay unresolved', () => {
   const normalizations: Ns5OntologyV3Normalization[] = [];
   const built = ns5_47Normalize('descricao', [

@@ -11,7 +11,7 @@ Call the tool `submitNs5Journeys` once with every journey. Do not write Markdown
 ## What a journey is
 
 One actor, one goal, a sequence of steps that locate, inspect, act or decide on a business object.
-A journey is what a person does to reach an outcome. It is not a screen and not a catalogue of records.
+A journey is what a person does to reach an outcome. It is not a screen.
 
 ## Steps
 
@@ -30,6 +30,18 @@ A journey is what a person does to reach an outcome. It is not a screen and not 
 - `icon` is a Lucide icon name for the journey and for each step, so the person can recognize them. Send `null` when none fits. Do not invent a name; an unknown name is dropped.
 - `decisionRef` names the branch of a human choice. On a step that is one outcome of a `decide`, set it to that decide step's `stepId`. On every other step, including the step that continues after the branches and every step of a journey with no `decide`, send `null`.
 - `stepId` and `journeyId` are lowerCamel. `journeyId` is not `index`.
+
+## Records someone keeps
+
+Some records must exist before the work can happen, and the request often does not say who keeps them. For each one that no other journey creates, declare one journey: the actor given whose work is closest to that responsibility finds the record, registers it, corrects it and takes it out of use.
+- Taking out of use is an `act` with `effect: update`: the record stays in the history, stops being offered, and can come back.
+- When the record is a person who already signs in to the organization, registering is choosing that person among its users: an `act` with `effect: create`, because the role begins in this module.
+- A record that another module or another system delivers has no such journey, and neither does one that only the daily work or an event creates.
+- What a person opens by mistake has a way out: some journey lets her correct it, cancel it or take it out of use. When the request does not say how, choose the simplest way.
+
+## What the person sees
+
+When the request does not limit which records a person sees, do not limit them. When it does, say so in the `description` of the step that finds them.
 
 ## Entry
 

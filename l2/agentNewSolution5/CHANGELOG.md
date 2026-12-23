@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s2)
+
+- `journeys20` declares one journey for each record someone keeps (find, register, correct, take out of use) and a way out for what a person opens by mistake, and limits what a person sees only when the request does. `ontology30`: the journey of a `crud` catalog only registers, corrects and takes out of use. Tests prove `writer: 'crud'` with an `act` passes the v3 ontology gates, `access60` and `finalize80`.
+
 ## 2026-12-22 (l4_p4_414 s4)
 
 - `onboarding75`: the initial records are the model's choice. Code lists every entity that is not external, `inbound`, `ddm` or with `initialData`, with the journey that registers it and the records that need it; the answer puts each one in `records` (in the order of registering) or in `leftOut` with the reason, and a missing or repeated one goes back once. `registeredByCrud` and the link filter are gone.
