@@ -39,8 +39,8 @@ const MODULE = 'tarefas';
 const JOURNEYS = ['criarTarefa', 'executarTarefa', 'revisarTarefa', 'manterTarefa', 'gerenciarTarefas', 'manterListas'];
 const AGENT = { agentName: 'agentNewSolution5' } as IAgentMeta;
 const RESEARCH: NonNullable<Ns5ModuleArtifact['research']> = {
-  description: 'RESEARCH_DESCRIPTION (assumption)',
-  notRequested: 'RESEARCH_NOT_REQUESTED',
+  description: ['RESEARCH_DESCRIPTION (assumption)', '', 'RESEARCH_SECOND_PARAGRAPH.'],
+  notRequested: ['RESEARCH_NOT_REQUESTED'],
   sources: [{ title: 'RESEARCH_SOURCE', url: 'https://example.com/research' }],
 };
 

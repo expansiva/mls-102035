@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createAgent } from '/_102035_/l2/agentNewSolution5/agentNewSolution5.js';
+import { researchLines } from '/_102035_/l2/agentNewSolution5/steps/operation15/agentNs5Operation.js';
 import { NS5_STEP_HOOKS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 import { createEmptyPipeline } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
@@ -21,6 +22,7 @@ import {
   readSourceText,
   renderDefsSource,
 } from '/_102035_/l2/solution/fs.js';
+import { parseNs4ClassicDefsSource } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import { createStrictArtifactTool } from '/_102035_/l2/solution/lib.js';
 import {
   NS5_FINALIZE_OPERATION_SKIPPED,
@@ -227,7 +229,7 @@ void test('operation15 writes the research into module.defs.ts, whole', async ()
   await runAfter(goodPayload({ part1, part2, sources }));
   assert.deepEqual(await readDefsJson(moduleFile(MODULE)), {
     ...MODULE_ARTIFACT,
-    research: { description: part1, notRequested: part2, sources },
+    research: { description: researchLines(part1), notRequested: researchLines(part2), sources },
   });
   const step = (await readPipeline(MODULE))?.steps.operation15;
   assert.ok(step?.compile, 'the compile is recorded');
@@ -237,4 +239,29 @@ void test('operation15 writes the research into module.defs.ts, whole', async ()
 void test('a skipped operation15 leaves module.defs.ts without research', async () => {
   await runAfter('no tool result', { transportAttempt: 1 });
   assert.deepEqual(await readDefsJson(moduleFile(MODULE)), MODULE_ARTIFACT);
+});
+
+void test('the research is kept one sentence per line, with nothing lost, and reads back the same', () => {
+  const file = fileURLToPath(new URL('../../../solution/fixtures/operation15/research.json', import.meta.url));
+  const real = JSON.parse(readFileSync(file, 'utf8')) as { part1: string; part2: string; sources: { title: string; url: string }[] };
+  const research = { description: researchLines(real.part1), notRequested: researchLines(real.part2), sources: real.sources };
+  const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
+  assert.equal(plain(research.description.join(' ')), plain(real.part1));
+  assert.equal(plain(research.notRequested.join(' ')), plain(real.part2));
+  assert.equal([...research.description, ...research.notRequested].some(item => /[\r\n]/.test(item)), false);
+  assert.ok(research.description.length > real.part1.split('\n').length);
+  assert.ok(research.description.includes(''));
+  assert.ok(Math.max(...research.description.map(item => item.length)) <= 400);
+  const source = renderDefsSource(moduleFile('cantina'), 'cantinaModule', { research }, 'Ns5ModuleArtifact');
+  assert.equal(source.includes('`'), false);
+  assert.ok(real.sources.every(item => source.includes(`"url": "${item.url}"`)));
+  assert.deepEqual(parseNs4ClassicDefsSource<{ research: typeof research }>(source)?.research, research);
+});
+
+void test('a sentence break is punctuation followed by space and a capital letter, and nothing else', () => {
+  assert.deepEqual(
+    researchLines('Custa 1.5 ou mais (assumption). Veja www.exemplo.com.br/a.B? Sim! não quebra aqui. É o fim.\n\nOutro: etc. e tal'),
+    ['Custa 1.5 ou mais (assumption).', 'Veja www.exemplo.com.br/a.B?', 'Sim! não quebra aqui.', 'É o fim.', '', 'Outro: etc. e tal'],
+  );
+  assert.deepEqual(researchLines('  '), []);
 });

@@ -228,6 +228,17 @@ export async function afterNs5OperationPromptStep(
 }
 
 /**
+ * The research as `module.defs.ts` keeps it, to be read in an editor: one sentence per item, and the empty
+ * lines of the text kept as empty items. A sentence ends at `.`, `!` or `?` followed by space and a capital
+ * letter, so an address, a number and `(assumption)` stay whole. Only spaces and line breaks are lost.
+ */
+export function researchLines(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  return trimmed.split(/\r?\n/).flatMap(line => line.trim().split(/(?<=[.!?])\s+(?=\p{Lu})/u));
+}
+
+/**
  * The research goes into `module.defs.ts`, whole, so it outlives `pipeline/`. No NS5 prompt reads it
  * there: the steps keep reading the draft (`readNs5OperationBlock`). Text the compiler rejects is put
  * back and fails the step: there is no value for the LLM to repair.
@@ -242,7 +253,7 @@ async function writeModuleResearch(
   const before = await readSourceText(file);
   const researched: Ns5ModuleArtifact = {
     ...moduleArtifact,
-    research: { description: draft.part1, notRequested: draft.part2, sources: draft.sources },
+    research: { description: researchLines(draft.part1), notRequested: researchLines(draft.part2), sources: draft.sources },
   };
   const modulePath = await writeDefs(file, `${moduleName}Module`, researched, 'Ns5ModuleArtifact');
   const compile = await compileNs5Defs([file]);
