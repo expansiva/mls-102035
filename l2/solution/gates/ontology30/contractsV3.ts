@@ -194,7 +194,9 @@ export type Ns5OntologyV3NormalizationKind =
   /** l4_p4_420: a link the creating journey locates first is chosen by the person; `filledBy: "module"` comes off. */
   | 'chosenLinkFilledByPerson'
   /** l4_p4_420: the `status` of a record with a lifecycle is written by its transitions. */
-  | 'statusFilledByModule';
+  | 'statusFilledByModule'
+  /** l4_p4_421: the module writes who did something, and the plan has no role of that subtype: it is text. */
+  | 'recordWithoutRoleToString';
 
 export interface Ns5OntologyV3Normalization {
   kind: Ns5OntologyV3NormalizationKind;
@@ -545,6 +547,7 @@ export function normalizeNs5OntologyEntityV3(
   addCitedCapabilities(built, family, context, normalizations);
   clearChosenLinks(built, context, normalizations);
   fillStatusByModule(built, normalizations);
+  writeUnplannedRecordAsString(built, context, normalizations);
   return built;
 }
 
@@ -622,6 +625,26 @@ function fillStatusByModule(entity: Ns5OntologyEntityV3, normalizations: Ns5Onto
   if (!status || status.filledBy === 'module') return;
   status.filledBy = 'module';
   normalizations.push({ kind: 'statusFilledByModule', entityId: entity.entityId, detail: 'status.filledBy' });
+}
+
+/**
+ * l4_p4_421: a `record` the module fills, pointing at a platform subtype the plan declares neither as an entity
+ * nor as the subtype of a role, can never resolve: the repair of an entity does not reopen the plan. It is kept
+ * as the text the module writes.
+ */
+function writeUnplannedRecordAsString(
+  entity: Ns5OntologyEntityV3,
+  context: Ns5OntologyV3EntityContext,
+  normalizations: Ns5OntologyV3Normalization[],
+): void {
+  const planned = new Set(context.plan.entities.flatMap(item => [item.entityId, ...(item.kind === 'role' && item.subtype ? [item.subtype] : [])]));
+  for (const [path, field] of fieldsWithPath(entity.record.fields)) {
+    if (field.type !== 'record' || field.filledBy !== 'module' || !field.to?.length) continue;
+    if (!field.to.every(id => id in context.mdm.subtypes && !planned.has(id))) continue;
+    normalizations.push({ kind: 'recordWithoutRoleToString', entityId: entity.entityId, detail: `${path}: record to ${field.to.join(', ')} -> string` });
+    field.type = 'string';
+    delete field.to;
+  }
 }
 
 /**

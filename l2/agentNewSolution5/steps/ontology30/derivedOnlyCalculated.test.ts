@@ -24,7 +24,9 @@ void test('l4_p4_263: derived is only the value calculated on read, never stored
   // l4_p4_420 ends the paragraph with who picks a reference, and adds one on being in use before the columns.
   const picked = 'A reference to a record that a person picks, or that she is working on when she acts, is `"person"`; it is `"module"` only when it comes from the session or from another record without her choosing. A value that a capability gives, such as a number in sequence, needs that capability in `capabilities`.';
   const inUse = 'Whether a record is in use is one `boolean` field. A calculated value with a list of values says which one applies in every case, including for a record out of use.';
-  assert.ok(afterSource.slice(act.length).startsWith(` ${picked}\n\n${inUse}\n\nA field is a **column** only when`));
+  // l4_p4_421 ends it with who did something.
+  const who = 'Who did something (opened, closed, canceled) points at the person\'s `role` when the plan has one. When it has none, it is a `string` filled by the module with the name of the person in the session; never a `record` to something the plan does not declare.';
+  assert.ok(afterSource.slice(act.length).startsWith(` ${picked} ${who}\n\n${inUse}\n\nA field is a **column** only when`));
   for (const old of [
     'A column the system fills — the number `sequence.next` issues, the moment the row is created or received — is',
     'The moment or the data of something that happened',

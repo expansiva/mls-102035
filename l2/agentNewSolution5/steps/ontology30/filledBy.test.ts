@@ -373,3 +373,57 @@ void test('l4_p4_420: the status of a record with a lifecycle is filled by the m
   assert.equal('filledBy' in still.entity.record.fields.status!, false);
   assert.deepEqual(still.normalizations, []);
 });
+
+// --- l4_p4_421 s1b: who did something, in a plan with and without a person role ---------------
+
+const CLOSED_BY = { id: 'closedById', type: 'record', to: ['Person'], title: 'Closed by', indexed: true, filledBy: 'module' };
+
+/** A table of the module, normalized and judged against a plan with or without a role over Person. */
+function closingEntry(fields: unknown[], personRole: boolean) {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'Depot',
+    entities: [
+      { entityId: 'CrateEntry', kind: 'entity', class: 'core', storageKind: 'relational', title: 'Entry', description: 'x', displayField: 'label', writer: 'journey' },
+      ...(personRole ? [{ entityId: 'Keeper', kind: 'role', subtype: 'Person', storageKind: 'platform', title: 'Keeper', description: 'x', displayField: 'details.identification.name', writer: 'crud' }] : []),
+    ],
+    relationships: [],
+  } as never, 'depot');
+  const normalizations: Ns5OntologyV3Normalization[] = [];
+  const entity = normalizeNs5OntologyEntityV3({
+    entityId: 'CrateEntry',
+    record: { fields: [{ id: 'label', type: 'string', title: 'Label', indexed: true }, ...fields] },
+    relationships: [], capabilities: [], rules: [],
+  } as never, 'CrateEntry', { moduleName: 'depot', mdm, tdm, ddm, plan }, normalizations)!;
+  const targets = validateNs5OntologyEntityV3(entity, plan, { moduleName: 'depot', mdm, tdm, ddm })
+    .issues.filter(issue => issue.code === 'NS5_ONTOLOGY_RECORD_TARGET_UNKNOWN').map(issue => issue.message);
+  return { field: entity.record.fields.closedById!, targets, kinds: normalizations.map(item => item.kind).filter(kind => kind === 'recordWithoutRoleToString') };
+}
+
+void test('l4_p4_421: with no person role in the plan, who did it is the text the module writes', () => {
+  const { field, targets, kinds } = closingEntry([CLOSED_BY], false);
+  assert.equal(field.type, 'string');
+  assert.equal('to' in field, false);
+  assert.equal(field.filledBy, 'module');
+  assert.deepEqual(kinds, ['recordWithoutRoleToString']);
+  assert.deepEqual(targets, []);
+});
+
+void test('l4_p4_421: with a person role in the plan the record stays, and the gate lists the valid targets', () => {
+  const { field, targets, kinds } = closingEntry([CLOSED_BY], true);
+  assert.equal(field.type, 'record');
+  assert.deepEqual(kinds, []);
+  assert.equal(targets.length, 1);
+  assert.match(targets[0]!, /entities of the plan: CrateEntry, Keeper\./);
+  assert.deepEqual(closingEntry([{ ...CLOSED_BY, to: ['Keeper'] }], true).targets, []);
+});
+
+void test('l4_p4_421: a target that is no platform subtype, or that the person fills, is still an error', () => {
+  for (const field of [{ ...CLOSED_BY, to: ['Cashier'] }, { ...CLOSED_BY, filledBy: 'person' }]) {
+    const { field: kept, targets, kinds } = closingEntry([field], false);
+    assert.equal(kept.type, 'record');
+    assert.deepEqual(kinds, []);
+    assert.equal(targets.length, 1);
+    assert.match(targets[0]!, /entities of the plan: CrateEntry\./);
+  }
+});
+

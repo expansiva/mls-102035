@@ -1,5 +1,10 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_421 s1b)
+
+- The entity normalizer writes a `record` the module fills as a `string` when its target is a platform subtype the plan declares neither as an entity nor as the subtype of a role (`recordWithoutRoleToString`). The message of `NS5_ONTOLOGY_RECORD_TARGET_UNKNOWN` lists the entities of the plan.
+- `promptEntity`: who did something points at the person's `role` when the plan has one, and is the name in a `string` when it has none.
+
 ## 2026-12-23 (l4_p4_421 s1)
 
 - `prompt` (plan): a person or a company is always a `role`; a product or a service is one when it exists outside the module; a place or an asset only when the request treats it as a register the organization shares; with neither the request nor a sibling showing another module needs the record, it is an `entity` (ns5_47).

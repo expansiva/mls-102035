@@ -940,7 +940,7 @@ function checkTableRecord(
         issues.push({
           severity: 'error',
           code: 'NS5_ONTOLOGY_RECORD_TARGET_UNKNOWN',
-          message: `'${id}' points at '${target}', which is not an entity of this module.`,
+          message: `'${id}' points at '${target}', which is not an entity of this module. \`to\` takes one of the entities of the plan: ${[...known].join(', ')}.`,
           path: `${where}.to`,
         });
       }

@@ -146,3 +146,4 @@ Each one is recorded in the entity `normalizations`.
 - A field description that cites a dotted capability id of the catalog of the entity's family adds the capability, with the description as its sentence.
 - A `record` field marked `filledBy: "module"` loses the mark when a journey that creates the entity has, before that `act`, a `locate` of the target.
 - On a record with `lifecycleStates`, `status` is `filledBy: "module"`.
+- A `record` field marked `filledBy: "module"` whose target is a platform subtype the plan declares neither as an entity nor as the subtype of a role becomes a `string` (l4_p4_421).
