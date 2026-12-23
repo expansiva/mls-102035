@@ -1,5 +1,11 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_418 s2)
+
+- `solution/plan/touched.ts` says which items of a plan a change of the L4 reaches, one rule for both planners: by entity (entity, field, transition, rule, grant) or by place (journey, step, process, integration). `title`, `icon` and `artifact` reach nothing.
+- `markFrontend` / `markBackend` take, optionally, the reached items and the `tobe_` from before. A ready item that was reached is `change` with `why`, kept until it moves to ready; a pending item equal to the one before keeps `blocked`. Without the new arguments the output is as before.
+- Types: `candidate` on the step args, `removed` on the rounds and the backend input, `items` on the backend input, `PlanChangesFile`.
+
 ## 2026-12-23 (l4_p4_418 s4, acerto)
 
 - `/apply` refuses (`l4.apply_plan_not_reviewed`, before anything is sealed) a version with none of the four plan files when the module has any; the message carries the `/l4files /candidate <root>` command. `planNotReviewed` is gone.

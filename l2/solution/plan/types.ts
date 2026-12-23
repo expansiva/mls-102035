@@ -146,9 +146,13 @@ export interface BackendPlanFile {
   tables: PlanTable[];
 }
 
+import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
+
 /** What only a `tobe_` item has. */
 export interface PlanPendingMark {
   mark: 'new' | 'change';
+  /** Only on `change`, and it says one thing: a change of the L4 reached the item. It stays until ready. */
+  why?: string;
   /** Why the generation of the item failed; the item stays pending. */
   blocked?: string;
 }
@@ -198,6 +202,14 @@ export interface PlanStepArgs {
   l4Files: true;
   round: number;
   file?: string;
+  /** The root of the version under review, already resolved; absent or empty is the module. */
+  candidate?: string;
+}
+
+/** An item that left the plan before it was ever ready, or leaves it now, with the reason. */
+export interface PlanRemoved {
+  id: string;
+  why: string;
 }
 
 /** Two answers of the backend to the same action that do not agree. */
@@ -224,6 +236,7 @@ export interface PlanFrontendRound {
   /** `answerId` of the new or changed actions. */
   changed: string[];
   replies: PlanReply[];
+  removed: PlanRemoved[];
   warnings: PlanWarning[];
 }
 
@@ -232,6 +245,7 @@ export interface PlanBackendRound {
   round: number;
   answered: string[];
   doubts: PlanDoubt[];
+  removed?: PlanRemoved[];
   warnings: PlanWarning[];
 }
 
@@ -250,6 +264,16 @@ export interface PlanBackendInput {
   round: number;
   changed: string[];
   replies: PlanReply[];
+  /** What the frontend side took out, with the reason. */
+  removed?: PlanRemoved[];
+  /** On a revision, what changed in the L4. */
+  items?: L4DiffItem[];
+}
+
+/** `l2/frontend20/changes-1.json`: what the frontend side receives to revise its plan. */
+export interface PlanChangesFile {
+  round: 1;
+  items: L4DiffItem[];
 }
 
 /** `<frontend>.<pageId>.<actionId>`: how the backend names a screen action. */

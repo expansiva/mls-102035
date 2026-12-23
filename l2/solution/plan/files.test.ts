@@ -269,3 +269,11 @@ void test('blocked keeps the item pending with the reason; what is not pending i
   await assert.rejects(plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' }), /not pending in l4\/townLibrary\/tobe_frontend\.json/);
   assert.equal(await plan.readBackendPlan(MODULE), null);
 });
+
+void test('the why of a mark is read back in the tobe and does not enter the ready file', async () => {
+  reset();
+  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [{ ...page('loans'), mark: 'change', why: 'changed rule:oneLoan' }] });
+  assert.equal(((await plan.readTobeFrontendPlan(MODULE))?.pages[0] as { why?: string }).why, 'changed rule:oneLoan');
+  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
+  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('loans')]);
+});

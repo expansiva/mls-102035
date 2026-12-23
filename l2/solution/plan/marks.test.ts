@@ -132,3 +132,63 @@ void test('the effective plan is the ready file with everything pending on it', 
   const backend = readyBackend([answer('web.loans.lend')], ['Loan']);
   assert.deepEqual(effectiveBackend(backend, null), { answers: backend.answers, tables: backend.tables });
 });
+
+const LOANS = 'changed rule:oneLoan';
+
+void test('a reached ready item is a change with why, its text changed or not; a pending one stays new', () => {
+  const ready = readyFrontend([page('loans'), page('books')]);
+  const tobe = markFrontend(MODULE, 'web', { pages: [draft('loans'), draft('books', 'Catalog'), draft('members')], withoutScreen: [] }, ready, {}, { loans: LOANS, members: LOANS });
+  assert.deepEqual(tobe.pages, [
+    { ...page('loans'), mark: 'change', why: LOANS },
+    { ...page('books', 'Catalog'), mark: 'change' },
+    { ...page('members'), mark: 'new' },
+  ]);
+});
+
+void test('blocked is kept by an equal pending item and lost by one that changed or was reached', () => {
+  const ready = readyFrontend([page('books'), page('fines')]);
+  const plan = { pages: [draft('loans'), draft('books', 'Catalog')], withoutScreen: [] };
+  const removed = { fines: 'Fines ended.' };
+  const first = markFrontend(MODULE, 'web', plan, ready, removed);
+  const stuck = { ...first, pages: first.pages.map(item => ({ ...item, blocked: 'failed' })) };
+  assert.deepEqual(markFrontend(MODULE, 'web', plan, ready, removed, {}, stuck), stuck);
+  const again = markFrontend(MODULE, 'web', { ...plan, pages: [draft('loans', 'Lending'), draft('books', 'Catalog')] }, ready, removed, { books: LOANS }, stuck);
+  assert.deepEqual(again.pages, [
+    { ...page('loans', 'Lending'), mark: 'new' },
+    { ...page('books', 'Catalog'), mark: 'change', why: LOANS },
+    { pageId: 'fines', mark: 'remove', why: 'Fines ended.', blocked: 'failed' },
+  ]);
+});
+
+void test('a page reached in round 1 stays marked when round 2 changes another; reasons join', () => {
+  const ready = readyFrontend([page('loans'), page('books')]);
+  const first = markFrontend(MODULE, 'web', { pages: [draft('loans'), draft('books')], withoutScreen: [] }, ready, {}, { loans: LOANS });
+  const plan = { pages: [draft('loans'), draft('books', 'Catalog')], withoutScreen: [] };
+  const second = markFrontend(MODULE, 'web', plan, ready, {}, {}, first);
+  assert.deepEqual(second.pages, [{ ...page('loans'), mark: 'change', why: LOANS }, { ...page('books', 'Catalog'), mark: 'change' }]);
+  const third = markFrontend(MODULE, 'web', plan, ready, {}, { loans: `${LOANS}; added field:Loan.note` }, second);
+  assert.equal((third.pages[0] as { why?: string }).why, `${LOANS}; added field:Loan.note`);
+});
+
+void test('a reached answer and table stay marked in the next round', () => {
+  const ready = readyBackend([answer('web.loans.lend'), answer('web.loans.giveBack')], ['Loan', 'Book']);
+  const plan = { answers: ready.answers, tables: ready.tables };
+  const first = markBackend(MODULE, plan, ready, {}, { answers: { 'web.loans.lend': LOANS }, tables: { Loan: LOANS } });
+  const second = markBackend(MODULE, { ...plan, answers: [ready.answers[0], answer('web.loans.giveBack', 'Closes.')] }, ready, {}, {}, first);
+  assert.deepEqual(second.answers, [
+    { ...answer('web.loans.lend'), mark: 'change', why: LOANS },
+    { ...answer('web.loans.giveBack', 'Closes.'), mark: 'change' },
+  ]);
+  assert.deepEqual(second.tables, [{ entity: 'Loan', mark: 'change', why: LOANS }]);
+});
+
+void test('a change without why that is equal to ready again leaves', () => {
+  const ready = readyFrontend([page('loans')]);
+  const first = markFrontend(MODULE, 'web', { pages: [draft('loans', 'Lending')], withoutScreen: [] }, ready);
+  assert.deepEqual(markFrontend(MODULE, 'web', { pages: [draft('loans')], withoutScreen: [] }, ready, {}, {}, first).pages, []);
+});
+
+void test('why does not enter the ready item', () => {
+  assert.deepEqual(applyTobePage([page('loans')], { ...page('loans'), mark: 'change', why: LOANS }), [page('loans')]);
+  assert.deepEqual(applyTobeAnswer([], { ...answer('web.loans.lend'), mark: 'change', why: LOANS }), [answer('web.loans.lend')]);
+});
