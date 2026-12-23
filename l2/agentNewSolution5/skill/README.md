@@ -22,7 +22,7 @@ Um módulo que já existe é recusado sem `/rebuild all`, e nada muda.
 
 | arquivo | o que guarda | quem lê depois |
 |---|---|---|
-| `module.defs.ts` | nome, idioma, o pedido original, os atores | todos os passos seguintes; o Improve; o New Release |
+| `module.defs.ts` | nome, idioma, o pedido original e as suposições do desenho (`assumptions`, do `review72`: cada uma com os lugares do L4 que a dizem) | todos os passos seguintes; o Improve; o New Release; as suposições são para o cliente confirmar |
 | `journeys/<id>.defs.ts` + `journeys/index.defs.ts` | as jornadas: o que cada ator faz; no fim do índice, as de onboarding (`aboutModule` e `gettingStarted<Entidade>`) | planejador do L2 (menu e necessidades), New Release, Improve |
 | `ontology/<Entidade>.defs.ts` + `ontology/index.defs.ts` (a lista de entidades e de ligações) | entidades, campos, relacionamentos, capacidades, estados | planejador do L2, agentes do L1 (backend), New Release |
 | `rules.defs.ts` | as regras, um nome e uma frase cada | L1 (implementa a regra), New Release |
@@ -73,7 +73,7 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 ## 3. Os passos
 
-Ordem: `module10 → operation15 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → onboarding75 → finalize80` (`docs/flow.json` é o contrato).
+Ordem: `module10 → operation15 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → review72 → onboarding75 → finalize80` (`docs/flow.json` é o contrato).
 
 | passo | o que decide | código ou modelo |
 |---|---|---|
@@ -86,7 +86,7 @@ Ordem: `module10 → operation15 → journeys20 → workflows50 → ontology30 �
 | `rules40` | a frase de cada regra; recebe o pedido, as jornadas e a ontologia inteira | modelo |
 | `access60` | os acessos por ator | modelo |
 | `integration70` | integrações; só roda se houver sinal | modelo, quando roda |
-| `review72` | relê o L4 inteiro contra o pedido e a descrição do `operation15`. Grava em `module.defs.ts` as suposições (`assumptions`: o que o pedido não diz e podia ser de outro jeito, com os lugares do desenho). Os achados (`findings`: contradição ou falta) voltam ao passo que escreveu cada parte citada, menos a que fica, um dono depois do outro na ordem do NS5, e o `review72` lê de novo, em no máximo duas voltas. Conserto que não passa no gate do dono é desfeito sem derrubar a rodada. O que sobrar vira aviso do `finalize80`, uma linha por item. O código confere que cada lugar citado existe. Ainda fora da cadeia | modelo (`reasoning`), uma chamada e um reparo. Falhou ou reprovou: o passo é pulado sem gravar |
+| `review72` | relê o L4 inteiro contra o pedido e a descrição do `operation15`. Grava em `module.defs.ts` as suposições (`assumptions`: o que o pedido não diz e podia ser de outro jeito, com os lugares do desenho). Os achados (`findings`: contradição ou falta) voltam ao passo que escreveu cada parte citada, menos a que fica, um dono depois do outro na ordem do NS5, e o `review72` lê de novo, em no máximo duas voltas. Conserto que não passa no gate do dono é desfeito sem derrubar a rodada. O que sobrar vira aviso do `finalize80`, uma linha por item. O código confere que cada lugar citado existe | modelo (`reasoning`), uma chamada e um reparo. Falhou ou reprovou: o passo é pulado sem gravar |
 | `onboarding75` | o onboarding, com o L4 pronto. O código lista os candidatos (toda entidade que não é externa, de chegada, recalculada (`ddm`) nem tem `initialData`), cada um com a jornada que já o registra e os registros que precisam dele. O modelo decide quais são cadastros iniciais, na ordem de cadastrar, e deixa os outros em `leftOut` com o motivo (fica no rascunho); todo candidato fica em exatamente uma das duas listas, senão a resposta volta. Só há ato de criar quando nenhuma jornada registra, o `writer` é `crud` e um ator interno tem acesso. Cada configuração de sistema de fora vira um `explain`. `limits` só existe se o `operation15` escreveu a parte 2. O código monta as jornadas e o modelo escreve o texto. Antes de gravar: a conferência do `journeys20` e a de acesso, sobre todas as jornadas. As jornadas de negócio e as linhas delas no índice não mudam | modelo (`reasoning`), uma chamada e um reparo. Falhou, reprovou, ou o módulo já tem jornada de onboarding: o passo é pulado sem gravar, a geração segue e o `finalize80` avisa. Arquivo que não se lê é falha |
 | `finalize80` | conferências de integridade (I1 a I7, I9 a I12 e I14; I8 e I13 não existem mais), registro da organização, `l5`, fim da rodada | código, sem modelo; erro de conferência reprova a rodada, aviso não |
 
@@ -113,7 +113,7 @@ I8 e I13 não existem mais.
 
 ## 4. O que o agente não faz, e de quem é
 
-- Não confere se a capacidade de alterar ou apagar tem jornada que a use, nem se um campo que "fica vazio até…" tem quem o preencha. Só transição declarada é conferida (`judge35`).
+- Não confere se a capacidade de alterar ou apagar tem jornada que a use, nem se um campo que "fica vazio até…" tem quem o preencha. Por código, só a transição declarada é conferida (`judge35`); o `review72` procura faltas pelo modelo, sem garantia.
 - Não confere se a frase de uma regra cita dados que existem.
 - Não pergunta nada ao dono do módulo durante a geração.
 - Não dá o mesmo resultado em duas rodadas do mesmo pedido: o que o pedido escreve com verbo se repete; o resto varia (medido em 14/12/2026).

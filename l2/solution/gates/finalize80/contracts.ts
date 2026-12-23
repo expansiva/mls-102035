@@ -37,6 +37,8 @@ export const NS5_FINALIZE_OPERATION_SKIPPED = 'NS5_FINALIZE_OPERATION_SKIPPED' a
 export const NS5_FINALIZE_ONBOARDING_SKIPPED = 'NS5_FINALIZE_ONBOARDING_SKIPPED' as const;
 /** l4_p4_414: a finding of review72 that no repair closed. A warning, never an error. */
 export const NS5_FINALIZE_REVIEW_FINDING = 'NS5_FINALIZE_REVIEW_FINDING' as const;
+/** l4_p4_414: review72 was approved with `skipReason`. A warning, never an error. */
+export const NS5_FINALIZE_REVIEW_SKIPPED = 'NS5_FINALIZE_REVIEW_SKIPPED' as const;
 export type Ns5OracleIssueCode =
   | `NS5_FINALIZE_${Exclude<Ns5OracleCheckId, 'I7' | 'I11'>}`
   | typeof NS5_FINALIZE_I7_ORPHAN_FILE
@@ -48,6 +50,7 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_OPERATION_SKIPPED
   | typeof NS5_FINALIZE_ONBOARDING_SKIPPED
   | typeof NS5_FINALIZE_REVIEW_FINDING
+  | typeof NS5_FINALIZE_REVIEW_SKIPPED
   | 'ENTITY_WITHOUT_GRANT'
   | 'NS5_INITIAL_STATE'
   | 'WORKFLOW_RECEIVES';
@@ -154,10 +157,6 @@ export function buildNs5FinalizeReport(
   };
 }
 
-/**
- * Adds the skip warning of a step that may be skipped (operation15, onboarding75). No reason returns the same report.
- * The warning sits on I1 so the twelve checks stay. `finalStatus` follows errors only.
- */
 /** One warning for each finding of review72 that is left, with the places it names. */
 export function withReviewFindingWarnings(report: Ns5FinalizeReport, findings: readonly Ns5ReviewFinding[]): Ns5FinalizeReport {
   if (!findings.length) return report;
@@ -172,10 +171,20 @@ export function withReviewFindingWarnings(report: Ns5FinalizeReport, findings: r
   ], report.counts);
 }
 
+const SKIPPED_CODES = {
+  operation15: NS5_FINALIZE_OPERATION_SKIPPED,
+  review72: NS5_FINALIZE_REVIEW_SKIPPED,
+  onboarding75: NS5_FINALIZE_ONBOARDING_SKIPPED,
+} as const;
+
+/**
+ * Adds the skip warning of a step that may be skipped (operation15, review72, onboarding75). No reason returns the same report.
+ * The warning sits on I1 so the twelve checks stay. `finalStatus` follows errors only.
+ */
 export function withOperationSkipWarning(
   report: Ns5FinalizeReport,
   skipReason: string | undefined,
-  stepId: 'operation15' | 'onboarding75' = 'operation15',
+  stepId: keyof typeof SKIPPED_CODES = 'operation15',
 ): Ns5FinalizeReport {
   const reason = skipReason?.trim() || '';
   if (!reason) return report;
@@ -183,7 +192,7 @@ export function withOperationSkipWarning(
     ...report.warnings,
     {
       checkId: 'I1',
-      code: stepId === 'operation15' ? NS5_FINALIZE_OPERATION_SKIPPED : NS5_FINALIZE_ONBOARDING_SKIPPED,
+      code: SKIPPED_CODES[stepId],
       path: `steps.${stepId}`,
       message: reason,
     },

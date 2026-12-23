@@ -148,14 +148,11 @@ export async function beforeNs5FinalizePromptStep(
       previousFiles: [integrationFitFile(moduleName)],
     });
     const { steps } = await requirePipeline(moduleName);
-    const report = withReviewFindingWarnings(withOperationSkipWarning(
-      withOperationSkipWarning(
-        fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle,
-        steps.operation15?.skipReason,
-      ),
-      steps.onboarding75?.skipReason,
-      'onboarding75',
-    ), await readNs5ReviewLeftovers(moduleName));
+    const fitted = fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle;
+    const operated = withOperationSkipWarning(fitted, steps.operation15?.skipReason);
+    const reviewed = withOperationSkipWarning(operated, steps.review72?.skipReason, 'review72');
+    const onboarded = withOperationSkipWarning(reviewed, steps.onboarding75?.skipReason, 'onboarding75');
+    const report = withReviewFindingWarnings(onboarded, await readNs5ReviewLeftovers(moduleName));
     reportPath = await writeJson(finalizeReportFile(moduleName), report);
     const artifactPaths = [reportPath];
     if (fitRun && shouldWriteIntegrationFit(fitRun.fit, fitRun.previous)) {

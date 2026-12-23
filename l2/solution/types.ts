@@ -72,12 +72,12 @@ export const NS5_STEP_IDS = [
   'rules40',
   'access60',
   'integration70',
+  'review72',
   'onboarding75',
   'finalize80',
 ] as const;
 
-/** `review72` has its code and is not in the chain yet: it is not in `NS5_STEP_IDS`, so nothing plans it. */
-export type Ns5StepId = typeof NS5_STEP_IDS[number] | 'review72';
+export type Ns5StepId = typeof NS5_STEP_IDS[number];
 
 export interface Ns5ModuleActor {
   /** journeys20 binds actorRef; access60 copies survivors onto access.defs.ts; finalize80 I3 checks coverage. */
@@ -1034,7 +1034,7 @@ export interface Ns5PipelineStepState {
   /** Set when /fast auto-approves; later steps and the supervisor read this. */
   autoReason?: string;
   /**
-   * operation15 and onboarding75: the step was approved without a usable answer (`l4_p4_388`, `l4_p4_402`).
+   * operation15, review72 and onboarding75: the step was approved without a usable answer (`l4_p4_388`, `l4_p4_414`, `l4_p4_402`).
    * Absent when the step produced a draft. There is no separate status: readers that
    * treat `approved` as done keep doing so. finalize80 copies this into a warning.
    */

@@ -170,7 +170,7 @@ export async function beforeNs5OnboardingPromptStep(
   try {
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
-    await requireIntegration70(moduleName);
+    await requireReview72(moduleName);
     const sources = await readNs5OnboardingSources(moduleName);
     const list = buildOnboardingList(sources.module);
     const existing = sources.journeyIndex.journeys
@@ -217,7 +217,7 @@ export async function afterNs5OnboardingPromptStep(
       ];
     }
 
-    await requireIntegration70(moduleName);
+    await requireReview72(moduleName);
     const sources = await readNs5OnboardingSources(moduleName);
     const list = buildOnboardingList(sources.module);
     if (!isRecord(payload)) {
@@ -390,11 +390,11 @@ async function failStep(
   ];
 }
 
-async function requireIntegration70(moduleName: string): Promise<void> {
+async function requireReview72(moduleName: string): Promise<void> {
   if (!moduleName) throw new Error('onboarding75 needs a moduleName.');
   const pipeline = await requirePipeline(moduleName);
-  if (pipeline.steps.integration70?.status !== 'approved') {
-    throw new Error(`integration70 must be approved before onboarding75 (${moduleName}).`);
+  if (pipeline.steps.review72?.status !== 'approved') {
+    throw new Error(`review72 must be approved before onboarding75 (${moduleName}).`);
   }
 }
 

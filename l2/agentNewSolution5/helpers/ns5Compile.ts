@@ -10,7 +10,7 @@ export const NS5_NO_COMPILE_CAPABILITY = 'no compile capability: mls.l2.typescri
 
 /** Steps that write the module's `.defs.ts`; finalize80 requires a clean compile from each. */
 export const NS5_DEFS_WRITING_STEPS: readonly Ns5StepId[] = [
-  'module10', 'journeys20', 'ontology30', 'rules40', 'workflows50', 'access60', 'integration70', 'onboarding75',
+  'module10', 'journeys20', 'ontology30', 'rules40', 'workflows50', 'access60', 'integration70', 'review72', 'onboarding75',
 ];
 
 /**

@@ -557,6 +557,30 @@ void test('p4_242: sourcePrompt plus another module field stays one artifact', a
   }
 });
 
+void test('p4_414: a module.defs.ts change that is only assumptions, with or without sourcePrompt, adds no item', async () => {
+  const assumption = '"assumptions": [{ "id": "a1", "text": "One decision.", "origin": "design", "refs": ["rules.one"] }]';
+  for (const alsoPrompt of [false, true]) {
+    const files = loadFixtureFiles();
+    const { root } = await sealFromCanonical(files, current => {
+      const moduleDefs = planFile(current, 'module.defs.ts');
+      moduleDefs.content = moduleDefs.content.replace('"title": "Mensalidades da academia"', `"title": "Mensalidades da academia",\n  ${assumption}`);
+      assert.ok(moduleDefs.content.includes(assumption));
+      if (alsoPrompt) {
+        moduleDefs.content = moduleDefs.content.replace(
+          '"sourcePrompt": "criar mensalidadesAcademia',
+          '"sourcePrompt": "pedido corrigido. criar mensalidadesAcademia',
+        );
+      }
+    });
+    try {
+      setModuleRoot(MODULE, root);
+      assert.equal((await runPlDiff(MODULE)).items.length, 0);
+    } finally {
+      setModuleRoot(MODULE, null);
+    }
+  }
+});
+
 void test('p4_242: an unchanged sealed revision adds no module.defs.ts item', async () => {
   const files = loadFixtureFiles();
   const { root } = await sealFromCanonical(files);

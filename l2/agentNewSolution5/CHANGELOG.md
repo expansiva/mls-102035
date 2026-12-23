@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s6)
+
+- `review72` is in the chain, between `integration70` and `onboarding75`, which now waits for `review72-done`. `module.defs.ts` is one of its writes, so `finalize80` requires its compile record and adds `NS5_FINALIZE_REVIEW_SKIPPED` when it was skipped. In the L4 diff, a change of `assumptions` generates no work for L2 or L1, as a change of `sourcePrompt` does not.
+
 ## 2026-12-22 (l4_p4_414 s5b)
 
 - The findings of `review72` go back to the step that wrote each part, one owner after the other, and `review72` reads again; at most two rounds. A repair that does not pass its owner gate puts the previous files back and does not fail the run; `finalize80` warns once for each item left, with its refs. The done anchors of `workflows50`, `rules40`, `access60` and `integration70` are emitted once.

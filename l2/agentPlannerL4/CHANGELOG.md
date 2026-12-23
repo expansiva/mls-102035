@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-22 (l4_p4_414 s6)
+
+- In the L4 diff, a change of `assumptions` in `module.defs.ts` generates no work, as a change of `sourcePrompt` does not.
+
 ## 2026-12-22 (l4_p4_416, itens 6 e 7)
 
 - The plan check expects a backend answer for `mechanical`, `llm` and `alert` process tasks and for process functions without `receives`; `human` and `wait` tasks ask for none.

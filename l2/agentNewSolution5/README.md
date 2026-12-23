@@ -4,8 +4,8 @@ L4 v5 source compiler. Writes the six business sources of a module and a determi
 finalize. Does not emit derived copies (operations, workspaces, usecases, landings) and
 never dispatches agentMaterializeL2 (`agentChangeBackend` was deleted, p4_15, 27/09).
 
-`module10`, `operation15`, `journeys20`, `ontology30`, `judge35`, `rules40`, `workflows50`, `access60`, `integration70`, `onboarding75`
-and `finalize80` are implemented. The six steps that take the client request append part 1 of `operation15` after it. `finalize80` is deterministic: integrity oracle I1–I14,
+`module10`, `operation15`, `journeys20`, `ontology30`, `judge35`, `rules40`, `workflows50`, `access60`, `integration70`, `review72`,
+`onboarding75` and `finalize80` are implemented. The six steps that take the client request append part 1 of `operation15` after it. `finalize80` is deterministic: integrity oracle I1–I14,
 organization registry, l5 config/project.json, `pipeline.status: complete`. It never
 dispatches CF (CB was deleted). Gate tests run on the seed-run fixtures plus live access of
 the measured modules; `replayRealRuns.test.ts` replays `normalize → gate → writeDefs`
@@ -34,7 +34,7 @@ modules of the final leva (`NS5_LEVA_MODULES` minus `financeiro`, which failed o
 
 | source | file | schema |
 |---|---|---|
-| module | `l4/<mod>/module.defs.ts` | module-v2 |
+| module | `l4/<mod>/module.defs.ts` | module-v2 (`assumptions`, written by `review72`, is optional) |
 | journeys | `l4/<mod>/journeys/<journeyId>.defs.ts` + `journeys/index.defs.ts` | journey-v1 (`effect`) |
 | ontology | `l4/<mod>/ontology/<Entity>.defs.ts` + `ontology/index.defs.ts` | ontology-v2 (`writer`, `uniqueKeys`, typed `details`) |
 | rules | `l4/<mod>/rules.defs.ts` | rules-v2 (`rules` is a map `ruleId` -> sentence; rules-v1 arrays still read) |
@@ -50,7 +50,7 @@ live now in `/_102035_/l2/solution/helpers/` (`ns4Types.ts` etc).
 
 ## Pipeline
 
-`docs/flow.json` is the contract: `module10 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → onboarding75 → finalize80`.
+`docs/flow.json` is the contract: `module10 → journeys20 → workflows50 → ontology30 → judge35 → {rules40, access60} → integration70 → review72 → onboarding75 → finalize80`.
 `finalize80` writes `pipeline/finalize-report.json` and `pipeline/runNN_newsolution5.json`.
 Oracle errors fail the run; warnings do not. The step never dispatches CF (CB was deleted).
 
