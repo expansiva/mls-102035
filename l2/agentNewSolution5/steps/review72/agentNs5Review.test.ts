@@ -858,6 +858,18 @@ void test('l4_p4_425: an entity nothing writes and no journey cites asks for a n
   assert.deepEqual(found.map(item => item.changeIn), [['journeys']]);
 });
 
+void test('l4_p4_443: an entity nothing writes that only a settings journey cites asks for a new journey', async () => {
+  const host = installHost();
+  dropWriterOfLista(host);
+  for (const id of citesLista(host)) {
+    const file = journeyFile(MODULE, id);
+    host.write(file, host.read(file).replace('"journeyId":', '"group": "settings",\n  "journeyId":'));
+    assert.equal(parsed<Ns5JourneyArtifact>(host.read(file)).group, 'settings');
+  }
+  const found = (await readNs5ReviewOracleFindings(MODULE)).filter(item => item.change === UNWRITTEN);
+  assert.deepEqual(found.map(item => item.changeIn), [['journeys']]);
+});
+
 void test('l4_p4_425: an arrival that is missing goes to integration70; a catalog with no grant, to access60', async () => {
   const host = installHost();
   const file = ontologyEntityFile(MODULE, 'Lista');

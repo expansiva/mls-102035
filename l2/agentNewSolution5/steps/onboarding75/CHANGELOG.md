@@ -1,5 +1,9 @@
 # onboarding75
 
+## 2026-12-23 (l4_p4_443, decisions)
+
+- Each journey line of the input carries the title of who does it.
+
 ## 2026-12-23 (l4_p4_443 s4, review)
 
 - The input shows the settings journeys under `## Settings journeys`, apart from `## Business journeys`, and the text asks who keeps each record of the settings (the list of initial records left the input).

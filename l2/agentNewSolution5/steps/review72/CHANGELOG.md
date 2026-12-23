@@ -1,5 +1,9 @@
 # review72
 
+## 2026-12-23 (l4_p4_443, decisions)
+
+- `citingJourneys` looks only at journeys without `group`: an entity nothing writes that only a settings journey cites asks for a new business journey (before, a warning and a refusal in `finalize80`).
+
 ## 2026-12-23 (l4_p4_443)
 
 - A ref of `changeIn` to a journey with `group` goes to no step: `journeys20` does not get that journey. The finding is kept in `held` of `review72-draft.json` and `finalize80` warns with its text; its other refs go to their owners as usual. This holds for the findings the checks write too.

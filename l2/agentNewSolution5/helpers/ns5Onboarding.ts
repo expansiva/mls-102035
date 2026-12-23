@@ -176,7 +176,8 @@ export function buildOnboardingInput(module: Ns5OnboardingModule, list: Ns5Onboa
   const pushJourneys = (heading: string, journeys: readonly Ns5OnboardingJourney[]) => {
     lines.push('', heading);
     for (const journey of journeys) {
-      lines.push(`- ${journey.title}: ${journey.goal}`);
+      const who = module.actors.find(actor => actor.actorId === journey.actorRef)?.title || journey.actorRef;
+      lines.push(`- ${journey.title} (${who}): ${journey.goal}`);
       for (const step of journey.steps) lines.push(`  - ${step.title}${step.description ? `: ${step.description}` : ''}`);
       if (journey.outcome) lines.push(`  - result: ${journey.outcome.statement} (${journey.outcome.evidence.join('; ')})`);
     }

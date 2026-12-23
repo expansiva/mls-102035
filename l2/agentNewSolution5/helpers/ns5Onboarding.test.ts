@@ -161,5 +161,8 @@ void test('l4_p4_443 s4: settings journeys go under their own heading, apart fro
   const business = input.slice(input.indexOf('## Business journeys'), input.indexOf('## Settings journeys'));
   assert.match(business, /Open alpha/);
   assert.doesNotMatch(business, /Keep beta/);
+  const who = (actorId: string) => module.actors.find(actor => actor.actorId === actorId)!.title;
+  assert.ok(business.includes(`- Open alpha (${who('clerk')}): Open it`), business);
+  assert.ok(input.includes(`- Keep beta (${who('keeper')}): Keep it`), input);
   assert.match(input.slice(input.indexOf('## Settings journeys'), input.indexOf('## Entities')), /Keep beta/);
 });

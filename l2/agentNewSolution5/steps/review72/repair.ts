@@ -300,10 +300,13 @@ function unwrittenRoles(sources: Ns5OracleSources, errors: readonly Ns5OracleIss
     });
 }
 
-/** The journeys that cite the entity, as refs; a new one when none does. */
+/**
+ * The business journeys that cite the entity, as refs; a new one when none does. A journey with `group`
+ * never goes back to journeys20, so asking it would leave the entity unwritten.
+ */
 function citingJourneys(sources: Ns5OracleSources, entityId: string): string[] {
   const citing = sources.journeys
-    .filter(journey => collectNs5JourneyEntityIds([journey]).includes(entityId))
+    .filter(journey => !journey.group && collectNs5JourneyEntityIds([journey]).includes(entityId))
     .map(journey => `journeys.${journey.journeyId}`);
   return citing.length ? citing : ['journeys'];
 }
