@@ -18,8 +18,10 @@ import {
   buildOnboardingInput,
   buildOnboardingList,
   buildOnboardingSchema,
+  onboardingCoverageIssues,
   type Ns5OnboardingBuilt,
   type Ns5OnboardingEntity,
+  type Ns5OnboardingLeftOut,
   type Ns5OnboardingList,
   type Ns5OnboardingModule,
   type Ns5OnboardingText,
@@ -105,6 +107,14 @@ export function buildNs5OnboardingHumanPrompt(module: Ns5OnboardingModule, list:
 
 /** Where the answer departs from the schema that was sent. The assembly reads an answer only when this is empty. */
 export function ns5OnboardingShapeIssues(value: unknown, schema: Record<string, unknown>, path = 'answer'): string[] {
+  if (Array.isArray(schema.anyOf)) {
+    // The alternatives of a record differ by `entityId`: the issues are those of the one the answer names.
+    const alternatives = schema.anyOf as Array<{ properties: { entityId: { enum: string[] } } }>;
+    const entityId = isRecord(value) ? value.entityId : undefined;
+    const named = alternatives.find(item => item.properties.entityId.enum.some(id => id === entityId));
+    if (named) return ns5OnboardingShapeIssues(value, named, path);
+    return [`${path}.entityId must be one of ${alternatives.flatMap(item => item.properties.entityId.enum).join(', ')}`];
+  }
   if (schema.type === 'string') return typeof value === 'string' ? [] : [`${path} must be a string`];
   if (schema.type === 'array') {
     if (!Array.isArray(value)) return [`${path} must be a list`];
@@ -117,17 +127,22 @@ export function ns5OnboardingShapeIssues(value: unknown, schema: Record<string, 
 }
 
 /**
- * The answer against the schema sent, then the journeys20 gate and the access check over every journey
- * of the module, business and new ones. No issue means `built` can be written.
+ * The answer against the schema sent, then each record once between `records` and `leftOut`, then the
+ * journeys20 gate and the access check over every journey of the module, business and new ones. No issue
+ * means `built` can be written.
  */
 export function checkNs5Onboarding(
   sources: Ns5OnboardingSources,
   list: Ns5OnboardingList,
   payload: Record<string, unknown>,
-): { built?: Ns5OnboardingBuilt; issues: string[] } {
+): { built?: Ns5OnboardingBuilt; leftOut: Ns5OnboardingLeftOut[]; issues: string[] } {
   const shape = ns5OnboardingShapeIssues(payload, buildOnboardingSchema(sources.module, list));
-  if (shape.length) return { issues: shape };
-  const built = assembleOnboarding(sources.module, list, payload as unknown as Ns5OnboardingText);
+  if (shape.length) return { leftOut: [], issues: shape };
+  const answer = payload as unknown as Ns5OnboardingText;
+  const leftOut = answer.gettingStarted?.leftOut || [];
+  const coverage = onboardingCoverageIssues(list, answer);
+  if (coverage.length) return { leftOut, issues: coverage };
+  const built = assembleOnboarding(sources.module, list, answer);
   const journeys = [...sources.journeys, ...built.journeys];
   const gate = validateNs5Journeys(journeys, { actors: sources.access.actors, moduleName: sources.module.moduleName });
   const issues: string[] = [];
@@ -139,7 +154,7 @@ export function checkNs5Onboarding(
   for (const issue of checkJourneyEntityGrants(journeys, sources.access.grants, sources.edges, sources.access.actors)) {
     issues.push(`${ENTITY_WITHOUT_GRANT} ${issue.path}: ${issue.message}`);
   }
-  return { built, issues };
+  return { built, leftOut, issues };
 }
 
 export async function beforeNs5OnboardingPromptStep(
@@ -163,7 +178,7 @@ export async function beforeNs5OnboardingPromptStep(
       .filter(id => id === ABOUT_JOURNEY || id.startsWith(RECORD_JOURNEY_PREFIX));
     if (existing.length) {
       const reason = `the module already has the onboarding journeys ${existing.join(', ')}`;
-      return approveSkipped(context, findMutableParent(context, parentStep), step, hookSequential, moduleName, reason, list);
+      return approveSkipped(context, findMutableParent(context, parentStep), step, hookSequential, moduleName, reason);
     }
     const prompt = await readAgentText('steps/onboarding75', 'prompt', '.md');
     const tool = buildNs5OnboardingTool(buildOnboardingSchema(sources.module, list), createStrictArtifactTool);
@@ -207,17 +222,17 @@ export async function afterNs5OnboardingPromptStep(
     const list = buildOnboardingList(sources.module);
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'onboarding75 returned no usable onboarding artifact.');
-      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, failure, list);
+      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, failure);
     }
 
     let pipeline = await writeStepState(await requirePipeline(moduleName), {
       status: 'running',
       updatedAt: new Date().toISOString(),
     });
-    const { built, issues } = checkNs5Onboarding(sources, list, payload);
+    const { built, leftOut, issues } = checkNs5Onboarding(sources, list, payload);
     await writeJson(draftFile(moduleName, 'onboarding75'), {
       response: payload,
-      excluded: list.excluded,
+      leftOut,
       journeys: built?.journeys || [],
     });
     if (!built || issues.length) {
@@ -228,7 +243,7 @@ export async function afterNs5OnboardingPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `onboarding75 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, feedback, list);
+      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, feedback);
     }
 
     const artifactPaths: string[] = [];
@@ -257,7 +272,7 @@ export async function afterNs5OnboardingPromptStep(
     });
     return [
       doneAnchor(context, mutationParent, moduleName, artifactPaths),
-      updateStatus(context, mutationParent, step, hookSequential, 'completed', `onboarding75 approved: ${artifactPaths.join(', ')}${leftOutNote(list)}`),
+      updateStatus(context, mutationParent, step, hookSequential, 'completed', `onboarding75 approved: ${artifactPaths.join(', ')}${leftOutNote(leftOut)}`),
     ];
   } catch (error) {
     return failStep(context, parentStep, step, hookSequential, moduleName, error);
@@ -330,11 +345,9 @@ function onboardingEntity(entity: Ns5OntologyAnyEntity): Ns5OnboardingEntity {
   };
 }
 
-/** A record the list left out is named in the trace: the onboarding does not invent a write. */
-function leftOutNote(list: Ns5OnboardingList): string {
-  return list.excluded.length
-    ? `; left out of the list (required by another record, nothing in the L4 registers it): ${list.excluded.join(', ')}`
-    : '';
+/** The records the model did not take as initial are named in the trace; the reasons stay in the draft. */
+function leftOutNote(leftOut: readonly Ns5OnboardingLeftOut[]): string {
+  return leftOut.length ? `; not initial records: ${leftOut.map(item => item.entityId).join(', ')}` : '';
 }
 
 async function approveSkipped(
@@ -344,7 +357,6 @@ async function approveSkipped(
   hookSequential: number,
   moduleName: string,
   reason: string,
-  list: Ns5OnboardingList,
 ): Promise<mls.msg.AgentIntent[]> {
   await writeStepState(await requirePipeline(moduleName), {
     status: 'approved',
@@ -353,7 +365,7 @@ async function approveSkipped(
   });
   return [
     doneAnchor(context, parentStep, moduleName, []),
-    updateStatus(context, parentStep, step, hookSequential, 'completed', `onboarding75 skipped: ${reason}${leftOutNote(list)}`),
+    updateStatus(context, parentStep, step, hookSequential, 'completed', `onboarding75 skipped: ${reason}`),
   ];
 }
 

@@ -124,13 +124,16 @@ export interface Ns5OnboardingCandidate {
 /** `explain`: text only. `create`: text plus one `act` that registers the record. */
 export type Ns5OnboardingRecordMode = 'explain' | 'create';
 
+/** A record the model decides on: initial, or left out with the reason. */
 export interface Ns5OnboardingRecord {
   entityId: string;
   title: string;
   description: string;
   mode: Ns5OnboardingRecordMode;
-  /** Set when a business journey already creates the record. The journey actor, not a model choice. */
-  createdByActorId?: string;
+  /** The business journey that already creates the record, the first one that does. */
+  createdBy?: { title: string; actorId: string };
+  /** Titles of the records of the module with a required link to this one. */
+  neededBy: string[];
   fields: Ns5OnboardingFillField[];
   candidates: Ns5OnboardingCandidate[];
 }
@@ -148,12 +151,6 @@ export interface Ns5OnboardingOutside {
 export interface Ns5OnboardingList {
   records: Ns5OnboardingRecord[];
   outside: Ns5OnboardingOutside[];
-  /**
-   * Required by another record of the module, requires none itself, and nothing in the L4 registers it:
-   * no `crud` with `create` or `register.*`, no journey that creates it. Named here so the step can trace it.
-   * The list does not invent a write.
-   */
-  excluded: string[];
 }
 
 export interface Ns5OnboardingPart {
@@ -162,6 +159,7 @@ export interface Ns5OnboardingPart {
 }
 
 export interface Ns5OnboardingRecordText {
+  entityId: string;
   goal: string;
   statement: string;
   evidence: string;
@@ -170,6 +168,11 @@ export interface Ns5OnboardingRecordText {
   configuredBy?: string;
   createTitle?: string;
   createText?: string;
+}
+
+export interface Ns5OnboardingLeftOut {
+  entityId: string;
+  why: string;
 }
 
 export interface Ns5OnboardingOutsideText {
@@ -190,7 +193,9 @@ export interface Ns5OnboardingText {
   };
   gettingStarted?: {
     title: string;
-    records?: Record<string, Ns5OnboardingRecordText>;
+    /** The initial records, in the order of registering. */
+    records: Ns5OnboardingRecordText[];
+    leftOut: Ns5OnboardingLeftOut[];
   };
   outside?: Record<string, Ns5OnboardingOutsideText>;
 }
@@ -210,35 +215,24 @@ export function hasOnboardingLimits(module: Ns5OnboardingModule): boolean {
 export function buildOnboardingList(module: Ns5OnboardingModule): Ns5OnboardingList {
   const external = externalIds(module);
   const creators = createdBy(module);
-  const eligible = module.entities.filter(entity => {
-    if (entity.kind === 'external' || external.has(entity.entityId)) return false;
-    if (entity.writer === 'inbound') return false;
-    if (String(entity.initialData || '').trim()) return false;
-    if (registeredByCrud(entity)) return true;
-    return requiredByOther(module, entity.entityId, external) && !requiresOwn(module, entity.entityId, external);
-  });
-  const excluded = eligible
-    .filter(entity => !registeredByCrud(entity) && !creators.has(entity.entityId))
-    .map(entity => entity.entityId);
-  const kept = eligible.filter(entity => !excluded.includes(entity.entityId));
-  const order = orderRecords(module, kept.map(entity => entity.entityId));
-  const byId = new Map(kept.map(entity => [entity.entityId, entity]));
-  const records = order.map(entityId => {
-    const entity = byId.get(entityId)!;
-    const creator = creators.get(entityId);
-    const mode: Ns5OnboardingRecordMode = !creator && entity.writer === 'crud' && candidatesFor(module, entityId).length
-      ? 'create'
-      : 'explain';
-    return {
-      entityId,
-      title: entity.title,
-      description: entity.description,
-      mode,
-      createdByActorId: creator,
-      fields: fillableFields(entity),
-      candidates: candidatesFor(module, entityId),
-    };
-  });
+  const records = module.entities
+    .filter(entity => entity.kind !== 'external' && !external.has(entity.entityId)
+      && entity.writer !== 'inbound' && !recalculated(entity) && !String(entity.initialData || '').trim())
+    .map(entity => {
+      const creator = creators.get(entity.entityId);
+      const candidates = candidatesFor(module, entity.entityId);
+      const mode: Ns5OnboardingRecordMode = !creator && entity.writer === 'crud' && candidates.length ? 'create' : 'explain';
+      return {
+        entityId: entity.entityId,
+        title: entity.title,
+        description: entity.description,
+        mode,
+        createdBy: creator,
+        neededBy: neededBy(module, entity.entityId, external),
+        fields: fillableFields(entity),
+        candidates,
+      };
+    });
   const outside: Ns5OnboardingOutside[] = [];
   for (const system of module.externalSystems) {
     for (const setting of system.settings) {
@@ -253,7 +247,7 @@ export function buildOnboardingList(module: Ns5OnboardingModule): Ns5OnboardingL
       });
     }
   }
-  return { records, outside, excluded };
+  return { records, outside };
 }
 
 export function buildOnboardingInput(module: Ns5OnboardingModule, list: Ns5OnboardingList): string {
@@ -276,13 +270,14 @@ export function buildOnboardingInput(module: Ns5OnboardingModule, list: Ns5Onboa
   for (const rule of module.rules) lines.push(`- ${rule.text}`);
   lines.push('', '## Processes');
   for (const process of module.processes) lines.push(`- ${process.title}: ${process.description}`);
-  lines.push('', '## Initial records');
+  lines.push('', '## Records of the module');
   if (!list.records.length) lines.push('(none)');
   for (const record of list.records) {
-    lines.push(`- ${record.title}: ${record.description}`);
-    if (record.createdByActorId) lines.push('  - already registered by a journey');
+    lines.push(`- ${record.entityId} (${record.title}): ${record.description}`);
+    if (record.createdBy) lines.push(`  - already registered by a journey: ${record.createdBy.title} (${record.createdBy.actorId})`);
     else if (record.mode === 'create') lines.push('  - registered in onboarding');
     else lines.push('  - explained only');
+    if (record.neededBy.length) lines.push(`  - needed by: ${record.neededBy.join(', ')}`);
     for (const field of record.fields) {
       lines.push(`  - ${field.title} (${field.required ? 'required' : 'optional'})${field.description ? `: ${field.description}` : ''}`);
     }
@@ -332,41 +327,22 @@ export function buildOnboardingSchema(module: Ns5OnboardingModule, list: Ns5Onbo
   };
   const required = ['about'];
   if (list.records.length) {
-    const recordProperties: Record<string, unknown> = {};
-    for (const record of list.records) {
-      const recordRequired = ['goal', 'statement', 'evidence', 'explainTitle', 'explainText'];
-      const recordPropertiesOf: Record<string, unknown> = {
-        goal: { type: 'string' },
-        statement: { type: 'string' },
-        evidence: { type: 'string' },
-        explainTitle: { type: 'string' },
-        explainText: { type: 'string' },
-      };
-      if (record.mode === 'create') {
-        const actors = record.candidates.map(candidate => candidate.actorId);
-        recordRequired.push('configuredBy', 'createTitle', 'createText');
-        recordPropertiesOf.configuredBy = { type: 'string', enum: actors };
-        recordPropertiesOf.createTitle = { type: 'string' };
-        recordPropertiesOf.createText = { type: 'string' };
-      }
-      recordProperties[record.entityId] = {
-        type: 'object',
-        additionalProperties: false,
-        required: recordRequired,
-        properties: recordPropertiesOf,
-      };
-    }
+    const entityIds = list.records.map(record => record.entityId);
     properties.gettingStarted = {
       type: 'object',
       additionalProperties: false,
-      required: ['title', 'records'],
+      required: ['title', 'records', 'leftOut'],
       properties: {
         title: { type: 'string' },
-        records: {
-          type: 'object',
-          additionalProperties: false,
-          required: list.records.map(record => record.entityId),
-          properties: recordProperties,
+        records: { type: 'array', items: { anyOf: list.records.map(recordSchema) } },
+        leftOut: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['entityId', 'why'],
+            properties: { entityId: { type: 'string', enum: entityIds }, why: { type: 'string' } },
+          },
         },
       },
     };
@@ -392,9 +368,54 @@ export function buildOnboardingSchema(module: Ns5OnboardingModule, list: Ns5Onbo
   return { type: 'object', additionalProperties: false, required, properties };
 }
 
+/** One alternative per record, told apart by `entityId`: only a record registered here asks who and how. */
+function recordSchema(record: Ns5OnboardingRecord): Record<string, unknown> {
+  const required = ['entityId', 'goal', 'statement', 'evidence', 'explainTitle', 'explainText'];
+  const properties: Record<string, unknown> = {
+    entityId: { type: 'string', enum: [record.entityId] },
+    goal: { type: 'string' },
+    statement: { type: 'string' },
+    evidence: { type: 'string' },
+    explainTitle: { type: 'string' },
+    explainText: { type: 'string' },
+  };
+  if (record.mode === 'create') {
+    required.push('configuredBy', 'createTitle', 'createText');
+    properties.configuredBy = { type: 'string', enum: record.candidates.map(candidate => candidate.actorId) };
+    properties.createTitle = { type: 'string' };
+    properties.createText = { type: 'string' };
+  }
+  return { type: 'object', additionalProperties: false, required, properties };
+}
+
+/** Every record of the list is in exactly one of `records` and `leftOut`. The schema cannot say it. */
+export function onboardingCoverageIssues(list: Ns5OnboardingList, text: Ns5OnboardingText): string[] {
+  if (!list.records.length) return [];
+  const times = new Map<string, number>(list.records.map(record => [record.entityId, 0]));
+  const issues: string[] = [];
+  const answered = [...(text.gettingStarted?.records || []), ...(text.gettingStarted?.leftOut || [])];
+  for (const { entityId } of answered) {
+    const before = times.get(entityId);
+    if (before === undefined) issues.push(`gettingStarted: ${entityId} is not a record of the module.`);
+    else times.set(entityId, before + 1);
+  }
+  for (const [entityId, count] of times) {
+    if (count === 0) issues.push(`gettingStarted: ${entityId} is in neither records nor leftOut. Each record of the module goes in exactly one of them.`);
+    if (count > 1) issues.push(`gettingStarted: ${entityId} appears ${count} times in records and leftOut. Each record of the module goes in exactly one of them, once.`);
+  }
+  return issues;
+}
+
 export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5OnboardingList, text: Ns5OnboardingText): Ns5OnboardingBuilt {
   const aboutParts = hasOnboardingLimits(module) ? ABOUT_PARTS : ABOUT_PARTS.filter(name => name !== 'limits');
-  const aboutActorId = actorOf(module, list, text, list.records[0]);
+  if (list.records.length && !text.gettingStarted) throw new Error('onboarding: gettingStarted text is missing');
+  // The model chooses the initial records and their order.
+  const chosen = (text.gettingStarted?.records || []).map(written => {
+    const record = list.records.find(item => item.entityId === written.entityId);
+    if (!record) throw new Error(`onboarding: ${written.entityId} is not a record of the list`);
+    return { record, written };
+  });
+  const aboutActorId = actorOf(module, chosen[0]?.record, chosen[0]?.written);
   const about = text.about;
   const aboutSteps: Ns5JourneyStep[] = aboutParts.map(name => {
     const part = about[name];
@@ -420,7 +441,7 @@ export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5Onboard
     },
   }];
   const placed = new Set<string>();
-  if (!list.records.length) {
+  if (!chosen.length) {
     for (const setting of list.outside) {
       placed.add(setting.key);
       const written = text.outside?.[setting.key];
@@ -429,14 +450,12 @@ export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5Onboard
     }
     return { journeys, indexEntries: journeys.map(indexEntry) };
   }
-  const started = text.gettingStarted;
-  if (!started) throw new Error('onboarding: gettingStarted text is missing');
-  list.records.forEach((record, index) => {
-    const written = started.records?.[record.entityId];
-    if (!written) throw new Error(`onboarding: text for ${record.entityId} is missing`);
+  const started = text.gettingStarted!;
+  const records = chosen.map(item => item.record);
+  chosen.forEach(({ record, written }, index) => {
     const steps: Ns5JourneyStep[] = [];
     const evidence: string[] = [];
-    const queue = settingsFor(module, list, record, index);
+    const queue = settingsFor(module, list, records, index);
     for (const setting of queue) {
       if (placed.has(setting.key)) continue;
       placed.add(setting.key);
@@ -466,7 +485,7 @@ export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5Onboard
       schemaVersion: NS5_JOURNEY_SCHEMA_VERSION,
       journeyId: `gettingStarted${pascal(record.entityId)}`,
       business: {
-        actorRef: actorOf(module, list, text, record),
+        actorRef: actorOf(module, record, written),
         title: `${started.title}: ${record.title}`,
         goal: written.goal,
         entry: { mode: 'coldStart' },
@@ -481,12 +500,12 @@ export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5Onboard
 function settingsFor(
   module: Ns5OnboardingModule,
   list: Ns5OnboardingList,
-  record: Ns5OnboardingRecord,
+  records: readonly Ns5OnboardingRecord[],
   index: number,
 ): Ns5OnboardingOutside[] {
-  const own = list.outside.filter(setting => recordNeedsSystem(module, record.entityId, setting.systemId));
+  const own = list.outside.filter(setting => recordNeedsSystem(module, records[index].entityId, setting.systemId));
   if (index !== 0) return own;
-  const orphans = list.outside.filter(setting => !list.records.some(item => recordNeedsSystem(module, item.entityId, setting.systemId)));
+  const orphans = list.outside.filter(setting => !records.some(item => recordNeedsSystem(module, item.entityId, setting.systemId)));
   return [...orphans, ...own.filter(setting => !orphans.includes(setting))];
 }
 
@@ -506,27 +525,22 @@ function settingStep(
 
 function actorOf(
   module: Ns5OnboardingModule,
-  list: Ns5OnboardingList,
-  text: Ns5OnboardingText,
   record: Ns5OnboardingRecord | undefined,
+  written: Ns5OnboardingRecordText | undefined,
 ): string {
-  if (!record) return fallbackActor(module, list);
-  if (record.createdByActorId) return record.createdByActorId;
-  if (record.mode === 'create') {
-    const chosen = text.gettingStarted?.records?.[record.entityId]?.configuredBy;
-    if (chosen && record.candidates.some(candidate => candidate.actorId === chosen)) return chosen;
-    return record.candidates[0]?.actorId || fallbackActor(module, list);
-  }
-  return record.candidates[0]?.actorId || fallbackActor(module, list);
+  if (!record) return fallbackActor(module);
+  if (record.createdBy) return record.createdBy.actorId;
+  const chosen = written?.configuredBy;
+  if (record.mode === 'create' && chosen && record.candidates.some(candidate => candidate.actorId === chosen)) return chosen;
+  return record.candidates[0]?.actorId || fallbackActor(module);
 }
 
 function indexEntry(journey: Ns5JourneyArtifact): Ns5JourneyIndexEntry {
   return { journeyId: journey.journeyId, actorRef: journey.business.actorRef, title: journey.business.title };
 }
 
-function fallbackActor(module: Ns5OnboardingModule, list: Ns5OnboardingList): string {
-  return list.records[0]?.candidates[0]?.actorId
-    || module.actors.find(actor => actor.kind === 'internal')?.actorId
+function fallbackActor(module: Ns5OnboardingModule): string {
+  return module.actors.find(actor => actor.kind === 'internal')?.actorId
     || module.journeys[0]?.actorRef
     || module.actors[0]?.actorId
     || '';
@@ -541,22 +555,23 @@ function externalIds(module: Ns5OnboardingModule): Set<string> {
   return new Set(module.entities.filter(entity => entity.kind === 'external' || entity.connectionId).map(entity => entity.entityId));
 }
 
-function createdBy(module: Ns5OnboardingModule): Map<string, string> {
-  const found = new Map<string, string>();
+function createdBy(module: Ns5OnboardingModule): Map<string, { title: string; actorId: string }> {
+  const found = new Map<string, { title: string; actorId: string }>();
   for (const journey of module.journeys) {
     for (const step of journey.steps) {
       if (step.kind === 'act' && step.effect === 'create' && step.entity && !found.has(step.entity)) {
-        found.set(step.entity, journey.actorRef);
+        found.set(step.entity, { title: journey.title, actorId: journey.actorRef });
       }
     }
   }
   return found;
 }
 
-/** `writer: 'crud'` registers only with `create` or `register.*`: the same test the L2 makes for its form. */
-function registeredByCrud(entity: Ns5OnboardingEntity): boolean {
-  return entity.writer === 'crud'
-    && (entity.capabilities || []).some(id => id === 'create' || id.startsWith('register.'));
+/** A recalculated table (`ddm`): the gate marks every field of it `derived`, so nobody registers it. */
+function recalculated(entity: Ns5OnboardingEntity): boolean {
+  if (entity.kind !== 'entity') return false;
+  const fields = Object.values(entity.record?.fields || {});
+  return fields.length > 0 && fields.every(field => field.derived === true);
 }
 
 /** A required link counts only when both ends are records of this module. */
@@ -569,12 +584,12 @@ function linkEnds(link: Ns5OnboardingRelationship, external: Set<string>): { dep
   return { dependent, needed };
 }
 
-function requiresOwn(module: Ns5OnboardingModule, entityId: string, external: Set<string>): boolean {
-  return module.relationships.some(link => linkEnds(link, external)?.dependent === entityId);
-}
-
-function requiredByOther(module: Ns5OnboardingModule, entityId: string, external: Set<string>): boolean {
-  return module.relationships.some(link => linkEnds(link, external)?.needed === entityId);
+function neededBy(module: Ns5OnboardingModule, entityId: string, external: Set<string>): string[] {
+  const dependents = new Set(module.relationships
+    .map(link => linkEnds(link, external))
+    .filter(ends => ends?.needed === entityId)
+    .map(ends => ends!.dependent));
+  return module.entities.filter(entity => dependents.has(entity.entityId)).map(entity => entity.title);
 }
 
 function candidatesFor(module: Ns5OnboardingModule, entityId: string): Ns5OnboardingCandidate[] {
@@ -616,47 +631,6 @@ function walkFields(node: Readonly<Record<string, Ns5OnboardingFieldNode>> | rea
 
 function hasChild(fields: NonNullable<Ns5OnboardingFieldNode['fields']>): boolean {
   return Array.isArray(fields) ? fields.length > 0 : Object.keys(fields).length > 0;
-}
-
-function orderRecords(module: Ns5OnboardingModule, ids: string[]): string[] {
-  const present = new Set(ids);
-  const external = externalIds(module);
-  const after = new Map<string, string[]>();
-  for (const id of ids) after.set(id, []);
-  for (const link of module.relationships) {
-    const ends = linkEnds(link, external);
-    if (!ends || !present.has(ends.needed) || !present.has(ends.dependent)) continue;
-    after.get(ends.needed)!.push(ends.dependent);
-  }
-  const seenInJourneys = new Map<string, number>();
-  module.journeys.forEach(journey => {
-    for (const step of journey.steps) {
-      if (present.has(step.entity) && !seenInJourneys.has(step.entity)) seenInJourneys.set(step.entity, seenInJourneys.size);
-    }
-  });
-  const indexAt = new Map(module.entityOrder.map((id, index) => [id, index]));
-  const rank = (id: string) => seenInJourneys.get(id) ?? 100000 + (indexAt.get(id) ?? 100000);
-  const incoming = new Map<string, number>();
-  for (const id of ids) incoming.set(id, 0);
-  for (const targets of after.values()) for (const target of targets) incoming.set(target, (incoming.get(target) || 0) + 1);
-  const ready = ids.filter(id => incoming.get(id) === 0).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  const ordered: string[] = [];
-  while (ready.length) {
-    const id = ready.shift()!;
-    ordered.push(id);
-    for (const target of after.get(id) || []) {
-      const left = (incoming.get(target) || 0) - 1;
-      incoming.set(target, left);
-      if (left === 0) {
-        ready.push(target);
-        ready.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-      }
-    }
-  }
-  for (const id of [...ids].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
-    if (!ordered.includes(id)) ordered.push(id);
-  }
-  return ordered;
 }
 
 function recordNeedsSystem(module: Ns5OnboardingModule, recordId: string, systemId: string): boolean {

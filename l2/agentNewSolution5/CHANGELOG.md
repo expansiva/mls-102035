@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s4)
+
+- `onboarding75`: the initial records are the model's choice. Code lists every entity that is not external, `inbound`, `ddm` or with `initialData`, with the journey that registers it and the records that need it; the answer puts each one in `records` (in the order of registering) or in `leftOut` with the reason, and a missing or repeated one goes back once. `registeredByCrud` and the link filter are gone.
+
 ## 2026-12-22 (l4_p4_414 s1)
 
 - A link to who made a record no longer narrows a scope: `skills/mdm.md` and `access60` say when a scope is personal, and a grant covers what its journeys show. Taking a record out of use in the module is a field of `details.<moduleId>`, not `inactivate`. `ontology30` asks each capability what it brings or changes, and each system-filled value where it comes from. Prompts only.

@@ -7,6 +7,7 @@ import {
   buildOnboardingInput,
   buildOnboardingList,
   buildOnboardingSchema,
+  onboardingCoverageIssues,
   type Ns5OnboardingModule,
   type Ns5OnboardingText,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Onboarding.js';
@@ -44,11 +45,14 @@ function moduleOf(extra: Partial<Ns5OnboardingModule>): Ns5OnboardingModule {
   };
 }
 
-function textFor(module: Ns5OnboardingModule): Ns5OnboardingText {
+/** An answer that takes `initial` as the initial records, in that order, and leaves the others out. */
+function textFor(module: Ns5OnboardingModule, initial?: readonly string[]): Ns5OnboardingText {
   const list = buildOnboardingList(module);
-  const records: NonNullable<Ns5OnboardingText['gettingStarted']>['records'] = {};
-  for (const record of list.records) {
-    records![record.entityId] = {
+  const chosen = initial || list.records.map(record => record.entityId);
+  const records = chosen.map(entityId => {
+    const record = list.records.find(item => item.entityId === entityId)!;
+    return {
+      entityId: record.entityId,
       goal: `Goal ${record.entityId}`,
       statement: `Done ${record.entityId}`,
       evidence: `Evidence ${record.entityId}`,
@@ -58,7 +62,10 @@ function textFor(module: Ns5OnboardingModule): Ns5OnboardingText {
       createTitle: `Create ${record.entityId}`,
       createText: `Fill ${record.entityId}`,
     };
-  }
+  });
+  const leftOut = list.records
+    .filter(record => !chosen.includes(record.entityId))
+    .map(record => ({ entityId: record.entityId, why: `Not initial ${record.entityId}` }));
   const outside: Ns5OnboardingText['outside'] = {};
   for (const setting of list.outside) {
     outside![setting.key] = { title: setting.title, text: setting.description, evidence: `Evidence ${setting.key}` };
@@ -73,7 +80,7 @@ function textFor(module: Ns5OnboardingModule): Ns5OnboardingText {
       limits: { title: 'Limits', text: 'It stops there.' },
       outcome: { statement: 'The person knows the module.', evidence: ['Says what it does'] },
     },
-    gettingStarted: list.records.length ? { title: 'To get started', records } : undefined,
+    gettingStarted: list.records.length ? { title: 'To get started', records, leftOut } : undefined,
     outside: list.outside.length ? outside : undefined,
   };
 }
@@ -91,55 +98,127 @@ function schemaOptionalPaths(schema: Record<string, unknown>, path = '$'): strin
   }
   const items = schema.items as Record<string, unknown> | undefined;
   if (items && !Array.isArray(items)) found.push(...schemaOptionalPaths(items, `${path}[]`));
+  const alternatives = schema.anyOf as Record<string, unknown>[] | undefined;
+  (alternatives || []).forEach((item, index) => found.push(...schemaOptionalPaths(item, `${path}|${index}`)));
   return found;
 }
 
-void test('four list forms, a dependent that still requires its own record, and an external link on both sides', () => {
+interface RecordSchema {
+  required: string[];
+  properties: { entityId: { enum: string[] }; configuredBy?: { enum: string[] } };
+}
+
+function recordSchemas(schema: Record<string, unknown>): Record<string, RecordSchema> {
+  const started = (schema.properties as { gettingStarted: { properties: { records: { items: { anyOf: RecordSchema[] } } } } }).gettingStarted;
+  return Object.fromEntries(started.properties.records.items.anyOf.map(item => [item.properties.entityId.enum[0], item]));
+}
+
+void test('the candidates are every record that is not external, inbound, recalculated nor seeded, each with who registers and needs it', () => {
   const linked = moduleOf({
     entities: [
       { entityId: 'Alpha', title: 'Alpha', description: 'Opened by a journey.', writer: 'journey' },
       { entityId: 'Beta', title: 'Beta', description: 'Kept by a person.', writer: 'crud', capabilities: ['create'] },
       { entityId: 'Gamma', title: 'Gamma', description: 'No person keeps it.', writer: 'crud', capabilities: ['register.gamma'] },
       { entityId: 'Delta', title: 'Delta', description: 'Required and never written.', writer: 'journey' },
-      { entityId: 'Launch', title: 'Launch', description: 'Required, and it requires another record.', writer: 'journey' },
       { entityId: 'Inbound', title: 'Inbound', description: 'Arrives from outside.', writer: 'inbound' },
       { entityId: 'Seeded', title: 'Seeded', description: 'Already filled.', writer: 'crud', capabilities: ['create'], initialData: 'a fixed set' },
       { entityId: 'Foreign', title: 'Foreign', description: 'Lives outside.', kind: 'external', connectionId: 'far' },
-      { entityId: 'OnlyForeign', title: 'Only foreign', description: 'Required only by the outside record.', writer: 'journey' },
+      {
+        entityId: 'Totals', title: 'Totals', description: 'Recalculated.', kind: 'entity',
+        record: { fields: { id: { derived: true }, amount: { title: 'Amount', derived: true } } },
+      },
+      {
+        entityId: 'Line', title: 'Line', description: 'Written by the day.', kind: 'entity', writer: 'journey',
+        record: { fields: { id: { derived: true }, note: { title: 'Note' } } },
+      },
     ],
-    entityOrder: ['Launch', 'Alpha', 'Beta', 'Gamma', 'Delta', 'Inbound', 'Seeded', 'Foreign', 'OnlyForeign'],
+    entityOrder: ['Alpha', 'Beta', 'Gamma', 'Delta', 'Inbound', 'Seeded', 'Foreign', 'Totals', 'Line'],
     relationships: [
       { from: 'Beta', to: 'Alpha', type: 'manyToOne', required: true },
+      { from: 'Delta', to: 'Line', type: 'oneToMany', required: true },
       { from: 'Gamma', to: 'Delta', type: 'manyToOne', required: true },
-      { from: 'Beta', to: 'Launch', type: 'manyToOne', required: true },
-      { from: 'Launch', to: 'Alpha', type: 'manyToOne', required: true },
+      { from: 'Line', to: 'Alpha', type: 'manyToOne', required: true },
+      { from: 'Alpha', to: 'Beta', type: 'manyToOne', required: false },
       { from: 'Beta', to: 'Foreign', type: 'manyToOne', required: true },
-      { from: 'Foreign', to: 'OnlyForeign', type: 'manyToOne', required: true },
-      { from: 'OnlyForeign', to: 'Foreign', type: 'manyToOne', required: true },
     ],
   });
   const list = buildOnboardingList(linked);
-  assert.deepEqual(list.records.map(record => [record.entityId, record.mode, record.createdByActorId || '']), [
-    ['Alpha', 'explain', 'clerk'],
+  assert.deepEqual(list.records.map(record => [record.entityId, record.mode, record.neededBy.join(',')]), [
+    ['Alpha', 'explain', 'Beta,Line'],
     ['Beta', 'create', ''],
     ['Gamma', 'explain', ''],
+    ['Delta', 'explain', 'Gamma,Line'],
+    ['Line', 'explain', ''],
   ]);
-  assert.deepEqual(list.excluded, ['Delta']);
+  assert.deepEqual(list.records[0].createdBy, { title: 'Open alpha', actorId: 'clerk' });
   assert.deepEqual(list.records.find(record => record.entityId === 'Beta')!.candidates.map(candidate => candidate.actorId), ['keeper']);
-  assert.equal(list.records.some(record => record.entityId === 'Launch'), false);
-  assert.equal(list.excluded.includes('Launch'), false);
-  assert.equal(list.records.some(record => record.entityId === 'Foreign' || record.entityId === 'OnlyForeign'), false);
-  assert.equal(list.excluded.includes('OnlyForeign'), false);
 
-  const built = assembleOnboarding(linked, list, textFor(linked));
-  assert.deepEqual(built.journeys.map(journey => journey.journeyId), [
-    'aboutModule', 'gettingStartedAlpha', 'gettingStartedBeta', 'gettingStartedGamma',
+  const input = buildOnboardingInput(linked, list);
+  assert.ok(input.includes('## Records of the module\n- Alpha (Alpha): Opened by a journey.\n'
+    + '  - already registered by a journey: Open alpha (clerk)\n  - needed by: Beta, Line\n'));
+  assert.ok(input.includes('- Beta (Beta): Kept by a person.\n  - registered in onboarding\n'));
+  assert.ok(input.includes('- Gamma (Gamma): No person keeps it.\n  - explained only\n'));
+
+  const schema = buildOnboardingSchema(linked, list);
+  const aboutRequired = (schema.properties as { about: { required: string[] } }).about.required;
+  assert.equal(aboutRequired.includes('limits'), false);
+  const records = recordSchemas(schema);
+  assert.deepEqual(Object.keys(records), ['Alpha', 'Beta', 'Gamma', 'Delta', 'Line']);
+  assert.equal(records.Beta.required.includes('createText'), true);
+  assert.deepEqual(records.Beta.properties.configuredBy?.enum, ['keeper']);
+  assert.equal(records.Alpha.required.includes('createText'), false);
+  assert.equal(records.Gamma.required.includes('configuredBy'), false);
+  assert.deepEqual(schemaOptionalPaths(schema), []);
+});
+
+void test('a person picked among the users, with only locate.users and edit.moduleNamespace, is a candidate registered here', () => {
+  const sample = moduleOf({
+    grants: [{ actorRef: 'keeper', title: 'Keep', description: 'Maintains.', entityRefs: ['Picked'] }],
+    entities: [{
+      entityId: 'Picked', title: 'Picked', description: 'Chosen among the users.', kind: 'role', writer: 'crud',
+      capabilities: ['locate.users', 'edit.moduleNamespace'],
+    }],
+    entityOrder: ['Picked'],
+  });
+  const list = buildOnboardingList(sample);
+  assert.deepEqual(list.records.map(record => [record.entityId, record.mode]), [['Picked', 'create']]);
+  const built = assembleOnboarding(sample, list, textFor(sample));
+  assert.deepEqual(built.journeys[1].business.steps.map(step => `${step.kind}:${step.effect || ''}`), ['explain:', 'act:create']);
+});
+
+void test('each candidate is in exactly one of records and leftOut', () => {
+  const sample = moduleOf({
+    entities: ['Alpha', 'Beta', 'Gamma'].map(entityId => ({ entityId, title: entityId, description: 'Kept.', writer: 'crud' })),
+    entityOrder: ['Alpha', 'Beta', 'Gamma'],
+  });
+  const list = buildOnboardingList(sample);
+  assert.deepEqual(onboardingCoverageIssues(list, textFor(sample, ['Beta'])), []);
+
+  const forgotten = textFor(sample, ['Beta']);
+  forgotten.gettingStarted!.leftOut = forgotten.gettingStarted!.leftOut.filter(item => item.entityId !== 'Gamma');
+  assert.deepEqual(onboardingCoverageIssues(list, forgotten), [
+    'gettingStarted: Gamma is in neither records nor leftOut. Each record of the module goes in exactly one of them.',
   ]);
-  assert.equal(built.journeys[0].business.steps.some(step => step.stepId === 'limits'), false);
-  assert.equal(built.journeys[1].business.actorRef, 'clerk');
-  assert.deepEqual(built.journeys[1].business.steps.map(step => step.kind), ['explain']);
-  assert.deepEqual(built.journeys[2].business.steps.map(step => step.kind), ['explain', 'act']);
-  assert.equal(built.journeys[2].business.steps[1].effect, 'create');
+
+  const repeated = textFor(sample, ['Beta']);
+  repeated.gettingStarted!.leftOut.push({ entityId: 'Beta', why: 'Twice' }, { entityId: 'Other', why: 'Unknown' });
+  assert.deepEqual(onboardingCoverageIssues(list, repeated), [
+    'gettingStarted: Other is not a record of the module.',
+    'gettingStarted: Beta appears 2 times in records and leftOut. Each record of the module goes in exactly one of them, once.',
+  ]);
+});
+
+void test('the journeys follow the order of the answer and only the initial records have one', () => {
+  const sample = moduleOf({
+    entities: ['Alpha', 'Beta', 'Gamma'].map(entityId => ({ entityId, title: entityId, description: 'Kept.', writer: 'crud' })),
+    entityOrder: ['Alpha', 'Beta', 'Gamma'],
+  });
+  const list = buildOnboardingList(sample);
+  const built = assembleOnboarding(sample, list, textFor(sample, ['Gamma', 'Beta']));
+  assert.deepEqual(built.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedGamma', 'gettingStartedBeta']);
+  assert.deepEqual(built.indexEntries.map(entry => entry.journeyId), ['aboutModule', 'gettingStartedGamma', 'gettingStartedBeta']);
+  // `about` is read by whoever starts: the actor of the first initial record.
+  assert.equal(built.journeys[0].business.actorRef, built.journeys[1].business.actorRef);
   assert.equal(built.journeys[2].business.actorRef, 'keeper');
   assert.equal(built.journeys[2].business.title, 'To get started: Beta');
   assert.equal(built.journeys[2].business.goal, 'Goal Beta');
@@ -148,38 +227,6 @@ void test('four list forms, a dependent that still requires its own record, and 
     const entity = journey.journeyId.slice('gettingStarted'.length);
     assert.ok(journey.business.steps.every(step => step.entity === entity));
   }
-  assert.equal(buildOnboardingInput(linked, list).includes('already registered by a journey'), true);
-
-  const schema = buildOnboardingSchema(linked, list);
-  const aboutRequired = (schema.properties as { about: { required: string[] } }).about.required;
-  assert.equal(aboutRequired.includes('limits'), false);
-  const records = ((schema.properties as { gettingStarted: { properties: { records: { properties: Record<string, { required: string[] }> } } } }).gettingStarted.properties.records.properties);
-  assert.equal(records.Beta.required.includes('createText'), true);
-  assert.equal(records.Beta.required.includes('configuredBy'), true);
-  assert.equal(records.Alpha.required.includes('createText'), false);
-  assert.equal(records.Gamma.required.includes('configuredBy'), false);
-  assert.deepEqual(schemaOptionalPaths(schema), []);
-});
-
-void test('a crud record registers with create or register.*; without them it enters only when a journey creates it', () => {
-  const sample = moduleOf({
-    grants: [{ actorRef: 'keeper', title: 'Keep', description: 'Maintains.', entityRefs: ['Made', 'Signed', 'Picked', 'Alpha'] }],
-    entities: [
-      { entityId: 'Made', title: 'Made', description: 'Created here.', writer: 'crud', capabilities: ['create'] },
-      { entityId: 'Signed', title: 'Signed', description: 'Registered here.', writer: 'crud', capabilities: ['register.person'] },
-      { entityId: 'Picked', title: 'Picked', description: 'Only located.', writer: 'crud', capabilities: ['locate.users', 'read.byId'] },
-      { entityId: 'Alpha', title: 'Alpha', description: 'Opened by a journey.', writer: 'crud', capabilities: ['read.byId'] },
-      { entityId: 'Line', title: 'Line', description: 'Requires the others.', writer: 'journey' },
-    ],
-    entityOrder: ['Made', 'Signed', 'Picked', 'Alpha', 'Line'],
-    relationships: ['Made', 'Signed', 'Picked', 'Alpha'].map(to => ({ from: 'Line', to, type: 'manyToOne', required: true })),
-  });
-  const list = buildOnboardingList(sample);
-  assert.deepEqual(
-    list.records.map(record => [record.entityId, record.mode, record.createdByActorId || '']).sort(),
-    [['Alpha', 'explain', 'clerk'], ['Made', 'create', ''], ['Signed', 'create', '']],
-  );
-  assert.deepEqual(list.excluded, ['Picked']);
 });
 
 void test('the input carries the description of each field to fill in; a field the platform fills stays out', () => {
@@ -232,6 +279,22 @@ void test('an outside setting sits on the record that needs it, on the first rec
   const onFirstBuilt = assembleOnboarding(onFirst, buildOnboardingList(onFirst), textFor(onFirst));
   assert.equal(onFirstBuilt.journeys[1].business.steps[0].stepId, 'explainFarToken');
   assert.equal(onFirstBuilt.journeys[1].business.steps[0].entity, 'Beta');
+
+  const leftOutNeeds = moduleOf({
+    entities: [
+      { entityId: 'Alpha', title: 'Alpha', description: 'Kept.', writer: 'crud' },
+      { entityId: 'Beta', title: 'Beta', description: 'Kept.', writer: 'crud' },
+      { entityId: 'Far', title: 'Far', description: 'Outside.', kind: 'external', connectionId: 'far' },
+    ],
+    entityOrder: ['Alpha', 'Beta', 'Far'],
+    relationships: [{ from: 'Beta', to: 'Far', type: 'manyToOne', required: true }],
+    externalSystems: [{ id: 'far', title: 'Far system', description: 'Outside.', settings: [{ id: 'token', title: 'Token', description: 'A token.', secret: false }] }],
+  });
+  const firstOnly = assembleOnboarding(leftOutNeeds, buildOnboardingList(leftOutNeeds), textFor(leftOutNeeds, ['Alpha']));
+  assert.deepEqual(firstOnly.journeys[1].business.steps.map(step => step.stepId), ['explainFarToken', 'explainAlpha']);
+  const none = assembleOnboarding(leftOutNeeds, buildOnboardingList(leftOutNeeds), textFor(leftOutNeeds, []));
+  assert.deepEqual(none.journeys.map(journey => journey.journeyId), ['aboutModule']);
+  assert.equal(none.journeys[0].business.steps.at(-1)!.stepId, 'explainFarToken');
 
   const onAbout = moduleOf({
     entities: [{ entityId: 'Far', title: 'Far', description: 'Outside.', kind: 'external', connectionId: 'far' }],

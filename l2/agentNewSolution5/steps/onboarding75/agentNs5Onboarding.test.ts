@@ -226,7 +226,9 @@ function retryArgs(intents: mls.msg.AgentIntent[]): { repairAttempt?: number; tr
   return JSON.parse(String((added as mls.msg.AIAgentStep).prompt));
 }
 
-function answer(record: Record<string, unknown> = {}): Record<string, unknown> {
+const LEFT_OUT = [{ entityId: 'Tarefa', why: 'The daily work creates it.' }];
+
+function answer(record: Record<string, unknown> = {}, leftOut: unknown[] = LEFT_OUT): Record<string, unknown> {
   const part = { title: 'Heading', text: 'Text.' };
   return {
     about: {
@@ -235,14 +237,14 @@ function answer(record: Record<string, unknown> = {}): Record<string, unknown> {
     },
     gettingStarted: {
       title: 'To get started',
-      records: {
-        Lista: {
-          goal: 'Register a list.', statement: 'The list exists.', evidence: 'The list is shown.',
-          explainTitle: 'Lists', explainText: 'Tasks live in lists.',
-          configuredBy: 'gestor', createTitle: 'New list', createText: 'Fill the name.',
-          ...record,
-        },
-      },
+      records: [{
+        entityId: 'Lista',
+        goal: 'Register a list.', statement: 'The list exists.', evidence: 'The list is shown.',
+        explainTitle: 'Lists', explainText: 'Tasks live in lists.',
+        configuredBy: 'gestor', createTitle: 'New list', createText: 'Fill the name.',
+        ...record,
+      }],
+      leftOut,
     },
   };
 }
@@ -257,7 +259,9 @@ void test('onboarding75 is hooked and sends the finished module to the tool subm
   assert.equal(ready.type, 'prompt_ready');
   assert.match(String(ready.systemPrompt), /<!-- modelType: reasoning -->/);
   assert.equal(ready.tools?.[0].function.name, 'submitNs5Onboarding');
-  assert.match(String(ready.humanPrompt), /## Initial records\n- Lista:[^\n]*\n {2}- registered in onboarding/);
+  assert.match(String(ready.systemPrompt), /\*\*Which records are initial\.\*\* For each record listed in `## Records of the module`/);
+  assert.match(String(ready.humanPrompt), /## Records of the module\n- Tarefa \(Tarefa\):[^\n]*\n {2}- already registered by a journey: [^\n]+ \([a-z]+\)\n/);
+  assert.match(String(ready.humanPrompt), /\n- Lista \(Lista\):[^\n]*\n {2}- registered in onboarding\n {2}- needed by: Tarefa\n/);
   assert.match(String(ready.humanPrompt), /- candidates: membro, gestor/);
   assert.equal(String(ready.humanPrompt).includes('## Not in this module'), false);
 });
@@ -348,7 +352,7 @@ void test('onboarding75 repairs a rejected answer once and then skips without wr
   assert.match(String(ready.humanPrompt), /## Deterministic repair required\nNS5_JOURNEY_EVIDENCE/);
 
   const second = await after(answer({ explainText: 3 }), { repairAttempt: 1 });
-  assert.match(String(statusOf(second).traceMsg), /onboarding75 skipped: answer\.gettingStarted\.records\.Lista\.explainText must be a string/);
+  assert.match(String(statusOf(second).traceMsg), /onboarding75 skipped: answer\.gettingStarted\.records\[0\]\.explainText must be a string/);
   assert.equal(host.pipeline().steps.onboarding75?.status, 'approved');
   assert.equal(host.exists(journeyFile(MODULE, ABOUT)), false);
 });
@@ -378,12 +382,29 @@ void test('onboarding75 does not call the model when the module already has onbo
   assert.equal(host.read(journeyIndexFile(MODULE)), indexBefore);
 });
 
-void test('onboarding75 names in the trace a record it leaves out', async () => {
+void test('onboarding75 sends a forgotten record back to the model with the reason', async () => {
   const host = installHost();
-  host.write(ontologyEntityFile(MODULE, 'Lista'), host.read(ontologyEntityFile(MODULE, 'Lista')).replace('"writer": "crud",', ''));
-  const { gettingStarted, ...aboutOnly } = answer();
-  const intents = await after(aboutOnly);
-  assert.match(String(statusOf(intents).traceMsg), /onboarding75 approved: .*; left out of the list \([^)]*\): Lista$/);
+  const intents = await after(answer({}, []));
+  const args = retryArgs(intents);
+  assert.equal(args.repairAttempt, 1);
+  assert.equal(args.gateFeedback, 'gettingStarted: Tarefa is in neither records nor leftOut. Each record of the module goes in exactly one of them.');
+  assert.equal(host.exists(journeyFile(MODULE, ABOUT)), false);
+  const [ready] = await before({ repairAttempt: 1, gateFeedback: args.gateFeedback }) as [mls.msg.AgentIntentPromptReady];
+  assert.match(String(ready.humanPrompt), /## Deterministic repair required\ngettingStarted: Tarefa is in neither records nor leftOut/);
+});
+
+void test('onboarding75 keeps the records left out in the draft and names them in the trace', async () => {
+  const host = installHost();
+  const payload = answer();
+  const started = payload.gettingStarted as { records: unknown[]; leftOut: unknown[] };
+  started.records = [];
+  started.leftOut = [...LEFT_OUT, { entityId: 'Lista', why: 'The work starts without it.' }];
+  const intents = await after(payload);
+  assert.match(String(statusOf(intents).traceMsg), /onboarding75 approved: .*; not initial records: Tarefa, Lista$/);
+  const draft = JSON.parse(host.read(draftFile(MODULE, 'onboarding75'))) as { leftOut: unknown };
+  assert.deepEqual(draft.leftOut, started.leftOut);
+  assert.equal(host.exists(journeyFile(MODULE, ABOUT)), true);
+  assert.equal(host.exists(journeyFile(MODULE, RECORD)), false);
 });
 
 void test('onboarding75 fails, and does not skip, when a module file cannot be read', async () => {

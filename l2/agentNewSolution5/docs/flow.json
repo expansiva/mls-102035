@@ -141,7 +141,7 @@
       "doneAnchor": "onboarding75-done",
       "modelAlias": "reasoning",
       "artifact": "l4/{module}/journeys/{journeyId}.defs.ts",
-      "goal": "Write the onboarding journeys (aboutModule and one gettingStarted per initial record) after the business ones. Code picks the records and assembles the journeys; the model writes the text."
+      "goal": "Write the onboarding journeys (aboutModule and one gettingStarted per initial record) after the business ones. Code lists the candidate records; the model takes the initial ones in the order of registering, leaves the others out with the reason and writes the text; code assembles the journeys."
     },
     {
       "id": "finalize80",

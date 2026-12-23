@@ -9,6 +9,8 @@ Write to that person, in the module `userLanguage`, in short sentences in the pr
 
 Use only what the input says. State everything as a fact, including what the design had to decide by itself, so that the person notices when a fact is wrong. Do not mark anything as assumed. When the input does not say something, leave it out.
 
+**Which records are initial.** For each record listed in `## Records of the module`, decide whether someone has to register it before the first day of work can happen. If so, it goes in `gettingStarted.records`, in the order of registering: first what the others need. If the daily work itself creates it, or if the work starts without it, it goes in `leftOut` with the reason. People the module needs to know by name count as records. When a journey already registers the record, name that journey by its title and do not repeat its steps.
+
 **`about`**
 - `purpose`: what the module is for, in one or two sentences.
 - `people`: each person who uses it and what that person does. Say who registers and keeps each initial record.
