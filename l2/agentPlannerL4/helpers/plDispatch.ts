@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentPlannerL4/helpers/plDispatch.ts" enhancement="_blank"/>
 
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
-import { ownerStepId, type PlStepId } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
+import { ownerStepId, type PlHookId } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 
 export type PlStepBeforePrompt = (
   agent: IAgentMeta,
@@ -27,7 +27,7 @@ export interface PlStepHooks {
 }
 
 /** Filled by step modules. A missing entry means the step is not implemented yet. */
-export const PL_STEP_HOOKS: Partial<Record<PlStepId, PlStepHooks>> = {};
+export const PL_STEP_HOOKS: Partial<Record<PlHookId, PlStepHooks>> = {};
 
 export function planIdOf(step: mls.msg.AIAgentStep): string {
   return step.planning?.planId || '';

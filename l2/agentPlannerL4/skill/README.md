@@ -47,6 +47,18 @@ O agente não chama modelo por conta própria. A única chamada é a do esforço
 
 **Fase pronta é o que está no disco.** Antes de fechar, o `/implemented /confirm` lê o arquivo que cada comando pendente deixa (o `pipeline.json` do agente, o `stages.json` e o `l4diff.json`, o arquivo da fumaça do L1 e o relatório final) e responde `done`, `repeat` ou `failed`. Um arquivo sem data, ou anterior ao aceite da aplicação, é vencido (`stale`): o comando não rodou ou falhou antes de escrever. Uma fase que não está `done` recusa com `l4.implemented_not_ready` e nada é gravado. A lista de comandos atual inclui a fumaça do L1 e o `report:true` do materializador do L1. Registro antigo ou inicial não é conferido.
 
+## 3b. `/l4files`: a conversa sobre os quatro arquivos do plano
+
+`@@agentPlannerL4 <módulo> /l4files` não roda nenhum dos passos acima e não apaga o pool antigo. O passo `l4files` (`steps/l4files/`) cria os passos dos dois planejadores e conta as voltas; não chama modelo. Sem a opção, nada muda.
+
+- **Quem grava o quê.** O L2 grava `tobe_frontend.json` (as telas); o L1, `tobe_backend.json` (uma resposta por ação). O pool é só a conversa: `pool/l2/frontend20/open-<n>.json` e `pool/l1/answer20/input-<n>.json` são deste agente, e cada lado encerra a volta gravando `round-<n>.json`.
+- **Voltas.** L2, depois L1. Volta ao L2 só com item de ação de tela: `cannot`, condição com dono `screen` ou dúvida. Oferta sozinha volta uma vez; se ele não mudar nem retirar nada, o L1 não é chamado de novo. No máximo três voltas; o que sobrar fica no `tobe_backend.json`.
+- **Erro do L2.** Ação que mudou (ela, quem a faz ou, nas `see`, o `shows` da entidade que traz) fora de `changed` faz a tarefa falhar. Rótulo, descrição, ícone, ordem, `withoutScreen` e ação retirada não contam. Para comparar, o passo guarda `pool/l2/frontend20/before-<n>.json`.
+- **Fim de volta.** É o `round-<n>.json` do lado, não o passo terminado. Passos todos terminados e sem o arquivo: a tarefa falha dizendo o lado e a volta.
+- **`/answers`** (`... /l4files /answers`): só a 1ª volta do L1 sobre o `tobe_frontend.json` do disco; apaga só o que é do L1.
+- **Recusas, sem tocar em nada:** junto com `/adopt`, `/apply`, `/seal`, `/implemented`, `/languages` ou `/candidate`; `/answers` sem `/l4files` ou sem `tobe_frontend.json`; rodada completa em módulo que já tem `frontend.json` (seria revisão, que ainda não existe).
+- **A conferência do plano** (`solution/plan/check.ts`, chamada pelos planejadores): entidade que vive fora do módulo é citada em `from` por `<connectionId>.<operationId>` (conexão `call` com `effect` e `entityRefs`; `list` e `read` em `see`, os outros em `do`); o acesso pede uma das `entityRefs`; e `pageId` e `actionId` têm de ser lowerCamel.
+
 ## 4. O que o agente não faz, e de quem é
 
 - Não lê a ontologia para opinar e não confere o conteúdo do L4.

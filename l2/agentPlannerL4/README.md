@@ -38,6 +38,8 @@ and l2 with no fresh work and `pool/l4` with no pendency. The l4 pipeline record
 @@agentPlannerL4 <lowerCamel> /apply
 @@agentPlannerL4 <lowerCamel> /implemented
 @@agentPlannerL4 <lowerCamel> /implemented /confirm
+@@agentPlannerL4 <lowerCamel> /l4files
+@@agentPlannerL4 <lowerCamel> /l4files /answers
 ```
 
 **The chain with no screen, in order** (each step starts when the previous answered ok): (1) `@@agentNewReleasePrompt {"moduleName":"<m>","request":"…"}` (or, for Improve suggestions, `{"moduleName":"<m>","improve":["<id>",…]}`, see `agentNewReleasePrompt`) writes the edited version and leaves the change and a sealed revision; (2) `@@agentReviewSolution <m>` reviews the sealed, active revision (no model when the candidate is already edited) and writes the output revision, whose root it answers (`pipeline/changes/<change>/revisions/<review-…>/l4`); (3) `@@agentPlannerL4 <m> /candidate <that root>` calculates the effort on the output; (4) `@@agentPlannerL4 <m> /adopt` makes the output the active, result revision; (5) `@@agentPlannerL4 <m> /apply` applies it.
@@ -59,6 +61,23 @@ and l2 with no fresh work and `pool/l4` with no pendency. The l4 pipeline record
 - The planning loop only ever writes and reads `mode: estimate`. `mode: implement` is written
   elsewhere, by the newRelease accept once a run is `ready` — this planner never writes it.
 - Unknown `pipeline.flowId` (not NS5 / review / this planner) is recorded, not refused.
+
+## `/l4files`: the conversation over the four plan files
+
+With the option none of `entry10`, `diff20`, `dispatch20` or `loop30` runs, and nothing of the old pool is
+wiped. One step (`steps/l4files/`) creates the planner steps and counts the rounds: L2 proposes the screens
+(`tobe_frontend.json`), L1 answers each action (`tobe_backend.json`), and what stays open goes back, up to
+three rounds. Without the option nothing changes. No model call here.
+
+- A full run deletes the two `tobe_` files, the files of an earlier conversation and the two drafts before
+  the first round. `/answers` deletes only what is of L1 and runs only its first round, over the
+  `tobe_frontend.json` on disk.
+- Refused with `/adopt`, `/apply`, `/seal`, `/implemented`, `/languages` and `/candidate`; `/answers` alone
+  is refused. A full run over a module with `frontend.json` is refused: it would be a revision.
+- A round of a side ends when its `round-<n>.json` exists, not when its step finishes. With every planner
+  step finished and no file, the task fails naming the side and the round (also what happens with a planner
+  that does not handle `l4Files`).
+- The messages and the rules are in `docs/flow.json` (`l4files`).
 
 ## What entry10 writes
 

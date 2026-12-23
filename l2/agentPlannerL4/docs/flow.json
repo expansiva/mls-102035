@@ -1,6 +1,6 @@
 {
   "flowId": "agentPlannerL4",
-  "schemaVersion": "2026-09-21-pl-flow-v5",
+  "schemaVersion": "2026-12-22-pl-flow-v6",
   "status": "entry10",
   "description": "L4 planner: optional /candidate override of the module root, wipe the module pool, emit l4diff.json (sealed base × candidate), list the artifacts, write pool/l2, and orchestrate L2 → L1 → L2 by type:agent steps in the same task. No LLM. Does not read ontology to opine. Never add-message-ai from a step.",
   "canonicalReferences": [
@@ -27,6 +27,9 @@
     "fast": "@@agentPlannerL4 <lowerCamel> /fast",
     "candidate": "@@agentPlannerL4 <lowerCamel> /candidate",
     "candidatePath": "@@agentPlannerL4 <lowerCamel> /candidate <relativeRoot>",
+    "l4files": "@@agentPlannerL4 <lowerCamel> /l4files",
+    "l4filesAnswers": "@@agentPlannerL4 <lowerCamel> /l4files /answers",
+    "l4filesRule": "With /l4files none of the steps below runs: the run is the one of the l4files section. It does not go with /adopt, /apply, /seal, /implemented, /languages or /candidate, and /answers goes only with it. It refuses, touching nothing: a full run over a module with frontend.json (a revision, not done yet) and /answers without tobe_frontend.json. Module, pipeline and l5 rules are the same.",
     "moduleRule": "The module name is the first lowerCamel token. The module must already exist in l4/. Canonical and manual roots require pipeline.status complete. A sealed revision root is gated by the revision manifest, not pipeline.status.",
     "candidateRule": "/candidate alone points moduleFolder at <mod>/tobe/plan (manual root: revision is null; base is the sealed catalog, else canonical). /candidate pipeline/changes/<changeId>/revisions/<revisionId>/l4 is a sealed revision: entry requires readL4Revision, refuses a missing pipeline/releases/<baseId>/l4, and records revision on pipeline.json and both l4diff.json. The diff base is that release and never falls back to canonical. Without the flag the canonical l4 is unchanged.",
     "estimateRule": "/estimate as an invocation flag is refused ('not available yet') — there is nothing to opt into: dispatch20 and loop30 already tag every pool message mode: estimate, the only mode this planning loop reads or writes. mode: implement is written elsewhere, by the newRelease accept once a run is ready.",
@@ -40,6 +43,34 @@
     "poolL4": "l4/{module}/pool/l4/{stamp}_{thread}_{round}.json",
     "l4diffL1": "l4/{module}/pool/l1/web/l4diff.json",
     "l4diffL2": "l4/{module}/pool/l2/web/l4diff.json"
+  },
+  "l4files": {
+    "description": "The conversation of the two planners over the four plan files of the module. No LLM in L4. The pool only talks: the decision stays in tobe_frontend.json (written by L2) and tobe_backend.json (written by L1), through solution/plan.",
+    "steps": [
+      {
+        "id": "l4files",
+        "kind": "deterministic",
+        "planIds": "l4files, then l4files-wait-<n> (one each time it waits), and the done anchor l4files-done",
+        "goal": "Append the planner projects to l5/config.json when missing; delete the two tobe_ files, the conversation files and the two drafts (with /answers only the backend side); create L2 round 1 (with /answers, L1 round 1). After each side: wait while any planner step is open; its round-<n>.json is what ends the round, and without it the task fails naming the side and the round. Decide who is asked next, up to 3 rounds."
+      }
+    ],
+    "sides": {
+      "l2": "agentPlannerL2, planId frontend20 (frontend20-<n>), prompt { moduleName, l4Files: true, round, file }, file from the second round: l2/frontend20/open-<n>.json { round, items, offers }. Writes tobe_frontend.json and, last, l2/frontend20/round-<n>.json { round, changed, replies, warnings }.",
+      "l1": "agentPlannerL1, planId answer20 (answer20-<n>), the same prompt, file from the second round: l1/answer20/input-<n>.json { round, changed, replies }. Writes tobe_backend.json and, last, l1/answer20/round-<n>.json { round, answered, doubts, warnings }."
+    },
+    "rules": [
+      "Paths of file are relative to l4/{module}/pool/, and <n> is the round of who reads.",
+      "Only screen actions go back to L2: each cannot, each canIf of owner screen and each doubt, whole; the offers of every screen action go apart. An event, an arrival or a process answer opens no round.",
+      "Offers alone send L2 back once, after the first round. If it changes and removes nothing, L1 is not called again.",
+      "After round 2 and 3 of L2, an action that changed (itself, who does it and, on a see, what its page shows of the entity it brings) and is not in changed fails the task. Label, description, icon, page order, withoutScreen and a removed action are not changes. l2/frontend20/before-<n>.json keeps the pages to compare.",
+      "The conversation ends when nothing is open or after round 3; what is left stays in tobe_backend.json."
+    ],
+    "artifacts": {
+      "tobeFrontend": "l4/{module}/tobe_frontend.json",
+      "tobeBackend": "l4/{module}/tobe_backend.json",
+      "l2Talk": "l4/{module}/pool/l2/frontend20/{open|round|before}-{n}.json",
+      "l1Talk": "l4/{module}/pool/l1/answer20/{input|round}-{n}.json"
+    }
   },
   "steps": [
     {

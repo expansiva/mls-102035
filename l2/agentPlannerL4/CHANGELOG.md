@@ -1,5 +1,10 @@
 # agentPlannerL4
 
+## 2026-12-22 (l4_p4_416 s3)
+
+- `@@agentPlannerL4 <m> /l4files` runs the conversation of the two planners over the four plan files (`steps/l4files/`), and `/l4files /answers` only the first round of the backend. Without the option the run is the same. Flow schema `2026-12-22-pl-flow-v6`.
+- `solution/plan/changed.ts` says which screen actions changed between two plans.
+
 ## 2026-12-22 (l4_p4_416, forma 3.3)
 
 - `markFrontend` writes `order` in `tobe_frontend.json`: every `pageId`, in the planned menu order. Moving a page to the ready file keeps that order.

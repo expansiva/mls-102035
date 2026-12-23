@@ -1,0 +1,27 @@
+# l4files — the conversation of the two planners over the four plan files
+
+Deterministic. No LLM call. Runs only with `/l4files`; it is not one of the four steps of the plain run.
+
+## Input
+
+A complete module in `l4/`. A full run needs no `frontend.json`; `/answers` needs `tobe_frontend.json`.
+
+## Output
+
+- `l4/<mod>/tobe_frontend.json` (written by L2) and `tobe_backend.json` (written by L1).
+- `pool/l1/answer20/input-<n>.json`, `pool/l2/frontend20/open-<n>.json` and `before-<n>.json`.
+- `l4files-done`, with the rounds run and the `answerId` still open.
+
+## Files
+
+- `agentPlL4Files.ts`: the hooks; creates the planner steps and the wait steps.
+- `conversation.ts`: the pool files, the entry refusals, what is open and what changed.
+- The protocol is in `../../docs/flow.json` (`l4files`).
+
+## Invariants and traps
+
+- `round-<n>.json` ends a round, never the planner step: it may schedule corrections and complete first.
+  Wait while any step of `agentPlannerL2` or `agentPlannerL1` is open.
+- The planner step and its wait step are added before the current one completes, or the task closes.
+- `planId` of the planners is fixed by them: `frontend20`, `frontend20-2`, `answer20`, `answer20-2`.
+- Nothing of 102020 or 102021 is imported; the message types are in `solution/plan/types.ts`.

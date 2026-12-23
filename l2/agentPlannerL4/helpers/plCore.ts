@@ -38,11 +38,14 @@ import type { PlRevisionIdentity } from '/_102035_/l2/solution/poolPlan.js';
 export type { PlRevisionIdentity };
 
 export const PL_FLOW_ID = 'agentPlannerL4' as const;
-export const PL_FLOW_VERSION = '2026-09-21-pl-flow-v5' as const;
+export const PL_FLOW_VERSION = '2026-12-22-pl-flow-v6' as const;
 export const PL_AGENT_NAME = 'agentPlannerL4' as const;
 
 export const PL_STEP_IDS = ['entry10', 'diff20', 'dispatch20', 'loop30'] as const;
 export type PlStepId = (typeof PL_STEP_IDS)[number];
+/** The step of `/l4files`. Not in `PL_STEP_IDS`: a run without the option never creates it. */
+export const PL_L4FILES_STEP_ID = 'l4files' as const;
+export type PlHookId = PlStepId | typeof PL_L4FILES_STEP_ID;
 
 export const PL_KNOWN_FLOW_IDS = ['agentNewSolution5', 'agentReviewSolution', 'agentPlannerL4'] as const;
 export const PL_DEFAULT_CANDIDATE_REL = 'tobe/plan' as const;
@@ -76,6 +79,8 @@ const APPLY_RE = /(^|\s)\/apply(?=\s|$)/i;
 const IMPLEMENTED_RE = /(^|\s)\/implemented(?=\s|$)/i;
 const CONFIRM_RE = /(^|\s)\/confirm(?=\s|$)/i;
 const SEAL_RE = /(^|\s)\/seal(?=\s|$)/i;
+const L4FILES_RE = /(^|\s)\/l4files(?=\s|$)/i;
+const ANSWERS_RE = /(^|\s)\/answers(?=\s|$)/i;
 const LANGUAGES_RE = /(^|\s)\/languages(?:\s+(?!\/)([A-Za-z0-9,-]+))?(?:\s+default=([A-Za-z0-9-]+))?(?=\s|$)/i;
 const CANDIDATE_RE = /(^|\s)\/candidate(?:\s+(?!\/)(\S+))?(?=\s|$)/i;
 
@@ -97,6 +102,10 @@ export interface PlParsedInvocation {
   module: string;
   /** Resolved `l4/` folder when `/candidate` is present; otherwise `''`. */
   candidate: string;
+  /** `/l4files`: the two planners talk over the four plan files of the module. */
+  l4Files: boolean;
+  /** `/answers`, only with `/l4files`: only the backend side, over the screens on disk. */
+  answers: boolean;
 }
 
 export interface PlEntryFacts {
@@ -123,8 +132,9 @@ export function isPlStepId(value: string): value is PlStepId {
   return (PL_STEP_IDS as readonly string[]).includes(value);
 }
 
-export function ownerStepId(planId: string): PlStepId | '' {
+export function ownerStepId(planId: string): PlHookId | '' {
   if (isPlStepId(planId)) return planId;
+  if (planId === PL_L4FILES_STEP_ID || /^l4files-wait-\d+$/.test(planId)) return PL_L4FILES_STEP_ID;
   for (const id of PL_STEP_IDS) {
     if (planId === `${id}-done` || planId.startsWith(`${id}-clarification`)) continue;
     if (planId.startsWith(`${id}-`)) return id;
@@ -243,6 +253,8 @@ export function parsePlInvocation(value: string): PlParsedInvocation {
   const languages = languagesMatch ? { codes: (languagesMatch[2] || '').split(',').map(code => code.trim()).filter(Boolean), defaultLanguage: languagesMatch[3] || '' } : null;
   const candidateMatch = CANDIDATE_RE.exec(raw);
   const hasCandidate = !!candidateMatch;
+  const l4Files = L4FILES_RE.test(raw);
+  const answers = ANSWERS_RE.test(raw);
   const candidateRel = candidateMatch?.[2] || '';
   const stripped = raw
     .replace(new RegExp(FAST_RE.source, 'gi'), ' ')
@@ -254,12 +266,14 @@ export function parsePlInvocation(value: string): PlParsedInvocation {
     .replace(new RegExp(LANGUAGES_RE.source, 'gi'), ' ')
     .replace(new RegExp(SEAL_RE.source, 'gi'), ' ')
     .replace(new RegExp(CANDIDATE_RE.source, 'gi'), ' ')
+    .replace(new RegExp(L4FILES_RE.source, 'gi'), ' ')
+    .replace(new RegExp(ANSWERS_RE.source, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const token = stripped.split(' ')[0] || '';
   const module = moduleTokenOk(token) ? token : normalizeModuleName(token, '');
   const candidate = hasCandidate && module ? resolveCandidateFolder(module, candidateRel) : '';
-  return { fast, estimate, apply, adopt, implemented, confirm, languages, seal, module, candidate };
+  return { fast, estimate, apply, adopt, implemented, confirm, languages, seal, module, candidate, l4Files, answers };
 }
 
 export function existingModuleName(moduleName: string): string {
@@ -268,6 +282,20 @@ export function existingModuleName(moduleName: string): string {
     if (name.toLowerCase() === wanted) return name;
   }
   return '';
+}
+
+/** Options that do not go together with `/l4files`. Read before any command runs. */
+export function plL4FilesRefusal(invocation: PlParsedInvocation): string {
+  if (!invocation.l4Files) return invocation.answers ? '/answers goes only with /l4files.' : '';
+  const other = [
+    invocation.adopt && '/adopt',
+    invocation.apply && '/apply',
+    invocation.seal && '/seal',
+    invocation.implemented && '/implemented',
+    invocation.languages && '/languages',
+    invocation.candidate && '/candidate',
+  ].filter(Boolean);
+  return other.length ? `/l4files does not go with ${other.join(', ')}.` : '';
 }
 
 /**

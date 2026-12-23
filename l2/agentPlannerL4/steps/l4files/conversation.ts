@@ -1,0 +1,227 @@
+/// <mls fileReference="_102035_/l2/agentPlannerL4/steps/l4files/conversation.ts" enhancement="_blank"/>
+
+/**
+ * The files of the conversation of `/l4files`, under `l4/<module>/pool/`, and what code decides between two
+ * rounds. The pool only talks: the decision stays in the `tobe_` files, written by each side.
+ */
+
+import {
+  displayPath,
+  fileExists,
+  indexedFile,
+  integrationFile,
+  moduleFile,
+  moduleFolder,
+  readDefsJson,
+  readSourceText,
+  writeJson,
+  type Ns5FileInfo,
+} from '/_102035_/l2/solution/fs.js';
+import { changedPlanActions, planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
+import {
+  frontendPlanFile,
+  readBackendPlan,
+  readFrontendPlan,
+  readTobeBackendPlan,
+  readTobeFrontendPlan,
+  tobeBackendPlanFile,
+  tobeFrontendPlanFile,
+} from '/_102035_/l2/solution/plan/files.js';
+import { effectiveBackend, effectiveFrontend } from '/_102035_/l2/solution/plan/marks.js';
+import type {
+  PlanBackendInput,
+  PlanBackendRound,
+  PlanAnswer,
+  PlanDoubt,
+  PlanFrontendRound,
+  PlanOpenFile,
+  PlanPageDraft,
+} from '/_102035_/l2/solution/plan/types.js';
+import type { Ns5IntegrationArtifact } from '/_102035_/l2/solution/types.js';
+
+export type PlTalkSide = 'l2' | 'l1';
+
+export const PL_TALK_MAX_ROUND = 3;
+
+export const PL_TALK_SIDES = {
+  l2: { agentName: 'agentPlannerL2', planId: 'frontend20', folder: 'l2/frontend20', askFile: 'open' },
+  l1: { agentName: 'agentPlannerL1', planId: 'answer20', folder: 'l1/answer20', askFile: 'input' },
+} as const;
+
+export function plTalkPlanId(side: PlTalkSide, round: number): string {
+  const { planId } = PL_TALK_SIDES[side];
+  return round > 1 ? `${planId}-${round}` : planId;
+}
+
+/** The `file` a side receives, relative to `pool/`. The first round has none. */
+export function plTalkAskFile(side: PlTalkSide, round: number): string {
+  const { folder, askFile } = PL_TALK_SIDES[side];
+  return round > 1 ? `${folder}/${askFile}-${round}.json` : '';
+}
+
+/** `path` is relative to `l4/<module>/pool/`. */
+export function plTalkFile(moduleName: string, path: string): Ns5FileInfo {
+  const parts = `${moduleFolder(moduleName)}/pool/${path}`.split('/');
+  const name = parts.pop() ?? '';
+  const dot = name.lastIndexOf('.');
+  return {
+    project: moduleFile(moduleName).project,
+    level: 4,
+    folder: parts.join('/'),
+    shortName: name.slice(0, dot),
+    extension: name.slice(dot),
+  };
+}
+
+/** Why `/l4files` cannot start on this module; '' when it can. Nothing is touched before this. */
+export async function plL4FilesEntryRefusal(moduleName: string, answersOnly: boolean): Promise<string> {
+  if (answersOnly) {
+    return await readTobeFrontendPlan(moduleName)
+      ? ''
+      : `/answers needs ${displayPath(tobeFrontendPlanFile(moduleName))}: run @@agentPlannerL4 ${moduleName} /l4files first.`;
+  }
+  return fileExists(frontendPlanFile(moduleName))
+    ? `${displayPath(frontendPlanFile(moduleName))} has ready screens: planning over them is a revision, which /l4files does not do yet.`
+    : '';
+}
+
+/**
+ * Before the first round nothing of an earlier conversation may stay: a side that fails leaves no old answer
+ * behind. With `answersOnly`, only what is of the backend side goes.
+ */
+export async function clearPlConversation(moduleName: string, answersOnly: boolean): Promise<void> {
+  const sides: PlTalkSide[] = answersOnly ? ['l1'] : ['l2', 'l1'];
+  const targets = [
+    tobeBackendPlanFile(moduleName),
+    ...answersOnly ? [] : [tobeFrontendPlanFile(moduleName)],
+    ...sides.flatMap(side => [
+      plTalkFile(moduleName, `${PL_TALK_SIDES[side].folder}-draft.json`),
+      ...talkFiles(moduleName, PL_TALK_SIDES[side].folder),
+    ]),
+  ];
+  for (const info of targets) {
+    const file = indexedFile(info);
+    if (!file || file.status === 'deleted') continue;
+    const { deleteFile } = await import('/_102027_/l2/libStor.js');
+    await deleteFile(file);
+  }
+}
+
+/**
+ * `round-<n>.json` of a side: the last file it writes, so it is what says the round is over. Null when it is
+ * not there; one that does not read as round `n` is an error.
+ */
+export async function readPlRound<T extends PlanFrontendRound | PlanBackendRound>(
+  moduleName: string,
+  side: PlTalkSide,
+  round: number,
+): Promise<T | null> {
+  const info = plTalkFile(moduleName, `${PL_TALK_SIDES[side].folder}/round-${round}.json`);
+  if (!fileExists(info)) return null;
+  const value = await readTalkJson<Record<string, unknown>>(info);
+  const lists = side === 'l2' ? ['changed', 'replies', 'warnings'] : ['answered', 'doubts', 'warnings'];
+  const notList = lists.find(name => !Array.isArray(value?.[name]));
+  const wrong = value?.round !== round ? `'round' must be ${round}` : notList ? `'${notList}' is not a list` : '';
+  if (wrong) throw new Error(`[l4files] cannot read ${displayPath(info)}: ${wrong}.`);
+  return value as unknown as T;
+}
+
+/**
+ * After the second or third round of the screen side: what the backend is asked, or null when the
+ * conversation is over because only offers went and nothing was done with them. An action that changed and
+ * is not in `changed` is an error of the screen side.
+ */
+export async function plBackendInput(moduleName: string, said: PlanFrontendRound): Promise<PlanBackendInput | null> {
+  const { round } = said;
+  const [before, screens, open, integration] = await Promise.all([
+    readTalkJson<PlanPageDraft[]>(plTalkFile(moduleName, `l2/frontend20/before-${round}.json`)),
+    readScreens(moduleName),
+    readTalkJson<PlanOpenFile>(plTalkFile(moduleName, `l2/frontend20/open-${round}.json`)),
+    readDefsJson<Ns5IntegrationArtifact>(integrationFile(moduleName)),
+  ]);
+  const entityOf = (from: string): string[] => [from.split('.')[0]];
+  const unlisted = changedPlanActions(before, screens.pages, screens.frontend, entityOf)
+    .filter(answerId => !said.changed.includes(answerId));
+  if (unlisted.length) {
+    throw new Error(`[l4files] agentPlannerL2 round ${round} changed actions it did not list in 'changed': ${unlisted.join(', ')}.`);
+  }
+  // An action that reads another system names a connection, not an entity: the entities are its `entityRefs`.
+  const connections = new Map((integration?.connections ?? [])
+    .map(row => [`${row.connectionId}.${row.operationId}`, row.entityRefs ?? []]));
+  const changed = [...new Set([
+    ...said.changed,
+    ...changedPlanActions(before, screens.pages, screens.frontend, from => connections.get(from) ?? entityOf(from)),
+  ])];
+  const now = planScreenActions(screens.pages, screens.frontend);
+  const gone = [...planScreenActions(before, screens.frontend).keys()].some(answerId => !now.has(answerId));
+  if (!open.items.length && !changed.length && !gone) return null;
+  const input: PlanBackendInput = { round, changed, replies: said.replies };
+  await writeJson(plTalkFile(moduleName, plTalkAskFile('l1', round)), input);
+  return input;
+}
+
+/**
+ * What of the plan is open for the screen side, after a round of the backend: a `cannot`, a condition of the
+ * screen or a doubt, of a screen action only, each whole; and the offers of every screen action.
+ */
+export async function plOpenActs(
+  moduleName: string,
+  doubts: readonly PlanDoubt[],
+): Promise<Pick<PlanOpenFile, 'items' | 'offers'>> {
+  const [screens, ready, tobe] = await Promise.all([
+    readScreens(moduleName),
+    readBackendPlan(moduleName),
+    readTobeBackendPlan(moduleName),
+  ]);
+  const onScreen = planScreenActions(screens.pages, screens.frontend);
+  const doubted = new Map(doubts.map(doubt => [doubt.answerId, doubt]));
+  const answers = effectiveBackend(ready, tobe).answers.filter(answer => onScreen.has(answer.answerId));
+  return {
+    items: answers.flatMap<PlanAnswer | PlanDoubt>(answer => {
+      const doubt = doubted.get(answer.answerId);
+      if (doubt) return [doubt];
+      const open = answer.answer === 'cannot' || (answer.answer === 'canIf' && answer.condition.owner === 'screen');
+      return open ? [answer] : [];
+    }),
+    offers: answers.flatMap(answer => (answer.offers ?? []).map(({ text, basis }) => ({ answerId: answer.answerId, text, basis }))),
+  };
+}
+
+/** Writes what the screen side receives in `round`, and keeps the plan as it was to compare with its answer. */
+export async function writePlOpenRound(
+  moduleName: string,
+  round: number,
+  open: Pick<PlanOpenFile, 'items' | 'offers'>,
+): Promise<void> {
+  const file: PlanOpenFile = { round, ...open };
+  await writeJson(plTalkFile(moduleName, `l2/frontend20/before-${round}.json`), (await readScreens(moduleName)).pages);
+  await writeJson(plTalkFile(moduleName, plTalkAskFile('l2', round)), file);
+}
+
+/** The whole plan of screens, ready and pending. */
+async function readScreens(moduleName: string): Promise<{ frontend: string; pages: PlanPageDraft[] }> {
+  const [ready, tobe] = await Promise.all([readFrontendPlan(moduleName), readTobeFrontendPlan(moduleName)]);
+  const frontend = tobe?.frontend ?? ready?.frontend;
+  if (!frontend) {
+    throw new Error(`[l4files] ${moduleName} has no tobe_frontend.json nor frontend.json.`);
+  }
+  return { frontend, pages: effectiveFrontend(ready, tobe).pages.map(({ contract: _contract, ...page }) => page) };
+}
+
+async function readTalkJson<T>(info: Ns5FileInfo): Promise<T> {
+  const source = await readSourceText(info);
+  try {
+    return JSON.parse(source) as T;
+  } catch (error) {
+    throw new Error(`[l4files] cannot read ${displayPath(info)}: ${error instanceof Error ? error.message : String(error)}.`);
+  }
+}
+
+function talkFiles(moduleName: string, folder: string): Ns5FileInfo[] {
+  const project = moduleFile(moduleName).project;
+  const wanted = `${moduleFolder(moduleName)}/pool/${folder}`;
+  return Object.values(mls.stor.files as Record<string, mls.stor.IFileInfo | undefined>).flatMap(file =>
+    file && file.project === project && Number(file.level) === 4 && String(file.folder || '') === wanted
+      ? [{ project, level: 4, folder: wanted, shortName: String(file.shortName), extension: String(file.extension || '') }]
+      : []);
+}

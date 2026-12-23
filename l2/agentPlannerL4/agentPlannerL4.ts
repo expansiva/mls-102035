@@ -15,6 +15,7 @@ import {
   isPlStepId,
   parsePlInvocation,
   plEntryRefusal,
+  plL4FilesRefusal,
   type PlStepId,
 } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import {
@@ -27,6 +28,8 @@ import '/_102035_/l2/agentPlannerL4/steps/entry10/agentPlEntry.js';
 import '/_102035_/l2/agentPlannerL4/steps/diff20/agentPlDiff.js';
 import '/_102035_/l2/agentPlannerL4/steps/dispatch20/agentPlDispatch.js';
 import '/_102035_/l2/agentPlannerL4/steps/loop30/agentPlLoop.js';
+import { createPlL4FilesStep } from '/_102035_/l2/agentPlannerL4/steps/l4files/agentPlL4Files.js';
+import { plL4FilesEntryRefusal } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 
 export function createAgent(): IAgentAsync {
   return {
@@ -47,6 +50,8 @@ async function beforePromptImplicit(
   userPrompt: string,
 ): Promise<mls.msg.AgentIntent[]> {
   const invocation = parsePlInvocation(userPrompt || '');
+  const badOptions = plL4FilesRefusal(invocation);
+  if (badOptions) return statusTask(agent, context, badOptions);
   if (invocation.adopt) return statusTask(agent, context, await plAdoptText(invocation.module));
   if (invocation.apply) return statusTask(agent, context, await plApplyText(invocation.module, { ownerId: context.message?.senderId || context.task?.owner || '' }));
   if (invocation.seal) return statusTask(agent, context, await plSealText(invocation.module));
@@ -58,6 +63,8 @@ async function beforePromptImplicit(
   if (refusal) return statusTask(agent, context, refusal);
 
   const moduleName = existingModuleName(invocation.module) || invocation.module;
+  const l4FilesRefused = invocation.l4Files ? await plL4FilesEntryRefusal(moduleName, invocation.answers) : '';
+  if (l4FilesRefused) return statusTask(agent, context, l4FilesRefused);
   const addMessage: mls.msg.AgentIntentAddMessageAI = {
     type: 'add-message-ai',
     skipRootLLM: true,
@@ -77,11 +84,14 @@ async function beforePromptImplicit(
         moduleName,
         candidate: invocation.candidate,
         ...(invocation.fast ? { fastMode: 'true' } : {}),
+        ...(invocation.l4Files ? { l4Files: 'true' } : {}),
+        ...(invocation.answers ? { l4FilesAnswers: 'true' } : {}),
       },
     },
   };
 
-  const steps = buildPlPlannedSteps(moduleName).map(step => addStepIntent(context, step));
+  const planned = invocation.l4Files ? [createPlL4FilesStep(moduleName)] : buildPlPlannedSteps(moduleName);
+  const steps = planned.map(step => addStepIntent(context, step));
   return [addMessage, ...steps];
 }
 
