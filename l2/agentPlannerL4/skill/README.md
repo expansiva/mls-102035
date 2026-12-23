@@ -54,7 +54,7 @@ Módulo com algum dos quatro arquivos, ou sem `pool/l2/web/menu.json`, vai por a
 - **Quem grava o quê.** Durante as voltas nada sai do `pool/`: cada lado entrega o plano inteiro no seu `round-<n>.json`. No fim bom, o `l4files` confere e grava os quatro arquivos de uma vez.
 - **Voltas.** L2, depois L1, no máximo três. Volta ao L2 só com item de ação de tela (`cannot`, `canIf` ou dúvida); oferta sozinha volta uma vez. Ação sem resposta não abre volta, mas, se o L2 voltar sem mudar nada e sobrar `unanswered`, o L1 é chamado mesmo assim.
 - **Erro do L2.** Ação que mudou (ela, quem a faz ou, nas `see`, o `shows` da entidade que traz e o das que esse registro aponta) fora de `changed` faz a tarefa falhar; a função é a `changedPlanActions` com a `planBroughtEntities`, a mesma dos dois lados. Rótulo, descrição, ícone, ordem, `withoutScreen` e ação retirada não contam.
-- **Fim.** `cannot`, `canIf` aberta e ação sem resposta viram tarefa com `failed`; o resultado lista as anotações pelo assunto. O `pool/` é apagado, salvo quando ficou ação sem resposta.
+- **Fim.** `cannot`, `canIf` aberta e ação sem resposta viram tarefa com `failed`; o resultado lista as anotações pelo assunto. O `pool/` é apagado, também com ação sem resposta (ela já é tarefa com `failed`).
 - **Fim de volta.** É o `round-<n>.json` do lado, não o passo terminado. Passos todos terminados e sem o arquivo: a tarefa falha dizendo o lado e a volta.
 - **Falha** (passo, arquivo da volta ou conferência): os quatro ficam como estavam e o `pool/` fica.
 - **Recusas, sem tocar em nada:** junto com `/adopt`, `/apply`, `/seal`, `/implemented`, `/languages` ou `/candidate`; `/answers` (não existe mais); módulo com item pronto.

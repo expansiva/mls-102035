@@ -6,6 +6,7 @@
 - `cannot`, an open `canIf` and an action without an answer end as tasks with `failed`; the task result lists the notes by subject.
 - `/answers` is gone; the command says so. The entry refuses a module with a ready item (`planFromScratchRefusal`).
 - With something `unanswered`, L1 is called again when L2 comes back, even with nothing changed.
+- A good end removes `pool/` also when an action stayed unanswered; only a failed side keeps it.
 
 ## 2026-12-23 (l4_p4_444 s2)
 

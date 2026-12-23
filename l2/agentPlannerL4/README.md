@@ -73,7 +73,7 @@ nothing of `pipeline/` (it refuses while `pipeline/pipeline.json` exists), neith
 On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One step (`steps/l4files/`) creates the planner steps and counts the rounds, up to three: each side delivers its whole plan in `pool/…/round-<n>.json`, and nothing is written outside `pool/` until the end. Then the plan is checked and the four files are written together. What was not done is a task with `failed`.
 - Refused: with `/adopt`, `/apply`, `/seal`, `/implemented`, `/languages` or `/candidate`; `/answers` (gone); a module with a ready item.
 - A round ends when its `round-<n>.json` exists. A failed step, a missing or broken round file or a failed check leaves the four files as they were and keeps `pool/`.
-- After a good end `pool/` is removed, unless an action stayed unanswered.
+- After a good end `pool/` is removed, also with an action left unanswered (it is a task with `failed`). Only a failed side keeps it.
 - The messages and the rules are in `docs/flow.json` (`l4files`).
 
 ## The plan files (form 4.0, `solution/plan/`)

@@ -180,13 +180,13 @@ function ownStep(planId: string, dependsOn: string[], prompt: Record<string, unk
 
 /**
  * The end of a conversation that did not fail: the four files are written. What was not done stays as a task
- * with `failed`. With every action answered `pool/` goes; with one without an answer it stays.
+ * with `failed`, one without an answer too. `pool/` goes; only a side that failed leaves it.
  */
 async function finish(talk: Talk, last: { screens: number; backend: number }): Promise<mls.msg.AgentIntent[]> {
   const { context, parentStep, step, hookSequential, moduleName } = talk;
   const { files, unanswered } = await closePlConversation(moduleName, last);
   const tasks = [...files.tobeFrontend.tasks, ...files.tobeBackend.tasks];
-  const stayed = unanswered.length ? [] : await removePlPool(moduleName);
+  const stayed = await removePlPool(moduleName);
   const rounds = last.screens;
   const failed = tasks.filter(task => task.failed).map(task => ({ item: task.item, failed: task.failed }));
   const listed = [...files.tobeFrontend.notes, ...files.tobeBackend.notes].sort((a, b) => a.subject.localeCompare(b.subject))
@@ -195,7 +195,7 @@ async function finish(talk: Talk, last: { screens: number; backend: number }): P
   const said = [
     `${tasks.length} task(s) to do`,
     failed.length ? `${failed.length} with a failure: ${failed.map(row => row.item).join(', ')}` : 'no failure',
-    ...unanswered.length ? [`${unanswered.length} without an answer: ${unanswered.join(', ')}; pool/ kept`] : [],
+    ...unanswered.length ? [`${unanswered.length} without an answer: ${unanswered.join(', ')}`] : [],
     ...subjects.length ? [`notes: ${subjects.join('; ')}`] : [],
   ].join('; ');
   const pool = stayed.length ? ` pool/ was not fully removed: ${stayed.join(', ')}.` : '';

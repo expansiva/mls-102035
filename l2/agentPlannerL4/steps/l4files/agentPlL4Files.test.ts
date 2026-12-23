@@ -784,8 +784,18 @@ void test('writing again over the same rounds gives the same four, also after a 
   const good = stor.setContent;
   const clean = async (): Promise<(string | null)[]> => {
     reset();
-    // pool/ is kept by an unanswered action, so the same rounds are there to be written again.
-    assert.equal((await talk({ ...script, l1: id => id === 'web.loans.lend' ? null : script.l1!(id, 1) })).failure, '');
+    // A good end removes pool/: the rounds are kept here as they were at the write, to be written again.
+    const rounds: Record<string, StorFile> = {};
+    stor.setContent = async (file, value) => {
+      if (NAMES.includes(file.shortName) && file.folder === MODULE) for (const key of poolFiles()) rounds[key] = { ...files[key] };
+      await good(file, value);
+    };
+    try {
+      assert.equal((await talk({ ...script, l1: id => id === 'web.loans.lend' ? null : script.l1!(id, 1) })).failure, '');
+    } finally {
+      stor.setContent = good;
+    }
+    Object.assign(files, rounds);
     return four();
   };
   const expected = await clean();
@@ -894,18 +904,19 @@ void test('a good conversation changes only the four files, opens nothing of pip
   assert.deepEqual(opened, []);
 });
 
-void test('an act left without an answer: the four are written with the reason, and pool/ stays', async () => {
+void test('an act left without an answer: the four are written with the reason, and pool/ goes', async () => {
   reset();
   await withRemoveDir([], async removed => {
     const engine = await talk({ l1: id => id === 'web.loans.lend' ? null : cannot(id) });
     assert.equal(engine.failure, '');
     assert.deepEqual(sequence(engine), LONG_SEQUENCE);
-    assert.match(lastStatus(engine), /1 without an answer: web\.loans\.lend; pool\/ kept\./);
+    assert.match(lastStatus(engine), /1 without an answer: web\.loans\.lend\./);
+    assert.doesNotMatch(lastStatus(engine), /pool\/ kept/);
     assert.deepEqual(result(engine).unanswered, ['web.loans.lend']);
-    assert.deepEqual(removed, []);
+    assert.ok(removed.length > 0);
   });
   assert.equal(failures(serverTasks())['operation:web.loans.lend'], 'The model gave no answer.');
-  assert.equal(has(`${POOL}/l1/answer20/round-3.json`), true);
+  assert.deepEqual(poolFiles(), []);
 });
 
 void test('a pool/ that cannot be removed leaves the plan standing, and the message says the file', async () => {

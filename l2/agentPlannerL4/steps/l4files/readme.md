@@ -15,7 +15,7 @@ A module in `l4/` without `pipeline/pipeline.json`, both planners in the project
 - Between rounds, in `pool/`: `l2/frontend20/open-<n>.json` and `l1/answer20/input-<n>.json`.
 - `l4files-done`: the rounds run, the number of `tasks`, the ones with `failed`, the `unanswered` `answerId` and
   the `notes` by subject.
-- With every action answered, `pool/` of the module is removed at the end; with one unanswered it stays.
+- `pool/` of the module is removed at every good end, also with an action left unanswered (a task with `failed`). Only a failed side keeps it.
 
 ## Files
 
