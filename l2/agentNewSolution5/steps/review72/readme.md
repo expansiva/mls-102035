@@ -30,6 +30,17 @@ finalize; the entity drafts are first copied from the files.
 
 Plan ids: `<owner>-review1`, `<retry plan id>-review1`, `ontology30-entities-20`, `ontology30-finalize-20`.
 
+## What `finalize80` would refuse (l4_p4_425)
+
+The oracle of `finalize80` runs in code and each error becomes a finding of the same round, at the place that
+can change it (`readNs5ReviewOracleFindings`): I1 the file of the ref; I2 and I9 the entity; I3 `journeys20`
+(actor with no journey) or `access60` (actor or journey with no grant); I5 `access60`, or the entity for a
+missing `mdmSubtype`; I10 the entity, or `access60` for a catalog no internal actor keeps; I12
+`integration70`. I4, I7 and I14 go to no step. With no error nothing changes. A bare `journeys` ref asks
+only for new journeys (`reviewJourneys: []`). When the reading gives no usable answer, the step records
+`skipReason` and these findings still go to their owners. The net below is the same: an error that was there
+before the round undoes nothing, and what is left is an error of `finalize80`.
+
 `finalize80` warns once for each finding that went to no step, each rejected repair and each item
 `assumptions74` says is still open.
 

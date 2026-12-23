@@ -238,7 +238,8 @@ export async function afterNs5JourneysPromptStep(
  */
 function reviewJourneysOf(prompt: unknown): ReadonlySet<string> | undefined {
   const value = parseRecord(prompt).reviewJourneys;
-  return Array.isArray(value) && value.length ? new Set(value.filter((id): id is string => typeof id === 'string')) : undefined;
+  // `[]` is a repair that only adds journeys: every one on disk stays.
+  return Array.isArray(value) ? new Set(value.filter((id): id is string => typeof id === 'string')) : undefined;
 }
 
 async function journeyIdsOnDisk(moduleName: string): Promise<string[]> {

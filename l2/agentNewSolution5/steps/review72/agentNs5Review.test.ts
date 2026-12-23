@@ -13,6 +13,7 @@ import '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
 import '/_102035_/l2/agentNewSolution5/steps/journeys20/agentNs5Journeys.js';
 import {
   readNs5ReviewLeftovers,
+  readNs5ReviewOracleFindings,
   readNs5ReviewRepairState,
   runNs5ReviewOwnerHook,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
@@ -734,4 +735,103 @@ void test('a finding about an entity goes to that entity call of ontology30, fro
   assert.equal(promptOf(finalize).reviewOwner, 'ontology30');
   const draft = JSON.parse(host.read(draftFile(MODULE, 'ontology30-entity-Tarefa'))) as { entity: { entityId: string } };
   assert.equal(draft.entity.entityId, 'Tarefa');
+});
+
+// --- l4_p4_425 s2: what finalize80 would refuse goes back in the same round ----
+
+/** One more named actor, with a copy of a grant of another and no journey. */
+function addActorWithoutJourney(host: Host): void {
+  const access = parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE)));
+  access.actors.push({ ...access.actors[1], actorId: 'auditor', title: 'Auditor', description: 'Looks at the lists.' });
+  access.grants.push({ ...access.grants[1], grantId: 'auditorListas', actorRef: 'auditor', entityRefs: ['Lista'] });
+  host.write(accessFile(MODULE), renderDefsSource(accessFile(MODULE), `${MODULE}Access`, access, 'Ns5AccessArtifact'));
+  const pipeline = host.pipeline();
+  pipeline.steps.module10!.actors = access.actors;
+  host.write(pipelineFile(MODULE), JSON.stringify(pipeline));
+}
+
+/** A catalog that loses its writer: written fields, no act, not crud. */
+function dropWriterOfLista(host: Host): void {
+  const file = ontologyEntityFile(MODULE, 'Lista');
+  host.write(file, host.read(file).replace('  "writer": "crud",\n', ''));
+  assert.equal(host.read(file).includes('"writer"'), false);
+}
+
+const oracleCheck = (code: string, at: string) => `A check of the finished design fails: ${code} ${at}.`;
+
+void test('l4_p4_425: with no error the reading input, the draft and the round are what they were', async () => {
+  const host = installHost();
+  assert.deepEqual(await readNs5ReviewOracleFindings(MODULE), []);
+  const sources = (await readNs5ReviewSources(MODULE)).sources;
+  const [ready] = await before() as [mls.msg.AgentIntentPromptReady];
+  assert.equal(ready.humanPrompt, buildNs5ReviewInput(sources));
+  const intents = await after(answer({ findings: [GRANT_FINDING] }));
+  assert.equal(statusOf(intents).traceMsg, 'review72 findings: 1; repairs: access60');
+  assert.deepEqual((JSON.parse(host.read(draftFile(MODULE, 'review72'))) as Ns5ReviewDraft).findings, [GRANT_FINDING]);
+});
+
+void test('l4_p4_425: a named actor with no journey goes back to journeys20, which only adds', async () => {
+  const host = installHost();
+  addActorWithoutJourney(host);
+  const first = await after(answer({ findings: [] }));
+  assert.equal(statusOf(first).traceMsg, 'review72 findings: 0; checks: 1; repairs: journeys20');
+  assert.deepEqual(planIds(first), ['journeys20-review1']);
+  const [owner] = addedSteps(first);
+  assert.deepEqual(promptOf(owner).reviewJourneys, []);
+  const feedback = String(promptOf(owner).gateFeedback);
+  assert.match(feedback, /answer with only the new journeys the items ask for/);
+  assert.match(feedback, /Every other journey is kept as it is; do not send it: criarTarefa, /);
+  assert.match(feedback, /Change \(journeys\): Actor auditor has no journey\./);
+  const draft = JSON.parse(host.read(draftFile(MODULE, 'review72'))) as Ns5ReviewDraft;
+  assert.equal(draft.findings[0].text, oracleCheck('NS5_FINALIZE_I3', 'access.actors.auditor'));
+
+  const read = (id: string) => parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, id)));
+  const kept = JOURNEYS.map(id => read(id).business);
+  const look: Ns5JourneyStep = { stepId: 'look', kind: 'inspect', entity: 'Lista', title: 'Look', description: 'Look at the list.' };
+  const added = { journeyId: 'auditarListas', business: { ...read('manterListas').business, actorRef: 'auditor', steps: [look] } };
+  const ended = await runScheduled(owner, { journeys: [added] });
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.deepEqual(JOURNEYS.map(id => read(id).business), kept);
+  assert.equal(read('auditarListas').business.actorRef, 'auditor');
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+  assert.deepEqual(await readNs5ReviewOracleFindings(MODULE), []);
+});
+
+void test('l4_p4_425: an entity that nothing writes goes back to its entity call; a catalog with no grant, to access60', async () => {
+  const host = installHost();
+  host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(PLAN));
+  dropWriterOfLista(host);
+  const first = await after(answer({ findings: [] }));
+  assert.deepEqual(planIds(first), ['ontology30-entities-20', 'ontology30-finalize-20']);
+  const entityFeedback = promptOf(addedSteps(first)[0]).entityFeedback as Record<string, string>;
+  assert.deepEqual(Object.keys(entityFeedback), ['Lista']);
+  assert.match(entityFeedback.Lista, /Change \(ontology\.Lista\): Entity Lista has written fields but no writer/);
+
+  const other = installHost();
+  const access = parsed<Ns5AccessArtifact>(other.read(accessFile(MODULE)));
+  for (const grant of access.grants) grant.entityRefs = ['Tarefa'];
+  other.write(accessFile(MODULE), renderDefsSource(accessFile(MODULE), `${MODULE}Access`, access, 'Ns5AccessArtifact'));
+  const found = await readNs5ReviewOracleFindings(MODULE);
+  assert.ok(found.length);
+  assert.deepEqual([...new Set(found.flatMap(item => item.changeIn))], ['access']);
+  assert.ok(found.some(item => /CRUD entity Lista has no grant/.test(item.change)));
+});
+
+void test('l4_p4_425: with no usable reading the checks still go back, and the report says the reading was skipped', async () => {
+  const host = installHost();
+  addActorWithoutJourney(host);
+  const intents = await after('no tool result', { transportAttempt: 1 });
+  assert.deepEqual(planIds(intents), ['journeys20-review1']);
+  assert.match(String(statusOf(intents).traceMsg), /^review72 skipped: .+; repairs: journeys20$/);
+  assert.equal(host.pipeline().steps.review72?.status, 'running');
+  assert.ok(host.pipeline().steps.review72?.skipReason);
+
+  // Nothing repaired: the error is the same as before the round, so nothing is undone and finalize80 refuses it.
+  const ended = await runScheduled(addedSteps(intents)[0], { journeys: [] });
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+  assert.equal(host.pipeline().steps.review72?.status, 'approved');
+  assert.ok(host.pipeline().steps.review72?.skipReason);
+  const report = await finalizeReport(host);
+  assert.equal(report.finalStatus, 'failed');
 });

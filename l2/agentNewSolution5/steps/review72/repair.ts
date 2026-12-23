@@ -229,6 +229,107 @@ async function oracleErrors(moduleName: string): Promise<string[]> {
   return runNs5Oracle(await readNs5OracleSources(moduleName)).errors.map(oracleLine);
 }
 
+/**
+ * l4_p4_425 s2: what finalize80 would refuse now, as findings of the repair round of the reading, each at
+ * the place that can change it. A check with no owner here stays an error of finalize80.
+ */
+export async function readNs5ReviewOracleFindings(moduleName: string): Promise<Ns5ReviewFinding[]> {
+  const sources = await readNs5OracleSources(moduleName);
+  const found: Ns5ReviewFinding[] = [];
+  const actors = new Set<string>();
+  for (const issue of runNs5Oracle(sources).errors) {
+    const actorId = issue.checkId === 'I3' ? /^access\.actors\.(.+)$/.exec(issue.path)?.[1] : undefined;
+    // An actor with no journey and no grant is one finding for the two places.
+    if (actorId && actors.has(actorId)) continue;
+    if (actorId) actors.add(actorId);
+    const changeIn = actorId ? actorPlaces(sources, actorId) : placesOfIssue(sources, issue);
+    if (!changeIn.length) continue;
+    found.push({
+      kind: issue.checkId === 'I3' ? 'gap' : 'contradiction',
+      text: `A check of the finished design fails: ${issue.code} ${issue.path}.`,
+      refs: changeIn,
+      changeIn,
+      change: actorId ? actorChange(sources, actorId) : issue.message,
+    });
+  }
+  return found;
+}
+
+const hasJourney = (sources: Ns5OracleSources, actorId: string): boolean =>
+  sources.journeys.some(journey => journey.business.actorRef === actorId);
+
+const hasGrant = (sources: Ns5OracleSources, actorId: string): boolean =>
+  sources.access.grants.some(grant => grant.actorRef === actorId);
+
+function actorPlaces(sources: Ns5OracleSources, actorId: string): string[] {
+  return [...(hasJourney(sources, actorId) ? [] : ['journeys']), ...(hasGrant(sources, actorId) ? [] : ['access'])];
+}
+
+function actorChange(sources: Ns5OracleSources, actorId: string): string {
+  return [
+    ...(hasJourney(sources, actorId) ? [] : [`Actor ${actorId} has no journey.`]),
+    ...(hasGrant(sources, actorId) ? [] : [`Actor ${actorId} has no grant.`]),
+  ].join(' ');
+}
+
+/** The refs where an error of the oracle is corrected; none for a check the round does not take. */
+function placesOfIssue(sources: Ns5OracleSources, issue: Ns5OracleIssue): string[] {
+  const { checkId, path } = issue;
+  const entity = () => {
+    const entityId = entityOfIssue(sources, path);
+    return entityId ? [`ontology.${entityId}`] : [];
+  };
+  switch (checkId) {
+    case 'I1':
+      return [fileRefOfIssue(sources, path)].filter(Boolean);
+    case 'I2':
+    case 'I9':
+      return entity();
+    case 'I3':
+      // A grant that is missing.
+      return ['access'];
+    case 'I5':
+      return path.startsWith('access.') ? [fileRefOfIssue(sources, path)] : entity();
+    case 'I10': {
+      // A catalog that no internal actor keeps lacks a grant, not a writer.
+      const entityId = entityOfIssue(sources, path);
+      return sources.entities.some(item => item.entityId === entityId && item.writer === 'crud') ? ['access'] : entity();
+    }
+    case 'I12':
+      return [fileRefOfIssue(sources, path)].filter(Boolean);
+    default:
+      return [];
+  }
+}
+
+/** The part of the file an oracle path points at, as a ref of the reading names it. */
+function fileRefOfIssue(sources: Ns5OracleSources, path: string): string {
+  const journey = /^journeys(?:\/index)?\.([A-Za-z0-9]+)(?:\.steps\[(\d+)\])?/.exec(path);
+  if (journey) {
+    const step = journey[2] === undefined ? undefined
+      : sources.journeys.find(item => item.journeyId === journey[1])?.business.steps[Number(journey[2])];
+    return step ? `journeys.${journey[1]}.${step.stepId}` : `journeys.${journey[1]}`;
+  }
+  const process = /^workflows\.processes\[(\d+)\]/.exec(path);
+  if (process) {
+    const processId = sources.workflows.processes[Number(process[1])]?.processId;
+    return processId ? `workflows.${processId}` : 'workflows';
+  }
+  const grant = /^access\.grants\[(\d+)\]/.exec(path);
+  if (grant) {
+    const grantId = sources.access.grants[Number(grant[1])]?.grantId;
+    return grantId ? `access.${grantId}` : 'access';
+  }
+  const row = /^integration\.(inbound|outbound)\[(\d+)\]/.exec(path);
+  if (row) {
+    const id = sources.integration[row[1] === 'inbound' ? 'inbound' : 'outbound'][Number(row[2])]?.id;
+    return id ? `integration.${id}` : 'integration';
+  }
+  const entity = /^ontology\.([A-Za-z0-9]+)/.exec(path);
+  if (entity) return `ontology.${entity[1]}`;
+  return ['workflows', 'access', 'integration'].find(space => path.startsWith(`${space}.`)) || '';
+}
+
 /** The entity a journey, a process stage or a trigger named by an oracle path is about; '' when none. */
 function entityOfIssue(sources: Ns5OracleSources, path: string): string {
   const step = /^journeys\.([^.]+)\.steps\[(\d+)\]/.exec(path);

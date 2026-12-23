@@ -37,7 +37,7 @@ export interface Ns5ReviewTask {
   feedback: string;
   /** ontology30 only: the entities to write again. */
   entityFeedback: Record<string, string>;
-  /** journeys20 only: the journeys to write again; the code keeps the others. */
+  /** journeys20 only: the journeys to write again, `[]` for new ones only; the code keeps the others. */
   journeyIds?: string[];
 }
 
@@ -56,8 +56,10 @@ function feedbackItem(sources: Ns5ReviewSources, finding: Ns5ReviewFinding, targ
 function journeysScope(sources: Ns5ReviewSources, journeyIds: readonly string[]): string {
   const kept = sources.journeys.map(journey => journey.journeyId).filter(id => !journeyIds.includes(id));
   return [
-    `This repair is partial: answer with only these journeys, each one whole: ${journeyIds.join(', ')}.`,
-    'When an item asks for something that no journey has, write a new one.',
+    ...(journeyIds.length ? [
+      `This repair is partial: answer with only these journeys, each one whole: ${journeyIds.join(', ')}.`,
+      'When an item asks for something that no journey has, write a new one.',
+    ] : ['This repair is partial: answer with only the new journeys the items ask for, each one whole.']),
     ...(kept.length ? [`Every other journey is kept as it is; do not send it: ${kept.join(', ')}.`] : []),
   ].join(' ');
 }
@@ -72,7 +74,8 @@ export function planNs5ReviewTasks(sources: Ns5ReviewSources, findings: readonly
       const task = tasks.get(owner) || { findings: [], items: [], entities: new Map<string, string[]>(), journeys: new Set<string>() };
       tasks.set(owner, task);
       task.findings.push(finding);
-      if (owner === 'journeys20') for (const ref of mine) task.journeys.add(ref.split('.')[1]);
+      // A bare `journeys` asks for a journey that does not exist yet.
+      if (owner === 'journeys20') for (const ref of mine) if (ref.includes('.')) task.journeys.add(ref.split('.')[1]);
       if (owner !== 'ontology30') {
         task.items.push(feedbackItem(sources, finding, mine));
         continue;
@@ -91,10 +94,10 @@ export function planNs5ReviewTasks(sources: Ns5ReviewSources, findings: readonly
       owner,
       findings: task.findings,
       feedback: task.items.length
-        ? text(journeyIds.length ? [journeysScope(sources, journeyIds), ...task.items] : task.items)
+        ? text(owner === 'journeys20' ? [journeysScope(sources, journeyIds), ...task.items] : task.items)
         : '',
       entityFeedback: Object.fromEntries([...task.entities].map(([entityId, items]) => [entityId, text(items)])),
-      ...(journeyIds.length ? { journeyIds } : {}),
+      ...(owner === 'journeys20' ? { journeyIds } : {}),
     };
   });
 }

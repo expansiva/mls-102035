@@ -49,6 +49,7 @@ import {
 import {
   clearNs5ReviewRepairState,
   ns5ReviewDoneAnchor,
+  readNs5ReviewOracleFindings,
   startNs5ReviewRound,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
 import type {
@@ -60,6 +61,7 @@ import type {
   Ns5OntologyAnyEntity,
   Ns5PipelineState,
   Ns5PipelineStepState,
+  Ns5ReviewFinding,
   Ns5RulesAny,
   Ns5WorkflowsArtifact,
 } from '/_102035_/l2/solution/types.js';
@@ -147,7 +149,7 @@ export async function afterNs5ReviewPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `review72 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
         ];
       }
-      return await approveSkipped(context, mutationParent, step, hookSequential, moduleName, failure);
+      return await skipReading(context, mutationParent, step, hookSequential, moduleName, failure);
     }
 
     await requireIntegration70(moduleName);
@@ -167,11 +169,14 @@ export async function afterNs5ReviewPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `review72 gate scheduled retry ${parsed.transportAttempt + 1}.`),
         ];
       }
-      return await approveSkipped(context, mutationParent, step, hookSequential, moduleName, feedback);
+      return await skipReading(context, mutationParent, step, hookSequential, moduleName, feedback);
     }
 
     await clearNs5ReviewRepairState(moduleName);
-    const tasks = planNs5ReviewTasks(sources, findings);
+    const checked = await checkedFindings(moduleName);
+    const all = [...findings, ...checked];
+    if (checked.length) await writeJson(draftFile(moduleName, 'review72'), { ...draft, findings: all });
+    const tasks = planNs5ReviewTasks(sources, all);
     // While an owner repairs, the step is not approved and there is no done anchor: nothing after it starts.
     await writeStepState(pipeline, {
       status: tasks.length ? 'running' : 'approved',
@@ -179,7 +184,7 @@ export async function afterNs5ReviewPromptStep(
       ...(normalizations.length ? { normalizations } : {}),
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
-    const counts = `findings: ${findings.length}`;
+    const counts = `findings: ${findings.length}${checked.length ? `; checks: ${checked.length}` : ''}`;
     if (tasks.length) {
       return [
         ...await startNs5ReviewRound(context, mutationParent, step, moduleName, tasks),
@@ -198,6 +203,42 @@ export async function afterNs5ReviewPromptStep(
       return failStep(context, parentStep, step, hookSequential, moduleName, error);
     }
   }
+}
+
+/** l4_p4_425 s2: a check that cannot run leaves the errors to finalize80; it never stops the reading. */
+async function checkedFindings(moduleName: string): Promise<Ns5ReviewFinding[]> {
+  try {
+    return await readNs5ReviewOracleFindings(moduleName);
+  } catch {
+    return [];
+  }
+}
+
+/** No reading to act on: what the checks of finalize80 refuse still goes back to its owners. */
+async function skipReading(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  moduleName: string,
+  reason: string,
+): Promise<mls.msg.AgentIntent[]> {
+  const checked = await checkedFindings(moduleName);
+  const tasks = checked.length ? planNs5ReviewTasks((await readNs5ReviewSources(moduleName)).sources, checked) : [];
+  if (!tasks.length) return approveSkipped(context, parentStep, step, hookSequential, moduleName, reason);
+  await clearNs5ReviewRepairState(moduleName);
+  const draft: Ns5ReviewDraft = { response: {}, findings: checked, normalizations: [] };
+  await writeJson(draftFile(moduleName, 'review72'), draft);
+  await writeStepState(await requirePipeline(moduleName), {
+    status: 'running',
+    updatedAt: new Date().toISOString(),
+    skipReason: reason,
+  });
+  return [
+    ...await startNs5ReviewRound(context, parentStep, step, moduleName, tasks),
+    updateStatus(context, parentStep, step, hookSequential, 'completed',
+      `review72 skipped: ${reason}; repairs: ${tasks.map(task => task.owner).join(', ')}`),
+  ];
 }
 
 /** Every file here was written by an approved step: one that cannot be read is a failure, not a skip. */

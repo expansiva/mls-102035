@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_425 s2)
+
+- review72: what the oracle of finalize80 would refuse goes back to its owner in the same repair round, even when the reading gives no answer. A repair of `journeys20` may now only add journeys (`reviewJourneys: []`).
+
 ## 2026-12-23 (l4_p4_426)
 
 - `/resume <module>` continues a run that stopped: only the steps not approved, and what depends on them, run again, on the L4 on disk. `pipeline.json` and the run summary keep `resumedFrom`.
