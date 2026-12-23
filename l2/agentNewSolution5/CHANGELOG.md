@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_443 s4)
+
+- `onboarding75` writes only `aboutModule` (`group: "about"`, `explain` steps only). `gettingStarted<EntityId>`, `gettingStartedPeople` and the create-or-explain choice made by code are gone: what is registered beforehand belongs to the settings journeys of `ontology30`. Outside settings are `explain` steps at the end of `about`, only when the integration has any. `about.people` also says who gives the access and how it is removed. The actor of `about` is the first internal one.
+
 ## 2026-12-23 (l4_p4_443 s3)
 
 - `ontology30` has a new stage, `Ontology · settings`, between the table list and the detail: one `reasoning` call says who keeps each record, with which steps, what is left out and why. The code checks the form and writes one journey `settings<Actor>` (`group: "settings"`, `tables` marked `CRUD`) before the detail. A record the settings creates and no business journey creates becomes `writer: "crud"`. If the call fails, the run goes on without settings, with a warning.

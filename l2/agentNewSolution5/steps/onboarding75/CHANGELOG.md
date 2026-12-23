@@ -1,5 +1,9 @@
 # onboarding75
 
+## 2026-12-23 (l4_p4_443 s4)
+
+- Only `aboutModule` (`group: "about"`): the start-up journeys per record and for the people are gone, with the create-or-explain choice made by code. Outside settings are always at the end of `about`; `about.people` also says who gives the access and how it is removed.
+
 ## 2026-12-22 (l4_p4_419 s3)
 
 - `gettingStartedPeople`: who gives each profile, written by the model, assembled by code when the module has an internal actor.

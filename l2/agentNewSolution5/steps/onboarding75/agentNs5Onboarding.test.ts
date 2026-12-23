@@ -53,8 +53,6 @@ const MODULE = 'tarefas';
 const AGENT = { agentName: 'agentNewSolution5' } as IAgentMeta;
 const BUSINESS = ['criarTarefa', 'executarTarefa', 'revisarTarefa', 'manterTarefa', 'gerenciarTarefas', 'manterListas'];
 const ABOUT = 'aboutModule';
-const PEOPLE = 'gettingStartedPeople';
-const RECORD = 'gettingStartedLista';
 
 interface Host {
   read(info: Ns5FileInfo): string;
@@ -141,8 +139,6 @@ function installHost(): Host {
   write(integrationFile(MODULE), fixture('integration.defs.ts'));
   write(ontologyIndexFile(MODULE), fixture('ontology/index.defs.ts'));
   for (const entityId of ['Tarefa', 'Lista']) write(ontologyEntityFile(MODULE, entityId), fixture(`ontology/${entityId}.defs.ts`));
-  // The fixture declares no capability; a list that is registered has `create`.
-  write(ontologyEntityFile(MODULE, 'Lista'), fixture('ontology/Lista.defs.ts').replace('"capabilities": {}', '"capabilities": { "create": "Creates a list." }'));
   for (const journeyId of BUSINESS) write(journeyFile(MODULE, journeyId), fixture(`journeys/${journeyId}.defs.ts`));
   // As journeys20 writes it, so the lines that must not change are the ones a real module has.
   write(journeyIndexFile(MODULE), renderDefsSource(
@@ -227,29 +223,13 @@ function retryArgs(intents: mls.msg.AgentIntent[]): { repairAttempt?: number; tr
   return JSON.parse(String((added as mls.msg.AIAgentStep).prompt));
 }
 
-const LEFT_OUT = [{ entityId: 'Tarefa', why: 'The daily work creates it.' }];
-
-function answer(record: Record<string, unknown> = {}, leftOut: unknown[] = LEFT_OUT): Record<string, unknown> {
+function answer(about: Record<string, unknown> = {}): Record<string, unknown> {
   const part = { title: 'Heading', text: 'Text.' };
   return {
     about: {
       title: 'About', goal: 'Know the module.', purpose: part, people: part, daily: part,
       outcome: { statement: 'The person knows the module.', evidence: ['Says what it does'] },
-    },
-    gettingStarted: {
-      title: 'To get started',
-      people: {
-        goal: 'Know who gets in.', statement: 'The person knows who gives access.', evidence: 'Says who gives access',
-        explainTitle: 'People', explainText: 'The administrator puts the person in a team.',
-      },
-      records: [{
-        entityId: 'Lista',
-        goal: 'Register a list.', statement: 'The list exists.', evidence: 'The list is shown.',
-        explainTitle: 'Lists', explainText: 'Tasks live in lists.',
-        configuredBy: 'gestor', createTitle: 'New list', createText: 'Fill the name.',
-        ...record,
-      }],
-      leftOut,
+      ...about,
     },
   };
 }
@@ -264,13 +244,12 @@ void test('onboarding75 is hooked and sends the finished module to the tool subm
   assert.equal(ready.type, 'prompt_ready');
   assert.match(String(ready.systemPrompt), /<!-- modelType: reasoning -->/);
   assert.equal(ready.tools?.[0].function.name, 'submitNs5Onboarding');
-  assert.match(String(ready.systemPrompt), /\*\*Which records are initial\.\*\* For each record listed in `## Records of the module`/);
-  assert.match(String(ready.humanPrompt), /## Records of the module\n- Tarefa \(Tarefa\):[^\n]*\n {2}- already registered by a journey: [^\n]+ \([a-z]+\)\n/);
-  assert.match(String(ready.humanPrompt), /\n- Lista \(Lista\):[^\n]*\n {2}- registered in onboarding\n {2}- needed by: Tarefa\n/);
-  assert.match(String(ready.humanPrompt), /- candidates: membro, gestor/);
+  assert.match(String(ready.systemPrompt), /Say also who gives the access, how a person gets it and how it is taken away, as `## People who use the module` says\./);
+  assert.equal(String(ready.humanPrompt).includes('## Records of the module'), false);
   assert.equal(String(ready.humanPrompt).includes('## Not in this module'), false);
   assert.match(String(ready.humanPrompt), /## People who use the module\nAccess is given outside this module,/);
-  assert.match(String(ready.systemPrompt), /- `people`: who gives each profile/);
+  const sent = (ready.tools?.[0].function.parameters as { properties: { result: { properties: object } } }).properties.result;
+  assert.deepEqual(Object.keys(sent.properties), ['about']);
 });
 
 void test('onboarding75 reads the request of the module when the pipeline still holds an older one', async () => {
@@ -280,7 +259,7 @@ void test('onboarding75 reads the request of the module when the pipeline still 
   assert.equal(String(ready.humanPrompt).includes('Members run tasks in lists.'), false);
 });
 
-void test('onboarding75 adds its journeys and leaves the business ones and their index lines as they were', async () => {
+void test('onboarding75 adds the about journey and leaves the business ones and their index lines as they were', async () => {
   const host = installHost();
   const sourcesBefore = businessSources(host);
   const indexBefore = host.read(journeyIndexFile(MODULE));
@@ -297,17 +276,16 @@ void test('onboarding75 adds its journeys and leaves the business ones and their
   assert.ok(indexAfter.startsWith(`${indexBefore.slice(0, cut)},\n`), 'the business lines stay first and unchanged');
   assert.ok(indexAfter.endsWith(indexBefore.slice(cut)), 'what follows the list is unchanged');
   const index = parsed<Ns5JourneyIndexArtifact>(indexAfter);
-  assert.deepEqual(index.journeys.map(row => row.journeyId), [...BUSINESS, ABOUT, PEOPLE, RECORD]);
+  assert.deepEqual(index.journeys.map(row => row.journeyId), [...BUSINESS, ABOUT]);
 
-  const record = parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, RECORD)));
-  assert.equal(record.business.actorRef, 'gestor');
-  assert.equal(record.business.title, 'To get started: Lista');
-  assert.deepEqual(record.business.steps.map(step => `${step.kind}:${step.entity}`), ['explain:Lista', 'act:Lista']);
+  const about = parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, ABOUT)));
+  assert.equal(about.group, 'about');
+  assert.deepEqual(about.business.steps.map(step => `${step.stepId}:${step.kind}`), ['purpose:explain', 'people:explain', 'daily:explain']);
 
   const state = host.pipeline().steps.onboarding75;
   assert.equal(state?.status, 'approved');
   assert.equal(state?.compile?.status, 'clean');
-  assert.equal(state?.compile?.files, 4);
+  assert.equal(state?.compile?.files, 2);
   assert.equal(state?.skipReason, undefined);
   assert.match(host.read(draftFile(MODULE, 'onboarding75')), /"response"/);
 
@@ -350,16 +328,16 @@ void test('onboarding75 with a failed model call retries once, then the module e
 
 void test('onboarding75 repairs a rejected answer once and then skips without writing a journey', async () => {
   const host = installHost();
-  const first = await after(answer({ evidence: ' ' }));
+  const first = await after(answer({ outcome: { statement: 'The person knows the module.', evidence: [' '] } }));
   const args = retryArgs(first);
   assert.equal(args.repairAttempt, 1);
-  assert.match(String(args.gateFeedback), /NS5_JOURNEY_EVIDENCE journeys\.gettingStartedLista\.business\.outcome\.evidence/);
+  assert.match(String(args.gateFeedback), /NS5_JOURNEY_EVIDENCE journeys\.aboutModule\.business\.outcome\.evidence/);
   assert.equal(host.pipeline().steps.onboarding75?.status, 'running');
   const [ready] = await before({ repairAttempt: 1, gateFeedback: args.gateFeedback }) as [mls.msg.AgentIntentPromptReady];
   assert.match(String(ready.humanPrompt), /## Deterministic repair required\nNS5_JOURNEY_EVIDENCE/);
 
-  const second = await after(answer({ explainText: 3 }), { repairAttempt: 1 });
-  assert.match(String(statusOf(second).traceMsg), /onboarding75 skipped: answer\.gettingStarted\.records\[0\]\.explainText must be a string/);
+  const second = await after(answer({ purpose: { title: 'Heading', text: 3 } }), { repairAttempt: 1 });
+  assert.match(String(statusOf(second).traceMsg), /onboarding75 skipped: answer\.about\.purpose\.text must be a string/);
   assert.equal(host.pipeline().steps.onboarding75?.status, 'approved');
   assert.equal(host.exists(journeyFile(MODULE, ABOUT)), false);
 });
@@ -374,7 +352,7 @@ void test('onboarding75 runs the access check over the business journeys and the
   assert.equal(host.exists(journeyFile(MODULE, ABOUT)), false);
 });
 
-void test('onboarding75 does not call the model when the module already has onboarding journeys', async () => {
+void test('onboarding75 does not call the model when the module already has the about journey', async () => {
   const host = installHost();
   await after(answer());
   const indexBefore = host.read(journeyIndexFile(MODULE));
@@ -384,34 +362,9 @@ void test('onboarding75 does not call the model when the module already has onbo
 
   const intents = await before();
   assert.equal(intents.some(intent => intent.type === 'prompt_ready'), false);
-  assert.match(String(statusOf(intents).traceMsg), /onboarding75 skipped: the module already has the onboarding journeys aboutModule, gettingStartedPeople, gettingStartedLista/);
+  assert.match(String(statusOf(intents).traceMsg), /onboarding75 skipped: the module already has the onboarding journey aboutModule/);
   assert.match(String(host.pipeline().steps.onboarding75?.skipReason), /already has/);
   assert.equal(host.read(journeyIndexFile(MODULE)), indexBefore);
-});
-
-void test('onboarding75 sends a forgotten record back to the model with the reason', async () => {
-  const host = installHost();
-  const intents = await after(answer({}, []));
-  const args = retryArgs(intents);
-  assert.equal(args.repairAttempt, 1);
-  assert.equal(args.gateFeedback, 'gettingStarted: Tarefa is in neither records nor leftOut. Each record of the module goes in exactly one of them.');
-  assert.equal(host.exists(journeyFile(MODULE, ABOUT)), false);
-  const [ready] = await before({ repairAttempt: 1, gateFeedback: args.gateFeedback }) as [mls.msg.AgentIntentPromptReady];
-  assert.match(String(ready.humanPrompt), /## Deterministic repair required\ngettingStarted: Tarefa is in neither records nor leftOut/);
-});
-
-void test('onboarding75 keeps the records left out in the draft and names them in the trace', async () => {
-  const host = installHost();
-  const payload = answer();
-  const started = payload.gettingStarted as { records: unknown[]; leftOut: unknown[] };
-  started.records = [];
-  started.leftOut = [...LEFT_OUT, { entityId: 'Lista', why: 'The work starts without it.' }];
-  const intents = await after(payload);
-  assert.match(String(statusOf(intents).traceMsg), /onboarding75 approved: .*; not initial records: Tarefa, Lista$/);
-  const draft = JSON.parse(host.read(draftFile(MODULE, 'onboarding75'))) as { leftOut: unknown };
-  assert.deepEqual(draft.leftOut, started.leftOut);
-  assert.equal(host.exists(journeyFile(MODULE, ABOUT)), true);
-  assert.equal(host.exists(journeyFile(MODULE, RECORD)), false);
 });
 
 void test('onboarding75 fails, and does not skip, when a module file cannot be read', async () => {
