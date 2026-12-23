@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_433 s1)
+
+- review72, a role of the module that nobody gives anyone (no act on it, no create act attaching it through a required link, nothing outside the journeys) is a `gap` finding of the repair round, for `journeys20`: the journeys that cite it, else a new one. Before, the list a person chose from stayed empty and no check saw it (I10 only sees a role with fields of the module). A finding only: no gate refuses for it. `ns5RootedJourneys` is exported by the `finalize80` gate.
+
 ## 2026-12-23 (l4_p4_427, items 1 to 6)
 
 - `skills/ontologyTable.md`: a reference points at an entity, not at a platform subtype. `skills/mdm.md`: new title, and a module declares its own entity also for what only it understands.

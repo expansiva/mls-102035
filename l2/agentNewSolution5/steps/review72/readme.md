@@ -49,6 +49,13 @@ before the round undoes nothing, and what is left is an error of `finalize80`.
 `finalize80` warns once for each finding that went to no step, each rejected repair and each item
 `assumptions74` says is still open.
 
+## A role nobody gives (l4_p4_433)
+
+The same function adds one `gap` finding for each `kind: role` entity whose `ns5ResolveEntityWriter`, with what
+is written outside the journeys, answers `none`, unless I10 already said so (a role with fields of the module).
+Owner `journeys20`: the journeys that cite the role, else a new one; the role goes along as what stays. No check
+of `finalize80` refuses for it.
+
 ## A repair never fails the module
 
 - **Same round.** After a `journeys20`, `workflows50` or `ontology30` repair, a rule the ontology cites and the

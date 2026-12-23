@@ -40,7 +40,13 @@ import {
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
 import { ns5OntologyEdges, ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
-import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import {
+  ns5ResolveEntityWriter,
+  ns5WriterPlanOfOntology,
+  ns5WriterViewOfEntity,
+  ns5WrittenOutsideJourneys,
+} from '/_102035_/l2/solution/entityWriter.js';
+import { ns5RootedJourneys, runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import { collectNs5JourneyEntityIds } from '/_102035_/l2/solution/gates/workflows50/contracts.js';
 import { formatNs5AccessGate, validateNs5Access } from '/_102035_/l2/solution/gates/access60/gate.js';
 import { checkJourneyEntityGrants, ENTITY_WITHOUT_GRANT } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
@@ -237,7 +243,8 @@ async function oracleErrors(moduleName: string): Promise<string[]> {
 
 /**
  * l4_p4_425 s2: what finalize80 would refuse now, as findings of the repair round of the reading, each at
- * the place that can change it. A check with no owner here stays an error of finalize80.
+ * the place that can change it. A check with no owner here stays an error of finalize80. The roles nobody
+ * writes come along (l4_p4_433): they are findings only, no check refuses them.
  */
 export async function readNs5ReviewOracleFindings(moduleName: string): Promise<Ns5ReviewFinding[]> {
   const sources = await readNs5OracleSources(moduleName);
@@ -263,7 +270,40 @@ export async function readNs5ReviewOracleFindings(moduleName: string): Promise<N
         : ruleId ? `${MISSING_RULE_HEADER}\n${rules[ruleId]}` : changeOfIssue(sources, issue),
     });
   }
-  return found;
+  return [...found, ...unwrittenRoles(sources, errors)];
+}
+
+/**
+ * l4_p4_433: a role of the module that no act, no attach and nothing outside the journeys writes, so the
+ * list a person chooses from stays empty. I10 does not see a role that keeps no field of the module; the one
+ * it does see is already a finding.
+ */
+function unwrittenRoles(sources: Ns5OracleSources, errors: readonly Ns5OracleIssue[]): Ns5ReviewFinding[] {
+  const plan = ns5WriterPlanOfOntology(sources.entities, sources.ontologyIndex);
+  const journeys = ns5RootedJourneys(sources.journeys);
+  const outside = ns5WrittenOutsideJourneys(sources);
+  return sources.entities
+    .filter(entity => entity.kind === 'role'
+      && ns5ResolveEntityWriter(ns5WriterViewOfEntity(entity), plan, journeys, outside).kind === 'none'
+      && !errors.some(issue => issue.checkId === 'I10' && issue.path === `ontology.${entity.entityId}.writer`))
+    .map(({ entityId }) => {
+      const changeIn = citingJourneys(sources, entityId);
+      return {
+        kind: 'gap',
+        text: `No act makes anyone a \`${entityId}\`, so there is nobody to choose.`,
+        refs: [`ontology.${entityId}`, ...changeIn],
+        changeIn,
+        change: 'Say who registers one and how: when it is a person who already signs in to the organization, registering is choosing that person among its users.',
+      };
+    });
+}
+
+/** The journeys that cite the entity, as refs; a new one when none does. */
+function citingJourneys(sources: Ns5OracleSources, entityId: string): string[] {
+  const citing = sources.journeys
+    .filter(journey => collectNs5JourneyEntityIds([journey]).includes(entityId))
+    .map(journey => `journeys.${journey.journeyId}`);
+  return citing.length ? citing : ['journeys'];
 }
 
 const missingRuleId = (issue: Ns5OracleIssue): string =>
@@ -347,10 +387,7 @@ function placesOfIssue(sources: Ns5OracleSources, issue: Ns5OracleIssue): string
       const writer = writerOf(sources, entityId);
       if (writer === 'crud') return ['access'];
       if (writer === 'inbound') return ['integration'];
-      const citing = sources.journeys
-        .filter(journey => collectNs5JourneyEntityIds([journey]).includes(entityId))
-        .map(journey => `journeys.${journey.journeyId}`);
-      return citing.length ? citing : ['journeys'];
+      return citingJourneys(sources, entityId);
     }
     case 'I12':
       return [fileRefOfIssue(sources, path)].filter(Boolean);

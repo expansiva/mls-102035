@@ -589,7 +589,7 @@ function checkI10(sources: Ns5OracleSources, error: IssueFn): void {
   for (const entity of sources.entities) {
     const path = `ontology.${entity.entityId}`;
     const resolved = ns5ResolveEntityWriter(
-      ns5WriterViewOfEntity(entity), writerPlan, rootedJourneys(sources.journeys), outside,
+      ns5WriterViewOfEntity(entity), writerPlan, ns5RootedJourneys(sources.journeys), outside,
     );
     const crud = resolved.kind === 'crud';
     const inbound = resolved.kind === 'inbound';
@@ -873,7 +873,7 @@ function entityMap(sources: Ns5OracleSources): Map<string, Ns5OntologyEntityView
  * (`Entity.details.items`) writes the entity that owns it, so the journeys handed to those helpers
  * carry the ROOT of each reference.
  */
-function rootedJourneys(journeys: Ns5OracleSources['journeys']): Ns5OracleSources['journeys'] {
+export function ns5RootedJourneys(journeys: Ns5OracleSources['journeys']): Ns5OracleSources['journeys'] {
   if (!journeys.some(journey => journey.business.steps.some(step => (step.affects || []).some(ref => ref.includes('.'))))) {
     return journeys;
   }

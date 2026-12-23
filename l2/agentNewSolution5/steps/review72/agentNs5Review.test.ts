@@ -1026,3 +1026,108 @@ void test('l4_p4_429: the same I4 found before the reading goes to rules40, one 
   assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
   assert.deepEqual(await readNs5ReviewOracleFindings(MODULE), []);
 });
+
+// --- l4_p4_433: a role nobody gives anyone ---
+
+const NOBODY = 'Say who registers one and how: when it is a person who already signs in to the organization, registering is choosing that person among its users.';
+
+/** An invented role of the module, chosen on a task through a link; it keeps no field of the module. */
+function addRevisor(host: Host, required = false): void {
+  const file = ontologyEntityFile(MODULE, 'Revisor');
+  host.write(file, renderDefsSource(file, `${MODULE}EntityRevisor`, {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: MODULE, entityId: 'Revisor', title: 'Revisor',
+    description: 'The user of the organization who reviews a task.', displayField: 'details.identification.name',
+    kind: 'role', subtype: 'Person', roleTag: `${MODULE}.Revisor`, source: '/_102034_/l4/ontology/mdm.defs.ts',
+    relationships: {}, capabilities: { 'locate.users': 'Lists the users who review.' }, rules: [],
+    record: { fields: {
+      id: { type: 'uuid', required: true, indexed: true, filledBy: 'platform' },
+      version: { type: 'integer', required: true, filledBy: 'platform' },
+      details: { type: 'object', required: true, fields: {
+        identification: { type: 'object', owner: 'platform', fields: { name: { type: 'string', required: true } } },
+        [MODULE]: { type: 'object', owner: 'module', fields: {} },
+      } },
+    } },
+  }, 'Ns5OntologyEntityV3'));
+  const index = parsed<{ entities: object[]; relationships: object[] }>(host.read(ontologyIndexFile(MODULE)));
+  index.entities.push({ entityId: 'Revisor', kind: 'role', subtype: 'Person' });
+  index.relationships.push({
+    relationshipId: 'revisorTarefas', from: 'Revisor', to: 'Tarefa', type: 'oneToMany', required, mode: 'fk',
+    field: 'Tarefa.responsavelId', description: 'Who reviews the task.',
+  });
+  host.write(ontologyIndexFile(MODULE), renderDefsSource(ontologyIndexFile(MODULE), `${MODULE}OntologyIndex`, index, 'Ns5OntologyIndexV3'));
+  const access = parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE)));
+  for (const grant of access.grants) grant.entityRefs.push('Revisor');
+  host.write(accessFile(MODULE), renderDefsSource(accessFile(MODULE), `${MODULE}Access`, access, 'Ns5AccessArtifact'));
+}
+
+const nobodyFindings = async () => (await readNs5ReviewOracleFindings(MODULE)).filter(item => item.change === NOBODY);
+
+function addStepToJourney(host: Host, journeyId: string, step: Ns5JourneyStep): void {
+  const file = journeyFile(MODULE, journeyId);
+  const journey = parsed<Ns5JourneyArtifact>(host.read(file));
+  journey.business.steps.push(step);
+  host.write(file, renderDefsSource(file, `${journeyId}Journey`, journey, 'Ns5JourneyArtifact'));
+}
+
+const REGISTER: Ns5JourneyStep = {
+  stepId: 'chooseRevisor', kind: 'act', entity: 'Revisor', effect: 'create', title: 'Choose', description: 'Choose the person among the users.',
+};
+
+void test('l4_p4_433: a role chosen through an optional link that nobody gives goes to journeys20, and a new journey closes it', async () => {
+  const host = installHost();
+  addRevisor(host);
+  assert.deepEqual(await readNs5ReviewOracleFindings(MODULE), [{
+    kind: 'gap',
+    text: 'No act makes anyone a `Revisor`, so there is nobody to choose.',
+    refs: ['ontology.Revisor', 'journeys'],
+    changeIn: ['journeys'],
+    change: NOBODY,
+  }]);
+  const first = await after(answer({ findings: [] }));
+  assert.equal(statusOf(first).traceMsg, 'review72 findings: 0; checks: 1; repairs: journeys20');
+  const [owner] = addedSteps(first);
+  assert.deepEqual(promptOf(owner).reviewJourneys, []);
+  const feedback = String(promptOf(owner).gateFeedback);
+  assert.match(feedback, /No act makes anyone a `Revisor`/);
+  assert.match(feedback, /Stays: ontology\.Revisor = /);
+  assert.ok(feedback.includes(`Change (journeys): ${NOBODY}`));
+
+  const { business } = parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, 'manterListas')));
+  const added = { journeyId: 'manterRevisores', business: { ...business, steps: [REGISTER] } };
+  const ended = await runScheduled(owner, { journeys: [added] });
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.deepEqual((await readNs5ReviewRepairState(MODULE))?.rejected, []);
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+  assert.deepEqual(await nobodyFindings(), []);
+});
+
+void test('l4_p4_433: the journeys that cite the role are the ones to change; a repair that gives it to no one fails nothing', async () => {
+  const host = installHost();
+  addRevisor(host);
+  addStepToJourney(host, 'manterListas', { stepId: 'seeRevisor', kind: 'inspect', entity: 'Revisor', title: 'See', description: 'See who reviews.' });
+  assert.deepEqual((await nobodyFindings()).map(item => item.changeIn), [['journeys.manterListas']]);
+  const [owner] = addedSteps(await after(answer({ findings: [] })));
+  const journey = parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, 'manterListas')));
+  const ended = await runScheduled(owner, { journeys: [journey] });
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+  assert.equal((await nobodyFindings()).length, 1);
+});
+
+void test('l4_p4_433: a role with an act, attached by a required link or that arrives from outside is not a finding', async () => {
+  const acted = installHost();
+  addRevisor(acted);
+  addStepToJourney(acted, 'manterListas', REGISTER);
+  assert.deepEqual(await nobodyFindings(), []);
+
+  const attached = installHost();
+  addRevisor(attached, true);
+  assert.deepEqual(await nobodyFindings(), []);
+
+  const arriving = installHost();
+  addRevisor(arriving);
+  const integration = parsed<Record<string, unknown>>(arriving.read(integrationFile(MODULE)));
+  integration.inbound = [{ id: 'reviewerHired', from: 'people', event: 'reviewerHired', description: 'A reviewer arrives.', entityRefs: ['Revisor'], writes: ['Revisor'], effect: 'create' }];
+  arriving.write(integrationFile(MODULE), renderDefsSource(integrationFile(MODULE), `${MODULE}Integration`, integration, 'Ns5IntegrationArtifact'));
+  assert.deepEqual(await nobodyFindings(), []);
+});
