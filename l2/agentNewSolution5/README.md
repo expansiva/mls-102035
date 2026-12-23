@@ -67,8 +67,10 @@ live now in `/_102035_/l2/solution/helpers/` (`ns4Types.ts` etc).
 A run that passes then deletes `pipeline/`; a run that fails keeps it.
 Oracle errors fail the run; warnings do not. The step never dispatches CF (CB was deleted).
 
-`pt` → `pt-BR` (`en` stays `en`). An `act` declares `effect: 'create' | 'update' | 'transition'`;
-lifecycle is required only for `transition` or a `decide`. `writer` is `'journey' | 'crud' |
+`pt` → `pt-BR` (`en` stays `en`). An `act` declares `effect: 'create' | 'update' | 'transition' | 'delete'`;
+`delete` asks the table for the capability of the same name. A journey may carry `group: 'settings' | 'about'`
+(set by code; absent is business). `settings` carries `tables`. The model schema of a business journey stays without `delete`.
+Lifecycle is required only for `transition` or a `decide`. `writer` is `'journey' | 'crud' |
 'inbound'`; a child of a written parent (`parent`) and an MDM attached by a create act (`attach`)
 also count. Workflows carry a process `trigger` and stage `human`/`mechanical`/`llm`/`wait`.
 A lifted panel replaces the same keys on `module.details`. `normalizations[]`, `liftedFields`

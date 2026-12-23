@@ -2,7 +2,7 @@
   "flowId": "agentNewSolution5",
   "schemaVersion": "2026-09-19-ns5-flow-v3",
   "status": "finalize80",
-  "description": "Source-only L4 compiler: six business artifacts plus a deterministic finalize. No derived copies. CF is never dispatched (CB was deleted, p4_15, 27/09).",
+  "description": "Source-only L4 compiler: six business artifacts plus a deterministic finalize. No derived copies. CF is never dispatched (CB was deleted, p4_15, 27/09). A journey act effect is create, update, transition or delete. group is settings or about when code sets it; absent is a business journey, and settings carries tables.",
   "canonicalReferences": [
     "mls-base/skills/00_index.md",
     "mls-base/skills/agentsBestPractices.md",

@@ -94,6 +94,8 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     schemaVersion: { reader: 'solution/candidate/moduleRevision.ts (mapSchemas)', since: '2026-09-10' },
     journeyId: { reader: 'journeys/index, workflows50.journeyRef', since: '2026-09-10' },
     business: { reader: 'solution/gates/journeys20/gate.ts, finalize80', since: '2026-09-10' },
+    group: { reader: 'solution/gates/journeys20/gate.ts (checkJourneyGroup), newRelease/widgets/journeys/journeys.ts (kept on save)', since: '2026-12-23' },
+    tables: { reader: 'solution/gates/journeys20/gate.ts (checkJourneyGroup), newRelease/widgets/journeys/journeys.ts (kept on save)', since: '2026-12-23' },
   },
   Ns5SystemDecision: {
     decisionId: { reader: 'solution/gates/journeys20/gate.ts after inferred-actor drop, solution/candidate/tobeDiff.ts (identity key)', since: '2026-09-10' },

@@ -360,6 +360,22 @@ function checkI2(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): v
         }
         return;
       }
+      if (step.effect === 'delete') {
+        const source = entity?.source;
+        const capabilities = source && typeof source === 'object' && 'capabilities' in source
+          ? source.capabilities as Record<string, unknown> | undefined
+          : undefined;
+        const kind = entity?.kind;
+        const table = kind === 'entity' || kind === 'core' || kind === 'event' || kind === 'supporting';
+        if (table && !capabilities?.delete) {
+          error(
+            'I2',
+            path,
+            `act ${step.stepId} deletes ${step.entity}, and the table has no delete capability.`,
+          );
+        }
+        return;
+      }
       if (step.effect === 'create' || step.effect === 'update') return;
       if (!entityHasLifecycle(entity)) return;
       if (!(entity?.transitions || []).some(item => actorMatches(item.by, actor))) return;

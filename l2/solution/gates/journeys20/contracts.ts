@@ -5,19 +5,35 @@ import { lucideIconName } from '/_102035_/l2/solution/lucideIcons.js';
 import {
   NS5_JOURNEY_SCHEMA_VERSION,
   type Ns5JourneyArtifact,
+  type Ns5JourneyGroup,
   type Ns5JourneyIndexArtifact,
+  NS5_JOURNEY_TABLE_OPERATIONS,
+  type Ns5JourneySettingsTable,
+  type Ns5JourneySettingsTableDraft,
+  type Ns5JourneyTableOperation,
   type Ns5JourneyStep,
   type Ns5SystemDecision,
 } from '/_102035_/l2/solution/types.js';
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
 
+/** A draft step may still carry an effect outside the union, so the gate can refuse it by name. */
+export type Ns5JourneyDraftStep = Ns5JourneyStep & { rejectedEffect?: string };
+
 export interface Ns5JourneyDraft {
   journeyId: string;
-  business: Ns5JourneyArtifact['business'];
+  business: Omit<Ns5JourneyArtifact['business'], 'steps'> & { steps: Ns5JourneyDraftStep[] };
+  /** Absent on a business journey. */
+  group?: Ns5JourneyGroup;
+  /** The word the model wrote when it is neither `settings` nor `about`. The gate names it. */
+  rejectedGroup?: string;
+  /** Present when `group` is `settings`, and when a list arrived so a bad row is not dropped. */
+  tables?: Ns5JourneySettingsTableDraft[];
+  /** Why `tables` cannot be read as the settings list. The rows stay in `tables` when any were read. */
+  tablesProblem?: string;
 }
 
-export const NS5_JOURNEY_ACT_EFFECTS = ['create', 'update', 'transition'] as const;
+export const NS5_JOURNEY_ACT_EFFECTS = ['create', 'update', 'transition', 'delete'] as const;
 export type Ns5JourneyActEffect = typeof NS5_JOURNEY_ACT_EFFECTS[number];
 
 export const NS5_JOURNEY_DROP_TRANSITION_REF = 'dropTransitionRef' as const;
@@ -48,10 +64,19 @@ export function normalizeNs5JourneysPayload(value: unknown): Ns5JourneysNormaliz
 }
 
 export function ns5JourneyFromDraft(draft: Ns5JourneyDraft): Ns5JourneyArtifact {
+  const tables = draft.group === 'settings' ? settingsTables(draft.tables) : undefined;
   return {
     schemaVersion: NS5_JOURNEY_SCHEMA_VERSION,
     journeyId: draft.journeyId,
-    business: draft.business,
+    ...(draft.group ? { group: draft.group } : {}),
+    ...(tables ? { tables } : {}),
+    business: {
+      ...draft.business,
+      steps: draft.business.steps.map(step => {
+        const { rejectedEffect: _rejected, ...kept } = step;
+        return kept;
+      }),
+    },
   };
 }
 
@@ -108,8 +133,13 @@ function normalizeJourney(value: unknown, normalizations: Ns5JourneysFormNormali
   const mode = text(entry.mode);
   const journeyId = memberId(text(source.journeyId) || text(business.title), '');
   const icon = optionalIcon(business.icon, journeyId, '', normalizations);
+  const grouped = readGroup(source.group);
+  const tables = readTables(source.tables);
   return {
     journeyId,
+    ...grouped,
+    ...(tables.tables ? { tables: tables.tables } : {}),
+    ...(tables.tablesProblem ? { tablesProblem: tables.tablesProblem } : {}),
     business: {
       actorRef: memberId(text(business.actorRef), ''),
       title: text(business.title),
@@ -131,7 +161,7 @@ function normalizeStep(
   value: unknown,
   journeyId: string,
   normalizations: Ns5JourneysFormNormalization[],
-): Ns5JourneyStep {
+): Ns5JourneyDraftStep {
   const step = record(value);
   const kind = text(step.kind) as Ns5JourneyStep['kind'];
   const stepId = memberId(text(step.stepId) || text(step.title), '');
@@ -140,7 +170,9 @@ function normalizeStep(
   // outside an act are never kept (the model fills handoffTo on every step as "who does this").
   const explain = kind === 'explain';
   const handoffTo = kind === 'handoff' ? memberId(text(step.handoffTo), '') : '';
-  const effect = kind === 'act' ? actEffect(step.effect) : undefined;
+  const effectRead = kind === 'act' ? actEffect(step.effect) : undefined;
+  const effect = effectRead && typeof effectRead === 'object' ? undefined : effectRead;
+  const rejectedEffect = effectRead && typeof effectRead === 'object' ? effectRead.rejected : '';
   const rawTransitionRef = kind === 'act' ? memberId(text(step.transitionRef), '') : '';
   if (kind === 'act' && rawTransitionRef && effect !== 'transition') {
     normalizations.push({
@@ -170,6 +202,7 @@ function normalizeStep(
     entity,
     ...(affects.length ? { affects } : {}),
     ...(effect ? { effect } : {}),
+    ...(rejectedEffect ? { rejectedEffect } : {}),
     ...(transitionRef ? { transitionRef } : {}),
     title: text(step.title),
     description: text(step.description),
@@ -200,8 +233,61 @@ function optionalIcon(
   return undefined;
 }
 
-function actEffect(value: unknown): Ns5JourneyActEffect | undefined {
-  return value === 'create' || value === 'update' || value === 'transition' ? value : undefined;
+function actEffect(value: unknown): Ns5JourneyActEffect | { rejected: string } | undefined {
+  if (value == null || value === '') return undefined;
+  if (typeof value !== 'string') return { rejected: String(value) };
+  const name = value.trim();
+  if (!name) return undefined;
+  return (NS5_JOURNEY_ACT_EFFECTS as readonly string[]).includes(name) ? name as Ns5JourneyActEffect : { rejected: name };
+}
+
+function readGroup(value: unknown): { group?: Ns5JourneyGroup; rejectedGroup?: string } {
+  if (value == null || value === '') return {};
+  const name = text(value);
+  if (!name) return { rejectedGroup: String(value) };
+  if (name === 'settings' || name === 'about') return { group: name };
+  return { rejectedGroup: name };
+}
+
+function readTables(value: unknown): { tables?: Ns5JourneySettingsTableDraft[]; tablesProblem?: string } {
+  if (value == null) return {};
+  if (!Array.isArray(value)) return { tablesProblem: 'tables must be a list.' };
+  const tables = value.map(item => {
+    const row = record(item);
+    const without = list(row.without).map(entry => {
+      const gap = record(entry);
+      return { operation: text(gap.operation), why: text(gap.why) };
+    });
+    return {
+      entity: text(row.entity),
+      maintenance: text(row.maintenance),
+      ...(without.length ? { without } : {}),
+    };
+  });
+  return { tables };
+}
+
+function settingsTables(tables: Ns5JourneySettingsTableDraft[] | undefined): Ns5JourneySettingsTable[] | undefined {
+  if (!tables?.length) return undefined;
+  const out: Ns5JourneySettingsTable[] = [];
+  for (const row of tables) {
+    if (row.maintenance !== 'CRUD' || !row.entity) return undefined;
+    const without: { operation: Ns5JourneyTableOperation; why: string }[] = [];
+    for (const entry of row.without || []) {
+      if (!isTableOperation(entry.operation) || !entry.why) return undefined;
+      without.push({ operation: entry.operation, why: entry.why });
+    }
+    out.push({
+      entity: row.entity,
+      maintenance: 'CRUD',
+      ...(without.length ? { without } : {}),
+    });
+  }
+  return out;
+}
+
+function isTableOperation(value: string): value is Ns5JourneyTableOperation {
+  return (NS5_JOURNEY_TABLE_OPERATIONS as readonly string[]).includes(value);
 }
 
 /**

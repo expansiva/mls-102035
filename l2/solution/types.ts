@@ -181,10 +181,12 @@ export interface Ns5JourneyStep {
   affects?: string[];
   /**
    * Required on `kind: act`. `create` opens the record (or attaches, when mdm);
-   * `transition` applies `transitionRef`; `update` writes fields without a state change.
+   * `transition` applies `transitionRef`; `update` writes fields without a state change;
+   * `delete` removes the record and asks the table for the `delete` capability.
+   * Process tasks and integration arrivals keep their own unions (no `delete`).
    * Readers: I2, master backend, master frontend.
    */
-  effect?: 'create' | 'update' | 'transition';
+  effect?: 'create' | 'update' | 'transition' | 'delete';
   /**
    * Required iff `effect === 'transition'`. Ontology `transitionId` of `entity` (lowerCamel).
    * Readers: I2, master backend, master frontend.
@@ -205,11 +207,41 @@ export interface Ns5JourneyStep {
   decisionRef?: string;
 }
 
+/** Set by code. Absent means a business journey. */
+export type Ns5JourneyGroup = 'settings' | 'about';
+
+export const NS5_JOURNEY_TABLE_OPERATIONS = ['see', 'create', 'change', 'retire', 'restore', 'delete'] as const;
+export type Ns5JourneyTableOperation = typeof NS5_JOURNEY_TABLE_OPERATIONS[number];
+
+/** One operation a settings table does not do, and why. */
+export interface Ns5JourneyTableWithout {
+  operation: Ns5JourneyTableOperation;
+  why: string;
+}
+
+/** One table a settings journey keeps. `maintenance` is the CRUD mark. */
+export interface Ns5JourneySettingsTable {
+  entity: string;
+  maintenance: 'CRUD';
+  without?: Ns5JourneyTableWithout[];
+}
+
+/** What normalize keeps so the gate can refuse a bad table instead of dropping it. */
+export interface Ns5JourneySettingsTableDraft {
+  entity: string;
+  maintenance: string;
+  without?: { operation: string; why: string }[];
+}
+
 export interface Ns5JourneyArtifact {
   /** Gate of journeys20. */
   schemaVersion: typeof NS5_JOURNEY_SCHEMA_VERSION;
   /** Index order, workflows50.journeyRef. */
   journeyId: string;
+  /** Absent on a business journey. `settings` carries `tables`. */
+  group?: Ns5JourneyGroup;
+  /** Present iff `group` is `settings`. */
+  tables?: Ns5JourneySettingsTable[];
   business: {
     /** Must be an actorId from the pipeline (then access.defs.ts). */
     actorRef: string;

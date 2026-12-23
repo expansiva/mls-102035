@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_443 s2)
+
+- A journey `act` may declare `effect: delete`. An unknown effect is refused by name. `group` is `settings` or `about` when the code sets it; absent is a business journey. `group: settings` carries `tables` (`entity`, `maintenance: CRUD`, optional `without`). The business journey schema stays `create | update | transition`. A process task and an integration arrival do not gain `delete`. `finalize80` accepts the effect and requires the `delete` capability on the table. The plan asks for that capability; conference 5 still covers the act. The New Release effect list includes Delete. `docs/flow.json` gains no step.
+
 ## 2026-12-23 (l4_p4_443 s6)
 
 - One rule for what is a record of the organization, the passages of `3bfa4dc5` (ns5_47): `ontology30/prompt.md` items `role` and `entity`; the opening of `skills/mdm.md` and "of these for a record kept in the MDM"; `skills/ontologyTable.md` §4, "A person, a company…". The `inactivate` sentence and the MDM title stay as in `f928922b`. The other four of the seven texts do not change.

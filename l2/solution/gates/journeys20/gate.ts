@@ -2,7 +2,7 @@
 
 import type { Ns5JourneyDraft } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { ns5JourneyOperationKey } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
-import type { Ns5ModuleActor, Ns5SystemDecision } from '/_102035_/l2/solution/types.js';
+import { NS5_JOURNEY_TABLE_OPERATIONS, type Ns5ModuleActor, type Ns5SystemDecision } from '/_102035_/l2/solution/types.js';
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
 const ENTITY_ID = /^[A-Z][A-Za-z0-9]*$/;
@@ -62,6 +62,7 @@ export function validateNs5Journeys(
       error(issues, 'NS5_JOURNEY_ID_DUPLICATE', `Duplicate journeyId ${journey.journeyId}.`, `${base}.journeyId`);
     }
     if (journey.journeyId) journeyIds.add(journey.journeyId);
+    checkJourneyGroup(journey, base, issues);
 
     if (!journey.business.actorRef) {
       error(issues, 'NS5_JOURNEY_ACTOR', 'actorRef is required.', `${base}.business.actorRef`);
@@ -155,12 +156,20 @@ export function validateNs5Journeys(
           path,
         );
       }
-      if (step.kind === 'act' && !step.effect) {
+      if (step.kind === 'act' && step.rejectedEffect) {
+        const stepName = step.stepId || `index ${stepPosition}`;
+        error(
+          issues,
+          'NS5_JOURNEY_ACT_EFFECT',
+          `Step ${stepName}: effect ${step.rejectedEffect} is not ${actEffectsOf(journey)}.`,
+          `${path}.effect`,
+        );
+      } else if (step.kind === 'act' && !step.effect) {
         const stepName = step.stepId || `index ${stepPosition}`;
         error(
           issues,
           'NS5_JOURNEY_ACT_EFFECT_REQUIRED',
-          `Step ${stepName}: an act must declare effect create, update or transition. Do not derive it.`,
+          `Step ${stepName}: an act must declare effect ${actEffectsOf(journey)}. Do not derive it.`,
           `${path}.effect`,
         );
       } else if (step.kind === 'act' && step.effect === 'transition') {
@@ -301,8 +310,55 @@ function actorHasExclusiveSteps(journeys: Ns5JourneyDraft[], actorId: string): b
   return false;
 }
 
+/** The effects a message may name: the business journeys' schema does not take `delete`. */
+function actEffectsOf(journey: Ns5JourneyDraft): string {
+  return journey.group === 'settings' ? 'create, update, transition or delete' : 'create, update or transition';
+}
+
 function pascalActor(actorId: string): string {
   return `${actorId.charAt(0).toUpperCase()}${actorId.slice(1)}`;
+}
+
+function checkJourneyGroup(journey: Ns5JourneyDraft, base: string, issues: Ns5JourneyGateIssue[]): void {
+  if (journey.rejectedGroup) {
+    error(
+      issues,
+      'NS5_JOURNEY_GROUP',
+      `group ${journey.rejectedGroup} is not settings or about. Leave it out for a business journey.`,
+      `${base}.group`,
+    );
+  }
+  const settings = journey.group === 'settings';
+  if (!settings && (journey.tables || journey.tablesProblem)) {
+    error(issues, 'NS5_JOURNEY_TABLES', 'tables belong on a journey whose group is settings.', `${base}.tables`);
+    return;
+  }
+  if (!settings) return;
+  if (journey.tablesProblem) {
+    error(issues, 'NS5_JOURNEY_TABLES', journey.tablesProblem, `${base}.tables`);
+  }
+  if (!journey.tables?.length) {
+    error(issues, 'NS5_JOURNEY_TABLES', 'A settings journey names each table it keeps.', `${base}.tables`);
+    return;
+  }
+  journey.tables.forEach((row, index) => {
+    const path = `${base}.tables[${index}]`;
+    if (!row.entity || !ENTITY_ID.test(row.entity)) {
+      error(issues, 'NS5_JOURNEY_TABLES', `Table ${row.entity || '(missing)'} must be a PascalCase entity id.`, `${path}.entity`);
+    }
+    if (row.maintenance !== 'CRUD') {
+      error(issues, 'NS5_JOURNEY_TABLES', `Table ${row.entity || index}: maintenance must be CRUD.`, `${path}.maintenance`);
+    }
+    (row.without || []).forEach((gap, gapIndex) => {
+      const gapPath = `${path}.without[${gapIndex}]`;
+      if (!(NS5_JOURNEY_TABLE_OPERATIONS as readonly string[]).includes(gap.operation)) {
+        error(issues, 'NS5_JOURNEY_TABLES', `Table ${row.entity || index}: operation ${gap.operation || '(missing)'} is not see, create, change, retire, restore or delete.`, `${gapPath}.operation`);
+      }
+      if (!gap.why.trim()) {
+        error(issues, 'NS5_JOURNEY_TABLES', `Table ${row.entity || index}: a missing operation needs a reason.`, `${gapPath}.why`);
+      }
+    });
+  });
 }
 
 function error(issues: Ns5JourneyGateIssue[], code: string, message: string, path?: string): void {

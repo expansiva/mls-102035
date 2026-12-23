@@ -8,7 +8,7 @@ export interface EntityGrantStepRow {
   kind: string;
   actorId: string;
   entityId: string;
-  /** `create` | `update` | `transition` on an `act` step. Empty when the step has none. */
+  /** `create` | `update` | `transition` | `delete` on an `act` step. Empty when the step has none. Only `create` asks for the parent grant. */
   effect: string;
 }
 

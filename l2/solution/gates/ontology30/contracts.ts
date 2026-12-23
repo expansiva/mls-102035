@@ -3,6 +3,7 @@
 import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
 import {
   NS5_ONTOLOGY_SCHEMA_VERSION,
+  type Ns5JourneyStep,
   type Ns5ModuleArtifact,
   type Ns5OntologyDetail,
   type Ns5OntologyEntityArtifact,
@@ -651,7 +652,7 @@ export function collectNs5CitedTransitions(
         kind: string;
         entity: string;
         stepId?: string;
-        effect?: 'create' | 'update' | 'transition';
+        effect?: Ns5JourneyStep['effect'];
         transitionRef?: string;
       }>;
     };
@@ -730,7 +731,7 @@ export interface Ns5LifecycleJourneyView {
       entity: string;
       affects?: string[];
       stepId?: string;
-      effect?: 'create' | 'update' | 'transition';
+      effect?: Ns5JourneyStep['effect'];
       transitionRef?: string;
     }>;
   };
@@ -823,7 +824,7 @@ function addCitedTransitionActors(
         kind: string;
         entity: string;
         stepId?: string;
-        effect?: 'create' | 'update' | 'transition';
+        effect?: Ns5JourneyStep['effect'];
         transitionRef?: string;
       }>;
     };

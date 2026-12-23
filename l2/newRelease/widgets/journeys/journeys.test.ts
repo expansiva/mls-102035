@@ -117,6 +117,20 @@ test('an explain-only journey shows each step text without a click, and other jo
   (view as typeof view & { selectedStepId: string }).selectedStepId = '';
   const timeline = templateText(view.render());
   assert.match(timeline, /nr-journeys__timeline/);
+
+  const editing = view as typeof view & { mode: string; journeyDraft: Ns5JourneyArtifact; selectedStepId: string };
+  editing.mode = 'edit';
+  editing.journeyDraft = {
+    ...mixedJourney,
+    business: {
+      ...mixedJourney.business,
+      steps: mixedJourney.business.steps.map(step => step.stepId === 'saveStep' ? { ...step, effect: 'delete' } : step),
+    },
+  };
+  editing.selectedStepId = 'saveStep';
+  const editor = templateText(view.render());
+  assert.match(editor, /value="delete"/);
+  assert.match(editor, /journeys\.effect\.delete/);
   assert.match(timeline, /Find the record/);
   assert.match(timeline, /Save the record/);
   assert.doesNotMatch(timeline, /Hidden until the card opens\.|Also hidden until the card opens\./);

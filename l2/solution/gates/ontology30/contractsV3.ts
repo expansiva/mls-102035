@@ -30,6 +30,7 @@ import {
 } from '/_102035_/l2/solution/gates/ontology30/contracts.js';
 import {
   NS5_ONTOLOGY_SCHEMA_VERSION_V31,
+  type Ns5JourneyStep,
   type Ns5OntologyEntityV3,
   type Ns5OntologyFieldV3,
   type Ns5OntologyFieldsV3,
@@ -697,7 +698,7 @@ export type Ns5OntologyV3JourneyView = {
       kind: string;
       entity: string;
       stepId?: string;
-      effect?: 'create' | 'update' | 'transition';
+      effect?: Ns5JourneyStep['effect'];
       transitionRef?: string;
     }>;
   };
