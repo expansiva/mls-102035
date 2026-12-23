@@ -224,7 +224,6 @@ void test('l4_p4_418 s4: applies the four of the version and the return gives ba
     const before = plans(fixture);
     const beforeSources = sources(fixture);
     const result = await applyL4Revision(project, moduleName, 'someone@example.test');
-    assert.equal('planNotReviewed' in result, false);
     assert.deepEqual(plans(fixture), {
       frontend: '{ "version": "frontend ação" }\n', backend: '{ "version": "backend ação" }\n',
       tobe_frontend: null, tobe_backend: '{ "version": "tobe_backend ação" }\n',
@@ -235,16 +234,14 @@ void test('l4_p4_418 s4: applies the four of the version and the return gives ba
   } finally { fixture.restore(); }
 });
 
-void test('l4_p4_418 s4: a version without a plan leaves the module plan and says so', async () => {
+void test('l4_p4_418 s4: a version without a plan is refused when the module has one, and nothing changes', async () => {
   const fixture = await install();
   try {
     putPlans(fixture, moduleName, ['frontend', 'tobe_backend'], 'before');
-    const before = plans(fixture);
-    const result = await applyL4Revision(project, moduleName, 'someone@example.test');
-    assert.ok(result.planNotReviewed?.includes(`/l4files /candidate ${versionRoot(fixture)}`));
-    assert.deepEqual(plans(fixture), before);
-    await restoreModuleFromSeals(project, moduleName, 'base1');
-    assert.deepEqual(plans(fixture), before);
+    const before = [...fixture.contents];
+    await assert.rejects(applyL4Revision(project, moduleName, 'someone@example.test'),
+      (error: Error) => error.message === `l4.apply_plan_not_reviewed: @@agentPlannerL4 ${moduleName} /l4files /candidate ${versionRoot(fixture)}`);
+    assert.deepEqual([...fixture.contents], before);
   } finally { fixture.restore(); }
 });
 
@@ -252,7 +249,6 @@ void test('l4_p4_418 s4: without any plan the apply answers as before', async ()
   const fixture = await install();
   try {
     const result = await applyL4Revision(project, moduleName, 'someone@example.test');
-    assert.equal('planNotReviewed' in result, false);
     assert.deepEqual(plans(fixture), { frontend: null, backend: null, tobe_frontend: null, tobe_backend: null });
   } finally { fixture.restore(); }
 });

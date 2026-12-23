@@ -18,8 +18,6 @@ export interface ApplyL4Result {
   /** Phases of L2 and L1 the accepted effort still asks for. Zero: the change is complete and the release confirmed. */
   pendingCommands: number;
   completed: boolean;
-  /** The module has a plan and the applied version brought none: it was not reviewed; the command that reviews it. */
-  planNotReviewed?: string;
   /** The change is applied and completed, but its Improve round did not close; why. */
   improveRoundNotClosed?: string;
 }
@@ -73,6 +71,12 @@ export async function applyL4Revision(project: number, moduleName: string, accep
   if (!checked.ok || checked.file.module !== moduleName) throw new Error('l4.apply_effort_invalid');
   if (checked.file.status === 'blocked') throw new Error('l4.implementation_blocked');
   if (!await (dependencies.effortMatches ?? effortMatchesCurrent)(project, moduleName, value)) throw new Error('l4.apply_effort_stale');
+  // A module with a plan is left only by a version whose plan was reviewed: refused before anything is sealed.
+  const versionRoot = `${moduleName}/pipeline/changes/${changeId}/revisions/${revisionId}/l4`;
+  const hasPlan = (folder: string) => L4_PLAN_FILES.some(name => fileExists(l4PlanFileInfo(project, folder, name)));
+  if (hasPlan(moduleName) && !hasPlan(versionRoot)) {
+    throw new Error(`l4.apply_plan_not_reviewed: @@agentPlannerL4 ${moduleName} /l4files /candidate ${versionRoot}`);
+  }
   const hashes = { changeEffort: await sha256Text(source) };
 
   let applicationSealed = false;
@@ -90,10 +94,6 @@ export async function applyL4Revision(project: number, moduleName: string, accep
     }
     throw error;
   }
-  const versionRoot = `${moduleName}/pipeline/changes/${changeId}/revisions/${revisionId}/l4`;
-  const hasPlan = (folder: string) => L4_PLAN_FILES.some(name => fileExists(l4PlanFileInfo(project, folder, name)));
-  const planNotReviewed = !hasPlan(versionRoot) && hasPlan(moduleName)
-    ? `the plan of ${moduleName} was not reviewed: @@agentPlannerL4 ${moduleName} /l4files /candidate ${versionRoot}` : '';
   const pendingCommands = implementationCommands(record, project, moduleName).length;
   let improveRoundNotClosed = '';
   if (!pendingCommands) {
@@ -107,7 +107,6 @@ export async function applyL4Revision(project: number, moduleName: string, accep
   }
   return {
     changeId, revisionId, baseId, acceptedBy, pendingCommands, completed: !pendingCommands,
-    ...(planNotReviewed ? { planNotReviewed } : {}),
     ...(improveRoundNotClosed ? { improveRoundNotClosed } : {}),
   };
 }

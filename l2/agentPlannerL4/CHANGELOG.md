@@ -1,8 +1,12 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_418 s4, acerto)
+
+- `/apply` refuses (`l4.apply_plan_not_reviewed`, before anything is sealed) a version with none of the four plan files when the module has any; the message carries the `/l4files /candidate <root>` command. `planNotReviewed` is gone.
+
 ## 2026-12-23 (l4_p4_418 s4)
 
-- The plan goes with the version and comes back: applying copies the four plan files of the version root to the module and records the previous ones in `pipeline/releases/<baseId>/plan.json`; a version with none leaves them and `/apply` answers `planNotReviewed`. The return from the seals gives the four back and deletes the L4 `.defs.ts` that the base does not have.
+- The plan goes with the version and comes back: applying copies the four plan files of the version root to the module and records the previous ones in `pipeline/releases/<baseId>/plan.json`; a version with none leaves them. The return from the seals gives the four back and deletes the L4 `.defs.ts` that the base does not have.
 
 ## 2026-12-23 (l4_p4_418 s1)
 
