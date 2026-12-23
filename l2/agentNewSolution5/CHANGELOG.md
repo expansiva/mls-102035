@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_424 s1)
+
+- `access60`: a `custom` scope is no longer refused because a person is reachable and the text names the actor; it is a warning only when the actor's own person is reachable from every entity of the grant. `skill/README.md` unchanged: it already says a grant may be tailor-made, and no behaviour it describes changed.
+
 ## 2026-12-23 (l4_p4_421 s1)
 
 - `skills/mdm.md` and `skills/ontologyTable.md` say the same as the ontology plan about what is a master record (ns5_47); `inactivate` is promised no way back.

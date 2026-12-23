@@ -1,5 +1,9 @@
 # access60
 
+## 2026-12-23 (l4_p4_424 s1)
+
+- Gate: `NS5_ACCESS_CUSTOM_HAS_ANCHOR` went from error to warning, and only when the actor's own `personEntity` is reachable by required relationships from every entity of the grant; the message names that person. It used to fire on any reachable person plus the actor cited in the prose, and asked for the first reachable person (the client, for a technician who sees "mine or unassigned"), which no answer could satisfy. The description is no longer read.
+
 ## 2026-12-08 (l4_p4_337)
 
 - Gate (`accessEntity/contracts.ts`, run by finalize80, access60 and accessStat): an `act` step with `effect: 'create'` on E needs the actor to read, row by row (any exposure but `aggregateOnly`), each record P that E requires (the "one" side of a required `manyToOne` leaving E, or `oneToMany` arriving at E). It is exempt when P is the actor's own `personEntity`. An actor without the `personEntity` key (a file written before it) is unknown, so the rule stays off for it; with the key, empty or not, it runs. The old rule (the entity the step names) did not change: any grant, `aggregateOnly` included, still covers it. Same code `ENTITY_WITHOUT_GRANT`, one issue per actor and P, not repeated when the old rule already marked that pair.

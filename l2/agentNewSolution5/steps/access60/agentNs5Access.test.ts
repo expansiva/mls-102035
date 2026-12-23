@@ -832,7 +832,7 @@ void test('fieldsOnly covering every resolvable field fails the gate unless norm
   assert.equal(after.ok, true, after.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
 });
 
-void test('custom with a reachable person that cites the actor is NS5_ACCESS_CUSTOM_HAS_ANCHOR', () => {
+void test('l4_p4_424: custom whose actor person is reachable from every entity passes with a warning', () => {
   const colaborador = entity('Colaborador', 'person', [], { idField: 'colaboradorId' });
   const despesa = entity('Despesa', 'none', ['despesaId', 'colaboradorId'], { idField: 'despesaId' });
   const payload = {
@@ -840,9 +840,9 @@ void test('custom with a reachable person that cites the actor is NS5_ACCESS_CUS
       grantId: 'colaboradorProprias',
       actorRef: 'colaborador',
       title: 'Own expenses',
-      description: 'Colaborador sees own expenses.',
+      description: 'Sees own expenses.',
       entityRefs: ['Despesa'],
-      dataScope: { mode: 'custom', description: 'próprias despesas do colaborador' },
+      dataScope: { mode: 'custom', description: 'próprias despesas' },
       disclosure: { mode: 'fullRecord', description: 'Expense record.' },
     }],
   };
@@ -852,9 +852,44 @@ void test('custom with a reachable person that cites the actor is NS5_ACCESS_CUS
     relationships: [rel('despesaOfColaborador', 'Despesa', 'Colaborador')],
     journeys: [{ journeyId: 'lancarDespesa', business: { actorRef: 'colaborador' } }],
   });
-  assert.equal(gate.ok, false);
-  assert.ok(gate.issues.some(issue => issue.code === 'NS5_ACCESS_CUSTOM_HAS_ANCHOR' && /Colaborador/.test(issue.message)));
-  assert.match(formatNs5AccessGate(gate.issues), /own\/assigned\/related with anchorEntity Colaborador/);
+  assert.equal(gate.ok, true, gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
+  assert.ok(gate.issues.some(issue => issue.severity === 'warning'
+    && issue.code === 'NS5_ACCESS_CUSTOM_HAS_ANCHOR' && /anchorEntity Colaborador/.test(issue.message)));
+});
+
+void test('l4_p4_424: custom of mine-or-unassigned passes without a warning; own on an unreachable anchor stays an error', () => {
+  const cliente = entity('Cliente', 'person', [], { idField: 'id' });
+  const tecnico = entity('Tecnico', 'person', [], { idField: 'id' });
+  const orden = entity('Orden', 'none', ['id', 'clienteId', 'tecnicoId'], { idField: 'id' });
+  const pieza = entity('Pieza', 'none', ['id', 'ordenId'], { idField: 'id' });
+  const context = {
+    actors: [{ ...actor('tecnico'), personEntity: 'Tecnico' }],
+    entities: [cliente, tecnico, orden, pieza],
+    relationships: [
+      rel('cliente', 'Orden', 'Cliente'),
+      { ...rel('tecnico', 'Orden', 'Tecnico'), required: false },
+      rel('piezas', 'Pieza', 'Orden'),
+    ],
+    journeys: [{ journeyId: 'reparar', business: { actorRef: 'tecnico' } }],
+  };
+  const grant = {
+    grantId: 'trabajoTecnico',
+    actorRef: 'tecnico',
+    title: 'Trabajo',
+    description: 'El tecnico trabaja en sus ordenes o las disponibles.',
+    entityRefs: ['Orden', 'Pieza'],
+    disclosure: { mode: 'fullRecord', description: 'The record.' },
+  };
+  const custom = gateOf({
+    grants: [{ ...grant, dataScope: { mode: 'custom', description: 'Del tecnico o sin tecnico.' } }],
+  }, context);
+  assert.equal(custom.ok, true, custom.issues.map(issue => `${issue.code}: ${issue.message}`).join('\n'));
+  assert.equal(custom.issues.some(issue => issue.code === 'NS5_ACCESS_CUSTOM_HAS_ANCHOR'), false);
+  const own = gateOf({
+    grants: [{ ...grant, dataScope: { mode: 'own', anchorEntity: 'Tecnico', description: 'Del tecnico.' } }],
+  }, context);
+  assert.equal(own.ok, false);
+  assert.ok(own.issues.some(issue => issue.severity === 'error' && issue.code === 'NS5_ACCESS_ANCHOR_UNREACHABLE'));
 });
 
 void test('l4_p4_336: custom that cites an actor with empty personEntity is not CUSTOM_HAS_ANCHOR', () => {
