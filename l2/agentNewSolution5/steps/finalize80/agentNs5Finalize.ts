@@ -70,6 +70,7 @@ import {
   ensureConfigListsModule,
   formatNs5Oracle,
   withOperationSkipWarning,
+  withReviewChecksWarning,
   withReviewFindingWarnings,
   type Ns5FinalizeReport,
   type Ns5OracleSources,
@@ -131,7 +132,7 @@ export async function beforeNs5FinalizePromptStep(
     const { steps } = await requirePipeline(moduleName);
     const fitted = fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle;
     const operated = withOperationSkipWarning(fitted, steps.operation15?.skipReason);
-    const reviewed = withOperationSkipWarning(operated, steps.review72?.skipReason, 'review72');
+    const reviewed = withReviewChecksWarning(withOperationSkipWarning(operated, steps.review72?.skipReason, 'review72'), steps.review72?.checksSkipped);
     const assumed = withOperationSkipWarning(reviewed, steps.assumptions74?.skipReason, 'assumptions74');
     const onboarded = withOperationSkipWarning(assumed, steps.onboarding75?.skipReason, 'onboarding75');
     const undone = (await readNs5ReviewRepairState(moduleName))?.reverted;

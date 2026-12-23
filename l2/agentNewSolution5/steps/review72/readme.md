@@ -35,8 +35,11 @@ Plan ids: `<owner>-review1`, `<retry plan id>-review1`, `ontology30-entities-20`
 The oracle of `finalize80` runs in code and each error becomes a finding of the same round, at the place that
 can change it (`readNs5ReviewOracleFindings`): I1 the file of the ref; I2 and I9 the entity; I3 `journeys20`
 (actor with no journey) or `access60` (actor or journey with no grant); I5 `access60`, or the entity for a
-missing `mdmSubtype`; I10 the entity, or `access60` for a catalog no internal actor keeps; I12
-`integration70`. I4, I7 and I14 go to no step. With no error nothing changes. A bare `journeys` ref asks
+missing `mdmSubtype`; I10 by who can write, since `writer` is frozen by the plan: a record no act writes to
+`journeys20` (the journeys that cite it, else a new one, with a text of its own), an arrival that is missing
+to `integration70`, a catalog no internal actor keeps to `access60`; I12 `integration70`. A check that cannot
+run does not stop the reading: its reason is `steps.review72.checksSkipped` and a warning of `finalize80`
+(`NS5_FINALIZE_REVIEW_CHECKS_SKIPPED`). I4, I7 and I14 go to no step. With no error nothing changes. A bare `journeys` ref asks
 only for new journeys (`reviewJourneys: []`). When the reading gives no usable answer, the step records
 `skipReason` and these findings still go to their owners. The net below is the same: an error that was there
 before the round undoes nothing, and what is left is an error of `finalize80`.

@@ -52,6 +52,7 @@ import {
   ontologyEntityFile,
   ontologyIndexFile,
   pipelineFile,
+  registryFile,
   renderDefsSource,
   rulesFile,
   workflowsFile,
@@ -797,15 +798,52 @@ void test('l4_p4_425: a named actor with no journey goes back to journeys20, whi
   assert.deepEqual(await readNs5ReviewOracleFindings(MODULE), []);
 });
 
-void test('l4_p4_425: an entity that nothing writes goes back to its entity call; a catalog with no grant, to access60', async () => {
+const UNWRITTEN = 'No act writes `Lista`, so what it keeps is never recorded. Say where the person records it: in the act that writes it together with another record, listing it in `affects`, or in a journey of its own that registers, corrects and takes it out of use.';
+
+const citesLista = (host: Host) => JOURNEYS.filter(id => parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, id)))
+  .business.steps.some(step => [step.entity, ...(step.affects || [])].some(ref => ref.split('.')[0] === 'Lista')));
+
+void test('l4_p4_425: an entity nothing writes goes back to the journeys that cite it, and a new act passes I10', async () => {
   const host = installHost();
-  host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(PLAN));
   dropWriterOfLista(host);
+  const entityBefore = host.read(ontologyEntityFile(MODULE, 'Lista'));
+  const cited = citesLista(host);
+  assert.ok(cited.includes('manterListas'));
   const first = await after(answer({ findings: [] }));
-  assert.deepEqual(planIds(first), ['ontology30-entities-20', 'ontology30-finalize-20']);
-  const entityFeedback = promptOf(addedSteps(first)[0]).entityFeedback as Record<string, string>;
-  assert.deepEqual(Object.keys(entityFeedback), ['Lista']);
-  assert.match(entityFeedback.Lista, /Change \(ontology\.Lista\): Entity Lista has written fields but no writer/);
+  assert.deepEqual(planIds(first), ['journeys20-review1']);
+  const [owner] = addedSteps(first);
+  assert.deepEqual(promptOf(owner).reviewJourneys, cited);
+  assert.ok(String(promptOf(owner).gateFeedback).includes(`Change (${cited.map(id => `journeys.${id}`).join(', ')}): ${UNWRITTEN}`));
+
+  const journeys = cited.map(id => parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, id))));
+  journeys.find(journey => journey.journeyId === 'manterListas')!.business.steps.push({
+    stepId: 'register', kind: 'act', entity: 'Lista', effect: 'create', title: 'Register', description: 'The list is recorded.',
+  });
+  const ended = await runScheduled(owner, { journeys });
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+  assert.deepEqual(await readNs5ReviewOracleFindings(MODULE), []);
+  assert.equal(host.read(ontologyEntityFile(MODULE, 'Lista')), entityBefore, 'the writer is not declared');
+});
+
+void test('l4_p4_425: an entity nothing writes and no journey cites asks for a new journey', async () => {
+  const host = installHost();
+  dropWriterOfLista(host);
+  for (const id of citesLista(host)) {
+    const file = journeyFile(MODULE, id);
+    host.write(file, host.read(file).replaceAll('"Lista"', '"Tarefa"'));
+  }
+  const found = (await readNs5ReviewOracleFindings(MODULE)).filter(item => item.change === UNWRITTEN);
+  assert.deepEqual(found.map(item => item.changeIn), [['journeys']]);
+});
+
+void test('l4_p4_425: an arrival that is missing goes to integration70; a catalog with no grant, to access60', async () => {
+  const host = installHost();
+  const file = ontologyEntityFile(MODULE, 'Lista');
+  host.write(file, host.read(file).replace('"writer": "crud"', '"writer": "inbound"'));
+  const first = await after(answer({ findings: [] }));
+  assert.deepEqual(planIds(first), ['integration70-review1']);
+  assert.match(String(promptOf(addedSteps(first)[0]).gateFeedback), /Change \(integration\): Entity Lista declares writer inbound but no inbound\.writes names it\./);
 
   const other = installHost();
   const access = parsed<Ns5AccessArtifact>(other.read(accessFile(MODULE)));
@@ -815,6 +853,25 @@ void test('l4_p4_425: an entity that nothing writes goes back to its entity call
   assert.ok(found.length);
   assert.deepEqual([...new Set(found.flatMap(item => item.changeIn))], ['access']);
   assert.ok(found.some(item => /CRUD entity Lista has no grant/.test(item.change)));
+});
+
+void test('l4_p4_425: checks that cannot run do not stop the reading and leave a warning', async () => {
+  const host = installHost();
+  const registry = registryFile();
+  host.write(registry, 'x');
+  (globalThis as any).mls.stor.files[keyOf(registry)].getValueInfo = async () => { throw new Error('the registry cannot be read'); };
+  const first = await after(answer({ findings: [GRANT_FINDING] }));
+  assert.equal(statusOf(first).traceMsg, 'review72 findings: 1; checks not run: the registry cannot be read; repairs: access60');
+  host.remove(registry);
+  const judged = await runScheduled(addedSteps(first)[0], accessAnswer(host, 'Says what the journeys say.'));
+  await runScheduled(addedSteps(judged)[0], 'no tool result');
+  assert.equal(host.pipeline().steps.review72?.status, 'approved');
+  assert.equal(host.pipeline().steps.review72?.checksSkipped, 'the registry cannot be read');
+  const report = await finalizeReport(host);
+  assert.equal(report.finalStatus, 'passed');
+  assert.deepEqual(report.warnings.filter(issue => issue.code === 'NS5_FINALIZE_REVIEW_CHECKS_SKIPPED').map(issue => [issue.path, issue.message]), [
+    ['steps.review72', 'The checks did not run before the review repairs: the registry cannot be read'],
+  ]);
 });
 
 void test('l4_p4_425: with no usable reading the checks still go back, and the report says the reading was skipped', async () => {

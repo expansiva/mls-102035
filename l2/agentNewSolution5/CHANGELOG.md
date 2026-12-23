@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_425 s2b)
+
+- review72, I10 goes to who can solve it (the entity call cannot, `writer` is frozen): a record no act writes to `journeys20`, a missing arrival to `integration70`. A check that cannot run is now a `finalize80` warning (`checksSkipped`) instead of silent.
+
 ## 2026-12-23 (l4_p4_425 s3)
 
 - What is only form is written by the code and recorded in the step's `normalizations`, instead of going back to the model: ids out of lowerCamel (`solution/lowerCamelId.ts`), fields a step kind cannot carry, an alert's journey or entity, a task's `entityRef`/`effect` against its first entry, a rule written twice with the same sentence, a list that discloses every field, `generated` on a setting that is not secret, a `maps` row written twice.

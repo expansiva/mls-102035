@@ -1072,6 +1072,8 @@ export interface Ns5PipelineStepState {
    * treat `approved` as done keep doing so. finalize80 copies this into a warning.
    */
   skipReason?: string;
+  /** review72: why the checks of finalize80 could not run before it (`l4_p4_425`). finalize80 copies this into a warning. */
+  checksSkipped?: string;
   /** journeys20: count of decide steps in the module. Zero is valid. */
   decideStepCount?: number;
   /**

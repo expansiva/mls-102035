@@ -173,7 +173,7 @@ export async function afterNs5ReviewPromptStep(
     }
 
     await clearNs5ReviewRepairState(moduleName);
-    const checked = await checkedFindings(moduleName);
+    const { findings: checked, failure } = await checkedFindings(moduleName);
     const all = [...findings, ...checked];
     if (checked.length) await writeJson(draftFile(moduleName, 'review72'), { ...draft, findings: all });
     const tasks = planNs5ReviewTasks(sources, all);
@@ -182,9 +182,10 @@ export async function afterNs5ReviewPromptStep(
       status: tasks.length ? 'running' : 'approved',
       updatedAt: new Date().toISOString(),
       ...(normalizations.length ? { normalizations } : {}),
+      ...(failure ? { checksSkipped: failure } : {}),
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
-    const counts = `findings: ${findings.length}${checked.length ? `; checks: ${checked.length}` : ''}`;
+    const counts = `findings: ${findings.length}${checked.length ? `; checks: ${checked.length}` : ''}${failure ? `; checks not run: ${failure}` : ''}`;
     if (tasks.length) {
       return [
         ...await startNs5ReviewRound(context, mutationParent, step, moduleName, tasks),
@@ -205,12 +206,15 @@ export async function afterNs5ReviewPromptStep(
   }
 }
 
-/** l4_p4_425 s2: a check that cannot run leaves the errors to finalize80; it never stops the reading. */
-async function checkedFindings(moduleName: string): Promise<Ns5ReviewFinding[]> {
+/**
+ * l4_p4_425 s2: a check that cannot run leaves the errors to finalize80. It never stops the reading; why it
+ * did not run goes to the step state, which finalize80 copies into a warning.
+ */
+async function checkedFindings(moduleName: string): Promise<{ findings: Ns5ReviewFinding[]; failure: string }> {
   try {
-    return await readNs5ReviewOracleFindings(moduleName);
-  } catch {
-    return [];
+    return { findings: await readNs5ReviewOracleFindings(moduleName), failure: '' };
+  } catch (error) {
+    return { findings: [], failure: errorMessage(error) };
   }
 }
 
@@ -223,9 +227,9 @@ async function skipReading(
   moduleName: string,
   reason: string,
 ): Promise<mls.msg.AgentIntent[]> {
-  const checked = await checkedFindings(moduleName);
+  const { findings: checked, failure } = await checkedFindings(moduleName);
   const tasks = checked.length ? planNs5ReviewTasks((await readNs5ReviewSources(moduleName)).sources, checked) : [];
-  if (!tasks.length) return approveSkipped(context, parentStep, step, hookSequential, moduleName, reason);
+  if (!tasks.length) return approveSkipped(context, parentStep, step, hookSequential, moduleName, reason, failure);
   await clearNs5ReviewRepairState(moduleName);
   const draft: Ns5ReviewDraft = { response: {}, findings: checked, normalizations: [] };
   await writeJson(draftFile(moduleName, 'review72'), draft);
@@ -282,6 +286,7 @@ async function approveSkipped(
   hookSequential: number,
   moduleName: string,
   reason: string,
+  checksSkipped = '',
 ): Promise<mls.msg.AgentIntent[]> {
   // Nothing was taken from this reading: what an earlier run left does not reach the report.
   await clearNs5ReviewRepairState(moduleName);
@@ -291,6 +296,7 @@ async function approveSkipped(
     status: 'approved',
     updatedAt: new Date().toISOString(),
     skipReason: reason,
+    ...(checksSkipped ? { checksSkipped } : {}),
   });
   return [
     ...ns5ReviewDoneAnchor(context, parentStep, moduleName),

@@ -40,6 +40,7 @@ import {
 } from '/_102035_/l2/solution/fs.js';
 import { ns5OntologyEdges, ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import { runNs5Oracle } from '/_102035_/l2/solution/gates/finalize80/gate.js';
+import { collectNs5JourneyEntityIds } from '/_102035_/l2/solution/gates/workflows50/contracts.js';
 import { formatNs5AccessGate, validateNs5Access } from '/_102035_/l2/solution/gates/access60/gate.js';
 import { checkJourneyEntityGrants, ENTITY_WITHOUT_GRANT } from '/_102035_/l2/solution/gates/accessEntity/contracts.js';
 import type { Ns5OracleIssue, Ns5OracleSources } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
@@ -249,7 +250,7 @@ export async function readNs5ReviewOracleFindings(moduleName: string): Promise<N
       text: `A check of the finished design fails: ${issue.code} ${issue.path}.`,
       refs: changeIn,
       changeIn,
-      change: actorId ? actorChange(sources, actorId) : issue.message,
+      change: actorId ? actorChange(sources, actorId) : changeOfIssue(sources, issue),
     });
   }
   return found;
@@ -272,6 +273,18 @@ function actorChange(sources: Ns5OracleSources, actorId: string): string {
   ].join(' ');
 }
 
+const writerOf = (sources: Ns5OracleSources, entityId: string) =>
+  sources.entities.find(item => item.entityId === entityId)?.writer;
+
+/** What the places have to say. The gate asks an entity nobody writes to declare `writer`, which is frozen. */
+function changeOfIssue(sources: Ns5OracleSources, issue: Ns5OracleIssue): string {
+  if (issue.checkId !== 'I10') return issue.message;
+  const entityId = entityOfIssue(sources, issue.path);
+  const writer = writerOf(sources, entityId);
+  if (writer === 'crud' || writer === 'inbound') return issue.message;
+  return `No act writes \`${entityId}\`, so what it keeps is never recorded. Say where the person records it: in the act that writes it together with another record, listing it in \`affects\`, or in a journey of its own that registers, corrects and takes it out of use.`;
+}
+
 /** The refs where an error of the oracle is corrected; none for a check the round does not take. */
 function placesOfIssue(sources: Ns5OracleSources, issue: Ns5OracleIssue): string[] {
   const { checkId, path } = issue;
@@ -291,9 +304,16 @@ function placesOfIssue(sources: Ns5OracleSources, issue: Ns5OracleIssue): string
     case 'I5':
       return path.startsWith('access.') ? [fileRefOfIssue(sources, path)] : entity();
     case 'I10': {
-      // A catalog that no internal actor keeps lacks a grant, not a writer.
+      // Who writes is a business choice the plan froze, so the entity cannot solve it. A catalog that no
+      // internal actor keeps lacks a grant; an arrival that is missing is the integration; else an act is.
       const entityId = entityOfIssue(sources, path);
-      return sources.entities.some(item => item.entityId === entityId && item.writer === 'crud') ? ['access'] : entity();
+      const writer = writerOf(sources, entityId);
+      if (writer === 'crud') return ['access'];
+      if (writer === 'inbound') return ['integration'];
+      const citing = sources.journeys
+        .filter(journey => collectNs5JourneyEntityIds([journey]).includes(entityId))
+        .map(journey => `journeys.${journey.journeyId}`);
+      return citing.length ? citing : ['journeys'];
     }
     case 'I12':
       return [fileRefOfIssue(sources, path)].filter(Boolean);

@@ -40,6 +40,8 @@ export const NS5_FINALIZE_REVIEW_FINDING = 'NS5_FINALIZE_REVIEW_FINDING' as cons
 /** l4_p4_414: review72 was approved with `skipReason`. A warning, never an error. */
 export const NS5_FINALIZE_REVIEW_SKIPPED = 'NS5_FINALIZE_REVIEW_SKIPPED' as const;
 /** l4_p4_419: assumptions74 was approved with `skipReason`. A warning, never an error. */
+/** l4_p4_425: the checks review72 sends back to their owners did not run. */
+export const NS5_FINALIZE_REVIEW_CHECKS_SKIPPED = 'NS5_FINALIZE_REVIEW_CHECKS_SKIPPED' as const;
 export const NS5_FINALIZE_ASSUMPTIONS_SKIPPED = 'NS5_FINALIZE_ASSUMPTIONS_SKIPPED' as const;
 export type Ns5OracleIssueCode =
   | `NS5_FINALIZE_${Exclude<Ns5OracleCheckId, 'I7' | 'I11'>}`
@@ -53,6 +55,7 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_ONBOARDING_SKIPPED
   | typeof NS5_FINALIZE_REVIEW_FINDING
   | typeof NS5_FINALIZE_REVIEW_SKIPPED
+  | typeof NS5_FINALIZE_REVIEW_CHECKS_SKIPPED
   | typeof NS5_FINALIZE_ASSUMPTIONS_SKIPPED
   | 'ENTITY_WITHOUT_GRANT'
   | 'NS5_INITIAL_STATE'
@@ -203,6 +206,20 @@ export function withOperationSkipWarning(
       code: SKIPPED_CODES[stepId],
       path: `steps.${stepId}`,
       message: reason,
+    },
+  ], report.counts);
+}
+
+/** Why review72 could not run these checks before the repair round. No reason returns the same report. */
+export function withReviewChecksWarning(report: Ns5FinalizeReport, reason: string | undefined): Ns5FinalizeReport {
+  if (!reason?.trim()) return report;
+  return buildNs5FinalizeReport(report.moduleName, report.errors, [
+    ...report.warnings,
+    {
+      checkId: 'I1',
+      code: NS5_FINALIZE_REVIEW_CHECKS_SKIPPED,
+      path: 'steps.review72',
+      message: `The checks did not run before the review repairs: ${reason.trim()}`,
     },
   ], report.counts);
 }
