@@ -97,7 +97,10 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   fields are checked against who does the action that brings the record. A `see` that searches by text
   (`locate.byText`, `locate.byName`) has in `informs` an item with no `field` whose `what` is that text.
   A `do` informs only what a person fills; one that creates a record may also inform its link to a record of a
-  table of the module (`kind: "entity"`), also when marked `module`.
+  table of the module (`kind: "entity"`), also when marked `module`. On the backend side, a `see` answered `can` or `canIf`
+  has in `reads` an entity its page shows and its `from` brings (its own, or the one its record points to) when it
+  is of its own `from`, when no other `see` of the page brings it by its own `from`, or when the `displayField`
+  of the listed entity links to it (`L4PLAN_READS_SHORT`): the record that owns a list may come from another one.
 
 ## What entry10 writes
 

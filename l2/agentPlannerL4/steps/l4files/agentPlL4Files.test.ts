@@ -665,7 +665,8 @@ void test('a change in what a page shows of a record the read one points to has 
     reset();
     return talk({
       l2: { 1: { plan: screen('Shelf.id'), changed: [] }, 2: { plan: screen('Shelf.name'), changed } },
-      l1: (id, round) => round === 1 && id === 'web.books.fix' ? cannot(id) : can(id),
+      l1: (id, round) => round === 1 && id === 'web.books.fix' ? cannot(id)
+        : id === 'web.books.add' ? { ...can(id), reads: ['Shelf'] } : can(id),
     });
   };
   assert.match((await talkOver([])).failure, /did not list in 'changed': web\.books\.add/);
@@ -847,7 +848,10 @@ void test('the settings page: the table of a settings journey gets maintenance, 
     action('addShelf', { informs: [{ what: '', field: 'Shelf.name', required: true }] }),
     action('addShelf', { actionId: 'seeShelves', kind: 'see', from: ['Shelf.read.byId'] }),
   ];
-  const engine = await talk({ l2: { 1: { plan: plan(...FIRST.pages, settings) } } });
+  const engine = await talk({
+    l2: { 1: { plan: plan(...FIRST.pages, settings) } },
+    l1: id => id === 'web.settings.seeShelves' ? { ...can(id), reads: ['Shelf'] } : can(id),
+  });
   assert.equal(engine.failure, '');
   const written = frontendDef().pages[2];
   assert.deepEqual(written.shows, [{ entity: 'Shelf', fields: ['Shelf.name'], maintenance: 'CRUD' }]);

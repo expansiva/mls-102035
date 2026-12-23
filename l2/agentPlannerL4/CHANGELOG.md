@@ -1,5 +1,11 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_444 s7)
+
+- `solution/plan/check.ts`: new code `L4PLAN_READS_SHORT` in `checkBackendPlan`, blocking: a `see` answered `can` or
+  `canIf` has in `reads` an entity its page shows and its `from` brings when it is of its own `from`, when no other
+  `see` of the page brings it by its own `from`, or when the `displayField` of the listed entity links to it.
+
 ## 2026-12-23 (l4_p4_444 s6)
 
 - The `failed` of an action with no answer comes from the `cause` of the backend side, in the language of the

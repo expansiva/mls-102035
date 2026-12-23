@@ -70,6 +70,7 @@ export type L4PlanIssueCode =
   | 'L4PLAN_ANSWER_SURPLUS'
   // 7
   | 'L4PLAN_SHOWS_WITHOUT_SEE'
+  | 'L4PLAN_READS_SHORT'
   // the steps of an action, and the actors that come from them
   | 'L4PLAN_NO_STEP'
   | 'L4PLAN_STEP_ACTOR'
@@ -163,12 +164,17 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
   return issues;
 }
 
-/** The backend side: the references of each answer, and one answer for everything that asks for one. */
+/**
+ * The backend side: the references of each answer, one answer for everything that asks for one, and the reads
+ * that bring what the screen shows.
+ */
 export function checkBackendPlan(input: BackendPlanCheckInput, sources: L4PlanSources): L4PlanIssue[] {
   const l4 = indexL4(sources);
   const issues: L4PlanIssue[] = [];
   const expected = expectedAnswerIds(input, sources);
   const answered = new Set<string>();
+  const onScreen = new Map(input.pages.flatMap(page => page.does.map((action): [string, [PlanPageDraft, PlanAction]] =>
+    [planAnswerId(input.frontend, page.pageId, action.actionId), [page, action]])));
 
   for (const answer of input.answers) {
     const at = `answers[${answer.answerId}]`;
@@ -180,6 +186,8 @@ export function checkBackendPlan(input: BackendPlanCheckInput, sources: L4PlanSo
     answered.add(answer.answerId);
     checkBasis(answer.basis, at, l4, issues);
     for (const offer of answer.offers ?? []) checkBasis(offer.basis, `${at}.offers`, l4, issues);
+    const placed = onScreen.get(answer.answerId);
+    if (placed) checkReadsShown(answer, ...placed, l4, issues);
   }
 
   for (const id of expected) {
@@ -541,6 +549,30 @@ function checkShownAreRead(page: PlanPageDraft, at: string, l4: L4Index, issues:
       links.filter(link => link.to === entity && id !== entity).map(link => `${id} (by ${link.via})`));
     const reading = [...l4.from].filter(([ref, address]) => !address.writes && broughtBy(l4, ref).includes(entity)).map(([ref]) => ref);
     issues.push(issue('L4PLAN_SHOWS_WITHOUT_SEE', `${at}.shows`, `the page shows '${entity}' and no 'see' action of it brings it. Add a 'see' action that reads '${entity}', or one that reads a record that points to it, or stop showing it. ${valid('Records that point to it', pointing)} ${valid('Reading ones', reading)}`));
+  }
+}
+
+/**
+ * A `see` answered `can` or `canIf` has in `reads` an entity its page shows and its `from` brings when one of
+ * these holds: it is of its own `from`; no other `see` of the page brings it by its own `from`; or it is how the
+ * listed record is recognised, which another list may not have the record for. Otherwise, as with the record
+ * that owns a list, another action of the page is enough.
+ */
+function checkReadsShown(answer: PlanAnswer, page: PlanPageDraft, action: PlanAction, l4: L4Index, issues: L4PlanIssue[]): void {
+  if (action.kind !== 'see' || answer.answer === 'cannot') return;
+  const ownOf = (item: PlanAction): string[] => item.from.flatMap(ref => l4.from.get(ref)?.entityIds ?? []);
+  const own = ownOf(action);
+  const brought = new Set(action.from.flatMap(ref => broughtBy(l4, ref)));
+  const elsewhere = new Set(page.does.filter(item => item !== action && item.kind === 'see').flatMap(ownOf));
+  const read = new Set(answer.reads.map(entityOf));
+  for (const entity of new Set(page.shows.map(shown => shown.entity))) {
+    if (!brought.has(entity) || read.has(entity)) continue;
+    const recognised = own.find(id => (l4.links.get(id) ?? []).some(link =>
+      link.to === entity && link.via === `${id}.${l4.views.get(id)?.displayField}`));
+    if (!recognised && !own.includes(entity) && elsewhere.has(entity)) continue;
+    const record = recognised
+      ?? (own.includes(entity) ? entity : own.find(id => (l4.links.get(id) ?? []).some(link => link.to === entity)));
+    issues.push(issue('L4PLAN_READS_SHORT', `answers[${answer.answerId}].reads`, `the page shows fields of '${entity}' and this action brings it with '${record}', but \`reads\` does not have it: without it the screen cannot show them. Add it to \`reads\` and say in \`does\` what it brings.`));
   }
 }
 

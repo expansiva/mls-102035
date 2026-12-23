@@ -226,7 +226,7 @@ const answerIds = [
 ];
 
 function answer(answerId: string, basis: string[] = ['ontology.Book.capabilities.create']): PlanAnswer {
-  return { answerId, kind: 'do', answer: 'can', basis, does: 'Does it.', refuses: [], reads: [], writes: [] };
+  return { answerId, kind: 'do', answer: 'can', basis, does: 'Does it.', refuses: [], reads: ['Book', 'Member'], writes: [] };
 }
 
 function backend(answers: PlanAnswer[]): L4PlanIssue[] {
@@ -880,4 +880,100 @@ void test('the refusal of a repeated value rests on the uniqueKeys of an entity 
 
 void test('l4_p4_444 s5: a search without its text goes back once and then stays as a warning', () => {
   assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has('L4PLAN_SEARCH_TEXT'), true);
+});
+
+/** A lending desk: a loan is recognised by its book (`displayField`) and belongs to a member. */
+function lendingDesk(): { l4: L4PlanSources; page: PlanPageDraft } {
+  const loan: Ns5OntologyEntityV3 = {
+    ...book,
+    entityId: 'Loan',
+    displayField: 'bookId',
+    record: {
+      fields: {
+        ...book.record.fields,
+        bookId: { type: 'record', required: true, to: ['Book'], description: 'What was lent.' },
+        memberId: { type: 'record', required: true, to: ['Member'], description: 'Who has it.' },
+      },
+    },
+    transitions: [],
+    relationships: {
+      book: { relationshipId: 'book', to: 'Book', via: 'Loan.bookId', cardinality: 'N:1', mode: 'fk', description: 'What was lent.' },
+      member: { relationshipId: 'member', to: 'Member', via: 'Loan.memberId', cardinality: 'N:1', mode: 'fk', description: 'Who has it.' },
+    },
+    capabilities: { 'create': 'Lends.', 'listByForeignKey': 'Lists the loans of a member.' },
+    rules: [],
+  };
+  const page: PlanPageDraft = {
+    pageId: 'desk', label: 'Desk', explain, icon: 'desk', actors: ['librarian'],
+    shows: [{ entity: 'Member', fields: [] }, { entity: 'Book', fields: [] }, { entity: 'Loan', fields: [] }],
+    does: [
+      act('seeMembers', 'see', 'Member.locate.users', ['keepBooks.seeMembers']),
+      act('seeBooks', 'see', 'Book.locate.byTitle', ['keepBooks.find']),
+      act('seeLoans', 'see', 'Loan.listByForeignKey', ['keepBooks.seeMembers']),
+      act('lend', 'do', 'Loan.create', ['keepBooks.add']),
+    ],
+  };
+  return { l4: sources([book, member, loan]), page };
+}
+
+/** The `L4PLAN_READS_SHORT` of one answer of the desk. */
+function shortReads(
+  actionId: string,
+  reads: string[],
+  change: (page: PlanPageDraft) => void = () => undefined,
+  reply: Partial<PlanAnswer> = {},
+): L4PlanIssue[] {
+  const { l4, page } = lendingDesk();
+  change(page);
+  const given = { ...answer(`web.desk.${actionId}`), kind: 'see', reads, ...reply } as PlanAnswer;
+  return checkBackendPlan({ frontend: 'web', pages: [page], answers: [given] }, l4)
+    .filter(item => item.code === 'L4PLAN_READS_SHORT');
+}
+
+const without = (actionId: string) => (page: PlanPageDraft): void => {
+  page.does = page.does.filter(item => item.actionId !== actionId);
+};
+
+/** The entity each issue asks for. */
+const asked = (issues: L4PlanIssue[]): string[] => issues.map(item => /fields of '(\w+)'/.exec(item.message)![1]);
+
+void test('l4_p4_444 s7: what the listed record is recognised by is read, also with another list of it on the page', () => {
+  const short = shortReads('seeLoans', ['Loan']);
+  assert.deepEqual(short, [{
+    code: 'L4PLAN_READS_SHORT',
+    where: 'answers[web.desk.seeLoans].reads',
+    message: "the page shows fields of 'Book' and this action brings it with 'Loan', but `reads` does not have it: without it the screen cannot show them. Add it to `reads` and say in `does` what it brings.",
+  }]);
+  assert.deepEqual(shortReads('seeLoans', ['Loan', 'Book']), []);
+  assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has('L4PLAN_READS_SHORT'), false);
+  assert.equal(L4_PLAN_WARN_ONLY.has('L4PLAN_READS_SHORT'), false);
+});
+
+void test('l4_p4_444 s7: a record pointed at is read when no other list of the page brings it by its own from', () => {
+  // The owner of the list, which `seeMembers` brings: not asked for.
+  assert.deepEqual(shortReads('seeLoans', ['Loan', 'Book']), []);
+  assert.deepEqual(asked(shortReads('seeLoans', ['Loan', 'Book'], without('seeMembers'))), ['Member']);
+  assert.deepEqual(shortReads('seeLoans', ['Loan', 'Book', 'Member'], without('seeMembers')), []);
+  // Another list that only reaches it by the same link does not bring it by its own `from`.
+  assert.deepEqual(asked(shortReads('seeLoans', ['Loan', 'Book'], page => {
+    without('seeMembers')(page);
+    page.does.push(act('seeLate', 'see', 'Loan.listByForeignKey', ['keepBooks.seeMembers']));
+  })), ['Member']);
+  // What the screen does not show is not asked for.
+  assert.deepEqual(shortReads('seeLoans', ['Loan', 'Book'], page => {
+    without('seeMembers')(page);
+    page.shows = page.shows.filter(row => row.entity !== 'Member');
+  }), []);
+});
+
+void test('l4_p4_444 s7: the entity of the own from is read; only a see answered can or canIf is checked', () => {
+  assert.deepEqual(asked(shortReads('seeLoans', ['Book'])), ['Loan']);
+  assert.match(shortReads('seeLoans', ['Book'])[0].message, /brings it with 'Loan'/);
+  assert.deepEqual(asked(shortReads('seeBooks', [])), ['Book']);
+  const condition: Partial<PlanAnswer> = { answer: 'canIf', condition: { owner: 'screen', text: 'Ask the member.' } };
+  assert.deepEqual(asked(shortReads('seeLoans', ['Loan'], undefined, condition)), ['Book']);
+  assert.deepEqual(shortReads('seeLoans', [], undefined, {
+    answer: 'cannot', missing: { what: 'The loans', where: 'l4', nearest: 'none', whyNot: 'Not kept.' },
+  }), []);
+  assert.deepEqual(shortReads('lend', []), []);
 });
