@@ -12,6 +12,8 @@ import {
   formatNs5PlatformStartingPoint,
   normalizeNs5OntologyEntityV3,
   normalizeNs5OntologyPlanV3,
+  type Ns5OntologyV3JourneyView,
+  type Ns5OntologyV3Normalization,
 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { entityShapeIssuesV3 } from '/_102035_/l2/solution/gates/ontology30/entityShapeV3.js';
 import { validateNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
@@ -272,4 +274,102 @@ void test('l4_p4_372: an older entity whose groups carry no mark passes', () => 
       { id: 'note', type: 'text', title: 'Note' },
     ] },
   ]), []);
+});
+
+// --- l4_p4_420 s1: what the code normalizes on an entity ---------------------
+
+function depotEntry(input: {
+  fields: Record<string, unknown>[];
+  journeys?: Ns5OntologyV3JourneyView[];
+  lifecycleStates?: Array<{ state: string; reachedBy: 'actor' }>;
+  capabilities?: Array<{ id: string; sentence: string }>;
+}) {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'Depot',
+    entities: [{ entityId: 'CrateEntry', kind: 'entity', class: 'core', storageKind: 'relational', title: 'Entry', description: 'x', displayField: 'label', writer: 'journey' }],
+    relationships: [],
+  } as never, 'depot');
+  const normalizations: Ns5OntologyV3Normalization[] = [];
+  const entity = normalizeNs5OntologyEntityV3({
+    entityId: 'CrateEntry',
+    record: { fields: [{ id: 'label', type: 'string', title: 'Label', indexed: true }, ...input.fields] },
+    relationships: [], capabilities: input.capabilities ?? [], rules: [],
+    ...(input.lifecycleStates ? { lifecycleStates: input.lifecycleStates } : {}),
+  } as never, 'CrateEntry', { moduleName: 'depot', mdm, tdm, ddm, plan, journeys: input.journeys }, normalizations)!;
+  // The root columns every table gets from the platform are recorded too; they are not what is read here.
+  return { entity, normalizations: normalizations.filter(item => item.kind !== 'derivedFromPlatform') };
+}
+
+function journey(...steps: Ns5OntologyV3JourneyView['business']['steps']): Ns5OntologyV3JourneyView {
+  return { business: { actorRef: 'keeper', steps } };
+}
+
+const CRATE_LINK = { id: 'crateId', type: 'record', to: ['Crate'], title: 'Crate', filledBy: 'module' };
+
+void test('l4_p4_420: a catalog capability a field cites and the entity does not declare is added, with the description', () => {
+  const sentence = 'Running number of the entry, given by sequence.next.';
+  const { entity, normalizations } = depotEntry({
+    fields: [
+      { id: 'number', type: 'integer', title: 'Number', filledBy: 'module', description: sentence },
+      { id: 'details', type: 'object', title: 'Details', fields: [
+        { id: 'code', type: 'string', title: 'Code', description: 'Another number from sequence.next' },
+      ] },
+    ],
+  });
+  assert.equal(entity.capabilities['sequence.next'], sentence);
+  assert.deepEqual(normalizations.filter(item => item.kind === 'capabilityFromDescription').map(item => item.detail),
+    ['capabilities += sequence.next (number)']);
+});
+
+void test('l4_p4_420: a declared capability keeps its sentence, and a longer or unknown id is not a citation', () => {
+  const declared = depotEntry({
+    fields: [{ id: 'number', type: 'integer', title: 'Number', description: 'From sequence.next.' }],
+    capabilities: [{ id: 'sequence.next', sentence: 'Numbers the entry.' }],
+  });
+  assert.equal(declared.entity.capabilities['sequence.next'], 'Numbers the entry.');
+  const other = depotEntry({
+    fields: [{ id: 'number', type: 'integer', title: 'Number', description: 'See my.sequence.next, sequence.nextValue, sequence.next.old and depot.count.' }],
+  });
+  assert.deepEqual(other.entity.capabilities, {});
+  assert.deepEqual(other.normalizations, []);
+});
+
+void test('l4_p4_420: a link located before the act that creates the record is filled by the person', () => {
+  const { entity, normalizations } = depotEntry({
+    fields: [CRATE_LINK],
+    journeys: [journey(
+      { kind: 'locate', entity: 'Crate' },
+      { kind: 'inspect', entity: 'Crate' },
+      { kind: 'act', entity: 'CrateEntry', effect: 'create' },
+    )],
+  });
+  assert.equal('filledBy' in entity.record.fields.crateId!, false);
+  assert.deepEqual(normalizations.filter(item => item.kind === 'chosenLinkFilledByPerson').map(item => item.detail), ['crateId.filledBy']);
+});
+
+void test('l4_p4_420: a link from the session, with no locate before the act, stays filled by the module', () => {
+  const cases: Ns5OntologyV3JourneyView[][] = [
+    [journey({ kind: 'act', entity: 'CrateEntry', effect: 'create' })],
+    [journey({ kind: 'act', entity: 'CrateEntry', effect: 'create' }, { kind: 'locate', entity: 'Crate' })],
+    [journey({ kind: 'locate', entity: 'Shelf' }, { kind: 'act', entity: 'CrateEntry', effect: 'create' })],
+    [journey({ kind: 'locate', entity: 'Crate' }, { kind: 'act', entity: 'CrateEntry', effect: 'update' })],
+  ];
+  for (const journeys of cases) {
+    const { entity, normalizations } = depotEntry({ fields: [CRATE_LINK], journeys });
+    assert.equal(entity.record.fields.crateId?.filledBy, 'module');
+    assert.deepEqual(normalizations, []);
+  }
+});
+
+void test('l4_p4_420: the status of a record with a lifecycle is filled by the module, and only there', () => {
+  const status = { id: 'status', type: 'enum', title: 'Status', indexed: true, values: ['open', 'closed'] };
+  const moved = depotEntry({
+    fields: [status],
+    lifecycleStates: [{ state: 'open', reachedBy: 'actor' }, { state: 'closed', reachedBy: 'actor' }],
+  });
+  assert.equal(moved.entity.record.fields.status?.filledBy, 'module');
+  assert.deepEqual(moved.normalizations.map(item => item.kind), ['statusFilledByModule']);
+  const still = depotEntry({ fields: [status] });
+  assert.equal('filledBy' in still.entity.record.fields.status!, false);
+  assert.deepEqual(still.normalizations, []);
 });

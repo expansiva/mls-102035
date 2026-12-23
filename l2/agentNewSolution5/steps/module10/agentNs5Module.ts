@@ -208,7 +208,7 @@ export async function afterNs5ModulePromptStep(
       ...(normalizations.length ? { normalizations } : {}),
       ...(systemDecisions.length ? { systemDecisions } : {}),
     });
-    const gate = validateNs5ModuleArtifact(artifact, { fixedModuleName, actors });
+    const gate = validateNs5ModuleArtifact(artifact, { fixedModuleName, actors, newTitle: true });
     if (!gate.ok) {
       // The drop of a `kind: system` actor can be what leaves the list without a person. Saying so
       // is the difference between a repair that adds the missing internal actor and one that sends

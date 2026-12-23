@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-22 (l4_p4_420 s1)
+
+- The entity normalizer (NS5 and the entity a New Release creates) now, with one normalization record each: adds a catalog capability (dotted id of the entity's family) that a field description cites and the entity does not declare (`capabilityFromDescription`); takes `filledBy: "module"` off a `record` field whose target the creating journey locates before the `act` (`chosenLinkFilledByPerson`); marks `status` as `filledBy: "module"` on a record with `lifecycleStates` (`statusFilledByModule`).
+
 ## 2026-12-21 (l4_p4_401)
 
 - The entity tool schema is the flat list: `fields` at the root, each `id` a dotted path, no nested `fields` and no `fieldGroup2`/`fieldGroup3`. The file an entity writes stays the nested `record`.

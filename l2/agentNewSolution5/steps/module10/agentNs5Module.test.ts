@@ -400,3 +400,23 @@ void test('module10: what the provider lets through is normalized or refused wit
   }
   assert.deepEqual(leaks, []);
 });
+
+void test('l4_p4_420: a new title longer than 60 characters, or the text of the request, goes back to the model', () => {
+  const request = 'a module for the depot, where the keeper records every crate that comes in';
+  const codes = (title: string, sourcePrompt: string, newTitle: boolean): string[] => {
+    const { artifact, actors } = normalizeNs5ModuleArtifact(validPayload({ title, sourcePrompt }), { sourcePrompt });
+    return validateNs5ModuleArtifact(artifact, { actors, newTitle }).issues.map(issue => issue.code);
+  };
+  assert.deepEqual(codes('x'.repeat(61), request, true), ['NS5_MODULE_TITLE_LONG']);
+  assert.deepEqual(codes('Depot crates', 'depot  Crates', true), ['NS5_MODULE_TITLE_IS_REQUEST']);
+  assert.deepEqual(codes(request, request, true), ['NS5_MODULE_TITLE_LONG', 'NS5_MODULE_TITLE_IS_REQUEST']);
+  assert.deepEqual(codes('x'.repeat(60), request, true), []);
+  // A module already on disk is read by the other flows as it is.
+  assert.deepEqual(codes(request, request, false), []);
+});
+
+void test('l4_p4_420: module10 asks the title rule, and a refused request never reaches the gate', () => {
+  const source = readFileSync(path.join(HERE, 'agentNs5Module.ts'), 'utf8');
+  assert.match(source, /validateNs5ModuleArtifact\(artifact, \{ fixedModuleName, actors, newTitle: true \}\)/);
+  assert.ok(source.indexOf("=== 'notAModuleRequest'") < source.indexOf('newTitle: true'));
+});

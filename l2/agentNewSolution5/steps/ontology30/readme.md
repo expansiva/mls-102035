@@ -138,3 +138,11 @@ one-sentence `description`. Organization-wide aggregates go in typed `module.det
 - l4_p4_125: what an administrator gives to connect the module to a system outside the app (where it is, the key, a secret agreed with it) is neither a journey nor an entity of the module; the platform keeps it (`integration70` declares it in `externalSystems.settings`). Intent in `prompt.md`, no gate.
 
 - l4_p4_126: what an administrator gives to connect the module to a system outside the app is neither a journey, an entity, a field, a rule, a permission nor a process of the module; the platform keeps it (`integration70` declares it in `externalSystems.settings`). One sentence in `prompt.md`, no gate.
+
+## What the code normalizes on an entity (l4_p4_420)
+
+Each one is recorded in the entity `normalizations`.
+
+- A field description that cites a dotted capability id of the catalog of the entity's family adds the capability, with the description as its sentence.
+- A `record` field marked `filledBy: "module"` loses the mark when a journey that creates the entity has, before that `act`, a `locate` of the target.
+- On a record with `lifecycleStates`, `status` is `filledBy: "module"`.

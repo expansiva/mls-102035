@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-22 (l4_p4_420 s1)
+
+- `edit30`: the normalizer of a created entity gets the table catalogs, so a capability a field description cites is added there too, and `status` of a new record with a lifecycle is `filledBy: "module"`. Skill unchanged: the text about this step says it uses the NS5 normalizer.
+
 ## 2026-12-22 (l4_p4_415)
 
 - The note of a removed empty optional `maps` row keeps the text of its `whenMissing`.

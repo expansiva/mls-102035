@@ -188,7 +188,13 @@ export type Ns5OntologyV3NormalizationKind =
   /** l4_p4_47: a bare displayField names exactly one path under record.fields. */
   | 'displayFieldResolved'
   | 'displayFieldFromRelationship'
-  | 'rulePrefixStripped';
+  | 'rulePrefixStripped'
+  /** l4_p4_420: a field description cites a catalog capability the entity did not declare; it joins `capabilities`. */
+  | 'capabilityFromDescription'
+  /** l4_p4_420: a link the creating journey locates first is chosen by the person; `filledBy: "module"` comes off. */
+  | 'chosenLinkFilledByPerson'
+  /** l4_p4_420: the `status` of a record with a lifecycle is written by its transitions. */
+  | 'statusFilledByModule';
 
 export interface Ns5OntologyV3Normalization {
   kind: Ns5OntologyV3NormalizationKind;
@@ -438,6 +444,9 @@ export type Ns5OntologyV3JourneyView = {
 export interface Ns5OntologyV3EntityContext {
   moduleName: string;
   mdm: MdmOntology;
+  /** The table catalogs. Without the one of the entity's family no capability is added from a description. */
+  tdm?: DataFamilyOntology;
+  ddm?: DataFamilyOntology;
   plan: Ns5OntologyV3PlanDraft;
   /** ns5_49: who cited each transition. A journey act gives it an actor; a process stage owns it. */
   journeys?: readonly Ns5OntologyV3JourneyView[];
@@ -533,7 +542,86 @@ export function normalizeNs5OntologyEntityV3(
       ...(transitions.length ? { transitions } : {}),
     };
   resolveBareDisplayField(built, frozen.displayField, normalizations);
+  addCitedCapabilities(built, family, context, normalizations);
+  clearChosenLinks(built, context, normalizations);
+  fillStatusByModule(built, normalizations);
   return built;
+}
+
+/** Every field of a record with its dotted path, groups included. */
+function fieldsWithPath(fields: Ns5OntologyFieldsV3, prefix = ''): Array<[string, Ns5OntologyFieldV3]> {
+  return Object.entries(fields).flatMap(([id, field]): Array<[string, Ns5OntologyFieldV3]> => {
+    const path = `${prefix}${id}`;
+    return [[path, field], ...(field.fields ? fieldsWithPath(field.fields, `${path}.`) : [])];
+  });
+}
+
+/**
+ * l4_p4_420: a description that says a value comes from a catalog capability (a dotted id of the entity's
+ * family) needs that capability declared: L1 only writes a function for a declared one. The sentence is the
+ * field description. An external record declares none.
+ */
+function addCitedCapabilities(
+  entity: Ns5OntologyEntityV3,
+  family: Ns5OntologyV3Family,
+  context: Ns5OntologyV3EntityContext,
+  normalizations: Ns5OntologyV3Normalization[],
+): void {
+  if (entity.kind === 'external') return;
+  const catalog = family === 'mdm' ? context.mdm : family === 'ddm' ? context.ddm : context.tdm;
+  if (!catalog) return;
+  // The ids are words and dots; a longer id that starts or ends with this one is not a citation of it.
+  const cited = Object.keys(catalog.capabilities)
+    .filter(id => id.includes('.'))
+    .map(id => ({ id, pattern: new RegExp(`(?<![\\w.])${id.split('.').join('\\.')}(?!\\w|\\.\\w)`) }));
+  const capabilities: Record<string, string | undefined> = { ...entity.capabilities };
+  for (const [path, field] of fieldsWithPath(entity.record.fields)) {
+    const description = field.description;
+    if (!description) continue;
+    for (const { id, pattern } of cited) {
+      if (id in capabilities || !pattern.test(description)) continue;
+      capabilities[id] = description;
+      normalizations.push({ kind: 'capabilityFromDescription', entityId: entity.entityId, detail: `capabilities += ${id} (${path})` });
+    }
+  }
+  entity.capabilities = capabilities;
+}
+
+/**
+ * l4_p4_420: a link to a record the person has located, in the journey that creates this one and before
+ * the act, is her choice. Left as `module` the field drops out of the input of the route.
+ */
+function clearChosenLinks(
+  entity: Ns5OntologyEntityV3,
+  context: Ns5OntologyV3EntityContext,
+  normalizations: Ns5OntologyV3Normalization[],
+): void {
+  const chosen = new Set<string>();
+  for (const journey of context.journeys ?? []) {
+    const located: string[] = [];
+    for (const step of journey.business.steps) {
+      if (step.kind === 'locate') located.push(step.entity);
+      if (step.kind === 'act' && step.effect === 'create' && step.entity === entity.entityId) {
+        for (const id of located) chosen.add(id);
+      }
+    }
+  }
+  if (!chosen.size) return;
+  for (const [path, field] of fieldsWithPath(entity.record.fields)) {
+    if (field.type !== 'record' || field.filledBy !== 'module' || field.derived) continue;
+    if (!field.to?.some(id => chosen.has(id))) continue;
+    delete field.filledBy;
+    normalizations.push({ kind: 'chosenLinkFilledByPerson', entityId: entity.entityId, detail: `${path}.filledBy` });
+  }
+}
+
+/** l4_p4_420: only a transition changes the state of a record with a lifecycle, so the module writes `status`. */
+function fillStatusByModule(entity: Ns5OntologyEntityV3, normalizations: Ns5OntologyV3Normalization[]): void {
+  if (entity.kind !== 'entity' || !entity.lifecycleStates?.length) return;
+  const status = entity.record.fields.status;
+  if (!status || status.filledBy === 'module') return;
+  status.filledBy = 'module';
+  normalizations.push({ kind: 'statusFilledByModule', entityId: entity.entityId, detail: 'status.filledBy' });
 }
 
 /**

@@ -1,6 +1,8 @@
 /// <mls fileReference="_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.ts" enhancement="_blank" />
 
+import { ddm } from '/_102034_/l4/ontology/ddm.defs.js';
 import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
+import { tdm } from '/_102034_/l4/ontology/tdm.defs.js';
 import { normalizeNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { deriveOntologyPlan } from '/_102035_/l2/solution/candidate/ontologyPlanDerive.js';
 import type { Ns5OntologyEntityV3, Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
@@ -619,7 +621,7 @@ function completeNewEntity(entityId: string, artifact: unknown, index: unknown):
   if (!base || !Array.isArray(base.entities) || !Array.isArray(base.relationships)) return artifact;
   const row = base.entities.some(item => item.entityId === entityId) ? base.entities : [...base.entities, { entityId, kind } as Ns5OntologyIndexV3['entities'][number]];
   const plan = deriveOntologyPlan({ ...base, entities: row }, [entity as unknown as Ns5OntologyEntityV3], null);
-  const built = normalizeNs5OntologyEntityV3(entity, entityId, { moduleName: String(entity.moduleName || ''), mdm, plan });
+  const built = normalizeNs5OntologyEntityV3(entity, entityId, { moduleName: String(entity.moduleName || ''), mdm, tdm, ddm, plan });
   if (!built) throw new Error(`NRP_CREATE_ENTITY_FIELD: the new entity ${entityId} could not be put in the form of an ontology entity.`);
   return built;
 }

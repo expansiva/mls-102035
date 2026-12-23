@@ -627,6 +627,8 @@ async function handleEntityResult(
   const entity = normalizeNs5OntologyEntityV3(joined.result, entityId, {
     moduleName: parsed.moduleName,
     mdm,
+    tdm,
+    ddm,
     plan,
     journeys,
     workflows,
