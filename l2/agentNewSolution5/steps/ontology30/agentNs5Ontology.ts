@@ -521,7 +521,7 @@ function startingPointFor(entity: Ns5OntologyV3PlanDraft['entities'][number], mo
     if (entity.kind !== 'role' || !entity.subtype) return undefined;
     if (!(entity.subtype in mdm.subtypes)) return undefined;
     const view = resolvePlatformEntity(mdm, entity.subtype as MdmSubtypeName, moduleName);
-    return formatNs5PlatformStartingPoint(view, entity.subtype);
+    return formatNs5PlatformStartingPoint(view, entity.subtype, mdm);
   }
   return formatNs5FamilyStartingPoint(family === 'ddm' ? ddm : tdm, entity);
 }

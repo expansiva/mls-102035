@@ -17,7 +17,7 @@ arguments. Ids and closed-domain codes are best in English (lowerCamel; UpperCam
 The human prompt gives you `## Starting point (platform record for <Subtype>)`: the whole platform
 record, one line per field. **Copy and personalise it**:
 
-1. Keep the fields this role actually uses, in the branch they already live in. Drop the rest.
+1. Keep the fields this role actually uses, in the branch they already live in. Drop the rest. A field that the platform fills when nobody sends it stays only when the request or a journey asks a person to read it or to fill it.
 2. **Only tighten**: `required` false to true, a subset of `values`, a stricter `pattern` or
    `maxLength`. Never loosen, never rename, never change a type, never mark a derived field writable,
    never add a field the platform does not declare on a platform branch.

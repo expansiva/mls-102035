@@ -135,7 +135,7 @@ void test('l4_p4_370: a role marked module over a platform field is loosened', (
 });
 
 void test('l4_p4_268: the platform record the model reads shows filledBy next to derived', () => {
-  const lines = formatNs5PlatformStartingPoint(resolvePlatformEntity(platformWithFilledBy(), 'Person', 'clinic'), 'Person')
+  const lines = formatNs5PlatformStartingPoint(resolvePlatformEntity(platformWithFilledBy(), 'Person', 'clinic'), 'Person', platformWithFilledBy())
     .split('\n').map(line => line.trim());
   const status = lines.find(line => line.startsWith('- details.identification.status'))!;
   assert.match(status, /required · filledBy platform\+indexed · /u);

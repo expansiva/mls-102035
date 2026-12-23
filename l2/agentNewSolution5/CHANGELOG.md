@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s3)
+
+- In the platform starting point, a required field with a catalog `default` prints as `optional · the platform fills it when nobody sends it`, and `ontology30` keeps it only when the request or a journey asks a person to read or fill it. Prompt text only; the generated file and the gates are unchanged.
+
 ## 2026-12-22 (l4_p4_414 s5)
 
 - New step `review72`, not in the chain yet: one call with tool `submitNs5Review` reads the request, the research and the whole L4, writes `assumptions` on `module.defs.ts` and leaves `findings` (contradiction or gap) on the draft. Code checks that every cited place exists; one repair, then `skipReason`.

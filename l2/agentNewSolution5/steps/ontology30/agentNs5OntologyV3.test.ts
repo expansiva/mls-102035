@@ -792,7 +792,7 @@ void test('the human prompts carry the platform catalog, the starting point and 
   assert.match(planPrompt, /- GuardianOf · Person -> Person\|Animal · roles: parent\|guardian\|owner\|foster/);
   assert.match(planPrompt, /Uma clinica agenda consultas/);
 
-  const startingPoint = formatNs5PlatformStartingPoint(resolvePlatformEntity(mdm, 'Person', 'agendaClinica'), 'Person');
+  const startingPoint = formatNs5PlatformStartingPoint(resolvePlatformEntity(mdm, 'Person', 'agendaClinica'), 'Person', mdm);
   const entityPrompt = buildNs5OntologyEntityHumanPrompt({
     sourcePrompt: 'Uma clinica agenda consultas.',
     userLanguage: 'pt-BR',
@@ -1762,6 +1762,22 @@ void test('l4_p4_414: a crud table that a journey writes keeps the writer and pa
     validateNs5OntologyEntityV3(built, plan, context),
     validateNs5OntologyAssemblyV3(index, [built], context),
   ]) assert.deepEqual(gate.issues.filter(issue => issue.severity === 'error'), []);
+});
+
+void test('l4_p4_414: a required platform field with a default reads as optional, filled by the platform', () => {
+  const phrase = ' · optional · the platform fills it when nobody sends it · ';
+  const filledPaths = (platform: typeof mdm, subtype: 'Person' | 'Product') =>
+    formatNs5PlatformStartingPoint(resolvePlatformEntity(platform, subtype, 'sample'), subtype, platform)
+      .split('\n').filter(line => line.includes(phrase)).map(line => line.trim().split(' ')[1]);
+  for (const subtype of ['Person', 'Product'] as const) {
+    assert.deepEqual(filledPaths(mdm, subtype), ['details.identification.countryCode'], subtype);
+  }
+  // The rule follows `default`, not a field name: another required field with a default reads the same, an optional one does not change.
+  const other = JSON.parse(JSON.stringify(mdm)) as { groups: { identification: { fields: Record<string, { default?: string }> } } };
+  other.groups.identification.fields.name.default = 'x';
+  other.groups.identification.fields.docId.default = 'x';
+  delete other.groups.identification.fields.countryCode.default;
+  assert.deepEqual(filledPaths(other as unknown as typeof mdm, 'Person'), ['details.identification.name']);
 });
 
 void test('l4_p4_47: two paths with the same bare name stay unresolved', () => {
