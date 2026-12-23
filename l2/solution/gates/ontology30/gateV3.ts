@@ -537,6 +537,7 @@ export function validateNs5OntologyEntityV3(
   issues.push(...checkRules(entity, context, path));
   issues.push(...checkDecideBranching(entity, context, path));
   issues.push(...checkEntityRelationships(entity, plan, path));
+  issues.push(...checkChoiceFields(entity.record.fields, `${path}.record.fields`));
   if (entity.kind === 'external') {
     issues.push(...checkExternalEntity(entity, plan, path));
   } else if (entity.kind !== 'role') {
@@ -549,6 +550,33 @@ export function validateNs5OntologyEntityV3(
     if (family === 'ddm') issues.push(...checkDerivedTable(entity, path));
   }
   return ok(issues);
+}
+
+const CHOICES_WITHOUT_VALUES = 'a `record` field names in `to` what it points at; a closed list of choices is an `enum` with its `values`';
+
+/** A `pattern` that only enumerates fixed words (`^(a|b|c)$`). A format pattern has something else in it. */
+function isWordListPattern(pattern: string): boolean {
+  const body = pattern.replace(/^\^/u, '').replace(/\$$/u, '').replace(/^\((?:\?:)?(.*)\)\??$/u, '$1');
+  const words = body.split(/\$?\|\^?/u);
+  return words.length > 1 && words.every(word => /^[\p{L}\p{N}_ -]+$/u.test(word));
+}
+
+/**
+ * l4_p4_445: a list of choices written without its values, as a `record` with no target or as a text whose
+ * `pattern` is the list. Every level of the record, derived fields included (they are folded into it).
+ */
+function checkChoiceFields(fields: Ns5OntologyFieldsV3, where: string): Ns5OntologyV3Issue[] {
+  return Object.entries(fields).flatMap(([id, field]) => {
+    const at = `${where}.${id}`;
+    const nested = field.fields ? checkChoiceFields(field.fields, `${at}.fields`) : [];
+    const code = field.type === 'record' && !field.to?.length
+      ? 'NS5_ONTOLOGY_RECORD_WITHOUT_TO'
+      : (field.type === 'string' || field.type === 'text') && field.pattern && isWordListPattern(field.pattern)
+        ? 'NS5_ONTOLOGY_TEXT_IS_LIST'
+        : '';
+    if (!code) return nested;
+    return [{ severity: 'error' as const, code, message: CHOICES_WITHOUT_VALUES, path: at }, ...nested];
+  });
 }
 
 /** An outside record keeps the fields the module sees. It is not a table. Its connectionId is lowerCamel and matches the plan; integration checks the origin. */

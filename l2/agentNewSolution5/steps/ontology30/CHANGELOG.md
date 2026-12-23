@@ -1,10 +1,15 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_445 s2, the gate)
+
+- The entity gate sends back a `record` field with no `to` (`NS5_ONTOLOGY_RECORD_WITHOUT_TO`) and a `string` or `text` whose `pattern` only enumerates fixed words (`NS5_ONTOLOGY_TEXT_IS_LIST`), at every level of the record, derived fields included. A format pattern passes. The tool schema did not change.
+
 ## 2026-12-23 (l4_p4_445 s3 to s6)
 
 - A lifecycle record with no `status` and exactly one `enum` column holding its states: that column becomes `status` before the assembly check, instead of a second column written beside it. Citations follow, in `access` and `integration` too when they exist, files and `pipeline/` drafts.
 - The repair of a table asked by the reread is titled `Ontology · fix (review)`, with the count.
 - A link the creating journey only inspects before the act is filled by the person, as one it locates. `promptEntity.md`: the sentence of who fills a field counts the record she picks or is working on as hers.
+  The paid proof of that sentence gave 2 of 3, and `clearChosenLinks` covers the rest.
 - A repair shows the current table in the shape of the tool, not of the file (`ns5EntityToolDraft`).
 
 ## 2026-12-23 (l4_p4_443 s3, after the paid check)

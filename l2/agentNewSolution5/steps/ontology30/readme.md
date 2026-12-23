@@ -173,6 +173,10 @@ one-sentence `description`. Organization-wide aggregates go in typed `module.det
 
 - l4_p4_126: what an administrator gives to connect the module to a system outside the app is neither a journey, an entity, a field, a rule, a permission nor a process of the module; the platform keeps it (`integration70` declares it in `externalSystems.settings`). One sentence in `prompt.md`, no gate.
 
+## A list of choices with no values (l4_p4_445)
+
+The entity gate sends two forms back to the model, at every level of the record, derived fields included: a `record` with no `to` (`NS5_ONTOLOGY_RECORD_WITHOUT_TO`), and a `string` or `text` whose `pattern` only enumerates fixed words, as `^(a|b|c)$` (`NS5_ONTOLOGY_TEXT_IS_LIST`). The message is one: a `record` names in `to` what it points at, and a closed list is an `enum` with its `values`. A format pattern passes. The derived form of the tool has no `to`, so a derived `record` can only come back as another type.
+
 ## What the code normalizes on an entity (l4_p4_420)
 
 Each one is recorded in the entity `normalizations`.
