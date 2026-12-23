@@ -39,4 +39,6 @@ Keep an inferred external actor on the list when the request describes them acti
 
 If the invocation fixed `/module`, that value is `moduleName`. Otherwise propose a lowerCamel name from the request. Do not change a fixed name.
 
+`title` is the short name of the module as the person reads it in the menu: two to five words, never the text of the request.
+
 Copy `sourcePrompt` from the source request. `schemaVersion` is `2026-09-10-ns5-module-v2`. The module boundary is the request plus the journeys that follow; do not emit `scope`.

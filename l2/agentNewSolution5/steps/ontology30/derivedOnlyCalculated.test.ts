@@ -21,7 +21,10 @@ void test('l4_p4_263: derived is only the value calculated on read, never stored
   const act = 'A value that changes because of an act of a person, such as taking a record out of use and bringing it back, is `"person"`, even when she does not type it.';
   const afterSource = rest.slice(source.length).trimStart();
   assert.ok(afterSource.startsWith(act));
-  assert.ok(afterSource.slice(act.length).trimStart().startsWith('A field is a **column** only when'));
+  // l4_p4_420 ends the paragraph with who picks a reference, and adds one on being in use before the columns.
+  const picked = 'A reference to a record that a person picks, or that she is working on when she acts, is `"person"`; it is `"module"` only when it comes from the session or from another record without her choosing. A value that a capability gives, such as a number in sequence, needs that capability in `capabilities`.';
+  const inUse = 'Whether a record is in use is one `boolean` field. A calculated value with a list of values says which one applies in every case, including for a record out of use.';
+  assert.ok(afterSource.slice(act.length).startsWith(` ${picked}\n\n${inUse}\n\nA field is a **column** only when`));
   for (const old of [
     'A column the system fills — the number `sequence.next` issues, the moment the row is created or received — is',
     'The moment or the data of something that happened',

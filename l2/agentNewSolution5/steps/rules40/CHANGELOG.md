@@ -1,5 +1,9 @@
 # rules40
 
+## 2026-12-22 (l4_p4_420 s2)
+
+- `prompt`: a journey that takes a record out of use asks for one rule on what can no longer be done with it and one on whether it can be taken out of use while something open depends on it.
+
 ## 2026-12-03 (l4_p4_265 s3)
 
 - A step that fails on a gate after the last repair records `codes` (the codes of the error issues that rejected it, once each) in its `pipeline.json` state next to `error`; the message is unchanged. The compile failure and any failure with no check behind it record no `codes`.

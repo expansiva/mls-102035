@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-22 (l4_p4_420 s2)
+
+- `promptEntity`: a reference the person picks or is working on is `"person"`; a value a capability gives needs it in `capabilities`; being in use is one `boolean`, and a calculated value with a list of values says which applies in every case.
+
 ## 2026-12-22 (l4_p4_420 s1)
 
 - The entity normalizer (NS5 and the entity a New Release creates) now, with one normalization record each: adds a catalog capability (dotted id of the entity's family) that a field description cites and the entity does not declare (`capabilityFromDescription`); takes `filledBy: "module"` off a `record` field whose target the creating journey locates before the `act` (`chosenLinkFilledByPerson`); marks `status` as `filledBy: "module"` on a record with `lifecycleStates` (`statusFilledByModule`).
