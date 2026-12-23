@@ -16,10 +16,8 @@ const event = 'entradaEstoqueRegistrada';
 const consumer: IntegrationFitConsumer = {
   key: `compras.${event}`, inboundId: event, from: 'compras', event, producer: 'present', state: 'open', needs: [],
 };
-const need: IntegrationFitNeed = {
-  field: 'StockMovement.productId', from: '', status: 'noSource',
-  suggestion: { kind: 'alterModule', moduleName: 'compras', request: 'Publish the product.' },
-};
+const receiver = 'controleEstoque';
+const need: IntegrationFitNeed = { field: 'StockMovement.productId', from: '', status: 'noSource' };
 const rowId = `${consumer.key}|${need.field}`;
 
 function clickRecord(hash: string): IntegrationFitUiRecord {
@@ -31,7 +29,7 @@ function clickRecord(hash: string): IntegrationFitUiRecord {
 
 test('ok wins over the canonical state, target draft and changed offer', () => {
   const row = integrationFitRowView({ ...consumer, state: 'declined' }, { ...need, status: 'ok' }, {
-    offerHash: 'new', record: clickRecord('old'), busyTargets: new Set(['compras']), language: 'en',
+    receiver, offerHash: 'new', record: clickRecord('old'), busyTargets: new Set([receiver]), language: 'en',
   });
   assert.equal(row.state, 'ok');
   assert.equal('action' in row, false);
@@ -39,7 +37,7 @@ test('ok wins over the canonical state, target draft and changed offer', () => {
 
 test('a fixed value wins over a producer draft and a changed offer after a click', () => {
   const row = integrationFitRowView(consumer, { field: need.field, from: '', status: 'fixedValue', value: 'internal' }, {
-    offerHash: 'new', record: clickRecord('old'), busyTargets: new Set(['compras']), language: 'en',
+    receiver, offerHash: 'new', record: clickRecord('old'), busyTargets: new Set([receiver]), language: 'en',
   });
   assert.equal(row.state, 'fixedValue');
   assert.equal(row.value, 'internal');
@@ -49,32 +47,31 @@ test('a fixed value wins over a producer draft and a changed offer after a click
 test('declined and confirmed take precedence over the target draft and changed offer', () => {
   for (const state of ['declined', 'confirmed'] as const) {
     const row = integrationFitRowView({ ...consumer, state }, need, {
-      offerHash: 'new', record: clickRecord('old'), busyTargets: new Set(['compras']), language: 'en',
+      receiver, offerHash: 'new', record: clickRecord('old'), busyTargets: new Set([receiver]), language: 'en',
     });
     assert.equal(row.state, 'declined');
     assert.deepEqual(row.action, { kind: 'undo' });
   }
 });
 
-test('the suggestion target, or the producer without a suggestion, blocks a pending action during a draft', () => {
-  for (const suggestion of [undefined, { ...need.suggestion!, moduleName: 'alternate' }]) {
-    const target = suggestion?.moduleName ?? 'compras';
-    const row = integrationFitRowView(consumer, { ...need, suggestion }, {
-      offerHash: 'new', record: clickRecord('old'), busyTargets: new Set([target]), language: 'en',
-    });
-    assert.equal(row.state, 'targetBusy');
-    assert.equal(row.target, target);
-    assert.equal('action' in row, false);
-  }
+test('a draft of the module that receives blocks a pending action; a draft of the producer does not', () => {
+  const facts = { receiver, offerHash: 'new', record: clickRecord('old'), language: 'en' };
+  const busy = integrationFitRowView(consumer, need, { ...facts, busyTargets: new Set([receiver]) });
+  assert.equal(busy.state, 'targetBusy');
+  assert.equal(busy.target, receiver);
+  assert.equal('action' in busy, false);
+  assert.equal(integrationFitRowView(consumer, need, { ...facts, busyTargets: new Set(['compras']) }).state, 'remap');
 });
 
 test('a click record changes the action only once the offer hash changes', () => {
-  const facts = { offerHash: 'new', busyTargets: new Set<string>(), language: 'en' };
+  const facts = { receiver, offerHash: 'new', busyTargets: new Set<string>(), language: 'en' };
   for (const record of [null, clickRecord('new')]) {
     const row = integrationFitRowView(consumer, need, { ...facts, record });
     assert.equal(row.state, 'needsAdjust');
     assert.ok('action' in row);
-    assert.deepEqual(row.action, { kind: 'adjust', moduleName: 'compras', request: 'Publish the product.' });
+    assert.ok(row.action.kind === 'adjust');
+    assert.equal(row.action.moduleName, receiver);
+    assert.match(row.action.request, /say in whenMissing what this module does without it/);
   }
   for (const language of ['en', 'pt-BR']) {
     const row = integrationFitRowView(consumer, need, { ...facts, language, record: clickRecord('old') });
@@ -85,18 +82,42 @@ test('a click record changes the action only once the offer hash changes', () =>
   }
 });
 
-test('an unmet need without a suggestion preserves the reason and has no action', () => {
+test('a row the receiver cannot act on keeps the reason and has no action', () => {
   for (const [status, producer, reason] of [
     ['noSystem', 'present', 'noSystem'], ['noSource', 'missing', 'missing'],
     ['noSource', 'noEvent', 'noEvent'], ['notMapped', 'present', 'notMapped'],
   ] as const) {
-    const row = integrationFitRowView({ ...consumer, producer }, { ...need, status, suggestion: undefined }, {
-      offerHash: 'none', busyTargets: new Set(), language: 'en',
+    const row = integrationFitRowView({ ...consumer, producer }, { ...need, status }, {
+      receiver, offerHash: 'none', busyTargets: new Set(), language: 'en',
     });
     assert.equal(row.state, 'needsAdjust');
     assert.ok('reason' in row);
     assert.equal(row.reason, reason);
     assert.equal('action' in row, false);
+  }
+});
+
+test('a handled need shows how, with no action, whatever the drafts', () => {
+  const row = integrationFitRowView(consumer, { ...need, status: 'handled', value: 'Someone completes it.' }, {
+    receiver, offerHash: 'new', record: clickRecord('old'), busyTargets: new Set([receiver]), language: 'en',
+  });
+  assert.equal(row.state, 'handled');
+  assert.equal(row.value, 'Someone completes it.');
+  assert.equal('action' in row, false);
+});
+
+test('a name that is gone says which record it was looked for in, and asks the receiver only for its own maps', () => {
+  for (const [language, expected] of [['en', /is not in the record that "compras" publishes now/], ['pt', /não está no registro que "compras" publica agora/]] as const) {
+    const row = integrationFitRowView(consumer, { ...need, from: 'Old.name', status: 'staleSource', published: 'Recebimento' }, {
+      receiver, offerHash: 'h', busyTargets: new Set(), language,
+    });
+    assert.ok(row.state === 'needsAdjust' && 'action' in row && row.action.kind === 'adjust');
+    assert.equal(row.reason, 'staleSource');
+    assert.equal(row.published, 'Recebimento');
+    assert.equal(row.action.moduleName, receiver);
+    assert.match(row.action.request, expected);
+    assert.match(row.action.request, /Old\.name/);
+    assert.doesNotMatch(row.action.request, /Add to the entity|a field with the data/);
   }
 });
 
@@ -196,16 +217,16 @@ test('the reader combines the visible consumer, promoted producer, click record 
   assert.equal(initial.rows.find(row => row.id === rowId)?.state, 'needsAdjust');
   store('controleEstoque/pipeline/integrationFitUi.json', clickRecord('old'));
   assert.equal(await viewState(), 'remap');
-  store('compras/pipeline/changes/active.json', { changeId: 'first' });
-  store('compras/pipeline/changes/first/change.json', { project, moduleName: 'compras', changeId: 'first' });
-  store('compras/tobe/plan/tobe.json', { changes: [{}] });
+  store('controleEstoque/pipeline/changes/active.json', { changeId: 'first' });
+  store('controleEstoque/pipeline/changes/first/change.json', { project, moduleName: 'controleEstoque', changeId: 'first' });
+  store('controleEstoque/tobe/plan/tobe.json', { changes: [{}] });
   assert.equal(await viewState(), 'targetBusy');
   store('controleEstoque/pipeline/integrationFit.json', {
     ...initial.report, asConsumer: initial.report.asConsumer.map(row => ({ ...row, state: 'declined' })),
   });
   assert.equal(await viewState(), 'declined');
   store('controleEstoque/pipeline/integrationFit.json', initial.report);
-  store('compras/pipeline/changes/active.json', { changeId: '' });
+  store('controleEstoque/pipeline/changes/active.json', { changeId: '' });
   assert.equal(await viewState(), 'remap');
   assert.equal(setContent.mock.callCount(), 0);
   assert.equal(insertFile.mock.callCount(), 0);
@@ -257,9 +278,9 @@ test('the selected project supplies the registry, promoted L4, canonical state, 
     for (const entity of producer.entities) store(`compras/ontology/${entity.entityId}.defs.ts`, entity, 'unchanged', fileProject);
   }
   store(uiPath, clickRecord('old'));
-  store('compras/pipeline/changes/active.json', { changeId: 'first' });
-  store('compras/pipeline/changes/first/change.json', { project, moduleName: 'compras', changeId: 'first' });
-  store('compras/tobe/plan/tobe.json', { changes: [{}] });
+  store('controleEstoque/pipeline/changes/active.json', { changeId: 'first' });
+  store('controleEstoque/pipeline/changes/first/change.json', { project, moduleName: 'controleEstoque', changeId: 'first' });
+  store('controleEstoque/tobe/plan/tobe.json', { changes: [{}] });
   const input = { moduleName: 'controleEstoque', sources };
   const activeView = await readIntegrationFitView({ ...input, project });
   assert.ok(activeView);
@@ -288,9 +309,9 @@ test('the selected project supplies the registry, promoted L4, canonical state, 
   assert.notEqual(initial.offerHash, 'none');
   store(uiPath, clickRecord('old'), 'unchanged', selected);
   assert.equal((await readSelected()).state, 'remap');
-  store('compras/pipeline/changes/active.json', { changeId: 'second' }, 'unchanged', selected);
-  store('compras/pipeline/changes/second/change.json', { project: selected, moduleName: 'compras', changeId: 'second' }, 'unchanged', selected);
-  store('compras/tobe/plan/tobe.json', { changes: [{}] }, 'unchanged', selected);
+  store('controleEstoque/pipeline/changes/active.json', { changeId: 'second' }, 'unchanged', selected);
+  store('controleEstoque/pipeline/changes/second/change.json', { project: selected, moduleName: 'controleEstoque', changeId: 'second' }, 'unchanged', selected);
+  store('controleEstoque/tobe/plan/tobe.json', { changes: [{}] }, 'unchanged', selected);
   assert.equal((await readSelected()).state, 'targetBusy');
   store(reportPath, declinedReport, 'unchanged', selected);
   assert.equal((await readSelected()).state, 'declined');

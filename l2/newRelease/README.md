@@ -17,6 +17,8 @@ Este serviço edita um módulo L4 em rodadas locais. A aba **Revisão** calcula 
 | Integração | `widgets/integration/` | `integration.defs.ts` |
 | Revisão | `widgets/review/` | diferenças, esforço, tasks, histórico e publicação |
 
+Em Integração, os ajustes de integração mostram, por campo que um evento de módulo irmão precisa preencher, se ele está atendido (origem publicada, valor fixo ou resolvido por `whenMissing`) ou pendente. O ajuste é sempre um pedido ao módulo aberto, que é quem recebe; a tela não pede campo ao produtor.
+
 `widgets/shared/` contém componentes e modelos usados por mais de uma aba, como o seletor de ícones. `helpers/` guarda leitura, validação e orquestração compartilhadas. `tobe.ts` lê e grava o candidato e encerra uma rodada confirmada. O contrato de implementação e suas fases ficam em `solution/candidate/moduleImplementation.ts`.
 
 ## Ciclo de uma rodada

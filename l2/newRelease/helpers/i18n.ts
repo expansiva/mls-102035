@@ -767,6 +767,7 @@ const message_en = {
   "integration.fit.emptyFrom": "(empty)",
   "integration.fit.needsAdjust": "Needs adjustments",
   "integration.fit.fixedValue": "Fixed value: {{value}}",
+  "integration.fit.handled": "Handled by this module: {{value}}",
   "integration.fit.remap": "Needs adjustments: {{target}} changed",
   "integration.fit.targetBusy": "Being changed in {{target}}: finish the calculation and adjustments",
   "integration.fit.declined": "Continuing without adjustment",
@@ -778,6 +779,7 @@ const message_en = {
   "integration.fit.reason.noEvent": "The sibling module does not publish this event.",
   "integration.fit.reason.notMapped": "The arrival maps have no entry for this field.",
   "integration.fit.reason.noSource": "The published data has no source for this field.",
+  "integration.fit.reason.staleSource": "The mapping names {{from}}, which is not in the record {{record}} that {{producer}} publishes.",
   "integration.fit.action.adjust": "Make adjustment",
   "integration.fit.action.remap": "Update the mapping here",
   "integration.fit.action.declined": "Continue without adjustment",
@@ -2141,6 +2143,7 @@ const message_pt: MessageType = {
   "integration.fit.emptyFrom": "(vazio)",
   "integration.fit.needsAdjust": "Precisa de ajustes",
   "integration.fit.fixedValue": "Valor fixo: {{value}}",
+  "integration.fit.handled": "Resolvido por este módulo: {{value}}",
   "integration.fit.remap": "Precisa de ajustes: o {{target}} mudou",
   "integration.fit.targetBusy": "Em alteração no {{target}}: falta terminar o cálculo e os ajustes",
   "integration.fit.declined": "Seguindo sem ajuste",
@@ -2152,6 +2155,7 @@ const message_pt: MessageType = {
   "integration.fit.reason.noEvent": "O módulo irmão não publica este evento.",
   "integration.fit.reason.notMapped": "O mapeamento do evento de entrada não tem uma linha para este campo.",
   "integration.fit.reason.noSource": "Não há origem para este campo nos dados publicados.",
+  "integration.fit.reason.staleSource": "O mapeamento aponta {{from}}, que não está no registro {{record}} que o {{producer}} publica.",
   "integration.fit.action.adjust": "Fazer ajuste",
   "integration.fit.action.remap": "Atualizar o mapeamento aqui",
   "integration.fit.action.declined": "Seguir sem ajuste",
@@ -2753,6 +2757,8 @@ const message_pt: MessageType = {
   "icons.fallbackNotice": "Itens sem um ícone Lucide conhecido usam o padrão do tipo. Você pode escolher um ícone ao editar."
 };
 const message_es: NewReleaseMessages = {
+  "integration.fit.handled": "Resuelto por este módulo: {{value}}",
+  "integration.fit.reason.staleSource": "El mapeo indica {{from}}, que no está en el registro {{record}} que publica {{producer}}.",
   "integration.carries": "Campos que lleva el evento",
   "improve.priority.must": "Obligatoria",
   "improve.history.automatic": "Seleccionada en la ronda automática",

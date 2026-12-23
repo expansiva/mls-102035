@@ -1,5 +1,9 @@
 # newRelease
 
+## 2026-12-22 (l4_p4_415 s3)
+
+- Integration adjustments: a `handled` need shows how this module does without the field; a `staleSource` one shows the name and the published record. The adjustment of a row is a request to this module (the one that receives), and a draft of this module, not of the producer, blocks it. A row with no published record to look at (`missing`, `noEvent`) keeps the reason and has no action, as before.
+
 ## 2026-12-18 (l4_p4_371 s4)
 
 - `tobe.ts`: `closeConfirmedImproveRound` is exported; the planner's `/implemented /confirm` command calls it, so a change confirmed by command marks what it met as `implemented` in `improve.defs.ts` like the screen does.

@@ -135,3 +135,20 @@ void test('a fit with every need ok adds no warning and returns the same report'
   assert.equal(withIntegrationFitWarnings(report, clean), report);
   assert.equal(shouldWriteIntegrationFit(clean, null), true);
 });
+
+void test('l4_p4_415: a handled need warns nothing; a name that is gone says the name and the record published', () => {
+  const report: IntegrationFitReport = {
+    ...fit('conteudo'),
+    asConsumer: [{
+      key: 'x.y', inboundId: 'y', from: 'x', event: 'y', producer: 'present', state: 'open',
+      needs: [
+        { field: 'A.b', from: '', status: 'handled', value: 'Someone completes it.' },
+        { field: 'A.c', from: 'Old.name', status: 'staleSource', published: 'New' },
+      ],
+    }],
+  };
+  assert.deepEqual(integrationFitWarnings(report).map(issue => issue.message), [
+    'x.y A.c: staleSource. maps names Old.name, which is not in the record New that x publishes.',
+  ]);
+});
+

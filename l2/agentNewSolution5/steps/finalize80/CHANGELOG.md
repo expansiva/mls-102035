@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-22 (l4_p4_415 s3)
+
+- The integration fit has two new states: `handled` (met, `whenMissing` answers) and `staleSource` (the `from` is not in the published record; its warning says the name and the record). The suggestion to add a field to the producer is gone.
+
 ## 2026-12-05 (l4_p4_284 s2)
 
 - After the oracle, the integration fit adds a warning `NS5_FINALIZE_INTEGRATION_FIT` (check I11) per need of a sibling arrival that is not `ok`, and `integrationFit.json` is written in `pipeline/` next to `finalize-report.json`, only when there is a fit to keep (a sibling arrival, a consumer of an event of the module, or a file written before). Errors, `finalStatus` and the report of a module with no sibling relation are unchanged.

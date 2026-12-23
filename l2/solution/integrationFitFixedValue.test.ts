@@ -115,9 +115,6 @@ void test('without fixed values the report does not change when the input is omi
   assert.deepEqual(empty, omitted);
   const { row, found } = need(omitted, FILLED);
   assert.equal(found.status, 'noSource');
-  assert.equal(found.suggestion?.kind, 'alterModule');
-  assert.match(found.suggestion?.request || '', /Record/);
-  assert.match(found.suggestion?.request || '', /a field/);
   assert.equal(need(omitted, KEPT).found.status, 'ok');
   assert.equal(row.state, 'open');
 });
@@ -126,8 +123,8 @@ void test('a noSource row with a fixed value is fixedValue, and an ok row stays 
   const report = checkIntegrationFit(input(fixed({ [FILLED]: 'set', [KEPT]: 'ignored', [UNMAPPED]: 'alone' }), MAPS));
   const filled = need(report, FILLED).found;
   assert.deepEqual(
-    { status: filled.status, value: filled.value, suggestion: filled.suggestion, from: filled.from },
-    { status: 'fixedValue', value: 'set', suggestion: undefined, from: '' },
+    { status: filled.status, value: filled.value, from: filled.from },
+    { status: 'fixedValue', value: 'set', from: '' },
   );
   const kept = need(report, KEPT).found;
   assert.equal(kept.status, 'ok');
@@ -145,7 +142,6 @@ void test('a noSource row with a fixed value is fixedValue, and an ok row stays 
   const loose = need(looseReport, UNMAPPED).found;
   assert.equal(loose.status, 'fixedValue');
   assert.equal(loose.value, 'alone');
-  assert.equal(loose.suggestion, undefined);
 });
 
 void test('a fixed value is met for the producer, the pending signature and the arrival state', () => {

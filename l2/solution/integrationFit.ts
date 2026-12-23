@@ -10,7 +10,9 @@
  *
  * Two roles, one rule:
  *  - consumer: each inbound event from a sibling needs the required fields of the entities it creates.
- *    `inbound.maps` says where each one comes from in the record the producer publishes (`outbound.on`).
+ *    `inbound.maps` says where each one comes from in the record the producer publishes (`outbound.on`), and, when the
+ *    producer does not have it, what this module does without it (`whenMissing`). The one who adjusts a pending need
+ *    is the module that receives: the check never asks the producer for a field.
  *  - producer: the same check, run from the other side, for every sibling inbound that cites an event of this module.
  */
 
@@ -34,29 +36,25 @@ export const INTEGRATION_FIT_SCHEMA_VERSION = '2026-12-05-integration-fit-v1';
 export type IntegrationFitProducer = 'present' | 'missing' | 'noEvent';
 /**
  * `ok`: `maps` names the field and its `from` exists in the published record.
- * `noSource`: `from` is "" or does not exist in the published record.
+ * `noSource`: `from` is "" with no `whenMissing`, or there is no published record to find `from` in.
+ * `staleSource`: the sibling publishes a record and `from` names a path that is not in it (a renamed or dropped field).
  * `notMapped`: the arrival has no `maps`, or `maps` has no row for the field.
  * `noSystem`: a `serve` connection of a system that only a sibling declares.
- * `fixedValue`: the consumer fills the field itself. Only when the row would not be `ok`. No suggestion.
+ * `fixedValue`: the consumer fills the field itself. Only when the row would not be `ok`.
+ * `handled`: `from` is "" and `whenMissing` says what the consumer does without the field.
  */
-export type IntegrationFitStatus = 'ok' | 'noSource' | 'notMapped' | 'noSystem' | 'fixedValue';
+export type IntegrationFitStatus = 'ok' | 'noSource' | 'staleSource' | 'notMapped' | 'noSystem' | 'fixedValue' | 'handled';
 /** `confirmed` and `declined` are written by the screen (F2); the check only keeps them. */
 export type IntegrationFitState = 'open' | 'ok' | 'confirmed' | 'declined';
-
-export interface IntegrationFitSuggestion {
-  kind: 'alterModule';
-  moduleName: string;
-  /** Text made by code; it serves as the request of a New Release of that module. */
-  request: string;
-}
 
 export interface IntegrationFitNeed {
   field: string;
   from: string;
   status: IntegrationFitStatus;
-  /** Set when `status` is `fixedValue`: the value the consumer writes on its own. */
+  /** `fixedValue`: the value the consumer writes on its own. `handled`: the `how` of its `whenMissing`. */
   value?: string;
-  suggestion?: IntegrationFitSuggestion;
+  /** `staleSource`: the entity of the record the producer publishes, where `from` was not found. */
+  published?: string;
 }
 
 export interface IntegrationFitConsumer {
@@ -248,15 +246,6 @@ export function publishedRecordOf(
   return offer.producer === 'present' ? { entityId: offer.entityId, paths: [...offer.paths] } : null;
 }
 
-function suggestionFor(consumer: string, producer: string, event: string, entityId: string, need: NeedSpec): IntegrationFitSuggestion {
-  const detail = need.description ? ` (${need.description})` : '';
-  return {
-    kind: 'alterModule',
-    moduleName: producer,
-    request: `Add to the entity ${entityId}, which is the record the event "${event}" publishes, a field with the data that the module "${consumer}" needs for ${need.field}${detail}.`,
-  };
-}
-
 function fixedByField(
   fixedValues: IntegrationFitInput['fixedValues'],
   consumer: string,
@@ -270,21 +259,18 @@ function fixedOf(byField: Readonly<Record<string, string>> | undefined, field: s
   return byField[field];
 }
 
-/** `ok` and `fixedValue` are met: no suggestion, not pending, not an unmet field of the producer. */
-function isMet(status: IntegrationFitStatus): boolean {
-  return status === 'ok' || status === 'fixedValue';
+/** `ok`, `fixedValue` and `handled` are met: not pending, no warning, not an unmet field of the producer. */
+export function isIntegrationFitMet(status: IntegrationFitStatus): boolean {
+  return status === 'ok' || status === 'fixedValue' || status === 'handled';
 }
 
 function judgeNeeds(
-  consumer: string,
-  producer: string,
   inbound: Ns5IntegrationItem,
   entities: readonly Ns5OntologyAnyEntity[],
   offer: OfferView,
   fixedByField: Readonly<Record<string, string>> | undefined,
 ): IntegrationFitNeed[] {
   const maps = inbound.maps;
-  const event = eventOf(inbound);
   return requiredNeeds(inbound, entities).map((need): IntegrationFitNeed => {
     const row = maps ? maps.find(item => item.field === need.field) : undefined;
     const from = row ? (row.from || '').trim() : '';
@@ -292,15 +278,16 @@ function judgeNeeds(
     const value = fixedOf(fixedByField, need.field);
     if (value !== undefined) return { field: need.field, from, status: 'fixedValue', value };
     if (!row) return { field: need.field, from: '', status: 'notMapped' };
-    const result: IntegrationFitNeed = { field: need.field, from, status: 'noSource' };
-    if (offer.producer === 'present') result.suggestion = suggestionFor(consumer, producer, event, offer.entityId, need);
-    return result;
+    const how = from ? '' : (row.whenMissing?.how || '').trim();
+    if (how) return { field: need.field, from, status: 'handled', value: how };
+    if (from && offer.producer === 'present') return { field: need.field, from, status: 'staleSource', published: offer.entityId };
+    return { field: need.field, from, status: 'noSource' };
   });
 }
 
 function pendingSignature(needs: ReadonlyArray<{ field: string; status: IntegrationFitStatus }>): string {
   return needs
-    .filter(need => !isMet(need.status))
+    .filter(need => !isIntegrationFitMet(need.status))
     .map(need => `${need.field}:${need.status}`)
     .sort(byText)
     .join('|');
@@ -311,7 +298,7 @@ function stateOf(
   needs: readonly IntegrationFitNeed[],
   previous: ReadonlyMap<string, IntegrationFitPrevious>,
 ): IntegrationFitState {
-  if (needs.every(need => isMet(need.status))) return 'ok';
+  if (needs.every(need => isIntegrationFitMet(need.status))) return 'ok';
   const before = previous.get(key);
   if (
     before
@@ -371,7 +358,7 @@ function consumerRows(
     const sibling = input.siblings[from];
     const offer = offerOf(sibling, event);
     const needs = judgeNeeds(
-      input.moduleName, from, inbound, input.module.entities, offer,
+      inbound, input.module.entities, offer,
       fixedByField(input.fixedValues, input.moduleName, `${from}.${event}`),
     );
     const key = `${from}.${event}`;
@@ -396,13 +383,13 @@ function producerRows(input: IntegrationFitInput): IntegrationFitProducerRow[] {
         .sort((a, b) => byText(a.id, b.id));
       for (const inbound of inbounds) {
         const needs = judgeNeeds(
-          name, input.moduleName, inbound, sibling.entities, offer,
+          inbound, sibling.entities, offer,
           fixedByField(input.fixedValues, name, `${input.moduleName}.${event}`),
         );
         consumers.push({
           moduleName: name,
           inboundId: inbound.id,
-          unmet: needs.filter(need => !isMet(need.status)).map(need => need.field),
+          unmet: needs.filter(need => !isIntegrationFitMet(need.status)).map(need => need.field),
         });
       }
     }

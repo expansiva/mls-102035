@@ -10,10 +10,11 @@
 
 import { buildNs5FinalizeReport, NS5_FINALIZE_INTEGRATION_FIT } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import type { Ns5FinalizeReport, Ns5OracleIssue } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
-import type { IntegrationFitPrevious, IntegrationFitReport } from '/_102035_/l2/solution/integrationFit.js';
+import { isIntegrationFitMet, type IntegrationFitPrevious, type IntegrationFitReport } from '/_102035_/l2/solution/integrationFit.js';
 
 /**
- * One warning per need of a sibling arrival that is not `ok`. Only the consumer side warns: the producer side stays data
+ * One warning per need of a sibling arrival that is not met (`isIntegrationFitMet`). A `staleSource` one says the name
+ * looked for and the record published. Only the consumer side warns: the producer side stays data
  * in the file (`asProducer`). The path starts with `integration.` so a screen sends the reader to the integration file.
  * The check id is I11, the check about sibling arrivals, so the report keeps its twelve checks.
  */
@@ -21,12 +22,15 @@ export function integrationFitWarnings(fit: IntegrationFitReport): Ns5OracleIssu
   const warnings: Ns5OracleIssue[] = [];
   for (const row of fit.asConsumer) {
     for (const need of row.needs) {
-      if (need.status === 'ok' || need.status === 'fixedValue') continue;
+      if (isIntegrationFitMet(need.status)) continue;
+      const detail = need.status === 'staleSource'
+        ? ` maps names ${need.from}, which is not in the record ${need.published} that ${row.from} publishes.`
+        : '';
       warnings.push({
         checkId: 'I11',
         code: NS5_FINALIZE_INTEGRATION_FIT,
         path: `integration.inbound.${row.inboundId}`,
-        message: `${row.key} ${need.field}: ${need.status}.`,
+        message: `${row.key} ${need.field}: ${need.status}.${detail}`,
       });
     }
   }

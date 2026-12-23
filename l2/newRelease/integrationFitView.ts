@@ -8,7 +8,7 @@ import { sha256Ns4 } from '/_102035_/l2/solution/helpers/e2/contracts.js';
 import { ns5ConnectionCatalogs } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import type { Ns4SolutionRegistryArtifact } from '/_102035_/l2/solution/helpers/organizationTypes.js';
 import {
-  checkIntegrationFit, publishedRecordOf,
+  checkIntegrationFit, isIntegrationFitMet, publishedRecordOf,
   type IntegrationFitConsumer, type IntegrationFitModule, type IntegrationFitNeed, type IntegrationFitReport,
 } from '/_102035_/l2/solution/integrationFit.js';
 import { readIntegrationFitFixedValues } from '/_102035_/l2/solution/integrationFitFixedValues.js';
@@ -25,7 +25,7 @@ export interface IntegrationFitUiRecord {
   rows: Record<string, { producer: string; event: string; offerHash: string; at: string }>;
 }
 
-type AdjustmentReason = 'noSystem' | 'missing' | 'noEvent' | 'notMapped' | 'noSource';
+type AdjustmentReason = 'noSystem' | 'missing' | 'noEvent' | 'notMapped' | 'noSource' | 'staleSource';
 
 export type IntegrationFitRowView = {
   id: string;
@@ -36,13 +36,16 @@ export type IntegrationFitRowView = {
   field: string;
   from: string;
   offerHash: string;
+  /** `staleSource`: the entity of the published record where `from` was not found. */
+  published?: string;
 } & (
   | { state: 'ok' }
   | { state: 'fixedValue'; value: string }
+  | { state: 'handled'; value: string }
   | { state: 'declined'; action: { kind: 'undo' } }
   | { state: 'targetBusy'; target: string }
   | { state: 'remap'; action: { kind: 'remap'; request: string } }
-  | { state: 'needsAdjust'; action: { kind: 'adjust'; moduleName: string; request: string } }
+  | { state: 'needsAdjust'; reason: AdjustmentReason; action: { kind: 'adjust'; moduleName: string; request: string } }
   | { state: 'needsAdjust'; reason: AdjustmentReason }
 );
 
@@ -76,40 +79,47 @@ export async function offerHash(producer: IntegrationFitModule | null, event: st
   return digest.slice('sha256:'.length);
 }
 
-function remapRequest(inboundId: string, producer: string, field: string, language: string): string {
-  const locale = language.trim().toLowerCase().split('-')[0];
-  if (locale === 'pt') {
-    return `Revise os maps do evento de entrada "${inboundId}" de "${producer}": o campo ${field} está sem origem. Mapeie-o a partir dos dados que "${producer}" publica agora, se estiverem disponíveis.`;
+/** The request of a New Release of the module that receives: review its own `maps`. It asks nothing of the producer. */
+function remapRequest(inboundId: string, producer: string, need: IntegrationFitNeed, language: string): string {
+  const { field, from, status } = need;
+  const portuguese = language.trim().toLowerCase().split('-')[0] === 'pt';
+  if (status === 'staleSource') {
+    return portuguese
+      ? `Revise os maps do evento de entrada "${inboundId}" de "${producer}": o campo ${field} aponta ${from}, que não está no registro que "${producer}" publica agora. Mapeie-o a partir de um campo publicado; se não houver, deixe from vazio e diga em whenMissing o que este módulo faz sem ele.`
+      : `Review the maps of the arrival "${inboundId}" from "${producer}": the field ${field} names ${from}, which is not in the record that "${producer}" publishes now. Map it from a field that is published; if there is none, leave from empty and say in whenMissing what this module does without it.`;
   }
-  return `Review the maps of the arrival "${inboundId}" from "${producer}": the field ${field} has no source; map it from the data that "${producer}" publishes now, if it has it.`;
+  return portuguese
+    ? `Revise os maps do evento de entrada "${inboundId}" de "${producer}": o campo ${field} está sem origem. Mapeie-o a partir dos dados que "${producer}" publica agora, se estiverem disponíveis; se não estiverem, diga em whenMissing o que este módulo faz sem ele.`
+    : `Review the maps of the arrival "${inboundId}" from "${producer}": the field ${field} has no source; map it from the data that "${producer}" publishes now, if it has it; if it does not, say in whenMissing what this module does without it.`;
 }
 
-/** Computes the display state using only the fit and the current facts for this consumer. */
+/** Computes the display state using only the fit and the current facts for this consumer. `receiver` is the module that adjusts. */
 export function integrationFitRowView(
   consumer: IntegrationFitConsumer,
   need: IntegrationFitNeed,
-  facts: { offerHash: string; busyTargets: ReadonlySet<string>; record?: IntegrationFitUiRecord | null; language: string },
+  facts: { receiver: string; offerHash: string; busyTargets: ReadonlySet<string>; record?: IntegrationFitUiRecord | null; language: string },
 ): IntegrationFitRowView {
   const { key, inboundId, from: producer, event } = consumer;
-  const { field, from, status, suggestion } = need;
+  const { field, from, status, published } = need;
   const id = `${key}|${field}`;
-  const base = { id, key, inboundId, producer, event, field, from, offerHash: facts.offerHash };
+  const base = { id, key, inboundId, producer, event, field, from, offerHash: facts.offerHash, ...(published ? { published } : {}) };
 
   if (status === 'ok') return { ...base, state: 'ok' };
-  if (status === 'fixedValue') return { ...base, state: 'fixedValue', value: need.value ?? '' };
+  if (status === 'fixedValue' || status === 'handled') return { ...base, state: status, value: need.value ?? '' };
   if (consumer.state === 'declined' || consumer.state === 'confirmed') {
     return { ...base, state: 'declined', action: { kind: 'undo' } };
   }
-  const target = suggestion?.moduleName ?? producer;
+  const target = facts.receiver;
   if (facts.busyTargets.has(target)) return { ...base, state: 'targetBusy', target };
   const recorded = facts.record?.rows[id];
   if (recorded && recorded.offerHash !== facts.offerHash) {
-    return { ...base, state: 'remap', action: { kind: 'remap', request: remapRequest(inboundId, producer, field, facts.language) } };
-  }
-  if (suggestion) {
-    return { ...base, state: 'needsAdjust', action: { kind: 'adjust', moduleName: suggestion.moduleName, request: suggestion.request } };
+    return { ...base, state: 'remap', action: { kind: 'remap', request: remapRequest(inboundId, producer, need, facts.language) } };
   }
   const reason = status === 'noSystem' || consumer.producer === 'present' ? status : consumer.producer;
+  // With the record of the producer in hand, the receiver can act on the row from here.
+  if (reason === 'noSource' || reason === 'staleSource') {
+    return { ...base, state: 'needsAdjust', reason, action: { kind: 'adjust', moduleName: target, request: remapRequest(inboundId, producer, need, facts.language) } };
+  }
   return { ...base, state: 'needsAdjust', reason };
 }
 
@@ -167,15 +177,13 @@ export async function readIntegrationFitView(input: {
     catalogConnectionIds: ns5ConnectionCatalogs().map(catalog => catalog.connectionId),
   });
 
-  const targets = new Set(report.asConsumer.flatMap(consumer => consumer.needs
-    .filter(need => need.status !== 'ok' && need.status !== 'fixedValue' && consumer.state !== 'declined' && consumer.state !== 'confirmed')
-    .map(need => need.suggestion?.moduleName ?? consumer.from)));
-  const busyTargets = new Set((await Promise.all([...targets].map(async target =>
-    await hasRealDraft(project, target) ? target : null,
-  ))).filter(target => target !== null));
+  // The one who adjusts a pending need is the module that receives: this one.
+  const pending = report.asConsumer.some(consumer => consumer.state !== 'declined' && consumer.state !== 'confirmed'
+    && consumer.needs.some(need => !isIntegrationFitMet(need.status)));
+  const busyTargets = new Set(pending && await hasRealDraft(project, moduleName) ? [moduleName] : []);
   const rows = await Promise.all(report.asConsumer.map(async consumer => {
     const hash = await offerHash(siblings[consumer.from] ?? null, consumer.event);
-    return consumer.needs.map(need => integrationFitRowView(consumer, need, { offerHash: hash, busyTargets, record, language }));
+    return consumer.needs.map(need => integrationFitRowView(consumer, need, { receiver: moduleName, offerHash: hash, busyTargets, record, language }));
   }));
   return { report, rows: rows.flat() };
 }
