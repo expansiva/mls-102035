@@ -1488,3 +1488,20 @@ void test('p4_133: entityEffects on an arrival is a changed inbound or connectio
   assert.deepEqual(beforeConnection.entityEffects, [{ entityId: 'Item', effects: ['create'] }]);
   assert.deepEqual(afterConnection.entityEffects, [{ entityId: 'Item', effects: ['create', 'update'] }]);
 });
+
+void test('a change of whenMissing or of carries is a change of the integration row (l4_p4_415)', () => {
+  const snap = (how: string, carries?: string[]) => snapshotFromParsed({
+    entities: [], rules: null, access: null, workflows: null,
+    integration: {
+      schemaVersion: NS5_INTEGRATION_SCHEMA_VERSION, moduleName: 'buyer', plugins: [],
+      inbound: [{
+        id: 'closed', kind: 'event', from: 'sales', description: 'x', entityRefs: [],
+        maps: [{ field: 'Item.note', from: '', whenMissing: { source: 'fixed', how } }],
+      }],
+      outbound: [{ id: 'done', kind: 'event', to: 'any', event: 'done', on: 'Item.create', description: 'x', entityRefs: ['Item'], ...(carries ? { carries } : {}) }],
+    },
+  });
+  assert.deepEqual(diffL4Snapshots(snap('a'), snap('a')), []);
+  assert.deepEqual(diffL4Snapshots(snap('a'), snap('b', ['Item.id'])).map(item => `${item.changeId} ${item.op}`), ['inbound:closed changed', 'outbound:done changed']);
+});
+

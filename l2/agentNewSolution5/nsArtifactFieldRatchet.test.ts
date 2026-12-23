@@ -349,6 +349,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     effect: { reader: 'legacy arrival form only: solution/arrivalEffects.ts, solution/gates/integration70/gate.ts, master backend', since: '2026-09-12' },
     transitionRef: { reader: 'solution/gates/integration70/gate.ts (dropped unless effect transition), master backend handler', since: '2026-09-12' },
     on: { reader: 'solution/gates/integration70/gate.ts, finalize80 I12, registry events', since: '2026-09-12' },
+    carries: { reader: 'solution/integrationFit.ts publishedRecordOf, solution/gates/integration70/gate.ts', since: '2026-12-22' },
     description: { reader: 'solution/gates/integration70/gate.ts, master backend (payload mapping rule)', since: '2026-09-10' },
     entityRefs: { reader: 'solution/gates/integration70/gate.ts', since: '2026-09-10' },
     entityEffects: { reader: 'solution/gates/integration70/gate.ts, solution/arrivalEffects.ts, solution/entityWriter.ts, finalize80 I1 I10 I12, master backend', since: '2026-11-20' },

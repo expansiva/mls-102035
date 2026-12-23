@@ -63,7 +63,7 @@ const TASK_KEYS = keysOf<Ns5WorkflowTask>({
 const FUNCTION_KEYS = keysOf<Ns5WorkflowFunction>({ functionId: true, receives: true, description: true });
 const INTEGRATION_ITEM_KEYS = keysOf<Ns5IntegrationItem>({
   id: true, kind: true, from: true, to: true, event: true, writes: true, effect: true, transitionRef: true, entityEffects: true, maps: true,
-  on: true, description: true, entityRefs: true,
+  on: true, carries: true, description: true, entityRefs: true,
 });
 const CONNECTION_KEYS = keysOf<Ns5IntegrationConnection>({
   connectionId: true, operationId: true, direction: true, usedBy: true, entityRefs: true, effect: true, entityEffects: true, description: true,
@@ -242,6 +242,7 @@ function integrationIssues(found: Found, file: Row): void {
     found.need(item, at, 'description', 'text');
     found.need(item, at, 'entityRefs', 'list of entity ids');
     found.maybe(item, at, 'on', 'text');
+    found.maybe(item, at, 'carries', 'list of text');
     // `fw:294` reads `entry.entityId` of each entry.
     found.each(item.entityEffects, `${at}.entityEffects`, false);
   });

@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-22 (l4_p4_415 s2)
+
+- An outbound event says in `carries` which fields of its record another module may count on. The paragraph of the prompt that told the model not to declare the payload is replaced. The gate checks the paths and refuses an empty list; without `carries` the whole record is offered, as before.
+
 ## 2026-12-22 (l4_p4_415 s1)
 
 - A `maps` row with `from` "" says in `whenMissing` (`source`, `how`) what the module does without the field. Required here, refused on a filled `from`. `maps` also takes optional fields of an entity the arrival creates or updates. Three paragraphs added to the prompt, `whenMissing` added to the tool schema and kept by the normalizer.

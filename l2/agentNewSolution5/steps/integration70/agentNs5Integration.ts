@@ -408,7 +408,7 @@ export async function afterNs5IntegrationPromptStep(
       processTasks: coverage.processTasks,
       platformEventIds: ns5PlatformEventIds(),
       siblingSystems,
-      ...(await mapsGateContext(inbound, siblings, rawEntities)),
+      ...(await mapsGateContext(inbound, outbound, siblings, rawEntities)),
       // Every row here is being written now: an empty `from` says what the module does without the field.
       whenMissing: { existing: [] },
     }, connections, externalSystems);
@@ -561,15 +561,16 @@ async function buildMapsGuide(input: {
   });
 }
 
-/** The paths the gate checks `maps` against; empty (so the gate checks only the form) when no arrival carries `maps`. */
+/** The paths the gate checks `maps` and `carries` against; empty (so the gate checks only the form) when no row has either. */
 async function mapsGateContext(
   inbound: readonly Ns5IntegrationItem[],
+  outbound: readonly Ns5IntegrationItem[],
   siblings: readonly Ns5SiblingModule[],
   rawEntities: readonly Ns5OntologyAnyEntity[],
 ): Promise<{ maps?: ReturnType<typeof integrationMapsGateContext> }> {
   const producers = new Set(inbound.filter(item => item.maps && item.from).map(item => item.from as string));
-  if (!producers.size) return {};
-  const read = await readIntegrationFitSiblings(siblings.filter(item => producers.has(item.moduleName)));
+  if (!producers.size && !outbound.some(item => item.carries)) return {};
+  const read = producers.size ? await readIntegrationFitSiblings(siblings.filter(item => producers.has(item.moduleName))) : {};
   return { maps: integrationMapsGateContext(rawEntities, read) };
 }
 

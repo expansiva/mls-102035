@@ -111,7 +111,7 @@ export function validateNs5Integration(
     validateInbound(item, `inbound[${index}]`, { entityIds, entityById, registry, itemIds, issues, platformEventIds: context.platformEventIds || [], maps: context.maps, whenMissing: context.whenMissing });
   });
   outbound.forEach((item, index) => {
-    validateOutbound(item, `outbound[${index}]`, { entityIds, entityById, registry, itemIds, issues });
+    validateOutbound(item, `outbound[${index}]`, { entityIds, entityById, registry, itemIds, issues, maps: context.maps });
   });
   plugins.forEach((plugin, index) => {
     validatePlugin(plugin, `plugins[${index}]`, {
@@ -402,9 +402,11 @@ function validateOutbound(
     registry: Set<string>;
     itemIds: Set<string>;
     issues: Ns5IntegrationGateIssue[];
+    maps?: IntegrationMapsGateContext;
   },
 ): void {
   validateCommon(item, path, ctx);
+  if (item.carries !== undefined) validateCarries(item, path, ctx);
   if (item.writes !== undefined) {
     error(
       ctx.issues,
@@ -440,6 +442,32 @@ function validateOutbound(
     }
   }
   validateEntityRefs(item.entityRefs, path, ctx.entityIds, ctx.issues);
+}
+
+/**
+ * `carries` of an outbound event (l4_p4_415): a list, never empty, of `<Entity>.<path>` of the record of `on`.
+ * Without `ctx.maps` only the entity of each path is checked.
+ */
+function validateCarries(
+  item: Ns5IntegrationItem,
+  path: string,
+  ctx: { issues: Ns5IntegrationGateIssue[]; maps?: IntegrationMapsGateContext },
+): void {
+  const where = `${path}.carries`;
+  const carries: unknown = item.carries;
+  if (!Array.isArray(carries) || !carries.length) {
+    error(ctx.issues, 'NS5_INTEGRATION_CARRIES', 'carries lists at least one <Entity>.<path> of the record of on; leave it out for none.', where);
+    return;
+  }
+  const entityId = parseNs5OutboundOn(item.on || '')?.entityId;
+  // A row whose `on` is not readable is refused for that, and its paths have no record to be checked against.
+  if (!entityId) return;
+  const held = ctx.maps?.entityPaths[entityId];
+  carries.forEach((value: unknown, index: number) => {
+    const ok = typeof value === 'string' && value.startsWith(`${entityId}.`) && (!held || held.includes(value));
+    if (ok) return;
+    error(ctx.issues, 'NS5_INTEGRATION_CARRIES', `carries ${String(value)} is not a path of ${entityId}, the record of on. List only <Entity>.<path> the record has.`, `${where}[${index}]`);
+  });
 }
 
 function validateCommon(

@@ -75,14 +75,15 @@ export async function readNrpIntegrationMaps(
 }
 
 /**
- * The paths the gate checks the `maps` of `artifacts` against, or undefined when nothing was read or no arrival carries
- * `maps`: the gate then checks only the form, as it does everywhere else.
+ * The paths the gate checks the `maps` and the `carries` of `artifacts` against, or undefined when nothing was read or no
+ * row has either: the gate then checks only the form, as it does everywhere else.
  */
 export function nrpIntegrationMapsGateContext(
   artifacts: NrpModuleArtifacts,
   read: NrpIntegrationMapsRead | undefined,
 ): IntegrationMapsGateContext | undefined {
-  if (!read || !inboundOf(artifacts).some(item => item.maps !== undefined)) return undefined;
+  const carries = (artifacts.integration?.outbound || []).some(item => item.carries !== undefined);
+  if (!read || (!carries && !inboundOf(artifacts).some(item => item.maps !== undefined))) return undefined;
   return integrationMapsGateContext(artifacts.entities, read.siblings);
 }
 

@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_415 s2)
+
+- `integration70`: `outbound[].carries` says which fields the event carries.
+
 ## 2026-12-22 (l4_p4_415 s1)
 
 - `integration70`: a field the sibling does not send says what this module does without it (`maps[].whenMissing`), and `maps` takes optional fields too.

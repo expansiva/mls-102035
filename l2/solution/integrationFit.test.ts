@@ -7,6 +7,7 @@ import test from 'node:test';
 import {
   checkIntegrationFit,
   INTEGRATION_FIT_SCHEMA_VERSION,
+  publishedRecordOf,
   type IntegrationFitModule,
   type IntegrationFitPrevious,
   type IntegrationFitReport,
@@ -383,3 +384,20 @@ void test('the fit does not change its input', () => {
   fit('conteudo', modules);
   assert.equal(JSON.stringify(modules), before);
 });
+
+void test('a row with carries publishes those fields, and the ones under a carried group; without it, the whole record', () => {
+  const modules = world();
+  const outbound = modules.comandaRestaurante.integration.outbound.find(item => item.event === 'comandaFechada');
+  assert.ok(outbound);
+  const whole = publishedRecordOf(modules.comandaRestaurante, 'comandaFechada');
+  assert.ok(whole);
+  const [first] = whole.paths.filter(path => !path.includes('.details'));
+  const group = whole.paths.filter(path => path === 'Tab.details' || path.startsWith('Tab.details.'));
+  assert.ok(first && group.length > 1);
+  outbound.carries = [first, 'Tab.details', 'Tab.noSuchField'];
+  assert.deepEqual(publishedRecordOf(modules.comandaRestaurante, 'comandaFechada')?.paths, whole.paths.filter(path => path === first || group.includes(path)));
+  outbound.carries = [first];
+  assert.deepEqual(publishedRecordOf(modules.comandaRestaurante, 'comandaFechada')?.paths, [first]);
+  assert.equal(statuses(fit('financeiro', modules), 'comandaRestaurante.comandaFechada')['Titulo.details.valor'] === 'ok', false, 'what is not carried is not offered');
+});
+

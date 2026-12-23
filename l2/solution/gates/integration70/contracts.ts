@@ -568,6 +568,8 @@ function normalizeOutbound(value: unknown): Ns5IntegrationItem {
     ...(to ? { to } : {}),
     ...(event ? { event } : {}),
     ...(OUTBOUND_ON.test(on) ? { on } : {}),
+    // An empty list is kept, so the gate refuses it instead of reading it as the whole record.
+    ...(Array.isArray(source.carries) ? { carries: unique(strings(source.carries)) } : {}),
     description: text(source.description),
     entityRefs: unique(strings(source.entityRefs).map(item => entityId(item)).filter(Boolean)),
   };

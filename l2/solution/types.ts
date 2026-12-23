@@ -910,6 +910,11 @@ export interface Ns5IntegrationItem {
    * Payload is the entity record at that moment (not declared in l4). I12 checks it exists.
    */
   on?: string;
+  /**
+   * Outbound: `<Entity>.<path>` of the record of `on` that another module may count on. Never empty.
+   * Absent: the whole record, as in the modules written before it.
+   */
+  carries?: string[];
   /** Planner / UI. Cites `inbound.id` when the rule maps a sibling payload. */
   description: string;
   /** Outbound (and inbound leftover): entity ids this row touches. */

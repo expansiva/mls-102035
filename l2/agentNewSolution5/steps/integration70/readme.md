@@ -76,3 +76,8 @@ An inbound `kind: event` from a sibling may carry `maps`, one `{ field, from, wh
 `whenMissing` (`{ source: 'fixed' | 'computed' | 'person' | 'none', how }`) says what this module does without the field. It goes with an empty `from`, and only with it: the gate refuses the row otherwise (`NS5_INTEGRATION_MAPS_WHEN_MISSING`). The refusal applies to what is being written (this step, and the rows a New Release adds or rewrites). A row a module already had is a warning, so a finished module stays valid. A caller says which case it is with `whenMissing: { existing }` in the gate context; without it every such row only warns.
 
 The human prompt lists the required fields and the published records (`solution/integrationMapsGuide.ts`, with the rule of `solution/integrationFit.ts`); it does not list the optional fields. The gate checks the form, that `field` may be filled by the arrival (not `id`, `version`, `derived`, `filledBy` or of a role; the refusal lists the ones that may) and that `from` is published (`NS5_INTEGRATION_MAPS_*`). Whether the arrival is complete is the integration fit of finalize80 and gate40, as a warning.
+
+## `carries` of an outbound event (l4_p4_415)
+
+An outbound row may carry `carries`: the `<Entity>.<path>` of the record of `on` that another module may count on. Optional, never empty. The gate checks that each one is of the entity of `on` and, with the entity paths in its context, that the record has it (`NS5_INTEGRATION_CARRIES`). `publishedRecordOf` (`solution/integrationFit.ts`) then offers only those, a carried group bringing what is under it; without `carries` it offers the whole record, as before. So the `maps` of a consumer is checked, and listed in its prompt, against what the producer says it carries.
+

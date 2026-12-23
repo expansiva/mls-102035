@@ -736,6 +736,7 @@ const message_en = {
   "integration.writes": "Written entities",
   "integration.entityEffects": "Effects by entity",
   "integration.maps": "Where each needed field comes from",
+  "integration.carries": "Fields the event carries",
   "integration.arrivalEntity": "Entity",
   "integration.addArrivalEntity": "Add entity",
   "integration.removeArrivalEntity": "Remove entity",
@@ -2109,6 +2110,7 @@ const message_pt: MessageType = {
   "integration.writes": "Entidades escritas",
   "integration.entityEffects": "Efeitos por entidade",
   "integration.maps": "De onde vem cada campo necessário",
+  "integration.carries": "Campos que o evento leva",
   "integration.arrivalEntity": "Entidade",
   "integration.addArrivalEntity": "Incluir entidade",
   "integration.removeArrivalEntity": "Remover entidade",
@@ -2751,6 +2753,7 @@ const message_pt: MessageType = {
   "icons.fallbackNotice": "Itens sem um ícone Lucide conhecido usam o padrão do tipo. Você pode escolher um ícone ao editar."
 };
 const message_es: NewReleaseMessages = {
+  "integration.carries": "Campos que lleva el evento",
   "improve.priority.must": "Obligatoria",
   "improve.history.automatic": "Seleccionada en la ronda automática",
   "improve.history.automaticDated": "Seleccionada en la ronda automática el {{date}}",

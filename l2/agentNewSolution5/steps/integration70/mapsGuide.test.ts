@@ -413,3 +413,43 @@ void test('normalize keeps whenMissing, and a row without it stays { field, from
     { field: 'Titulo.pagadorId', from: 'Tab.customerId' },
   ]);
 });
+
+function carriesIssues(carries: unknown, withPaths = true): string[] {
+  const module = load('comandaRestaurante');
+  const [first] = module.integration.outbound;
+  assert.ok(first);
+  const result = validateNs5Integration([], [{ ...first, carries } as Ns5IntegrationItem], [], {
+    actors: [], entities: module.entities.map(entity => ({ entityId: entity.entityId })), registryModuleNames: [], sourcePrompt: '',
+    ...(withPaths ? { maps: integrationMapsGateContext(module.entities, {}) } : {}),
+  }, [], []);
+  return result.issues.filter(issue => issue.code === 'NS5_INTEGRATION_CARRIES').map(issue => `${issue.severity} ${issue.path}`);
+}
+
+void test('the gate checks that carries lists fields of the record of on, and never an empty list', () => {
+  assert.deepEqual(carriesIssues(undefined), []);
+  assert.deepEqual(carriesIssues(['Tab.id', 'Tab.details.total']), []);
+  assert.deepEqual(carriesIssues([]), ['error outbound[0].carries']);
+  assert.deepEqual(carriesIssues(['Tab.id', 'Tab.noSuchField', 'TabItem.id']), ['error outbound[0].carries[1]', 'error outbound[0].carries[2]']);
+  assert.deepEqual(carriesIssues(['Tab.noSuchField'], false), []);
+  assert.deepEqual(carriesIssues(['TabItem.id'], false), ['error outbound[0].carries[0]']);
+});
+
+void test('normalize keeps carries, an empty list included, and a row without it has none', () => {
+  const [first] = load('comandaRestaurante').integration.outbound;
+  const read = (carries: unknown) => normalizeNs5IntegrationPayload({ outbound: [{ ...first, carries }] }).outbound[0];
+  assert.deepEqual(read(['Tab.id', 'Tab.id']).carries, ['Tab.id']);
+  assert.deepEqual(read([]).carries, []);
+  assert.equal('carries' in read(undefined), false);
+});
+
+void test('the tool takes carries on an outbound row, optional, and the prompt says what it lists', () => {
+  const schema = JSON.parse(readFileSync(path.join(HERE, '../../schemas/integration.schema.json'), 'utf8')) as {
+    $defs: { outboundItem: { required: string[]; properties: { carries: { type: string; minItems: number } } } };
+  };
+  assert.equal(schema.$defs.outboundItem.required.includes('carries'), false);
+  assert.equal(schema.$defs.outboundItem.properties.carries.minItems, 1);
+  const prompt = readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
+  assert.match(prompt, /`carries` lists the fields of that record that another module may count on/);
+  assert.doesNotMatch(prompt, /payload of an event is not declared/);
+});
+

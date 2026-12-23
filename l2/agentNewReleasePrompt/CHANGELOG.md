@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-22 (l4_p4_415 s2)
+
+- The integration shape of the edit prompt says what `carries` of an outbound event is. gate40 checks its paths when the triage edits the integration file. The frozen refusal of round 117 lists `carries` among the keys of a row.
+
 ## 2026-12-22 (l4_p4_415 s1)
 
 - A `maps` row the change adds or rewrites with `from` "" needs `whenMissing`, or gate40 sends the integration file to repair. A row the module already had is not charged. The integration shape of the edit prompt says what `whenMissing` is.

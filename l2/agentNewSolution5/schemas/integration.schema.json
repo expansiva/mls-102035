@@ -135,6 +135,11 @@
         "to": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
         "event": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
         "on": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*\\.(create|[a-z][A-Za-z0-9]*)$" },
+        "carries": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*$" }
+        },
         "entityRefs": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }

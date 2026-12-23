@@ -46,7 +46,7 @@ O L4 vigente (`l4/<módulo>/*.defs.ts`) **não é tocado** por este agente. Ele 
 
 **Edição mecânica.** A parte da mudança que o código aplica sozinho, sem modelo. O que sobra vai ao modelo, uma chamada por tipo de artefato.
 
-**Conferência.** Cada tipo de artefato mudado passa pela mesma conferência do NS5, mais uma conferência entre artefatos. Reprovado, há um reparo por tipo. Segunda reprovação: nada é gravado. Na integração, a linha de `maps` que a mudança cria ou reescreve sem origem (`from` vazio) precisa dizer em `whenMissing` o que o módulo faz sem o dado; a linha que o módulo já tinha não é cobrada.
+**Conferência.** Cada tipo de artefato mudado passa pela mesma conferência do NS5, mais uma conferência entre artefatos. Reprovado, há um reparo por tipo. Segunda reprovação: nada é gravado. Na integração, a linha de `maps` que a mudança cria ou reescreve sem origem (`from` vazio) precisa dizer em `whenMissing` o que o módulo faz sem o dado; a linha que o módulo já tinha não é cobrada. O evento que sai pode listar em `carries` os campos que leva, todos do registro de `on`.
 
 **Pedido.** O texto que entra. Pode vir de uma pessoa ou do arquivo que o `agentImproveSolution` escreve. O agente completa o que o pedido não diz com o padrão mais provável e anota a suposição; por isso quem escreve o pedido deve dizer a regra tocada e o lugar exato, se quer exatamente aquilo.
 

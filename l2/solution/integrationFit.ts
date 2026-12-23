@@ -136,7 +136,7 @@ interface OfferView {
   producer: IntegrationFitProducer;
   /** The entity of `outbound.on`; "" when the producer publishes nothing under that event. */
   entityId: string;
-  /** `<Entity>.<path>` of everything the published record holds, in declaration order. */
+  /** `<Entity>.<path>` of what the published record offers, in declaration order: `carries`, or everything it holds. */
   paths: ReadonlySet<string>;
 }
 
@@ -228,13 +228,17 @@ function offerOf(module: IntegrationFitModule | null, event: string): OfferView 
   if (!outbound || !outbound.on) return { producer: 'noEvent', entityId: '', paths: new Set() };
   const entityId = entityIdOfOn(outbound.on);
   const entity = module.entities.find(item => item.entityId === entityId);
-  const paths = new Set(entity ? resolvableFieldPaths(entity).filter(ref => ref !== entityId) : []);
+  const held = entity ? resolvableFieldPaths(entity).filter(ref => ref !== entityId) : [];
+  // A carried group carries what is under it.
+  const carries = outbound.carries;
+  const paths = new Set(carries?.length ? held.filter(ref => carries.some(path => ref === path || ref.startsWith(`${path}.`))) : held);
   return { producer: 'present', entityId, paths };
 }
 
 /**
- * What `module` publishes under `event`: the entity of `outbound.on` and every `<Entity>.<path>` of that record
- * (the set a `from` is checked against), or null when the module has no such event. Same reading the fit uses.
+ * What `module` publishes under `event`: the entity of `outbound.on` and the `<Entity>.<path>` of that record that
+ * `carries` lists, or every one when the row lists none (the set a `from` is checked against), or null when the module
+ * has no such event. Same reading the fit uses.
  */
 export function publishedRecordOf(
   module: IntegrationFitModule | null,

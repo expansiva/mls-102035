@@ -18,9 +18,7 @@ Empty `inbound`, `outbound`, `plugins`, `connections` and `externalSystems` arra
 structural signal (no `kind: system` actor, no plugin term, no connection-catalog term, no sibling module, and no
 ontology entity whose connection this module must declare). This call does not run in that case.
 
-The payload of an event is not declared here. `outbound.on` is the entity record at that transition
-or create. The receiving module says in the inbound `description` what it does with that record (cite
-`inbound.id`); for an event from a sibling, `maps` says where each field it needs comes from (see Inbound).
+`outbound.on` is the entity record at that transition or create, and `carries` lists the fields of that record that another module may count on, as `<Entity>.<path>`: what identifies the record, who it is about when the record knows it, the values and the dates. A field the record does not have is never listed. The receiving module says in the inbound `description` what it does with that record (cite `inbound.id`); for an event from a sibling, `maps` says where each field it needs comes from (see Inbound).
 
 ## Inbound
 
@@ -63,7 +61,7 @@ Do not invent an event the request does not name.
 
 ## Outbound
 
-Each outbound row is `{ id, kind, to, event, on, entityRefs[], description }`. `on` is
+Each outbound row is `{ id, kind, to, event, on, carries?[], entityRefs[], description }`. `on` is
 `Entity.transitionId` or `Entity.create` of **this** module — the gate checks it exists. `to` is a
 sibling folder or `any`. `event` is the published event id.
 

@@ -10,8 +10,8 @@
       ],
       "verdict": "refused",
       "lines": [
-        "integration.outbound[0].eventId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
-        "integration.outbound[0].entityId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
+        "integration.outbound[0].eventId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, carries, description, entityRefs.",
+        "integration.outbound[0].entityId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, carries, description, entityRefs.",
         "integration.outbound[0].entityRefs is required (list of entity ids)"
       ]
     },
@@ -23,8 +23,8 @@
       ],
       "verdict": "refused",
       "lines": [
-        "integration.outbound[0].eventId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
-        "integration.outbound[0].entityId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, description, entityRefs.",
+        "integration.outbound[0].eventId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, carries, description, entityRefs.",
+        "integration.outbound[0].entityId is not a field of Ns5IntegrationItem. Allowed: id, kind, from, to, event, writes, effect, transitionRef, entityEffects, maps, on, carries, description, entityRefs.",
         "integration.outbound[0].entityRefs is required (list of entity ids)"
       ]
     }

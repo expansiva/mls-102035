@@ -78,6 +78,7 @@ export const INTEGRATION_ITEM_LABELS = {
   effect: 'integration.effect', transitionRef: 'integration.transition',
   on: 'integration.on', description: 'integration.itemDescription',
   entityRefs: 'integration.entities', entityEffects: 'integration.entityEffects', maps: 'integration.maps',
+  carries: 'integration.carries',
 } as const satisfies Record<keyof Ns5IntegrationItem, string>;
 
 export interface IntegrationPluginView {
