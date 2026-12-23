@@ -11,6 +11,7 @@ import {
   checkFrontendPlan,
   planBroughtEntities,
   L4_PLAN_WARN_AFTER_ONE_RETURN,
+  L4_PLAN_WARN_ONLY,
   type L4PlanIssue,
   type L4PlanSources,
 } from '/_102035_/l2/solution/plan/check.js';
@@ -175,6 +176,7 @@ function act(actionId: string, kind: PlanAction['kind'], actors: string[], from:
 function good(): FrontendPlanDraft {
   const books: PlanPageDraft = {
     pageId: 'books', label: 'Books', description: 'The shelves.', icon: 'book', actors: ['librarian', 'reader'],
+    help: ['gettingStartedBooks'],
     shows: [{ what: 'The books', entity: 'Book', fields: ['Book.title', 'Book.status'] }],
     does: [
       {
@@ -187,7 +189,7 @@ function good(): FrontendPlanDraft {
     ],
   };
   const members: PlanPageDraft = {
-    pageId: 'members', label: 'Members', description: 'Who borrows.', icon: 'users', actors: ['librarian'],
+    pageId: 'members', label: 'Members', description: 'Who borrows.', icon: 'users', actors: ['librarian'], help: [],
     shows: [{ what: 'The members', entity: 'Member', fields: ['Member.details.identification.name'] }],
     does: [
       act('seeMembers', 'see', ['librarian'], 'Member.locate.users'),
@@ -360,7 +362,6 @@ void test('5: a writing capability, a transition with by and a business act step
   const known = { ...book, capabilities: { ...book.capabilities, 'townLibrary.printLabel': 'Prints a label.' } };
   assert.deepEqual(placesOf(checkFrontendPlan(good(), sources([known, member]))), ['Book.townLibrary.printLabel']);
   assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has('L4PLAN_NO_PLACE'), true);
-  assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.size, 1);
 });
 
 void test('5: the list of what only reads', () => {
@@ -467,7 +468,7 @@ function outside(): L4PlanSources {
 function buying(): FrontendPlanDraft {
   const plan = good();
   plan.pages.push({
-    pageId: 'orders', label: 'Orders', description: 'What to buy.', icon: 'truck', actors: ['librarian'],
+    pageId: 'orders', label: 'Orders', description: 'What to buy.', icon: 'truck', actors: ['librarian'], help: [],
     shows: [{ what: 'The suppliers', entity: 'Supplier', fields: ['Supplier.name'] }],
     does: [
       act('seeSuppliers', 'see', ['librarian'], 'vendor.listSuppliers'),
@@ -543,7 +544,7 @@ function linked(): L4PlanSources {
 }
 
 const lending = (shows: string[], from: string[], kind: PlanAction['kind'] = 'see'): PlanPageDraft => ({
-  pageId: 'desk', label: 'Desk', description: 'The counter.', icon: 'book', actors: ['librarian'],
+  pageId: 'desk', label: 'Desk', description: 'The counter.', icon: 'book', actors: ['librarian'], help: ['gettingStartedBooks'],
   shows: shows.map(entity => ({ what: entity, entity, fields: [`${entity}.title`] })),
   does: from.map((ref, index) => act(`act${index}`, kind, ['librarian'], ref)),
 });
@@ -586,4 +587,68 @@ void test('what a page shows of a pointed record changes the action that reads w
   const page = lending(['Loan', 'Copy', 'Shelf'], ['Loan.read.byId', 'Shelf.read.byId', 'catalog.lookup']);
   assert.deepEqual(changed(page, 'Copy'), ['web.desk.act0', 'web.desk.act2']);
   assert.deepEqual(changed(page, 'Shelf'), ['web.desk.act1']);
+});
+
+const helpIssues = (change: (plan: FrontendPlanDraft) => void): L4PlanIssue[] =>
+  broken(change).filter(item => item.code.includes('HELP'));
+const pageOf = (plan: FrontendPlanDraft, pageId: string): PlanPageDraft => plan.pages.find(page => page.pageId === pageId)!;
+
+void test('each onboarding journey is in the help of one page its actor uses', () => {
+  const missing = helpIssues(plan => { pageOf(plan, 'books').help = []; });
+  assert.deepEqual(codes(missing), ['L4PLAN_HELP_MISSING']);
+  assert.equal(missing[0].where, 'help[gettingStartedBooks]');
+  assert.match(missing[0].message, /Pages of 'librarian': books, members\./);
+  // A page written before the plan had the key shows no help.
+  assert.deepEqual(codes(helpIssues(plan => { delete (pageOf(plan, 'books') as Partial<PlanPageDraft>).help; })), ['L4PLAN_HELP_MISSING']);
+
+  assert.deepEqual(helpIssues(plan => {
+    pageOf(plan, 'books').help = [];
+    pageOf(plan, 'members').help = ['gettingStartedBooks'];
+  }), []);
+
+  const twice = helpIssues(plan => { pageOf(plan, 'members').help = ['gettingStartedBooks']; });
+  assert.deepEqual(codes(twice), ['L4PLAN_HELP_REPEATED']);
+  assert.match(twice[0].message, /help` of books, members/);
+  assert.deepEqual(codes(helpIssues(plan => { pageOf(plan, 'books').help.push('gettingStartedBooks'); })), ['L4PLAN_HELP_REPEATED']);
+});
+
+void test('help on a page the actor does not use, or naming something else, goes back with what is valid', () => {
+  const readerOnly = helpIssues(plan => {
+    pageOf(plan, 'books').help = [];
+    pageOf(plan, 'members').actors = ['reader'];
+    pageOf(plan, 'members').help = ['gettingStartedBooks'];
+  });
+  assert.deepEqual(codes(readerOnly), ['L4PLAN_HELP_ACTOR']);
+  assert.match(readerOnly[0].message, /who does not use page 'members'\. Pages of 'librarian': books\. Move it/);
+
+  const l4 = sources();
+  l4.journeys = [...l4.journeys, journey('aboutModule', [step('learn', 'explain', 'Book')])];
+  const plan = good();
+  pageOf(plan, 'members').help = ['aboutModule', 'keepBooks'];
+  const other = checkFrontendPlan(plan, l4);
+  assert.deepEqual(codes(other), ['L4PLAN_UNKNOWN_HELP', 'L4PLAN_UNKNOWN_HELP']);
+  assert.match(other[0].message, /help 'aboutModule' .*Valid help: gettingStartedBooks\./);
+  assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has('L4PLAN_UNKNOWN_HELP'), false);
+  for (const code of ['L4PLAN_HELP_MISSING', 'L4PLAN_HELP_REPEATED', 'L4PLAN_HELP_ACTOR'] as const) {
+    assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has(code), true, code);
+    assert.equal(L4_PLAN_WARN_ONLY.has(code), false, code);
+  }
+});
+
+void test('an actor with no page is only a warning, and a module with no onboarding asks for no help', () => {
+  const nobody = helpIssues(plan => {
+    for (const page of plan.pages) {
+      page.actors = ['reader'];
+      page.help = [];
+    }
+  });
+  assert.deepEqual(codes(nobody), ['L4PLAN_HELP_NO_SCREEN']);
+  assert.equal(L4_PLAN_WARN_ONLY.has(nobody[0].code), true);
+  assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has(nobody[0].code), true);
+
+  const l4 = sources();
+  l4.journeys = l4.journeys.filter(row => row.journeyId !== 'gettingStartedBooks');
+  const plan = good();
+  pageOf(plan, 'books').help = [];
+  assert.deepEqual(checkFrontendPlan(plan, l4), []);
 });

@@ -1,5 +1,11 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_428 s2, forma 3.5)
+
+- A screen of the plan has `help`: the `journeyId` of the onboarding journeys (`gettingStarted…`) it shows. Required; empty when none.
+- Check 8 (`checkFrontendPlan`): each of those journeys is on one page, and one only, that its actor uses. Missing, repeated and wrong actor go back once, like a place (`L4_PLAN_WARN_AFTER_ONE_RETURN`); anything else in `help` is refused with the valid list. With no page of the actor it is only a warning (`L4_PLAN_WARN_ONLY`).
+- A change of `help` alone marks the page `change` and is not in `changed`.
+
 ## 2026-12-23 (l4_p4_428 s1)
 
 - A read record brings the ones it points to (`planBroughtEntities` in `solution/plan/check.ts`): one hop, by a link `N:1` or `1:1` whose `via` is on the record. Check 7 takes it, so a page shows a pointed record without an action of its own.

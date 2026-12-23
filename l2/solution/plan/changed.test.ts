@@ -10,7 +10,7 @@ const act = (actionId: string, kind: PlanAction['kind'], from: string): PlanActi
   ({ actionId, kind, act: actionId, actors: [], from: [from], steps: [], informs: [], expects: 'Shown.' });
 
 const page = (): PlanPageDraft => ({
-  pageId: 'orders', label: 'Orders', description: 'What to buy.', icon: 'truck', actors: ['librarian'],
+  pageId: 'orders', label: 'Orders', description: 'What to buy.', icon: 'truck', actors: ['librarian'], help: [],
   shows: [
     { what: 'The suppliers', entity: 'Supplier', fields: ['Supplier.name'] },
     { what: 'The books', entity: 'Book', fields: ['Book.title'] },
@@ -36,4 +36,5 @@ void test('a new action and a change of who does it are changes; a removal and t
   assert.deepEqual(changed(after => { after.does.push(act('fixBook', 'do', 'Book.update')); }), ['web.orders.fixBook']);
   assert.deepEqual(changed(after => { after.actors = ['reader']; }), ['web.orders.seeSuppliers', 'web.orders.seeBooks', 'web.orders.addBook']);
   assert.deepEqual(changed(after => { after.does.pop(); after.label = 'Buy'; after.icon = 'box'; after.description = 'Else.'; }), []);
+  assert.deepEqual(changed(after => { after.help = ['gettingStartedBooks']; }), []);
 });

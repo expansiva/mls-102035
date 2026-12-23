@@ -3,8 +3,8 @@
 /**
  * Which screen actions the backend has to answer again between two plans of screens. PURE.
  * An action changed when it is new, or when itself, who does it or, on a `see`, what its page shows of an
- * entity it brings (also one its record points to) is different. Label, description, icon, page order, `withoutScreen` and a removed action
- * are not changes.
+ * entity it brings (also one its record points to) is different. Label, description, icon, page order,
+ * `help`, `withoutScreen` and a removed action are not changes.
  */
 
 import { canonicalPlanJson } from '/_102035_/l2/solution/plan/marks.js';

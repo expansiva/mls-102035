@@ -122,7 +122,7 @@ type Draft = FrontendPlanDraft['pages'][number];
 
 function page(pageId: string, actionIds: string[], change: Partial<Draft> = {}): Draft {
   return {
-    pageId, label: pageId, description: 'A page.', icon: 'book', actors: ['librarian'], shows: [],
+    pageId, label: pageId, description: 'A page.', icon: 'book', actors: ['librarian'], shows: [], help: [],
     does: actionIds.map(actionId => ({
       actionId, kind: 'do', act: actionId, actors: [], from: ['Book.create'], steps: [], informs: [], expects: 'Done.',
     })),

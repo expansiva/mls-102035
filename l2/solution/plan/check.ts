@@ -65,14 +65,32 @@ export type L4PlanIssueCode =
   | 'L4PLAN_UNANSWERED'
   | 'L4PLAN_ANSWER_SURPLUS'
   // 7
-  | 'L4PLAN_SHOWS_WITHOUT_SEE';
+  | 'L4PLAN_SHOWS_WITHOUT_SEE'
+  // 8
+  | 'L4PLAN_UNKNOWN_HELP'
+  | 'L4PLAN_HELP_MISSING'
+  | 'L4PLAN_HELP_REPEATED'
+  | 'L4PLAN_HELP_ACTOR'
+  | 'L4PLAN_HELP_NO_SCREEN';
 
 export interface L4PlanIssue extends PlanWarning {
   code: L4PlanIssueCode;
 }
 
 /** These go back to the model once; what is left after that is a warning, not a stop. */
-export const L4_PLAN_WARN_AFTER_ONE_RETURN: ReadonlySet<L4PlanIssueCode> = new Set<L4PlanIssueCode>(['L4PLAN_NO_PLACE']);
+export const L4_PLAN_WARN_AFTER_ONE_RETURN: ReadonlySet<L4PlanIssueCode> = new Set<L4PlanIssueCode>([
+  'L4PLAN_NO_PLACE',
+  'L4PLAN_HELP_MISSING',
+  'L4PLAN_HELP_REPEATED',
+  'L4PLAN_HELP_ACTOR',
+  'L4PLAN_HELP_NO_SCREEN',
+]);
+
+/**
+ * These are only warnings: the model cannot correct them, so they do not go back at all. They are also in
+ * `L4_PLAN_WARN_AFTER_ONE_RETURN`, so they never stop a caller that does not read this set.
+ */
+export const L4_PLAN_WARN_ONLY: ReadonlySet<L4PlanIssueCode> = new Set<L4PlanIssueCode>(['L4PLAN_HELP_NO_SCREEN']);
 
 export interface BackendPlanCheckInput {
   frontend: string;
@@ -90,7 +108,7 @@ export function planBroughtEntities(sources: L4PlanSources): (from: string) => s
   return from => broughtBy(l4, from);
 }
 
-/** The frontend side: references, access, what the person informs, transition actors, places and reads. */
+/** The frontend side: references, access, what the person informs, transition actors, places, reads and help. */
 export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSources): L4PlanIssue[] {
   const l4 = indexL4(sources);
   const issues: L4PlanIssue[] = [];
@@ -133,6 +151,7 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
   }
 
   checkPlaces(plan, placed, l4, issues);
+  checkHelp(plan.pages, l4, issues);
   return issues;
 }
 
@@ -195,6 +214,8 @@ interface L4Index {
   links: Map<string, PointingLink[]>;
   steps: Set<string>;
   needPlace: PlaceNeeded[];
+  /** The onboarding journeys, each to be shown on one page its actor uses. */
+  help: { journeyId: string; actor: string }[];
   basis: Set<string>;
 }
 
@@ -207,6 +228,7 @@ function indexL4(sources: L4PlanSources): L4Index {
     links: new Map(),
     steps: new Set(),
     needPlace: [],
+    help: [],
     basis: new Set(),
   };
   for (const entity of sources.entities) indexEntity(ns5OntologyEntityView(entity), l4);
@@ -268,6 +290,7 @@ function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
 function indexJourney(journey: Ns5JourneyArtifact, l4: L4Index): void {
   l4.basis.add(`journeys.${journey.journeyId}`);
   const business = !isGettingStarted(journey);
+  if (!business) l4.help.push({ journeyId: journey.journeyId, actor: journey.business.actorRef });
   for (const step of journey.business.steps) {
     const ref = `${journey.journeyId}.${step.stepId}`;
     l4.steps.add(ref);
@@ -489,6 +512,41 @@ function checkPlaces(plan: FrontendPlanDraft, placed: ReadonlySet<string>, l4: L
     if (placed.has(ref) || reasons.get(ref)) continue;
     const list = kind === 'journey step' ? '`steps`' : '`from`';
     issues.push(issue('L4PLAN_NO_PLACE', ref, `${kind} '${ref}' has no place. Put it in the ${list} of the action that does it, or list it in withoutScreen with the reason.`));
+  }
+}
+
+/**
+ * Each onboarding journey is in the `help` of one page, and of one only, that its actor uses; nothing else
+ * goes in `help`. With no page of the actor there is nowhere to put it: that is only a warning.
+ */
+function checkHelp(pages: readonly PlanPageDraft[], l4: L4Index, issues: L4PlanIssue[]): void {
+  const known = l4.help.map(row => row.journeyId);
+  // A page written before the plan had `help` does not have the key: it shows none.
+  const helpOf = (page: PlanPageDraft): readonly string[] => page.help ?? [];
+  for (const page of pages) {
+    for (const id of helpOf(page)) {
+      if (known.includes(id)) continue;
+      issues.push(issue('L4PLAN_UNKNOWN_HELP', `pages[${page.pageId}].help`, `help '${id}' is not an onboarding journey of the module. ${valid('Valid help', known)}`));
+    }
+  }
+  for (const { journeyId, actor } of l4.help) {
+    const listing = pages.flatMap(page => helpOf(page).filter(id => id === journeyId).map(() => page));
+    const usable = pages.filter(page => page.actors.includes(actor)).map(page => page.pageId);
+    const where = `help[${journeyId}]`;
+    if (listing.length > 1) {
+      issues.push(issue('L4PLAN_HELP_REPEATED', where, `'${journeyId}' is in the \`help\` of ${listing.map(page => page.pageId).join(', ')}: keep it once, on one page. ${valid(`Pages of '${actor}'`, usable)}`));
+    }
+    for (const page of new Set(listing)) {
+      if (page.actors.includes(actor)) continue;
+      const fix = usable.length ? 'Move it to one of them.' : 'Take it out of `help`.';
+      issues.push(issue('L4PLAN_HELP_ACTOR', `pages[${page.pageId}].help[${journeyId}]`, `'${journeyId}' is the help of '${actor}', who does not use page '${page.pageId}'. ${valid(`Pages of '${actor}'`, usable)} ${fix}`));
+    }
+    if (listing.length) continue;
+    if (usable.length) {
+      issues.push(issue('L4PLAN_HELP_MISSING', where, `the onboarding journey '${journeyId}' of '${actor}' is in no page's \`help\`. Put it in the \`help\` of one page of this actor. ${valid(`Pages of '${actor}'`, usable)}`));
+    } else {
+      issues.push(issue('L4PLAN_HELP_NO_SCREEN', where, `'${actor}' uses no page, so the onboarding journey '${journeyId}' has nowhere to show.`));
+    }
   }
 }
 

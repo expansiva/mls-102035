@@ -54,6 +54,11 @@ export interface PlanPageDraft {
   actors: string[];
   shows: PlanShows[];
   does: PlanAction[];
+  /**
+   * `journeyId` of the onboarding journeys (`gettingStarted…`) whose text this page shows; empty when none.
+   * The plan only says where; the text stays in `journeys/`. The backend does not answer it.
+   */
+  help: string[];
 }
 
 export interface PlanPage extends PlanPageDraft {

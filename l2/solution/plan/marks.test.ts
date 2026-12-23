@@ -25,7 +25,7 @@ import {
 const MODULE = 'townLibrary';
 
 function draft(pageId: string, label = pageId): PlanPageDraft {
-  return { pageId, label, description: `About ${pageId}.`, icon: 'book', actors: ['librarian'], shows: [], does: [] };
+  return { pageId, label, description: `About ${pageId}.`, icon: 'book', actors: ['librarian'], shows: [], does: [], help: [] };
 }
 
 function page(pageId: string, label = pageId): PlanPage {
@@ -73,10 +73,16 @@ void test('contract and mark come from code, whatever the draft brought', () => 
 
 void test('key order is not a change, list order is', () => {
   const ready = readyFrontend([{ ...page('loans'), actors: ['librarian', 'reader'] }]);
-  const same = { does: [], shows: [], actors: ['librarian', 'reader'], icon: 'book', description: 'About loans.', label: 'loans', pageId: 'loans' };
+  const same = { help: [], does: [], shows: [], actors: ['librarian', 'reader'], icon: 'book', description: 'About loans.', label: 'loans', pageId: 'loans' };
   assert.deepEqual(markFrontend(MODULE, 'web', { pages: [same], withoutScreen: [] }, ready).pages, []);
   const swapped = { ...same, actors: ['reader', 'librarian'] };
   assert.equal(markFrontend(MODULE, 'web', { pages: [swapped], withoutScreen: [] }, ready).pages[0].mark, 'change');
+});
+
+void test('a page whose help alone changed is a change', () => {
+  const ready = readyFrontend([page('loans')]);
+  const told = { ...draft('loans'), help: ['gettingStartedLoans'] };
+  assert.deepEqual(markFrontend(MODULE, 'web', { pages: [told], withoutScreen: [] }, ready).pages, [{ ...page('loans'), help: told.help, mark: 'change' }]);
 });
 
 void test('a removal without a reason and a repeated id are refused', () => {

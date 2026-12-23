@@ -87,6 +87,7 @@ function page(pageId: string) {
     actors: ['librarian'],
     shows: [],
     does: [],
+    help: [],
     contract: `l2/${MODULE}/web/contracts/${pageId}.defs.ts`,
   };
 }
