@@ -761,6 +761,16 @@ void test('a record a see brings is read by who does that see, not by who only r
   assert.deepEqual(issues, []);
 });
 
+void test('on a work page who reaches a record by a pointer counts too; on the settings page its keeper does', () => {
+  const l4 = { ...kept(), entities: [held, member] };
+  l4.access.grants[0].disclosure = { mode: 'fullRecord', deniedFields: ['Member.details.identification.name'], description: 'No name.' };
+  const denied = (pageId: string) => checkFrontendPlan({ pages: [{ ...settingsPage(), pageId }], withoutScreen: [] }, l4)
+    .filter(item => item.code === 'L4PLAN_FIELD_DENIED');
+  assert.deepEqual(denied('settings'), []);
+  const work = denied('desk');
+  assert.ok(work.some(item => item.where === 'pages[desk].shows' && /to 'librarian'/.test(item.message)), JSON.stringify(work));
+});
+
 void test('5: the act steps of the settings journeys need a place; the ones of the About do not', () => {
   const l4 = kept();
   l4.journeys.find(row => row.journeyId === 'aboutModule')!.business.steps.push(step('try', 'act', 'Book', 'create'));

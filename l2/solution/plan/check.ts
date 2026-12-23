@@ -355,14 +355,15 @@ function actorsOf(action: PlanAction, l4: L4Index): string[] {
 }
 
 /**
- * Who has a record of `entity` on the page: the actors of the `see` actions that bring it. With none, those of
- * the `see` actions that bring a record that points to it.
+ * Who has a record of `entity` on the page: the actors of every `see` action that brings it, directly or through
+ * a record that points to it. The settings page is the exception, because each table there has its keeper: the
+ * ones that bring the record directly count, and the pointing ones only when there is none.
  */
 function readersOf(page: PlanPageDraft, entity: string, l4: L4Index): string[] {
   const seeing = page.does.filter(action => action.kind === 'see');
   const bringing = (brought: (from: string) => readonly string[]): PlanAction[] =>
     seeing.filter(action => action.from.some(ref => brought(ref).includes(entity)));
-  const own = bringing(ref => l4.from.get(ref)?.entityIds ?? []);
+  const own = page.pageId === PLAN_SETTINGS_PAGE_ID ? bringing(ref => l4.from.get(ref)?.entityIds ?? []) : [];
   const readers = own.length ? own : bringing(ref => broughtBy(l4, ref));
   return [...new Set(readers.flatMap(action => actorsOf(action, l4)))];
 }
