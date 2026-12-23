@@ -26,6 +26,8 @@ export interface Ns5OnboardingJourney {
   title: string;
   goal: string;
   actorRef: string;
+  /** `settings` for the journeys that keep the records; absent is a business journey. */
+  group?: 'settings' | 'about';
   steps: readonly Ns5OnboardingJourneyStep[];
   outcome?: { statement: string; evidence: readonly string[] };
 }
@@ -171,12 +173,17 @@ export function buildOnboardingInput(module: Ns5OnboardingModule, list: Ns5Onboa
       .join('; ');
     lines.push('', '## People who use the module', `Access is given outside this module, in the organization: its administrator puts the person in a team that has the profile of this module, and takes the person out of the team to remove the access. The profiles are: ${profiles}.`);
   }
-  lines.push('', '## Business journeys');
-  for (const journey of module.journeys) {
-    lines.push(`- ${journey.title}: ${journey.goal}`);
-    for (const step of journey.steps) lines.push(`  - ${step.title}${step.description ? `: ${step.description}` : ''}`);
-    if (journey.outcome) lines.push(`  - result: ${journey.outcome.statement} (${journey.outcome.evidence.join('; ')})`);
-  }
+  const pushJourneys = (heading: string, journeys: readonly Ns5OnboardingJourney[]) => {
+    lines.push('', heading);
+    for (const journey of journeys) {
+      lines.push(`- ${journey.title}: ${journey.goal}`);
+      for (const step of journey.steps) lines.push(`  - ${step.title}${step.description ? `: ${step.description}` : ''}`);
+      if (journey.outcome) lines.push(`  - result: ${journey.outcome.statement} (${journey.outcome.evidence.join('; ')})`);
+    }
+  };
+  pushJourneys('## Business journeys', module.journeys.filter(journey => !journey.group));
+  const settings = module.journeys.filter(journey => journey.group === 'settings');
+  if (settings.length) pushJourneys('## Settings journeys', settings);
   lines.push('', '## Entities');
   for (const entity of module.entities) lines.push(`- ${entity.title}: ${entity.description}`);
   lines.push('', '## Rules');

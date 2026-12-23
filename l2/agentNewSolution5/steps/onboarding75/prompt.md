@@ -11,7 +11,7 @@ Use only what the input says. State everything as a fact, including what the des
 
 **`about`**
 - `purpose`: what the module is for, in one or two sentences.
-- `people`: each person who uses it and what that person does. Say who registers and keeps each initial record. Say also who gives the access, how a person gets it and how it is taken away, as `## People who use the module` says.
+- `people`: each person who uses it and what that person does. Say who keeps each record of the settings. Say also who gives the access, how a person gets it and how it is taken away, as `## People who use the module` says.
 - `daily`: the path of the work from beginning to end, in at most six sentences. Say what people do and what the system does by itself; do not describe how a value is calculated.
 - `limits`: what someone of this business could expect and the module does not do. Take it from `## Not in this module`, and only when nothing in the module does it. At most four things.
 - An outside setting: which value is needed, and that it comes from the outside system. Describe the path inside that system only when the request describes it.

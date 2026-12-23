@@ -149,3 +149,17 @@ void test('the input says how access is given when an internal actor uses the mo
   // Without an internal actor, about is read by the actor of the first journey.
   assert.equal(assembleOnboarding(outsiders, list, textFor(outsiders)).journeys[0].business.actorRef, 'clerk');
 });
+
+void test('l4_p4_443 s4: settings journeys go under their own heading, apart from the business ones', () => {
+  const module = moduleOf({
+    journeys: [
+      { journeyId: 'openAlpha', title: 'Open alpha', goal: 'Open it', actorRef: 'clerk', steps: [{ title: 'Create alpha' }] },
+      { journeyId: 'settingsKeeper', title: 'Keep beta', goal: 'Keep it', actorRef: 'keeper', group: 'settings', steps: [{ title: 'Correct beta' }] },
+    ],
+  });
+  const input = buildOnboardingInput(module, buildOnboardingList(module));
+  const business = input.slice(input.indexOf('## Business journeys'), input.indexOf('## Settings journeys'));
+  assert.match(business, /Open alpha/);
+  assert.doesNotMatch(business, /Keep beta/);
+  assert.match(input.slice(input.indexOf('## Settings journeys'), input.indexOf('## Entities')), /Keep beta/);
+});

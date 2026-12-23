@@ -295,6 +295,7 @@ export async function readNs5OnboardingSources(moduleName: string): Promise<Ns5O
         title: journey.business.title,
         goal: journey.business.goal,
         actorRef: journey.business.actorRef,
+        ...(journey.group ? { group: journey.group } : {}),
         steps: journey.business.steps,
         outcome: journey.business.outcome,
       })),
