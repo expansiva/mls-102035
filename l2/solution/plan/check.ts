@@ -77,6 +77,7 @@ export type L4PlanIssueCode =
   // the `settings` page, and what a page and an inform say
   | 'L4PLAN_SETTINGS_PAGE'
   | 'L4PLAN_INFORM_WHAT'
+  | 'L4PLAN_SEARCH_TEXT'
   | 'L4PLAN_EXPLAIN_EMPTY';
 
 export interface L4PlanIssue extends PlanWarning {
@@ -204,6 +205,12 @@ interface PointingLink {
 
 /** `pageId` and `actionId` become part of an `answerId`, split by dots, and of a file name. */
 const PLAN_ID = /^[a-z][A-Za-z0-9]*$/;
+
+/** A `from` that makes a record: the `create` of a table, or the `register.` of a role. */
+const CREATING_FROM = /^[^.]+\.(create|register\.[A-Za-z]+)$/;
+
+/** The two locate capabilities of the catalogue that receive what a person types. */
+const TEXT_SEARCH_FROM = /^[^.]+\.locate\.by(Text|Name)$/;
 
 interface PlaceNeeded {
   ref: string;
@@ -415,10 +422,17 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
   }
 
   checkSteps(action, actors, where, l4, issues);
+  checkSearchText(action, where, l4, issues);
 
   for (const field of action.order ?? []) {
     if (checkField(field, `${where}.order`, l4, issues)) checkVisible(field, actors, `${where}.order`, l4, issues);
   }
+
+  const created = action.kind === 'do'
+    ? action.from.filter(ref => l4.from.has(ref) && CREATING_FROM.test(ref)).map(entityOf)
+    : [];
+  const informable = (view: Ns5OntologyEntityViewItem, path: string): boolean =>
+    personTypes(view, path, isModuleLink(l4, created, path));
 
   for (const inform of action.informs) {
     if (Boolean(inform.field) === Boolean(inform.what?.trim())) {
@@ -431,11 +445,18 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
     checkVisible(inform.field, actors, `${where}.informs`, l4, issues);
     const view = l4.views.get(entityOf(inform.field));
     // Only a writing action: searching by a number the system gave is typing it to find, not filling it.
-    if (action.kind === 'do' && view && !personTypes(view, inform.field)) {
-      const typed = view.fieldRefs.filter(ref => ref !== view.entityId && personTypes(view, ref));
+    if (action.kind === 'do' && view && !informable(view, inform.field)) {
+      const typed = view.fieldRefs.filter(ref => ref !== view.entityId && informable(view, ref));
       issues.push(issue('L4PLAN_INFORM_NOT_PERSON', `${where}.informs`, `'${inform.field}' is calculated or filled by the system: the person does not inform it. ${valid('Fields a person fills', typed)}`));
     }
   }
+}
+
+/** A `see` that searches by text says what the person types: an inform with no field and a `what`. */
+function checkSearchText(action: PlanAction, where: string, l4: L4Index, issues: L4PlanIssue[]): void {
+  if (action.kind !== 'see' || !action.from.some(ref => l4.from.has(ref) && TEXT_SEARCH_FROM.test(ref))) return;
+  if (action.informs.some(inform => !inform.field && inform.what?.trim())) return;
+  issues.push(issue('L4PLAN_SEARCH_TEXT', `${where}.informs`, 'the action searches by text and no inform is what the person types. Add an inform with `field` null and `what` saying it, or take that search out of `from`.'));
 }
 
 /** An action has at least one step, and a `do` one step of each actor who does it. */
@@ -576,8 +597,17 @@ function sees(l4: L4Index, actor: string, view: Ns5OntologyEntityViewItem, path:
   return grants.some(grant => shows(grant, path)) && under.every(item => grants.some(grant => shows(grant, item)));
 }
 
-/** False for what the engine calculates or the platform or module fills. Picking a record by its id is typing. */
-function personTypes(view: Ns5OntologyEntityViewItem, path: string): boolean {
+/** Whether `path` points from one of the `created` records to a record of a table of the module. */
+function isModuleLink(l4: L4Index, created: readonly string[], path: string): boolean {
+  return created.some(id => (l4.links.get(id) ?? []).some(link =>
+    link.via === path && l4.views.get(link.to)?.source.kind === 'entity'));
+}
+
+/**
+ * False for what the engine calculates or the platform or module fills. Picking a record by its id is typing.
+ * With `moduleLink` the mark `module` does not stop it: who creates the record may say which one it points to.
+ */
+function personTypes(view: Ns5OntologyEntityViewItem, path: string, moduleLink: boolean): boolean {
   if (path === `${view.entityId}.${view.idField}`) return true;
   const segments = path.split('.').slice(1);
   const source = view.source;
@@ -587,7 +617,8 @@ function personTypes(view: Ns5OntologyEntityViewItem, path: string): boolean {
   for (const segment of segments) {
     const field: Ns5OntologyFieldsV3[string] | undefined = fields?.[segment];
     if (!field) return true;
-    if (field.derived === true || field.filledBy !== undefined) return false;
+    if (field.derived === true) return false;
+    if (field.filledBy !== undefined && !(moduleLink && field.filledBy === 'module')) return false;
     fields = field.fields;
   }
   return true;

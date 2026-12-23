@@ -7,6 +7,7 @@ import test from 'node:test';
 import {
   applyTobeAnswer,
   applyTobePage,
+  closePlan,
   effectiveBackend,
   effectiveFrontend,
   markBackend,
@@ -19,6 +20,7 @@ import {
   type BackendPlanDraft,
   type FrontendPlanFile,
   type PlanAnswer,
+  type PlanConversationEnd,
   type PlanPage,
   type PlanPageDraft,
   type PlanTask,
@@ -265,4 +267,79 @@ void test('the menu is one task, for order, label, icon or explanation of pages 
   assert.equal(planMenuTask(before, [page('books', 'Catalog'), page('loans')], [task('page:books', 'create', 'x'), task('page:loans', 'create', 'x')]), undefined);
   assert.deepEqual(planMenuTask(before, before, menu), menu[0]);
   assert.deepEqual(planMenuTask([], [], menu), menu[0]);
+});
+
+/* The texts code writes: in the language of the module. */
+
+/** One of each: a page new, changed, gone and back, one that was never closed, and the menu. */
+function everyWhy(userLanguage: string): string[] {
+  const open = [task('page:gone', 'change', 'x'), task('page:back', 'remove', 'x')];
+  const tasks = planTasks({
+    before: new Map([['page:changed', '1'], ['page:gone', '1'], ['page:open', '1']]),
+    after: new Map([['page:new', '1'], ['page:changed', '2'], ['page:back', '1'], ['page:open', '1']]),
+    open,
+    failed: { 'page:open': 'broke' },
+    userLanguage,
+  });
+  const menu = planMenuTask([page('loans'), page('books')], [page('books'), page('loans')], [], userLanguage)!;
+  return [...tasks, menu].map(row => `${row.item}: ${row.why}`);
+}
+
+/** An action nobody answered, and a `cannot` and a `canIf` with no text. */
+function everyFailed(userLanguage: string): (string | undefined)[] {
+  const ids = ['web.loans.lend', 'event.lent', 'event.late', 'event.back'];
+  const act = { actionId: 'lend', kind: 'do' as const, steps: ['lending.lend'], from: ['Loan.create'], informs: [] };
+  const end: PlanConversationEnd = {
+    moduleName: MODULE,
+    screens: { frontend: 'web', pages: [{ ...draft('loans'), does: [act] }], withoutScreen: [] },
+    notes: [],
+    answers: [
+      { ...answer(ids[2]), answer: 'cannot', missing: { what: '', where: 'l4', nearest: '', whyNot: '' } },
+      { ...answer(ids[3]), answer: 'canIf', condition: { owner: 'screen', text: '' } },
+    ],
+    tables: [],
+    unanswered: [{ answerId: ids[1], reason: '' }],
+  };
+  const none = { frontend: null, backend: null, tobeFrontend: null, tobeBackend: null };
+  const { tasks } = closePlan(end, none, [], {}, userLanguage).files.tobeBackend;
+  return ids.map(id => tasks.find(row => row.item === `operation:${id}`)?.failed);
+}
+
+void test('a module in Portuguese has the texts of code in Portuguese', () => {
+  for (const language of ['pt', 'pt-BR', 'pt-PT']) {
+    assert.deepEqual(everyWhy(language), [
+      'page:new: novo no plano', 'page:changed: mudou no plano', 'page:back: voltou ao plano', 'page:open: a conversa não fechou',
+      'page:gone: saiu do plano', 'menu: mudou no plano',
+    ], language);
+    assert.deepEqual(everyFailed(language), [
+      'não veio resposta', 'não veio resposta', 'nenhum motivo foi informado', 'nenhum motivo foi informado',
+    ], language);
+  }
+});
+
+void test('a module in any other language has them in English', () => {
+  for (const language of ['en', 'es', 'fr-FR', '']) {
+    assert.deepEqual(everyWhy(language), [
+      'page:new: new in the plan', 'page:changed: changed in the plan', 'page:back: back in the plan',
+      'page:open: not closed by the conversation', 'page:gone: left the plan', 'menu: changed in the plan',
+    ], language);
+    assert.deepEqual(everyFailed(language), [
+      'no answer came for it', 'no answer came for it', 'no reason was given', 'no reason was given',
+    ], language);
+  }
+});
+
+void test('a tobe_ written in English, read again in a module in Portuguese, is not different', () => {
+  const open = [
+    task('page:books', 'create', 'new in the plan', 'it did not compile'),
+    task('page:loans', 'change', 'changed in the plan'),
+    task('page:fines', 'remove', 'left the plan'),
+  ];
+  const same = new Map([['page:books', '1'], ['page:loans', '1']]);
+  assert.deepEqual(planTasks({ before: same, after: same, open, userLanguage: 'pt-BR' }), open);
+  // Changing again does not add the same reason in the other language.
+  const after = new Map([['page:books', '1'], ['page:loans', '2']]);
+  assert.deepEqual(planTasks({ before: same, after, open, userLanguage: 'pt-BR' }), open);
+  const menu = [task('menu', 'change', 'changed in the plan')];
+  assert.deepEqual(planMenuTask([], [], menu, 'pt-BR'), menu[0]);
 });

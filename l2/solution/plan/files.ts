@@ -11,6 +11,7 @@ import {
   fileExists,
   moduleFile,
   moduleFolder,
+  readDefsJson,
   readSourceText,
   writeJson,
   type Ns5FileInfo,
@@ -33,6 +34,7 @@ import {
   type TobeBackendFile,
   type TobeFrontendFile,
 } from '/_102035_/l2/solution/plan/types.js';
+import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 
 export function frontendPlanFile(moduleName: string): Ns5FileInfo {
   return planFile(moduleName, 'frontend');
@@ -85,6 +87,7 @@ export async function writeTobeBackendPlan(plan: TobeBackendFile): Promise<void>
 /**
  * The end of a good conversation: the tasks from the definition of before, then the two `tobe_` and then the
  * two definitions. Everything is read before anything is written. Running it again gives the same four.
+ * The texts code writes in the tasks are in the `userLanguage` of the module (English when it says none).
  * What the plan must satisfy is checked by the caller.
  */
 export async function writeClosedPlan(
@@ -92,14 +95,16 @@ export async function writeClosedPlan(
   touched: Readonly<Record<string, string>> = {},
 ): Promise<PlanFiles> {
   const { moduleName } = end;
-  const [frontend, backend, tobeFrontend, tobeBackend, journeys] = await Promise.all([
+  const [frontend, backend, tobeFrontend, tobeBackend, journeys, module] = await Promise.all([
     readFrontendPlan(moduleName),
     readBackendPlan(moduleName),
     readTobeFrontendPlan(moduleName),
     readTobeBackendPlan(moduleName),
     readPlanJourneys(moduleName),
+    readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName)),
   ]);
-  const { files, interim } = closePlan(end, { frontend, backend, tobeFrontend, tobeBackend }, journeys, touched);
+  const before = { frontend, backend, tobeFrontend, tobeBackend };
+  const { files, interim } = closePlan(end, before, journeys, touched, module?.userLanguage ?? '');
   await writeTobeFrontendPlan(interim.tobeFrontend);
   await writeTobeBackendPlan(interim.tobeBackend);
   await writeFrontendPlan(files.frontend);

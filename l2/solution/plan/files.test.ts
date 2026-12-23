@@ -426,3 +426,12 @@ void test('the screens of a round come from its file, with contract and mark, ne
   assert.deepEqual(screens.pages[0].shows.map(row => row.maintenance), ['CRUD', 'CRUD', undefined]);
   assert.equal('detail' in screens.pages[0].does[0], false);
 });
+
+void test('the texts code writes are in the userLanguage of module.defs.ts', async () => {
+  reset();
+  put(`${MODULE}/module.defs.ts`, `export const data = ${JSON.stringify({ moduleName: MODULE, userLanguage: 'pt-BR' })} as const;\n`);
+  await plan.writeClosedPlan(ending({ unanswered: [{ answerId: IDS[0], reason: '' }] }));
+  assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.tasks.map(task => task.why), ['novo no plano', 'novo no plano']);
+  const lend = (await plan.readTobeBackendPlan(MODULE))?.tasks.find(task => task.item === `operation:${IDS[0]}`);
+  assert.deepEqual(lend, { item: `operation:${IDS[0]}`, do: 'create', why: 'novo no plano', failed: 'não veio resposta' });
+});

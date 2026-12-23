@@ -41,7 +41,8 @@ export async function closePlConversation(moduleName: string, rounds: { screens:
   const reasons = new Map(served.unanswered.map(row => [row.answerId, row.reason]));
   const answered = new Set(served.answers.map(answer => answer.answerId));
   const unanswered = expected.filter(answerId => reasons.has(answerId) || !answered.has(answerId))
-    .map(answerId => ({ answerId, reason: reasons.get(answerId) || 'no answer came for it' }));
+    // With no reason from the backend side, `closePlan` writes its own text, in the language of the module.
+    .map(answerId => ({ answerId, reason: reasons.get(answerId) ?? '' }));
   const files = await writeClosedPlan({
     moduleName,
     screens: said.plan,

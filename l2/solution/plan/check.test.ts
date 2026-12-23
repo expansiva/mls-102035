@@ -681,6 +681,58 @@ void test('an inform has a field or says what it is, never both nor neither', ()
   assert.deepEqual(informing({ what: 'A period', field: null, required: false }), []);
 });
 
+void test('a see that searches by text says what the person types', () => {
+  const searching = { ...book, capabilities: { ...book.capabilities, 'locate.byText': 'Finds by text.', 'locate.byName': 'Finds by name.' } };
+  const l4 = sources([searching, member]);
+  const typed = { what: 'Part of the name', field: null, required: false };
+  const searched = (from: string, informs: PlanAction['informs']): L4PlanIssue[] => broken(plan => {
+    Object.assign(actionOf(plan, 'seeBooks'), { from: [from], informs });
+  }, l4);
+
+  for (const from of ['Book.locate.byText', 'Book.locate.byName']) {
+    assert.deepEqual(searched(from, [typed]), [], from);
+    const missing = searched(from, []);
+    assert.deepEqual(missing.map(item => [item.code, item.where]), [['L4PLAN_SEARCH_TEXT', 'pages[books].does[seeBooks].informs']], from);
+    assert.equal(missing[0].message, 'the action searches by text and no inform is what the person types. Add an inform with `field` null and `what` saying it, or take that search out of `from`.');
+    // A field is not the text of the search, and neither is an inform that says nothing.
+    assert.deepEqual(codes(searched(from, [{ field: 'Book.title', required: false }])), ['L4PLAN_SEARCH_TEXT'], from);
+    assert.deepEqual(codes(searched(from, [{ what: ' ', field: null, required: false }])), ['L4PLAN_SEARCH_TEXT', 'L4PLAN_INFORM_WHAT'], from);
+  }
+  // Any other search asks for nothing.
+  assert.deepEqual(searched('Book.locate.byTitle', []), []);
+});
+
+/** A book with two links the module fills: to the shelf, a table of the module, and to who has it, a person. */
+function shelved(): L4PlanSources {
+  const link = (name: string, to: string, via: string) =>
+    ({ relationshipId: name, to, via, mode: 'fk' as const, cardinality: 'N:1' as const, title: name });
+  const filled = { type: 'uuid' as const, filledBy: 'module' as const, description: 'Filled.' };
+  const linked: Ns5OntologyEntityV3 = {
+    ...book,
+    record: { fields: { ...book.record.fields, shelfId: filled, borrowerId: filled } },
+    relationships: { shelf: link('bookShelf', 'Shelf', 'Book.shelfId'), borrower: link('bookBorrower', 'Member', 'Book.borrowerId') },
+  };
+  const shelf: Ns5OntologyEntityV3 = { ...book, entityId: 'Shelf', lifecycleStates: [], transitions: [], capabilities: { 'read.byId': 'Reads one.' }, rules: [] };
+  return sources([linked, member, shelf]);
+}
+
+const informed = (actionId: string, field: string): L4PlanIssue[] =>
+  broken(plan => { actionOf(plan, actionId).informs.push({ field, required: true }); }, shelved());
+
+void test('who creates a record may inform its link to a record of the module, also one marked module', () => {
+  assert.deepEqual(informed('addBook', 'Book.shelfId'), []);
+});
+
+void test('a link to a person, another field marked module and a link outside a creation stay refused', () => {
+  for (const [actionId, field] of [['addBook', 'Book.borrowerId'], ['addBook', 'Book.status'], ['fixBook', 'Book.shelfId']]) {
+    assert.deepEqual(codes(informed(actionId, field)), ['L4PLAN_INFORM_NOT_PERSON'], `${actionId} ${field}`);
+  }
+  // What may be informed, as the message lists it, has the link of the module and not the one to the person.
+  const message = informed('addBook', 'Book.status')[0].message;
+  assert.match(message, /Book\.shelfId/);
+  assert.doesNotMatch(message, /Book\.borrowerId/);
+});
+
 const table = (entity: string): NonNullable<Journey['tables']>[number] => ({ entity, maintenance: 'CRUD' });
 
 /** The library with two who keep tables: the librarian the books, the clerk the members. Neither sees the other's. */

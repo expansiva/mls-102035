@@ -1,5 +1,12 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_444 s5)
+
+- `solution/plan/check.ts`: new code `L4PLAN_SEARCH_TEXT`: a `see` citing `<Entity>.locate.byText` or `locate.byName` with no inform for what the person types (`field` null and `what`).
+- `solution/plan/check.ts`: a `do` that creates (`create`, `register.*`) may inform a link to a record of a table of the module, also marked `module`; links to a person and the other `module` fields stay refused.
+- `solution/plan/marks.ts`: the `why` and `failed` written by code are in Portuguese for a module in Portuguese (`userLanguage`, read by `writeClosedPlan`), in English for the others. Tasks already open keep their text.
+- `steps/l4files/finish.ts`: an action with no reason from the backend side gets its text from `marks.ts`.
+
 ## 2026-12-23 (l4_p4_444 s3)
 
 - `/l4files`: nothing leaves `pool/` during the rounds; the four plan files are written once, at the end of a good conversation (`writeClosedPlan`). A failed side or a plan that fails the check writes nothing.

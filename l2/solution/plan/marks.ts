@@ -82,12 +82,32 @@ export function planDefinitionPages(
   });
 }
 
-/** `why` of a task. */
-const WHY_NEW = 'new in the plan';
-const WHY_CHANGED = 'changed in the plan';
-const WHY_LEFT = 'left the plan';
-const WHY_BACK = 'back in the plan';
-const WHY_OPEN = 'not closed by the conversation';
+/** What code writes in `why` and `failed`: Portuguese for a module in Portuguese, English for every other. */
+const PLAN_TEXTS = {
+  en: {
+    created: 'new in the plan',
+    changed: 'changed in the plan',
+    left: 'left the plan',
+    back: 'back in the plan',
+    open: 'not closed by the conversation',
+    noAnswer: 'no answer came for it',
+    noReason: 'no reason was given',
+  },
+  pt: {
+    created: 'novo no plano',
+    changed: 'mudou no plano',
+    left: 'saiu do plano',
+    back: 'voltou ao plano',
+    open: 'a conversa não fechou',
+    noAnswer: 'não veio resposta',
+    noReason: 'nenhum motivo foi informado',
+  },
+} as const;
+
+/** `pt` and `pt-BR` are Portuguese; an empty language is English. */
+function planTexts(userLanguage: string): (typeof PLAN_TEXTS)[keyof typeof PLAN_TEXTS] {
+  return PLAN_TEXTS[/^pt(-|$)/i.test(userLanguage.trim()) ? 'pt' : 'en'];
+}
 
 export interface PlanTaskInput {
   /** Item to the canonical text of its definition, before and now. */
@@ -101,6 +121,8 @@ export interface PlanTaskInput {
   failed?: Readonly<Record<string, string>>;
   /** Items judged now: an earlier `failed` of theirs does not stay. */
   judged?: ReadonlySet<string>;
+  /** Of the module: the language of the `why` written now. What is already open stays as written. */
+  userLanguage?: string;
 }
 
 /**
@@ -118,6 +140,7 @@ export interface PlanTaskInput {
  */
 export function planTasks(input: PlanTaskInput): PlanTask[] {
   const { before, after, open, touched = {}, failed = {}, judged = new Set<string>() } = input;
+  const texts = planTexts(input.userLanguage ?? '');
   const openBy = new Map(open.map(task => [task.item, task]));
   const items = new Set([...after.keys(), ...Object.keys(failed), ...before.keys(), ...openBy.keys()]);
   items.delete(PLAN_MENU_ITEM);
@@ -129,22 +152,24 @@ export function planTasks(input: PlanTaskInput): PlanTask[] {
     const now = after.get(item);
     if (now === undefined && failure === undefined) {
       if (prior?.do === 'create') continue;
-      tasks.push(prior?.do === 'remove' ? { ...prior } : planTask(item, 'remove', WHY_LEFT));
+      tasks.push(prior?.do === 'remove' ? { ...prior } : planTask(item, 'remove', texts.left));
       continue;
     }
     if (prior?.do === 'remove') {
-      tasks.push(planTask(item, 'change', WHY_BACK, failure));
+      tasks.push(planTask(item, 'change', texts.back, failure));
       continue;
     }
     const reached = touched[item] ?? '';
     const changed = was && ((now !== undefined && now !== before.get(item)) || !!reached);
     if (!prior) {
-      if (!was) tasks.push(planTask(item, 'create', WHY_NEW, failure));
-      else if (changed) tasks.push(planTask(item, 'change', reached || WHY_CHANGED, failure));
-      else if (failure !== undefined) tasks.push(planTask(item, 'change', WHY_OPEN, failure));
+      if (!was) tasks.push(planTask(item, 'create', texts.created, failure));
+      else if (changed) tasks.push(planTask(item, 'change', reached || texts.changed, failure));
+      else if (failure !== undefined) tasks.push(planTask(item, 'change', texts.open, failure));
       continue;
     }
-    const why = prior.do === 'change' && changed ? planWhy([prior.why, reached || WHY_CHANGED]) : prior.why;
+    // A `why` of before may say "changed" in the other language: it is not said twice.
+    const said = Object.values(PLAN_TEXTS).some(each => prior.why.split('; ').includes(each.changed));
+    const why = prior.do === 'change' && changed ? planWhy([prior.why, reached || (said ? '' : texts.changed)]) : prior.why;
     const kept = changed || judged.has(item) ? undefined : prior.failed;
     tasks.push(planTask(item, prior.do, why, failure ?? kept));
   }
@@ -155,7 +180,12 @@ export function planTasks(input: PlanTaskInput): PlanTask[] {
  * One task for the menu: the order, a label, an icon or an explanation of pages that are already there
  * changed. A page still to be created brings its own entry, and one that left takes it along.
  */
-export function planMenuTask(before: readonly PlanPage[], after: readonly PlanPage[], open: readonly PlanTask[]): PlanTask | undefined {
+export function planMenuTask(
+  before: readonly PlanPage[],
+  after: readonly PlanPage[],
+  open: readonly PlanTask[],
+  userLanguage = '',
+): PlanTask | undefined {
   const prior = open.find(task => task.item === PLAN_MENU_ITEM);
   const toCreate = new Set(open.filter(task => task.do === 'create').map(task => task.item));
   const there = new Set(after.map(page => page.pageId));
@@ -165,7 +195,7 @@ export function planMenuTask(before: readonly PlanPage[], after: readonly PlanPa
     .map(({ pageId, label, icon, explain }) => ({ pageId, label, icon, explain })));
   const changed = menu(before) !== menu(after);
   if (prior) return changed ? planTask(PLAN_MENU_ITEM, prior.do, prior.why) : { ...prior };
-  return changed ? planTask(PLAN_MENU_ITEM, 'change', WHY_CHANGED) : undefined;
+  return changed ? planTask(PLAN_MENU_ITEM, 'change', planTexts(userLanguage).changed) : undefined;
 }
 
 /** The four files as they were; null for one that does not exist. */
@@ -180,9 +210,6 @@ export interface PlanClosed {
   interim: Pick<PlanFiles, 'tobeFrontend' | 'tobeBackend'>;
 }
 
-const NO_ANSWER = 'no answer came for it';
-const NO_REASON = 'no reason was given';
-
 /**
  * The four files at the end of a good conversation. A `can` is an operation; an open `canIf` is an operation
  * and a task with `failed`; a `cannot` or no answer keeps the operation of before, if there was one, and is a
@@ -193,8 +220,10 @@ export function closePlan(
   before: PlanFilesBefore,
   journeys: readonly Ns5JourneyArtifact[],
   touched: Readonly<Record<string, string>> = {},
+  userLanguage = '',
 ): PlanClosed {
   const { moduleName, screens } = end;
+  const texts = planTexts(userLanguage);
   const pages = planDefinitionPages(moduleName, screens.frontend, screens.pages, journeys);
   const pagesBefore = before.frontend?.pages ?? [];
   const openScreens = before.tobeFrontend?.tasks ?? [];
@@ -203,18 +232,19 @@ export function closePlan(
     after: itemTexts(pages, page => planPageItem(page.pageId), pageText),
     open: openScreens,
     touched,
+    userLanguage,
   });
-  const menu = planMenuTask(pagesBefore, pages, openScreens);
+  const menu = planMenuTask(pagesBefore, pages, openScreens, userLanguage);
   if (menu) screenTasks.push(menu);
 
   const previous = new Map((before.backend?.operations ?? []).map(row => [row.operationId, row]));
   const answerById = new Map(end.answers.map(answer => [answer.answerId, answer]));
-  const missing = new Map(end.unanswered.map(row => [row.answerId, row.reason.trim() || NO_REASON]));
+  const missing = new Map(end.unanswered.map(row => [row.answerId, row.reason.trim() || texts.noAnswer]));
   // A screen action nobody spoke of is unanswered, never a removal.
   for (const page of pages) {
     for (const action of page.does) {
       const id = planAnswerId(screens.frontend, page.pageId, action.actionId);
-      if (!answerById.has(id) && !missing.has(id)) missing.set(id, NO_ANSWER);
+      if (!answerById.has(id) && !missing.has(id)) missing.set(id, texts.noAnswer);
     }
   }
   const operations: PlanOperation[] = [];
@@ -231,12 +261,12 @@ export function closePlan(
     judged.add(item);
     notes.push(...(answer.notes ?? []).map(note => ({ ...note, item })));
     if (answer.answer === 'cannot') {
-      failed[item] = answer.missing.what.trim() || NO_REASON;
+      failed[item] = answer.missing.what.trim() || texts.noReason;
       keep(answer.answerId);
       continue;
     }
     operations.push(operationOf(answer));
-    if (answer.answer === 'canIf') failed[item] = answer.condition.text.trim() || NO_REASON;
+    if (answer.answer === 'canIf') failed[item] = answer.condition.text.trim() || texts.noReason;
   }
   for (const [id, reason] of missing) {
     const item = planOperationItem(id);
@@ -254,6 +284,7 @@ export function closePlan(
     touched,
     failed,
     judged,
+    userLanguage,
   });
 
   const tobe = (tasks: PlanTask[], kept: readonly PlanNote[]): PlanFiles['tobeFrontend'] =>

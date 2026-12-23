@@ -84,11 +84,17 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   (`page:<pageId>`, `menu`, `operation:<operationId>`, `table:<Entity>`, each `create`, `change` or `remove`,
   with `why` and, when it could not be done, `failed`) and `notes`, what the L4 does not say. An item of the
   definition with no task is ready. A `tobe_` always exists, also with nothing in it.
+- What code writes in `why` and `failed` is in Portuguese when the `userLanguage` of the module is Portuguese,
+  in English for every other (one table, `marks.ts`); what is already open stays as written. A `failed` that
+  brings the words of the model or of the backend side keeps them.
 - `files.ts`: `writeClosedPlan` writes the four at the end of a conversation; `readPlanScreens` gives the
   screens of a round; `planFromScratchRefusal` says whether the module can be planned from scratch.
   `actors.ts`: `planActionActors`, who does an action, from its steps.
 - `check.ts`: what code checks on a proposed plan. Who does an action comes from its steps; access and denied
-  fields are checked against who does the action that brings the record.
+  fields are checked against who does the action that brings the record. A `see` that searches by text
+  (`locate.byText`, `locate.byName`) has in `informs` an item with no `field` whose `what` is that text.
+  A `do` informs only what a person fills; one that creates a record may also inform its link to a record of a
+  table of the module (`kind: "entity"`), also when marked `module`.
 
 ## What entry10 writes
 
