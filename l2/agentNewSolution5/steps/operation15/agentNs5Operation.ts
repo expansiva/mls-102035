@@ -7,6 +7,7 @@ import {
   markNs5Step,
   ns5ErrorCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,
@@ -16,17 +17,21 @@ import { composeNs5SystemPrompt } from '/_102035_/l2/agentNewSolution5/helpers/n
 import {
   displayPath,
   draftFile,
+  moduleFile,
   pipelineJsonFile,
   readAgentJson,
   readAgentText,
+  readDefsJson,
   readPipeline,
+  readSourceText,
+  writeDefs,
   writeJson,
   writePipeline,
   writeSourceText,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
 import { createStrictArtifactTool, unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
-import type { Ns5PipelineState } from '/_102035_/l2/solution/types.js';
+import type { Ns5CompileRecord, Ns5ModuleArtifact, Ns5PipelineState } from '/_102035_/l2/solution/types.js';
 
 const MAX_REPAIRS = 2;
 const MAX_TRANSPORT_RETRIES = 1;
@@ -203,20 +208,50 @@ export async function afterNs5OperationPromptStep(
     const markdownFile = operationMarkdownFile(moduleName);
     await writeSourceText(markdownFile, renderNs5OperationMarkdown(draft));
     const markdownPath = displayPath(markdownFile);
+    const { modulePath, compile } = await writeModuleResearch(moduleName, draft);
+    const artifactPaths = [draftPath, markdownPath, modulePath];
     await writeStepState(pipeline, {
       status: 'approved',
       updatedAt: new Date().toISOString(),
-      artifactPaths: [draftPath, markdownPath],
+      artifactPaths,
+      compile,
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
     const warning = draft.sources.length === 0 ? ' warning: operation15 returned no sources' : '';
     return [
-      doneAnchor(context, mutationParent, moduleName, [draftPath, markdownPath]),
+      doneAnchor(context, mutationParent, moduleName, artifactPaths),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `operation15 approved: ${markdownPath}${warning}`),
     ];
   } catch (error) {
     return failStep(context, parentStep, step, hookSequential, moduleName, error);
   }
+}
+
+/**
+ * The research goes into `module.defs.ts`, whole, so it outlives `pipeline/`. No NS5 prompt reads it
+ * there: the steps keep reading the draft (`readNs5OperationBlock`). Text the compiler rejects is put
+ * back and fails the step: there is no value for the LLM to repair.
+ */
+async function writeModuleResearch(
+  moduleName: string,
+  draft: Ns5OperationDraft,
+): Promise<{ modulePath: string; compile: Ns5CompileRecord }> {
+  const file = moduleFile(moduleName);
+  const moduleArtifact = await readDefsJson<Ns5ModuleArtifact>(file);
+  if (!moduleArtifact) throw new Error(`module.defs.ts is missing for ${moduleName}; module10 must run first.`);
+  const before = await readSourceText(file);
+  const researched: Ns5ModuleArtifact = {
+    ...moduleArtifact,
+    research: { description: draft.part1, notRequested: draft.part2, sources: draft.sources },
+  };
+  const modulePath = await writeDefs(file, `${moduleName}Module`, researched, 'Ns5ModuleArtifact');
+  const compile = await compileNs5Defs([file]);
+  if (compile.status === 'errors') {
+    await writeSourceText(file, before);
+    await compileNs5Defs([file]);
+    throw new Error(formatNs5CompileFeedback(compile));
+  }
+  return { modulePath, compile };
 }
 
 function draftFromPayload(payload: Record<string, unknown>, request: string, trace: string[]): Ns5OperationDraft {
@@ -316,7 +351,7 @@ async function approveSkipped(
 
 async function writeStepState(
   pipeline: Ns5PipelineState,
-  next: { status: 'running' | 'approved' | 'failed'; updatedAt: string; error?: string; artifactPaths?: string[]; autoReason?: string; skipReason?: string },
+  next: { status: 'running' | 'approved' | 'failed'; updatedAt: string; error?: string; artifactPaths?: string[]; autoReason?: string; skipReason?: string; compile?: Ns5CompileRecord },
 ): Promise<Ns5PipelineState> {
   const updated = markNs5Step(pipeline, 'operation15', next);
   await writePipeline(updated);

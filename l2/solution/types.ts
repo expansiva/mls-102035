@@ -147,6 +147,14 @@ export interface Ns5ModuleArtifact {
   assumptions?: Ns5ModuleAssumption[];
   /** New Release: each request written after `sourcePrompt`, oldest first. Only a module with `assumptions` keeps them. */
   laterRequests?: Ns5ModuleLaterRequest[];
+  /** What operation15 found on the internet about this kind of module, whole. A complement: `sourcePrompt` wins. */
+  research?: {
+    /** How the request works, as understood; `(assumption)` marks what the request does not say. */
+    description: string;
+    /** What the market usually has and the request did NOT ask for. Not part of this module. */
+    notRequested: string;
+    sources: { title: string; url: string }[];
+  };
 }
 
 export interface Ns5ModuleLaterRequest {

@@ -13,10 +13,13 @@ import { createEmptyPipeline } from '/_102035_/l2/agentNewSolution5/helpers/ns5C
 import { buildNs5JourneysHumanPrompt } from '/_102035_/l2/agentNewSolution5/steps/journeys20/agentNs5Journeys.js';
 import {
   draftFile,
+  moduleFile,
   pipelineFile,
+  readDefsJson,
   readJson,
   readPipeline,
   readSourceText,
+  renderDefsSource,
 } from '/_102035_/l2/solution/fs.js';
 import { createStrictArtifactTool } from '/_102035_/l2/solution/lib.js';
 import {
@@ -38,6 +41,7 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REQUEST = 'The clerk records the payment when the customer asks.';
 const MODULE = 'sampleModule';
+const MODULE_ARTIFACT = { moduleName: MODULE, title: 'Sample', sourcePrompt: REQUEST };
 
 function loadSchema(): Record<string, unknown> {
   return JSON.parse(readFileSync(path.join(HERE, '../../schemas/operation.schema.json'), 'utf8')) as Record<string, unknown>;
@@ -99,6 +103,7 @@ function installStor(moduleName: string, sourcePrompt: string): void {
   const pipeline = createEmptyPipeline(moduleName, sourcePrompt, { fast: false, module: moduleName, rebuildAll: false });
   pipeline.steps.module10 = { status: 'approved', updatedAt: '2026-12-20T00:00:00.000Z' };
   put(pipelineFile(moduleName), `${JSON.stringify(pipeline, null, 2)}\n`);
+  put(moduleFile(moduleName), renderDefsSource(moduleFile(moduleName), `${moduleName}Module`, MODULE_ARTIFACT, 'Ns5ModuleArtifact'));
   put(draftFile(moduleName, 'operation15'), '');
   const markdown = { ...pipelineFile(moduleName), shortName: 'operation', extension: '.md' };
   put(markdown, '');
@@ -213,4 +218,23 @@ void test('operation15 empty sources approve with a warning and keep the trace',
   assert.match(markdown, /### Part 2: what the market would have in addition/);
   assert.match(markdown, /## Sources/);
   assert.match(markdown, /\(none\)/);
+});
+
+void test('operation15 writes the research into module.defs.ts, whole', async () => {
+  const part1 = '  First line (assumption).\n\n- "quoted" `tick` ${x} */ \\ end\n';
+  const part2 = `${'long text '.repeat(2000)}\n`;
+  const sources = [{ title: 'Market desk', url: 'https://example.com/desk?a=1&b=2' }];
+  await runAfter(goodPayload({ part1, part2, sources }));
+  assert.deepEqual(await readDefsJson(moduleFile(MODULE)), {
+    ...MODULE_ARTIFACT,
+    research: { description: part1, notRequested: part2, sources },
+  });
+  const step = (await readPipeline(MODULE))?.steps.operation15;
+  assert.ok(step?.compile, 'the compile is recorded');
+  assert.ok(step?.artifactPaths?.some(item => item.endsWith('module.defs.ts')));
+});
+
+void test('a skipped operation15 leaves module.defs.ts without research', async () => {
+  await runAfter('no tool result', { transportAttempt: 1 });
+  assert.deepEqual(await readDefsJson(moduleFile(MODULE)), MODULE_ARTIFACT);
 });

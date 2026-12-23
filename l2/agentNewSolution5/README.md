@@ -45,7 +45,7 @@ modules of the final leva (`NS5_LEVA_MODULES` minus `financeiro`, which failed o
 
 | source | file | schema |
 |---|---|---|
-| module | `l4/<mod>/module.defs.ts` | module-v2 (`assumptions`, written by `assumptions74`, is optional) |
+| module | `l4/<mod>/module.defs.ts` | module-v2 (`assumptions`, written by `assumptions74`, and `research`, written by `operation15`, are optional) |
 | journeys | `l4/<mod>/journeys/<journeyId>.defs.ts` + `journeys/index.defs.ts` | journey-v1 (`effect`) |
 | ontology | `l4/<mod>/ontology/<Entity>.defs.ts` + `ontology/index.defs.ts` | ontology-v2 (`writer`, `uniqueKeys`, typed `details`) |
 | rules | `l4/<mod>/rules.defs.ts` | rules-v2 (`rules` is a map `ruleId` -> sentence; rules-v1 arrays still read) |

@@ -74,6 +74,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     sourcePrompt: { reader: 'resume and /rebuild all', since: '2026-09-10' },
     details: { reader: 'steps/ontology30/agentNs5Ontology.ts persist (typed module aggregates), later screens/backend', since: '2026-09-11' },
     assumptions: { reader: 'planner / UI: the client confirms or denies each one', since: '2026-12-22' },
+    research: { reader: 'planner / UI: the record of the operation15 research; no NS5 prompt takes it from here', since: '2026-12-23' },
     laterRequests: { reader: 'solution/laterRequests.ts: the review input and the Improve context', since: '2026-12-22' },
   },
   Ns5JourneyStep: {

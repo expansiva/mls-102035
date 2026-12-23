@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_439 s3)
+
+- `module.defs.ts` keeps the research of `operation15` in `research` (`description`, `notRequested`, `sources`), whole, so it no longer lives only in `pipeline/`. `operation15` compiles the file and is in `NS5_DEFS_WRITING_STEPS`; a skipped step writes no field. No LLM request changes.
+
 ## 2026-12-23 (l4_p4_439 s2)
 
 - A run that passes deletes `l4/<mod>/pipeline/`; a run that fails keeps it.
