@@ -33,6 +33,7 @@ import {
   planNs5ReviewTasks,
   type Ns5ReviewDraft,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
+import { planNs5JudgeRepairSteps } from '/_102035_/l2/agentNewSolution5/steps/judge35/contracts.js';
 import {
   buildNs5ReviewInput,
   checkNs5Assumptions,
@@ -68,6 +69,7 @@ import type {
   Ns5AccessArtifact,
   Ns5IntegrationArtifact,
   Ns5JourneyArtifact,
+  Ns5JourneyIndexArtifact,
   Ns5JourneyStep,
   Ns5ModuleArtifact,
   Ns5PipelineState,
@@ -1130,4 +1132,157 @@ void test('l4_p4_433: a role with an act, attached by a required link or that ar
   integration.inbound = [{ id: 'reviewerHired', from: 'people', event: 'reviewerHired', description: 'A reviewer arrives.', entityRefs: ['Revisor'], writes: ['Revisor'], effect: 'create' }];
   arriving.write(integrationFile(MODULE), renderDefsSource(integrationFile(MODULE), `${MODULE}Integration`, integration, 'Ns5IntegrationArtifact'));
   assert.deepEqual(await nobodyFindings(), []);
+});
+
+// --- l4_p4_443: a journeys repair after `Ontology · settings` leaves the settings journeys as they are ---
+
+const SETTINGS = 'settingsGestor';
+
+/** The journey and the index line as the settings stage of ontology30 writes them: after the business ones. */
+function addSettingsJourney(host: Host, extra: Ns5JourneyStep[] = []): { file: string; line: string; index: string } {
+  const step = (stepId: string, kind: 'inspect' | 'act', effect?: 'create' | 'update'): Ns5JourneyStep => ({
+    stepId, kind, entity: 'Lista', ...(effect ? { effect } : {}), title: stepId, description: `The manager does ${stepId}.`,
+  });
+  const journey: Ns5JourneyArtifact = {
+    schemaVersion: '2026-09-10-ns5-journey-v1',
+    journeyId: SETTINGS,
+    group: 'settings',
+    tables: [{ entity: 'Lista', maintenance: 'CRUD', without: [{ operation: 'delete', why: 'A list is only retired.' }] }],
+    business: {
+      actorRef: 'gestor', title: 'Keep the lists', goal: 'The lists are up to date.', entry: { mode: 'coldStart' },
+      steps: [step('seeLista', 'inspect'), step('createLista', 'act', 'create'), step('changeLista', 'act', 'update'), ...extra],
+      outcome: { statement: 'The lists are kept.', evidence: ['The current list of lists.'] },
+    },
+  };
+  const file = journeyFile(MODULE, SETTINGS);
+  host.write(file, renderDefsSource(file, `${SETTINGS}Journey`, journey, 'Ns5JourneyArtifact'));
+  const indexFile = journeyIndexFile(MODULE);
+  const index = parsed<Ns5JourneyIndexArtifact>(host.read(indexFile));
+  index.journeys.push({ journeyId: SETTINGS, actorRef: 'gestor', title: journey.business.title });
+  host.write(indexFile, renderDefsSource(indexFile, `${MODULE}JourneyIndex`, index, 'Ns5JourneyIndexArtifact'));
+  const source = host.read(indexFile);
+  return { file: host.read(file), line: indexLine(source, SETTINGS), index: source };
+}
+
+/** The lines of one journey in the index file, braces included. */
+function indexLine(source: string, journeyId: string): string {
+  const lines = new RegExp(`\\{[^{}]*"journeyId": "${journeyId}"[^{}]*\\}`, 'g');
+  const found = source.match(lines) || [];
+  assert.equal(found.length, 1, `${journeyId} has one line in the index`);
+  return found[0];
+}
+
+function assertSettingsKept(host: Host, kept: { file: string; line: string }): void {
+  assert.equal(host.alive(journeyFile(MODULE, SETTINGS)), true, 'the settings journey is not removed');
+  assert.equal(host.read(journeyFile(MODULE, SETTINGS)), kept.file);
+  assert.equal(indexLine(host.read(journeyIndexFile(MODULE)), SETTINGS), kept.line);
+}
+
+const businessOnDisk = (host: Host) => JOURNEYS.map(id => parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, id))));
+
+const reviewWarnings = (report: Ns5FinalizeReport) => report.warnings
+  .filter(issue => issue.code === NS5_FINALIZE_REVIEW_FINDING).map(issue => issue.message);
+
+void test('l4_p4_443: a judge35 journeys repair keeps the settings journey and its index line', async () => {
+  const host = installHost();
+  const kept = addSettingsJourney(host);
+  const owner = planNs5JudgeRepairSteps(MODULE, 1, 'Write the missing journey.').repair;
+  const business = businessOnDisk(host);
+
+  await runScheduled(owner, { journeys: business });
+  assertSettingsKept(host, kept);
+  assert.equal(host.read(journeyIndexFile(MODULE)), kept.index);
+
+  const added = { ...business[0], journeyId: 'addedByJudge', business: { ...business[0].business, title: 'Added', steps: [
+    { stepId: 'look', kind: 'inspect', entity: 'Lista', title: 'Look', description: 'Look at the list.' },
+  ] } };
+  // A journey the model names like a settings one is not written over it: it never saw that journey.
+  const clash = { ...added, journeyId: SETTINGS };
+  await runScheduled(owner, { journeys: [...business, added, clash] });
+  assertSettingsKept(host, kept);
+  assert.deepEqual(parsed<Ns5JourneyIndexArtifact>(host.read(journeyIndexFile(MODULE))).journeys.map(entry => entry.journeyId),
+    [...JOURNEYS, 'addedByJudge', SETTINGS]);
+});
+
+void test('l4_p4_443: the transport retry of a judge35 repair keeps the settings journey too', async () => {
+  const host = installHost();
+  const kept = addSettingsJourney(host);
+  const owner = planNs5JudgeRepairSteps(MODULE, 1, 'Write the missing journey.').repair;
+  const retry = await runScheduled(owner, 'no tool result');
+  assert.deepEqual(planIds(retry), ['journeys20-transport-1']);
+  await runScheduled(addedSteps(retry)[0], { journeys: businessOnDisk(host) });
+  assertSettingsKept(host, kept);
+  assert.equal(host.read(journeyIndexFile(MODULE)), kept.index);
+});
+
+void test('l4_p4_443: a review72 repair of a business journey leaves the settings file byte for byte', async () => {
+  const host = installHost();
+  const kept = addSettingsJourney(host);
+  const places = ['journeys.criarTarefa.criar'];
+  const [owner] = addedSteps(await after(answer({ findings: [{ ...GRANT_FINDING, refs: places, changeIn: places }] })));
+  await runScheduled(owner, { journeys: [businessOnDisk(host)[0]] });
+  assertSettingsKept(host, kept);
+  assert.equal(host.read(journeyIndexFile(MODULE)), kept.index);
+});
+
+void test('l4_p4_443: a review72 journeys repair keeps the group and the tables of the settings journey', async () => {
+  const host = installHost();
+  const kept = addSettingsJourney(host);
+  const places = ['journeys.criarTarefa.criar', `journeys.${SETTINGS}.createLista`];
+  const finding = { ...GRANT_FINDING, text: 'Both ways of creating are wrong.', refs: places, changeIn: places };
+  const [owner] = addedSteps(await after(answer({ findings: [finding] })));
+  assert.deepEqual(promptOf(owner).reviewJourneys, ['criarTarefa']);
+  const feedback = String(promptOf(owner).gateFeedback);
+  assert.match(feedback, /answer with only these journeys, each one whole: criarTarefa\./);
+  assert.match(feedback, /Change \(journeys\.criarTarefa\.criar\)/);
+
+  const cited = businessOnDisk(host)[0];
+  const ended = await runScheduled(owner, { journeys: [{ ...cited, business: { ...cited.business, goal: 'Said by the repair.' } }] });
+  assert.deepEqual(planIds(ended), ['review72-done']);
+  assert.equal((await readNs5ReviewRepairState(MODULE))?.reverted, undefined);
+  assert.equal(businessOnDisk(host)[0].business.goal, 'Said by the repair.');
+  assertSettingsKept(host, kept);
+  assert.equal(host.read(journeyIndexFile(MODULE)), kept.index);
+  // The settings part is still a warning, with the text of the finding.
+  assert.deepEqual(reviewWarnings(await finalizeReport(host)), [`contradiction: ${finding.text} | ${finding.change}`]);
+});
+
+void test('l4_p4_443: a finding about a settings journey alone calls no one and is a warning', async () => {
+  const host = installHost();
+  const kept = addSettingsJourney(host);
+  const places = [`journeys.${SETTINGS}`];
+  const finding = { ...GRANT_FINDING, text: 'The manager cannot merge two lists.', refs: places, changeIn: places };
+  const intents = await after(answer({ findings: [finding] }));
+  assert.deepEqual(planIds(intents), ['review72-done']);
+  assert.equal(host.pipeline().steps.review72?.status, 'approved');
+  assertSettingsKept(host, kept);
+  assert.equal(host.read(journeyIndexFile(MODULE)), kept.index);
+  const report = await finalizeReport(host);
+  assert.equal(report.finalStatus, 'passed');
+  assert.deepEqual(reviewWarnings(report), [`contradiction: ${finding.text} | ${finding.change}`]);
+});
+
+void test('l4_p4_443: the table part of a settings finding goes to its owner as usual', async () => {
+  const host = installHost();
+  addSettingsJourney(host);
+  const places = [`journeys.${SETTINGS}.createLista`, 'access.membroTarefas'];
+  const finding = { ...GRANT_FINDING, refs: places, changeIn: places };
+  const [owner, ...others] = addedSteps(await after(answer({ findings: [finding] })));
+  assert.equal(others.length, 0);
+  assert.equal(owner.planning?.planId, 'access60-review1');
+  assert.match(String(promptOf(owner).gateFeedback), /Change \(access\.membroTarefas\): /);
+  assert.deepEqual((await readNs5ReviewLeftovers(MODULE)).map(item => item.text), [finding.text]);
+});
+
+void test('l4_p4_443: a check that fails on a settings journey is a warning, with no reading too', async () => {
+  const host = installHost();
+  const kept = addSettingsJourney(host, [
+    { stepId: 'passLista', kind: 'handoff', entity: 'Lista', handoffTo: 'ninguem', title: 'Pass', description: 'Passed on.' },
+  ]);
+  const intents = await after('no tool result', { transportAttempt: 1 });
+  assert.deepEqual(planIds(intents), ['review72-done']);
+  assertSettingsKept(host, kept);
+  const left = await readNs5ReviewLeftovers(MODULE);
+  assert.deepEqual(left.map(item => item.changeIn), [[`journeys.${SETTINGS}.passLista`]]);
+  assert.match(left[0].text, /NS5_FINALIZE_I1 journeys\.settingsGestor/);
 });

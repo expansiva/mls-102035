@@ -130,8 +130,9 @@ export async function clearNs5ReviewRepairState(moduleName: string): Promise<voi
 }
 
 /**
- * What finalize80 warns about: the findings that went to no step, those whose repair was rejected, those
- * assumptions74 found still open, and every one when the repairs were undone.
+ * What finalize80 warns about: the findings that went to no step, those that ask to change a journey with
+ * `group`, those whose repair was rejected, those assumptions74 found still open, and every one when the
+ * repairs were undone.
  */
 export async function readNs5ReviewLeftovers(moduleName: string): Promise<Ns5ReviewFinding[]> {
   const draft = await readJson<Ns5ReviewDraft>(draftFile(moduleName, 'review72'));
@@ -140,6 +141,7 @@ export async function readNs5ReviewLeftovers(moduleName: string): Promise<Ns5Rev
   const found = new Map<string, Ns5ReviewFinding>();
   for (const finding of [
     ...(draft?.findings || []).filter(item => state?.reverted || !isNs5ReviewSent(item)),
+    ...(draft?.held || []),
     ...(state?.rejected || []).map(item => item.finding),
     ...(open?.stillOpen || []),
   ]) {

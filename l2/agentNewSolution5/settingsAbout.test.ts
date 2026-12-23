@@ -527,9 +527,7 @@ function withUncitedTransition(): Array<Record<string, any>> {
     : item);
 }
 
-void test('l4_p4_443 s5: a journeys repair asked by judge35 keeps the settings journeys', {
-  todo: 'finding: agentNs5Journeys keeps only what the model answered, and the settings files are deleted as orphans',
-}, () => withHost(async host => {
+void test('l4_p4_443 s5: a journeys repair asked by judge35 keeps the settings journeys', () => withHost(async host => {
   const ready = await beforeNs5JudgePromptStep(...taskOf('judge35'));
   assert.equal(ready[0].type, 'prompt_ready');
   const judged = await afterNs5JudgePromptStep(...taskOf('judge35', {}, {
@@ -547,9 +545,7 @@ void test('l4_p4_443 s5: a journeys repair asked by judge35 keeps the settings j
   assert.ok(host.readJourney('settingsAtendente'), 'settingsAtendente was deleted');
 }, { entities: withUncitedTransition() }));
 
-void test('l4_p4_443 s5: a journeys repair asked by review72 keeps group and tables of the journeys it did not rewrite', {
-  todo: 'finding: agentNs5Journeys withKeptJourneys rebuilds a kept journey from journeyId and business only',
-}, () => withHost(async host => {
+void test('l4_p4_443 s5: a journeys repair asked by review72 keeps group and tables of the journeys it did not rewrite', () => withHost(async host => {
   host.approve('judge35', 'rules40', 'access60', 'integration70');
   const reviewed = await afterNs5ReviewPromptStep(...taskOf('review72', {}, {
     findings: [{

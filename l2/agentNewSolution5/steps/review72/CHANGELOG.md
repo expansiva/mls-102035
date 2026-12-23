@@ -1,5 +1,9 @@
 # review72
 
+## 2026-12-23 (l4_p4_443)
+
+- A ref of `changeIn` to a journey with `group` goes to no step: `journeys20` does not get that journey. The finding is kept in `held` of `review72-draft.json` and `finalize80` warns with its text; its other refs go to their owners as usual. This holds for the findings the checks write too.
+
 ## 2026-12-23 (l4_p4_442 s4b)
 
 - `prompt.md`: a gap no longer counts registering, correcting or taking out of use a record that a person keeps. A record an event, another module or the daily work creates, or that only keeps history, does not need the last item that remains (leaving a record opened by mistake).

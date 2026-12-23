@@ -1,5 +1,9 @@
 # journeys20
 
+## 2026-12-23 (l4_p4_443)
+
+- A repair that runs once `journeys20` is approved (`judge35`, `review72`, their retries) leaves the journeys with `group` out of the call: their files and index lines stay as they are, after the business ones. An answer under one of their ids is not written. Before, the `judge35` repair removed the settings journeys and the `review72` repair dropped their `group` and `tables`.
+
 ## 2026-12-23 (l4_p4_442 s4)
 
 - `prompt.md` is again the text of `f928922b`.

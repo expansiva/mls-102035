@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_443, journeys repair)
+
+- A journeys repair that runs after `ontology30` (`judge35` or `review72`) no longer destroys the settings journeys: `journeys20` leaves the journeys with `group` out of the call and keeps their files and index lines. A `review72` finding that asks to change one of them goes to no step and is a warning of `finalize80`; its table part goes to its owner as usual.
+
 ## 2026-12-23 (l4_p4_443 s4)
 
 - `onboarding75` writes only `aboutModule` (`group: "about"`, `explain` steps only). `gettingStarted<EntityId>`, `gettingStartedPeople` and the create-or-explain choice made by code are gone: what is registered beforehand belongs to the settings journeys of `ontology30`. Outside settings are `explain` steps at the end of `about`, only when the integration has any. `about.people` also says who gives the access and how it is removed. The actor of `about` is the first internal one.

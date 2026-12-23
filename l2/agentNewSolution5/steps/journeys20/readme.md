@@ -14,6 +14,14 @@ One LLM call with tool `submitNs5Journeys`. Writes `l4/<mod>/journeys/<journeyId
 with no `businessHash` (legacy field, not written). Index: order plus `systemDecisions`. No `useRules`, no `featureRefs`, no
 `resolution`/`realization`.
 
+## Journeys with `group`
+
+This step writes business journeys only. A later step writes the ones with `group` (the settings of
+`ontology30`). In a repair (`steps.journeys20` already `approved`: `judge35`, `review72` and their
+transport and gate retries) they are not in the draft, the gate or the answer; their files are not
+written, and their index lines are kept as they were, after the business ones. A journey answered under
+one of their ids is left out. In a first run nothing is kept, so what an earlier run left is removed.
+
 ## Invariants
 
 - `actorRef` is an actor from `module.defs.ts`. Ids are unique lowerCamel.

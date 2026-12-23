@@ -5,7 +5,7 @@ search), after `integration70`; `assumptions74` and `onboarding75` wait for `rev
 (`solution/reviewReading.ts`, which `agentNewReleasePrompt` runs too; `contracts.ts` here plans the repairs): the request, the later requests of the module (`laterRequests`, under `## Later requests`, absent when there is none), the block of `operation15`, and the journeys, ontology, rules, processes,
 access and integration, each block headed by the ref that names it.
 
-Writes only `pipeline/review72-draft.json` (`response`, `findings`, `normalizations`). A finding has
+Writes only `pipeline/review72-draft.json` (`response`, `findings`, `normalizations`, and `held` when there is one). A finding has
 `refs` (the places involved) and `changeIn` (the ones that change). A `gap` counts an action the request
 names, getting back to a record that stays open, and leaving a record opened by mistake. A record an event,
 another module or the daily work creates, or that only keeps history, does not need the last of those
@@ -31,6 +31,11 @@ the owner ends, the next step is scheduled; when it fails, the files go back to 
 nothing is drained and its findings are kept as rejected. `ontology30` has one call per entity and one
 finalize; the entity drafts are first copied from the files.
 
+A ref of `changeIn` to a journey with `group` (a settings journey) goes to no step, since `journeys20`
+does not get it. The finding, from the reading or from a check, is kept in `held` and is a warning of
+`finalize80`; its other refs (a table, a grant) go to their owners as usual. A finding with no other ref
+calls no one.
+
 Plan ids: `<owner>-review1`, `<retry plan id>-review1`, `ontology30-entities-20`, `ontology30-finalize-20`.
 
 ## What `finalize80` would refuse (l4_p4_425)
@@ -49,7 +54,7 @@ only for new journeys (`reviewJourneys: []`). When the reading gives no usable a
 `skipReason` and these findings still go to their owners. The net below is the same: an error that was there
 before the round undoes nothing, and what is left is an error of `finalize80`.
 
-`finalize80` warns once for each finding that went to no step, each rejected repair and each item
+`finalize80` warns once for each finding that went to no step, each one in `held`, each rejected repair and each item
 `assumptions74` says is still open.
 
 ## A role nobody gives (l4_p4_433)

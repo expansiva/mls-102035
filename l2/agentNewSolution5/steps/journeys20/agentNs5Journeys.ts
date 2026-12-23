@@ -175,9 +175,10 @@ export async function afterNs5JourneysPromptStep(
     const moduleArtifact = await readModule(moduleName);
     const actors = await readNs5Actors(moduleName);
     const answered = normalizeNs5JourneysPayload(payload);
-    const journeys = await withKeptJourneys(moduleName, step.prompt, answered.journeys);
-    const { normalizations } = answered;
     let pipeline = await requirePipeline(moduleName);
+    const grouped = await groupedJourneyLines(pipeline);
+    const journeys = await withKeptJourneys(moduleName, step.prompt, answered.journeys, grouped);
+    const { normalizations } = answered;
     pipeline = await writeStepState(pipeline, {
       status: 'running',
       updatedAt: new Date().toISOString(),
@@ -204,7 +205,7 @@ export async function afterNs5JourneysPromptStep(
     }
 
     const dropped = applyNs5InferredActorDrop(journeys, actors);
-    const { artifactPaths, compile } = await persistArtifacts(moduleName, dropped, pipeline, normalizations);
+    const { artifactPaths, compile } = await persistArtifacts(moduleName, dropped, grouped, pipeline, normalizations);
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
       if (parsed.repairAttempt < MAX_REPAIRS) {
@@ -255,14 +256,41 @@ async function partialDraft(moduleName: string, prompt: unknown, previous: unkno
   return { journeys: drafted.filter(journey => cited.has(journey.journeyId) || !onDisk.has(journey.journeyId)) };
 }
 
-/** The journeys the repair did not cite stay as they are on disk; a cited one the answer leaves out stays too. */
-async function withKeptJourneys(moduleName: string, prompt: unknown, answered: Ns5JourneyDraft[]): Promise<Ns5JourneyDraft[]> {
+/**
+ * The index lines of the journeys with `group`. A later step wrote them, so a repair that runs once
+ * journeys20 is approved (judge35, review72, their retries) leaves them out of the call and keeps their
+ * files and lines. Before that there is none to keep: what an earlier run left goes with its journeys.
+ */
+async function groupedJourneyLines(pipeline: Ns5PipelineState): Promise<Ns5JourneyIndexArtifact['journeys']> {
+  if (pipeline.steps.journeys20?.status !== 'approved') return [];
+  const { moduleName } = pipeline;
+  const index = await readDefsJson<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName));
+  const lines: Ns5JourneyIndexArtifact['journeys'] = [];
+  for (const entry of index?.journeys || []) {
+    const artifact = await readDefsJson<Ns5JourneyArtifact>(journeyFile(moduleName, entry.journeyId));
+    if (artifact?.group) lines.push(entry);
+  }
+  return lines;
+}
+
+/**
+ * The journeys the repair did not cite stay as they are on disk; a cited one the answer leaves out stays too.
+ * A grouped journey is never one of them: an answer under its id is not written.
+ */
+async function withKeptJourneys(
+  moduleName: string,
+  prompt: unknown,
+  answered: Ns5JourneyDraft[],
+  grouped: Ns5JourneyIndexArtifact['journeys'],
+): Promise<Ns5JourneyDraft[]> {
+  const groupedIds = new Set(grouped.map(entry => entry.journeyId));
+  const own = answered.filter(journey => !groupedIds.has(journey.journeyId));
   const cited = reviewJourneysOf(prompt);
-  if (!cited) return answered;
+  if (!cited) return own;
   const kept: Ns5JourneyDraft[] = [];
-  const onDisk = await journeyIdsOnDisk(moduleName);
+  const onDisk = (await journeyIdsOnDisk(moduleName)).filter(journeyId => !groupedIds.has(journeyId));
   for (const journeyId of onDisk) {
-    const rewritten = cited.has(journeyId) ? answered.find(journey => journey.journeyId === journeyId) : undefined;
+    const rewritten = cited.has(journeyId) ? own.find(journey => journey.journeyId === journeyId) : undefined;
     if (rewritten) {
       kept.push(rewritten);
       continue;
@@ -271,7 +299,7 @@ async function withKeptJourneys(moduleName: string, prompt: unknown, answered: N
     if (!artifact) throw new Error(`journeys20 cannot read the journey ${journeyId}.`);
     kept.push({ journeyId, business: artifact.business });
   }
-  return [...kept, ...answered.filter(journey => !onDisk.includes(journey.journeyId))];
+  return [...kept, ...own.filter(journey => !onDisk.includes(journey.journeyId))];
 }
 
 async function persistArtifacts(
@@ -282,6 +310,7 @@ async function persistArtifacts(
     systemDecisions: Ns5SystemDecision[];
     droppedActorIds: string[];
   },
+  grouped: Ns5JourneyIndexArtifact['journeys'],
   pipeline: Ns5PipelineState,
   normalizations: { kind: string; detail: string; journeyId?: string; stepId?: string }[] = [],
 ): Promise<{ artifactPaths: string[]; compile: Ns5CompileRecord }> {
@@ -294,6 +323,7 @@ async function persistArtifacts(
     );
   }
   const index = buildNs5JourneyIndex(moduleName, artifacts, dropped.systemDecisions);
+  index.journeys.push(...grouped);
   artifactPaths.push(
     await writeDefs(journeyIndexFile(moduleName), `${moduleName}JourneyIndex`, index, 'Ns5JourneyIndexArtifact'),
   );
@@ -309,7 +339,7 @@ async function persistArtifacts(
   const removedOrphans = await reconcileModuleDefs(
     moduleName,
     'journeys',
-    artifacts.map(artifact => artifact.journeyId),
+    index.journeys.map(entry => entry.journeyId),
   );
   await writeJson(draftFile(moduleName, 'journeys20'), {
     journeys: artifacts,

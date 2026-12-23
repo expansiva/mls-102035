@@ -36,6 +36,7 @@ import { unwrapArtifactPayload } from '/_102035_/l2/solution/lib.js';
 import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import { ns5RuleEntries } from '/_102035_/l2/solution/rulesView.js';
 import {
+  ns5ReviewHeldFindings,
   planNs5ReviewTasks,
   type Ns5ReviewDraft,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
@@ -175,7 +176,10 @@ export async function afterNs5ReviewPromptStep(
     await clearNs5ReviewRepairState(moduleName);
     const { findings: checked, failure } = await checkedFindings(moduleName);
     const all = [...findings, ...checked];
-    if (checked.length) await writeJson(draftFile(moduleName, 'review72'), { ...draft, findings: all });
+    const held = ns5ReviewHeldFindings(sources, all);
+    if (checked.length || held.length) {
+      await writeJson(draftFile(moduleName, 'review72'), { ...draft, findings: all, ...(held.length ? { held } : {}) });
+    }
     const tasks = planNs5ReviewTasks(sources, all);
     // While an owner repairs, the step is not approved and there is no done anchor: nothing after it starts.
     await writeStepState(pipeline, {
@@ -228,10 +232,12 @@ async function skipReading(
   reason: string,
 ): Promise<mls.msg.AgentIntent[]> {
   const { findings: checked, failure } = await checkedFindings(moduleName);
-  const tasks = checked.length ? planNs5ReviewTasks((await readNs5ReviewSources(moduleName)).sources, checked) : [];
-  if (!tasks.length) return approveSkipped(context, parentStep, step, hookSequential, moduleName, reason, failure);
+  const sources = checked.length ? (await readNs5ReviewSources(moduleName)).sources : undefined;
+  const tasks = sources ? planNs5ReviewTasks(sources, checked) : [];
+  const held = sources ? ns5ReviewHeldFindings(sources, checked) : [];
+  if (!tasks.length) return approveSkipped(context, parentStep, step, hookSequential, moduleName, reason, failure, held);
   await clearNs5ReviewRepairState(moduleName);
-  const draft: Ns5ReviewDraft = { response: {}, findings: checked, normalizations: [] };
+  const draft: Ns5ReviewDraft = { response: {}, findings: checked, normalizations: [], ...(held.length ? { held } : {}) };
   await writeJson(draftFile(moduleName, 'review72'), draft);
   await writeStepState(await requirePipeline(moduleName), {
     status: 'running',
@@ -287,10 +293,11 @@ async function approveSkipped(
   moduleName: string,
   reason: string,
   checksSkipped = '',
+  held: Ns5ReviewFinding[] = [],
 ): Promise<mls.msg.AgentIntent[]> {
   // Nothing was taken from this reading: what an earlier run left does not reach the report.
   await clearNs5ReviewRepairState(moduleName);
-  const empty: Ns5ReviewDraft = { response: {}, findings: [], normalizations: [] };
+  const empty: Ns5ReviewDraft = { response: {}, findings: [], normalizations: [], ...(held.length ? { held } : {}) };
   await writeJson(draftFile(moduleName, 'review72'), empty);
   await writeStepState(await requirePipeline(moduleName), {
     status: 'approved',

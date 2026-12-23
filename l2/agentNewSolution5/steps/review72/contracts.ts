@@ -14,6 +14,8 @@ import type { Ns5ReviewFinding } from '/_102035_/l2/solution/types.js';
 /** `pipeline/review72-draft.json`: the answer as it came, and what was taken from it. */
 export interface Ns5ReviewDraft extends Ns5ReviewReading {
   response: Record<string, unknown>;
+  /** The findings that ask to change a journey with `group`: warnings, whatever else of them was sent. */
+  held?: Ns5ReviewFinding[];
 }
 
 /** The steps a finding goes back to, in the order of NS5. The first segment of a ref names the step. */
@@ -64,12 +66,26 @@ function journeysScope(sources: Ns5ReviewSources, journeyIds: readonly string[])
   ].join(' ');
 }
 
+/**
+ * A ref to a journey with `group`: journeys20 does not get that journey, so no step of the round changes it.
+ */
+function isGroupedJourneyRef(sources: Ns5ReviewSources, ref: string): boolean {
+  const [space, journeyId] = ref.split('.');
+  return space === 'journeys' && sources.journeys.some(journey => journey.journeyId === journeyId && !!journey.group);
+}
+
+/** The findings that ask to change a grouped journey: finalize80 warns for each, whatever else of it is sent. */
+export function ns5ReviewHeldFindings(sources: Ns5ReviewSources, findings: readonly Ns5ReviewFinding[]): Ns5ReviewFinding[] {
+  return findings.filter(finding => isNs5ReviewSent(finding) && finding.changeIn.some(ref => isGroupedJourneyRef(sources, ref)));
+}
+
 /** Each finding goes to the owners of `changeIn`; its other refs go along as what stays. */
 export function planNs5ReviewTasks(sources: Ns5ReviewSources, findings: readonly Ns5ReviewFinding[]): Ns5ReviewTask[] {
   const tasks = new Map<Ns5ReviewOwner, { findings: Ns5ReviewFinding[]; items: string[]; entities: Map<string, string[]>; journeys: Set<string> }>();
   for (const finding of findings.filter(isNs5ReviewSent)) {
     for (const owner of NS5_REVIEW_OWNERS) {
-      const mine = finding.changeIn.filter(ref => OWNER_OF_SPACE[ref.split('.')[0]] === owner);
+      const mine = finding.changeIn
+        .filter(ref => OWNER_OF_SPACE[ref.split('.')[0]] === owner && !isGroupedJourneyRef(sources, ref));
       if (!mine.length) continue;
       const task = tasks.get(owner) || { findings: [], items: [], entities: new Map<string, string[]>(), journeys: new Set<string>() };
       tasks.set(owner, task);
