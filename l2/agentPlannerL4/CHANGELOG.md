@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_418 s1)
+
+- Check of the plan (`solution/plan/check.ts`): `L4PLAN_INFORM_NOT_PERSON` holds only for a `do` action. A `see` action may be searched by what the system filled (a sequence number, a calculated field); the field still has to exist and be visible to the actor.
+
 ## 2026-12-23 (l4_p4_432)
 
 - `/apply` with no command pending closes the Improve round of the applied revision, as the screen does: the suggestion leaves `proposed` and the next `improve: [ids]` is accepted. A round that does not close leaves the change applied; the answer carries `improveRoundNotClosed` with the reason.

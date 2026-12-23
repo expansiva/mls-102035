@@ -406,7 +406,8 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
     if (!checkField(inform.field, `${where}.informs`, l4, issues)) continue;
     checkVisible(inform.field, actors, `${where}.informs`, l4, issues);
     const view = l4.views.get(entityOf(inform.field));
-    if (view && !personTypes(view, inform.field)) {
+    // Only a writing action: searching by a number the system gave is typing it to find, not filling it.
+    if (action.kind === 'do' && view && !personTypes(view, inform.field)) {
       const typed = view.fieldRefs.filter(ref => ref !== view.entityId && personTypes(view, ref));
       issues.push(issue('L4PLAN_INFORM_NOT_PERSON', `${where}.informs`, `'${inform.field}' is calculated or filled by the system: the person does not inform it. ${valid('Fields a person fills', typed)}`));
     }

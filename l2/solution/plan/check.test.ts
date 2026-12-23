@@ -330,6 +330,17 @@ void test('3: what the system calculates or fills is not informed', () => {
   assert.deepEqual(codes(platform), ['L4PLAN_INFORM_NOT_PERSON']);
 });
 
+void test('3: a see action is searched by what the system filled, still only with what its actor sees', () => {
+  const fields = ['Book.status', 'Book.details.timesLent', 'Book.version'];
+  const informing = (actors: string[], field: string) => (plan: FrontendPlanDraft): void => {
+    plan.pages[0].does.push(act('findBooks', 'see', actors, 'Book.locate.byTitle', [], [field]));
+  };
+  for (const field of fields) assert.deepEqual(broken(informing(['librarian'], field)), [], field);
+  assert.deepEqual(broken(plan => { actionOf(plan, 'seeMembers').informs = [{ what: 'v', field: 'Member.version', required: false }]; }), []);
+  assert.deepEqual(codes(broken(informing(['reader'], 'Book.details.price'))), ['L4PLAN_FIELD_DENIED']);
+  assert.deepEqual(codes(broken(informing(['librarian'], 'Book.colour'))), ['L4PLAN_UNKNOWN_FIELD']);
+});
+
 void test('4: the by of the transition includes the actor of the action', () => {
   const issues = broken(plan => {
     const withdraw = actionOf(plan, 'withdrawBook');
