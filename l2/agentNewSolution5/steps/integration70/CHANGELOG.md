@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-22 (l4_p4_415 s1)
+
+- A `maps` row with `from` "" says in `whenMissing` (`source`, `how`) what the module does without the field. Required here, refused on a filled `from`. `maps` also takes optional fields of an entity the arrival creates or updates. Three paragraphs added to the prompt, `whenMissing` added to the tool schema and kept by the normalizer.
+
 ## 2026-12-07 (l4_p4_329 s1)
 
 - `prompt`: a plugin is an outside feature a module of the project offers, not a platform adapter. A sibling that already declares that system is used in `connections` and gets no plugin; otherwise the request is registered in `plugins`. The tool description and the human-prompt heading no longer call the plugin "platform". Three more places that the model reads lose the word too: `prompt.md` (the sentence on integrations and the structural-signal list) and the message of `NS5_INTEGRATION_PLUGIN_UNKNOWN` in the gate (`is not in the plugin catalog.`). The rule of the gate does not change.

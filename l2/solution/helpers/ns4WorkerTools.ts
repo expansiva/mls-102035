@@ -29,7 +29,7 @@ const REQUIRED_WHEN_APPLIES: Readonly<Record<string, string>> = {
   effect: 'every `act` step of a journey has it, and so has every integration call that touches a record of the module',
 };
 /** Names whose own schema already has a `"none"` (a domain value): never dropped on a read. */
-const ORIGINAL_NEUTRAL_NAMES: readonly string[] = ['mode'];
+const ORIGINAL_NEUTRAL_NAMES: readonly string[] = ['mode', 'source'];
 
 const addedNeutralNames = new Set<string>(Object.keys(OPTIONAL_WITH_NEUTRAL));
 const originalNeutralNames = new Set<string>(ORIGINAL_NEUTRAL_NAMES);

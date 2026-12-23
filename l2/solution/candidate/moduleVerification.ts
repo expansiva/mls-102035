@@ -19,6 +19,7 @@ import type {
   Ns5AccessArtifact,
   Ns5IntegrationArtifact,
   Ns5IntegrationExternalSystem,
+  Ns5IntegrationItem,
   Ns5JourneyArtifact,
   Ns5JourneyStep,
   Ns5JourneyIndexArtifact,
@@ -87,6 +88,8 @@ export function assembleCandidateModule(base: CandidateModule, applied: Candidat
  * Optional oracle inputs (`journeyDiskFiles`, `ontologyDiskFiles`, `liftedAggregateEntities`, `siblings`,
  * `platformEventIds`) stay out unless `extras` passes them. Only a new error blocks: see `classifyCandidateIssues`.
  * `integrationMaps` (l4_p4_284) is the paths the integration gate checks the `maps` of an arrival against; absent, only the form is checked.
+ * `existingInbound` is the `inbound` before the edit: a `maps` row that is not in it needs `whenMissing` when its `from` is
+ * empty. Absent: the artifacts are only being read, and no row is refused for it.
  */
 export function verifyCandidateModule(
   artifacts: CandidateModule,
@@ -94,13 +97,14 @@ export function verifyCandidateModule(
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
   extras?: CandidateOracleExtras,
   integrationMaps?: IntegrationMapsGateContext,
+  existingInbound?: readonly Ns5IntegrationItem[],
 ): CandidateGateIssue[] {
   const shape = [...malformedEntityShapeIssues(artifacts.entities), ...unknownJourneyStepKeyIssues(artifacts.journeys)];
   if (shape.length) return shape;
   const issues: CandidateGateIssue[] = [];
   for (const kind of kinds) {
     if (kind === 'ontology') continue;
-    issues.push(...gateIssuesForKind(artifacts, kind, siblingSystems, integrationMaps));
+    issues.push(...gateIssuesForKind(artifacts, kind, siblingSystems, integrationMaps, existingInbound));
   }
   issues.push(...runCandidateOracle(artifacts, extras).issues);
   return issues;
@@ -269,6 +273,7 @@ function gateIssuesForKind(
   kind: CandidateGateKind,
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
   integrationMaps?: IntegrationMapsGateContext,
+  existingInbound?: readonly Ns5IntegrationItem[],
 ): CandidateGateIssue[] {
   try {
     if (kind === 'rules') {
@@ -321,6 +326,7 @@ function gateIssuesForKind(
           })),
           siblingSystems,
           ...(integrationMaps ? { maps: integrationMaps } : {}),
+          ...(existingInbound ? { whenMissing: { existing: existingInbound } } : {}),
         },
         artifacts.integration.connections || [],
         artifacts.integration.externalSystems || [],

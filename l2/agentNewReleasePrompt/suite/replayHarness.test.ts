@@ -319,9 +319,10 @@ async function freshIssues(meta: RoundMeta, base: NrpModuleArtifacts, applied: N
   try {
     const merged = overlayNrpEdits(base, applied);
     const maps = triage.artifacts.includes('integration') ? await readNrpIntegrationMaps(meta.module, meta.request, [base, merged]) : undefined;
+    const existing = base.integration?.inbound || [];
     const issues = classifyNrpGateIssues(
-      checkNrpGates(base, NRP_ARTIFACT_KINDS, [], undefined, nrpIntegrationMapsGateContext(base, maps)),
-      checkNrpGates(merged, NRP_ARTIFACT_KINDS, [], undefined, nrpIntegrationMapsGateContext(merged, maps)),
+      checkNrpGates(base, NRP_ARTIFACT_KINDS, [], undefined, nrpIntegrationMapsGateContext(base, maps), existing),
+      checkNrpGates(merged, NRP_ARTIFACT_KINDS, [], undefined, nrpIntegrationMapsGateContext(merged, maps), existing),
     );
     return { fresh: rowsOf(issues), decision: nrpGateAction(issues, triage.artifacts, repaired) };
   } catch (error) {

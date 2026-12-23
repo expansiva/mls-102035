@@ -14,6 +14,7 @@ import {
   type Ns5IntegrationExternalSystem,
   type Ns5IntegrationItem,
   type Ns5IntegrationPlugin,
+  type Ns5IntegrationWhenMissing,
 } from '/_102035_/l2/solution/types.js';
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
@@ -459,16 +460,24 @@ export function collectNs5InboundPending(
 }
 
 /**
- * `maps` of an arrival (l4_p4_284): every row is kept as `{ field, from }` with both as text, so that the gate sees what the
- * model wrote (an empty `field` is a gate error, never a silent drop). Absent or empty is no `maps`, so the artifact of a
+ * `maps` of an arrival (l4_p4_284): every row is kept as `{ field, from }` with both as text, plus `whenMissing` when the row
+ * carries it, so that the gate sees what the model wrote (an empty `field` is a gate error, never a silent drop). Absent or empty is no `maps`, so the artifact of a
  * module that has none stays byte for byte what it was.
  */
 function readMaps(value: unknown): Ns5IntegrationItem['maps'] {
   if (!Array.isArray(value) || !value.length) return undefined;
   return value.map(row => {
     const item = record(row);
-    return { field: text(item.field), from: text(item.from) };
+    const whenMissing = readWhenMissing(item.whenMissing);
+    return { field: text(item.field), from: text(item.from), ...(whenMissing ? { whenMissing } : {}) };
   });
+}
+
+/** Kept as written: `source` and `how` are judged by the gate. Absent or null is no `whenMissing`. */
+function readWhenMissing(value: unknown): Ns5IntegrationWhenMissing | undefined {
+  if (value === undefined || value === null) return undefined;
+  const item = record(value);
+  return { source: text(item.source) as Ns5IntegrationWhenMissing['source'], how: text(item.how) };
 }
 
 function normalizeInbound(value: unknown, normalizations: Ns5IntegrationFormNormalization[]): Ns5IntegrationItem {

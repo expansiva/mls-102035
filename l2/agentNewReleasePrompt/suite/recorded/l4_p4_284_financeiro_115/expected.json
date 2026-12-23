@@ -15,24 +15,50 @@
     {
       "title": "Verify the edit",
       "recordedNext": "Write the edited version",
-      "action": "write",
-      "same": true,
-      "fresh": []
+      "action": "repair",
+      "kind": "integration",
+      "same": false,
+      "fresh": [
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
+          "path": "inbound[0].maps[1].whenMissing"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
+          "path": "inbound[0].maps[2].whenMissing"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
+          "path": "inbound[0].maps[3].whenMissing"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
+          "path": "inbound[1].maps[1].whenMissing"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
+          "path": "inbound[1].maps[2].whenMissing"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
+          "path": "inbound[2].maps[1].whenMissing"
+        },
+        {
+          "kind": "integration",
+          "code": "NS5_INTEGRATION_MAPS_WHEN_MISSING",
+          "path": "inbound[2].maps[3].whenMissing"
+        }
+      ]
     }
   ],
   "raw": null,
-  "flow": "accepted",
-  "mergedVsRecorded": "identical",
-  "persist": {
-    "changed": [
-      "integration.defs.ts"
-    ],
-    "recordedFiles": [
-      "integration.defs.ts"
-    ],
-    "roundTrip": "ok"
-  },
-  "typecheck": {
-    "newErrors": []
-  }
+  "flow": "needs a repair of integration",
+  "mergedVsRecorded": "no recorded write",
+  "persist": null
 }

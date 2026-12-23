@@ -4,7 +4,13 @@ import { ns5ArrivalEffects, ns5ArrivalWriteEffects } from '/_102035_/l2/solution
 import type { IntegrationMapsGateContext } from '/_102035_/l2/solution/integrationMapsGuide.js';
 import type { Ns5SiblingModule } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5ConnectionCatalogs, ns5ConnectionOperation } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
-import type { Ns5IntegrationConnection, Ns5IntegrationExternalSystem, Ns5IntegrationItem, Ns5IntegrationPlugin } from '/_102035_/l2/solution/types.js';
+import type {
+  Ns5IntegrationConnection,
+  Ns5IntegrationExternalSystem,
+  Ns5IntegrationItem,
+  Ns5IntegrationPlugin,
+  Ns5IntegrationWhenMissing,
+} from '/_102035_/l2/solution/types.js';
 import {
   collectNs5IntegrationSignals,
   inboundEventId,
@@ -24,6 +30,8 @@ const ITEM_KINDS = new Set(['moduleEndpoint', 'event', 'external']);
 const EFFECTS = new Set(['create', 'update', 'transition']);
 const INBOUND_ARRIVAL_EFFECTS = ['create', 'update', 'transition'] as const;
 const SERVE_ARRIVAL_EFFECTS = ['list', 'read', 'create', 'update', 'remove'] as const;
+/** The values of `NS5_WHEN_MISSING_SOURCES`, kept here because the screen loads this gate without the level-1 values. */
+const WHEN_MISSING_SOURCES: readonly Ns5IntegrationWhenMissing['source'][] = ['fixed', 'computed', 'person', 'none'];
 
 export interface Ns5IntegrationGateIssue {
   severity: 'error' | 'warning';
@@ -58,6 +66,12 @@ export interface Ns5IntegrationGateContext {
    * that never read the siblings' L4 get no verdict on a path.
    */
   maps?: IntegrationMapsGateContext;
+  /**
+   * Present: a `maps` row with `from` "" needs `whenMissing`, and a filled one refuses it, except on the rows listed in
+   * `existing` (the `inbound` the module had before this change), which only warn. Absent: the caller reads a module that
+   * already exists (screen, validation), and every such row only warns.
+   */
+  whenMissing?: { existing: readonly Ns5IntegrationItem[] };
 }
 
 export function validateNs5Integration(
@@ -94,7 +108,7 @@ export function validateNs5Integration(
   }
 
   inbound.forEach((item, index) => {
-    validateInbound(item, `inbound[${index}]`, { entityIds, entityById, registry, itemIds, issues, platformEventIds: context.platformEventIds || [], maps: context.maps });
+    validateInbound(item, `inbound[${index}]`, { entityIds, entityById, registry, itemIds, issues, platformEventIds: context.platformEventIds || [], maps: context.maps, whenMissing: context.whenMissing });
   });
   outbound.forEach((item, index) => {
     validateOutbound(item, `outbound[${index}]`, { entityIds, entityById, registry, itemIds, issues });
@@ -196,6 +210,7 @@ function validateInbound(
     issues: Ns5IntegrationGateIssue[];
     platformEventIds: readonly string[];
     maps?: IntegrationMapsGateContext;
+    whenMissing?: Ns5IntegrationGateContext['whenMissing'];
   },
 ): void {
   validateCommon(item, path, ctx);
@@ -274,16 +289,22 @@ function validateInbound(
 const MAPS_FIELD = /^([A-Z][A-Za-z0-9]*)\.[A-Za-z][A-Za-z0-9.]*$/;
 
 /**
- * The shape of `maps` (l4_p4_284): a list of `{ field, from }` on an event arrival, `field` a path of an entity of this
- * module that the arrival has to fill, `from` empty or a path of the record the producer publishes. Whether `maps` is
- * complete is the fit's business and is never an error here; a missing or empty `maps` is not looked at at all.
- * Without `ctx.maps` a path gets no verdict (nor whether `field` is a need), and a
- * producer that publishes nothing under the event gives no verdict on `from` (the fit reports it as `noSource`).
+ * The shape of `maps` (l4_p4_284): a list of `{ field, from, whenMissing? }` on an event arrival, `field` a path of an
+ * entity of this module that the arrival may fill (required or optional, of an entity it creates or updates), `from` empty
+ * or a path of the record the producer publishes, `whenMissing` there when `from` is empty. Whether `maps` is complete is
+ * the fit's business and is never an error here; a missing or empty `maps` is not looked at at all.
+ * Without `ctx.maps` a path gets no verdict (nor whether the arrival may fill `field`), and a
+ * producer that publishes nothing under the event gives no verdict on `from` (the fit reports it).
  */
 function validateMaps(
   item: Ns5IntegrationItem,
   path: string,
-  ctx: { entityIds: Set<string>; issues: Ns5IntegrationGateIssue[]; maps?: IntegrationMapsGateContext },
+  ctx: {
+    entityIds: Set<string>;
+    issues: Ns5IntegrationGateIssue[];
+    maps?: IntegrationMapsGateContext;
+    whenMissing?: Ns5IntegrationGateContext['whenMissing'];
+  },
 ): void {
   const where = `${path}.maps`;
   const { issues } = ctx;
@@ -296,18 +317,19 @@ function validateMaps(
     return;
   }
   const offer = ctx.maps?.offers[item.from]?.[inboundEventId(item)];
-  // With the context, a `field` has to be a need of the arrival: a required field of an entity it creates.
-  const arrivalNeeds = ctx.maps
+  // With the context, a `field` has to be one the arrival fills: a field of an entity it creates or updates.
+  const arrivalFields = ctx.maps
     ? new Set(
         ns5ArrivalEffects(item, 'inbound')
-          .filter(entry => entry.effects.includes('create'))
-          .flatMap(entry => ctx.maps?.needs[entry.entityId] || []),
+          .filter(entry => entry.effects.includes('create') || entry.effects.includes('update'))
+          .flatMap(entry => ctx.maps?.fillable[entry.entityId] || []),
       )
     : null;
+  const usable = arrivalFields ? ` Fields this arrival fills: ${[...arrivalFields].join(', ') || '(none)'}.` : '';
   const seen = new Set<string>();
   item.maps.forEach((row: unknown, index: number) => {
     const at = `${where}[${index}]`;
-    const value = row && typeof row === 'object' && !Array.isArray(row) ? row as { field?: unknown; from?: unknown } : null;
+    const value = row && typeof row === 'object' && !Array.isArray(row) ? row as { field?: unknown; from?: unknown; whenMissing?: unknown } : null;
     if (!value || typeof value.field !== 'string' || typeof value.from !== 'string') {
       error(issues, 'NS5_INTEGRATION_MAPS_SHAPE', 'A maps row is { field, from }, both text; from is "" when the producer has no such data.', at);
       return;
@@ -316,14 +338,14 @@ function validateMaps(
     if (!entity || !ctx.entityIds.has(entity)) {
       error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field || '(empty)'} is not <Entity>.<path> of an entity of this module.`, `${at}.field`);
     } else if (ctx.maps && !(ctx.maps.entityPaths[entity] || []).includes(value.field)) {
-      error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field} is not a path of ${entity}.`, `${at}.field`);
+      error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field} is not a path of ${entity}.${usable}`, `${at}.field`);
     } else if (seen.has(value.field)) {
       error(issues, 'NS5_INTEGRATION_MAPS_FIELD', `maps field ${value.field} is listed twice.`, `${at}.field`);
-    } else if (arrivalNeeds && !arrivalNeeds.has(value.field)) {
+    } else if (arrivalFields && !arrivalFields.has(value.field)) {
       error(
         issues,
         'NS5_INTEGRATION_MAPS_FIELD',
-        `maps field ${value.field} is not a need of this arrival: id, version, derived, filledBy (platform or module) and role fields are filled by the platform. Use a field listed as required.`,
+        `maps field ${value.field} is not a field of this arrival: id, version, derived, filledBy (platform or module) and role fields are filled by the platform. Use a field of an entity the arrival creates or updates.${usable}`,
         `${at}.field`,
       );
     }
@@ -336,7 +358,39 @@ function validateMaps(
         `${at}.from`,
       );
     }
+    validateWhenMissing(item.id, { field: value.field, from: value.from, whenMissing: value.whenMissing }, `${at}.whenMissing`, ctx);
   });
+}
+
+/** `whenMissing` goes with an empty `from`, and only with it. A row the module already had is a warning. */
+function validateWhenMissing(
+  inboundId: string,
+  row: { field: string; from: string; whenMissing?: unknown },
+  path: string,
+  ctx: { issues: Ns5IntegrationGateIssue[]; whenMissing?: Ns5IntegrationGateContext['whenMissing'] },
+): void {
+  const given = row.whenMissing;
+  const value = given && typeof given === 'object' ? given as { source?: unknown; how?: unknown } : null;
+  const wellFormed = !!value
+    && (WHEN_MISSING_SOURCES as readonly unknown[]).includes(value.source)
+    && typeof value.how === 'string' && !!value.how.trim();
+  let message = '';
+  if (given !== undefined && !wellFormed) {
+    message = `whenMissing of ${row.field} is { source, how }: source is ${WHEN_MISSING_SOURCES.join(', ')}; how is one sentence.`;
+  } else if (!row.from && given === undefined) {
+    message = `maps field ${row.field} has an empty from and no whenMissing: say what this module does without it, { source, how }, source being ${WHEN_MISSING_SOURCES.join(', ')}.`;
+  } else if (row.from && given !== undefined) {
+    message = `maps field ${row.field} has a from: leave whenMissing out.`;
+  }
+  if (!message) return;
+  const existed = ctx.whenMissing?.existing.some(item => item.id === inboundId && (item.maps || []).some(before => (
+    before.field === row.field
+    && before.from === row.from
+    && before.whenMissing?.source === value?.source
+    && before.whenMissing?.how === value?.how
+  )));
+  const report = ctx.whenMissing && !existed ? error : warning;
+  report(ctx.issues, 'NS5_INTEGRATION_MAPS_WHEN_MISSING', message, path);
 }
 
 function validateOutbound(

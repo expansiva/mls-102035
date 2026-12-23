@@ -46,7 +46,15 @@ An entity listed in the human prompt as `writer=inbound` **must** appear in some
 `## Maps of sibling arrivals`, write one `{ field, from }` row for each listed required field that the
 entities of this arrival fill. `field` is `<Entity>.<path>` of this module, as listed. `from` is
 `<ProducerEntity>.<path>` of the record that sibling publishes for that event, as listed; `from` is
-empty when the producer has no such data; never invent. Leave `maps` out when nothing is listed.
+empty when the producer has no such data; never invent.
+
+When `from` is empty, `whenMissing` says what this module does without it. `source` is `fixed` (a value this module always writes), `computed` (calculated from what did arrive), `person` (someone completes it later) or `none` (the record begins without it), and `how` says it in one sentence: which value, from what, who completes it and in which journey, or how the record begins. When `from` is filled, leave `whenMissing` out.
+
+Besides the required fields listed, write a row for an optional field when the arrival brings something a person needs to recognize the record or to act on it.
+
+The `description` of the arrival also says in which situation the record begins here. When what arrives is already settled at the origin, say what this module records so that it is not treated as still open.
+
+Leave `maps` out when nothing is listed.
 
 An arrival from a connection (the platform catalog `## Connection catalog` or a system declared in
 `externalSystems`) is **never** an inbound row: it is a `serve` row of `connections`. Do not write an `inbound` of

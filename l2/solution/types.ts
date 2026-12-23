@@ -858,6 +858,27 @@ export interface Ns5AccessArtifact {
   grants: Ns5AccessGrant[];
 }
 
+/** Where the value of a field the producer does not send comes from. */
+export const NS5_WHEN_MISSING_SOURCES = ['fixed', 'computed', 'person', 'none'] as const;
+
+/** What the receiving module does without a field the producer does not send. */
+export interface Ns5IntegrationWhenMissing {
+  /** A value the module always writes, one calculated from what arrived, one a person completes later, or none. */
+  source: typeof NS5_WHEN_MISSING_SOURCES[number];
+  /** One sentence: which value, from what, who completes it and in which journey, or how the record begins. */
+  how: string;
+}
+
+/** One row of `maps`: where one field of this module comes from when a sibling event arrives. */
+export interface Ns5IntegrationMapRow {
+  /** `<Entity>.<path>` of this module that the arrival fills (a field of an entity it creates or updates). */
+  field: string;
+  /** `<ProducerEntity>.<path>` in the record the producer publishes (`outbound.on`), or "" when the producer has no such data. */
+  from: string;
+  /** Present when `from` is "", and only then. Modules written before it have none. */
+  whenMissing?: Ns5IntegrationWhenMissing;
+}
+
 export interface Ns5IntegrationItem {
   /** Index identity. Unique across inbound and outbound. */
   id: string;
@@ -883,12 +904,7 @@ export interface Ns5IntegrationItem {
    */
   entityEffects?: Ns5ArrivalEntityEffects[];
   /** Inbound from a sibling: where each field this arrival needs comes from in the producer's published record. */
-  maps?: Array<{
-    /** `<Entity>.<path>` of this module that the arrival fills (a required field of an entity it creates). */
-    field: string;
-    /** `<ProducerEntity>.<path>` in the record the producer publishes (`outbound.on`), or "" when the producer has no such data. */
-    from: string;
-  }>;
+  maps?: Ns5IntegrationMapRow[];
   /**
    * Outbound: when this module publishes. `Entity.transitionId` or `Entity.create`.
    * Payload is the entity record at that moment (not declared in l4). I12 checks it exists.

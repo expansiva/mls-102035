@@ -110,13 +110,24 @@ function triageOf(artifacts: NrpArtifactKind[]): NrpTriage {
   };
 }
 
+/** What the model of today writes on a row it adds with an empty `from`. */
+function answered(integration: Ns5IntegrationArtifact): Ns5IntegrationArtifact {
+  return {
+    ...integration,
+    inbound: integration.inbound.map(item => (item.maps ? {
+      ...item,
+      maps: item.maps.map(row => (row.from ? row : { ...row, whenMissing: { source: 'person' as const, how: 'Someone completes it.' } })),
+    } : item)),
+  };
+}
+
 function cursorOf(moduleName: ModuleName, artifacts: NrpArtifactKind[], integration?: Ns5IntegrationArtifact): NrpGateCursor {
   return {
     moduleName,
     request: REQUEST,
     triage: triageOf(artifacts),
     applied: integration
-      ? [{ mode: 'model', kind: 'integration', artifact: { files: [{ id: 'integration', artifact: integration }] } }]
+      ? [{ mode: 'model', kind: 'integration', artifact: { files: [{ id: 'integration', artifact: answered(integration) }] } }]
       : [],
     repaired: [],
     modelCalls: 0,
@@ -261,7 +272,7 @@ void test('a second round: the maps repaired by the model pass, the wrong first 
   installDisk('financeiro', withoutMaps(load('financeiro').integration));
   const wrong = edited({ id: 'comandaFechada', field: 'Titulo.details.valor', set: { from: 'Comanda.total' } });
   const cursor = cursorOf('financeiro', ['integration'], wrong);
-  cursor.applied.push({ mode: 'model', kind: 'integration', artifact: { files: [{ id: 'integration', artifact: load('financeiro').integration }] } });
+  cursor.applied.push({ mode: 'model', kind: 'integration', artifact: { files: [{ id: 'integration', artifact: answered(load('financeiro').integration) }] } });
   const write = writeOf(await gate(cursor));
   assert.deepEqual(write.issues.filter(issue => !issue.baseline), []);
 });
@@ -294,7 +305,7 @@ void test('a maps row of id or version is refused: a fresh NS5_INTEGRATION_MAPS_
   const human = promptOf(await gate(cursorOf('controleEstoque', ['integration'], stockWithSystemRows())));
   assert.match(human, /^Kind: integration/u);
   for (const index of [0, 1]) {
-    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/${index}/field: maps field StockMovement\\.(id|version) is not a need of this arrival: id, version, derived, filledBy \\(platform or module\\) and role fields are filled by the platform`));
+    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/${index}/field: maps field StockMovement\\.(id|version) is not a field of this arrival: id, version, derived, filledBy \\(platform or module\\) and role fields are filled by the platform`));
   }
   assert.equal((human.match(/NS5_INTEGRATION_MAPS_FIELD/g) || []).length, 2, 'only the two system rows');
   assert.ok(human.includes(SECTION));
@@ -312,7 +323,7 @@ void test('the hand-written maps of controleEstoque pass with no fresh issue, an
   for (const field of ['Titulo.numero', 'Titulo.details.saldo', 'Pagador.details.identification.name']) {
     const bad = edited({ id: 'comandaFechada', field: 'Titulo.details.valor', set: { field } });
     const human = promptOf(await gate(cursorOf('financeiro', ['integration'], bad)));
-    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/\\d+/field: maps field ${field.replace(/\./g, '\\.')} is not a need of this arrival`), field);
+    assert.match(human, new RegExp(`NS5_INTEGRATION_MAPS_FIELD file: integration pointer: /inbound/0/maps/\\d+/field: maps field ${field.replace(/\./g, '\\.')} is not a field of this arrival`), field);
   }
 });
 
@@ -326,4 +337,20 @@ void test('a system row already in the module before the edit is a baseline, and
   installDisk('controleEstoque', withoutMaps(load('controleEstoque').integration), ['StockMovement']);
   const other = writeOf(await gate(cursorOf('controleEstoque', ['rules'], bad)));
   assert.equal(other.issues.some(issue => issue.code === 'NS5_INTEGRATION_MAPS_FIELD'), false);
+});
+
+void test('a row the release adds with an empty from and no whenMissing is refused; the ones the module already had are not', async () => {
+  const { integration } = load('financeiro');
+  installDisk('financeiro', withoutMaps(integration));
+  const added = cursorOf('financeiro', ['integration']);
+  added.applied.push({ mode: 'model', kind: 'integration', artifact: { files: [{ id: 'integration', artifact: integration }] } });
+  const human = promptOf(await gate(added));
+  assert.match(human, /NS5_INTEGRATION_MAPS_WHEN_MISSING file: integration pointer: \/inbound\/0\/maps\/\d+\/whenMissing: maps field Titulo\.\w+ has an empty from and no whenMissing/u);
+
+  installDisk('financeiro', integration);
+  const kept = cursorOf('financeiro', ['integration']);
+  kept.applied.push({ mode: 'model', kind: 'integration', artifact: { files: [{ id: 'integration', artifact: integration }] } });
+  const write = writeOf(await gate(kept));
+  assert.deepEqual(write.issues.filter(issue => !issue.baseline), []);
+  assert.equal(write.issues.some(issue => issue.code === 'NS5_INTEGRATION_MAPS_WHEN_MISSING'), false, 'a warning is not an issue of the gate');
 });

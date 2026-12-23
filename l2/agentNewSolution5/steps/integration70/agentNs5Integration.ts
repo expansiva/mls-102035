@@ -409,6 +409,8 @@ export async function afterNs5IntegrationPromptStep(
       platformEventIds: ns5PlatformEventIds(),
       siblingSystems,
       ...(await mapsGateContext(inbound, siblings, rawEntities)),
+      // Every row here is being written now: an empty `from` says what the module does without the field.
+      whenMissing: { existing: [] },
     }, connections, externalSystems);
     if (!gate.ok) {
       const feedback = formatNs5IntegrationGate(gate.issues);

@@ -103,7 +103,10 @@ void test('l4_p4_247: the mounted tool gains "none" only on an optional for real
   const displayValues = ['normal', 'onRequest', 'never'];
   assert.deepEqual(enumsNamed(entity, 'of'), [ofWithNone, ofWithNone, ofWithNone]);
   assert.deepEqual(enumsNamed(entity, 'display'), [displayValues, displayValues, displayValues]);
-  for (const [name, artifact] of [['plan', plan], ['journey', journey], ['integration', integration]] as const) {
+  // `whenMissing.source` of a maps row has a `none` of its own (a domain value); the tool adds none to it.
+  assert.deepEqual(enumsNamed(integration, 'source'), [['fixed', 'computed', 'person', 'none']]);
+  assert.equal(JSON.stringify(integration).split('"none"').length - 1, 1, 'integration tool has no added none');
+  for (const [name, artifact] of [['plan', plan], ['journey', journey]] as const) {
     assert.equal(JSON.stringify(artifact).includes('"none"'), false, `${name} tool has no none (class, subtype and effect are required when they apply)`);
   }
   assert.deepEqual(optionalNeutralNamesOf(load('ontology-plan-v3.schema.json')).required, ['class', 'subtype']);

@@ -12,6 +12,7 @@
 
 import { ns5ArrivalEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import {
+  fillableFieldsOfEntities,
   integrationEventOf,
   publishedRecordOf,
   requiredNeedsOfEntities,
@@ -102,11 +103,11 @@ export interface IntegrationMapsGateContext {
   /** Producer module, then event: `<Entity>.<path>` of the record it publishes. */
   offers: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   /**
-   * Per entity of this module: the `<Entity>.<path>` an arrival that creates it has to fill (`requiredNeedsOfEntities`, the
-   * rule of the fit and of the prompt). A `maps` row of an arrival names one of the entities it creates, so its `field` is
-   * checked against the union of these lists.
+   * Per entity of this module: the `<Entity>.<path>` an arrival may fill (`fillableFieldsOfEntities`), required or not.
+   * A `maps` row names a field of an entity the arrival creates or updates, so its `field` is checked against the union
+   * of these lists. Which of them are required is the business of the fit.
    */
-  needs: Readonly<Record<string, readonly string[]>>;
+  fillable: Readonly<Record<string, readonly string[]>>;
 }
 
 export function integrationMapsGateContext(
@@ -114,10 +115,10 @@ export function integrationMapsGateContext(
   siblings: Readonly<Record<string, IntegrationFitModule | null>>,
 ): IntegrationMapsGateContext {
   const entityPaths: Record<string, string[]> = {};
-  const needs: Record<string, string[]> = {};
+  const fillable: Record<string, string[]> = {};
   for (const entity of entities) {
     entityPaths[entity.entityId] = resolvableFieldPaths(entity).filter(ref => ref !== entity.entityId);
-    needs[entity.entityId] = requiredNeedsOfEntities([entity.entityId], entities).map(need => need.field);
+    fillable[entity.entityId] = fillableFieldsOfEntities([entity.entityId], entities).map(item => item.field);
   }
   const offers: Record<string, Record<string, string[]>> = {};
   for (const [moduleName, module] of Object.entries(siblings)) {
@@ -131,5 +132,5 @@ export function integrationMapsGateContext(
     }
     offers[moduleName] = byEvent;
   }
-  return { entityPaths, offers, needs };
+  return { entityPaths, offers, fillable };
 }

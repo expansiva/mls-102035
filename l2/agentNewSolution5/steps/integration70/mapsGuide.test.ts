@@ -26,7 +26,7 @@ import {
   integrationMapsGateContext,
   integrationMapsGuide,
 } from '/_102035_/l2/solution/integrationMapsGuide.js';
-import type { Ns5IntegrationItem, Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
+import { NS5_WHEN_MISSING_SOURCES, type Ns5IntegrationItem, type Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODULES = ['comandaRestaurante', 'compras', 'controleEstoque', 'financeiro', 'mensalidadesAcademia', 'ordenServicio'] as const;
@@ -150,7 +150,7 @@ function gateIssues(consumer: ModuleName, inbound: Ns5IntegrationItem[], withPat
     sourcePrompt: '',
     ...(withPaths ? { maps: integrationMapsGateContext(module.entities, siblings) } : {}),
   }, [], []);
-  return result.issues.filter(issue => issue.code.startsWith('NS5_INTEGRATION_MAPS')).map(issue => `${issue.code} ${issue.path}`);
+  return result.issues.filter(issue => issue.severity === 'error' && issue.code.startsWith('NS5_INTEGRATION_MAPS')).map(issue => `${issue.code} ${issue.path}`);
 }
 
 void test('the gate accepts the hand-written maps of the four arrivals, with and without the paths', () => {
@@ -245,7 +245,11 @@ void test('the tool takes maps on an inbound row, strict, optional, both keys re
   assert.equal(inbound.properties.maps.type, 'array');
   assert.deepEqual(inbound.properties.maps.items?.required, ['field', 'from']);
   assert.equal(inbound.properties.maps.items?.additionalProperties, false);
-  assert.deepEqual(Object.keys(inbound.properties.maps.items?.properties || {}), ['field', 'from']);
+  assert.deepEqual(Object.keys(inbound.properties.maps.items?.properties || {}), ['field', 'from', 'whenMissing']);
+  const whenMissing = inbound.properties.maps.items?.properties.whenMissing as { required: string[]; additionalProperties: boolean; properties: { source: { enum: string[] } } };
+  assert.deepEqual(whenMissing.required, ['source', 'how']);
+  assert.equal(whenMissing.additionalProperties, false);
+  assert.deepEqual(whenMissing.properties.source.enum, [...NS5_WHEN_MISSING_SOURCES]);
   const tool = buildNs5IntegrationTool(schema as unknown as Record<string, unknown>, createNs4FlexibleWorkerTool);
   assert.equal(lintToolSchema(JSON.stringify(tool.function.parameters)), null);
   const pattern = (name: 'field' | 'from') => new RegExp((inbound.properties.maps.items?.properties[name] as { pattern: string }).pattern);
@@ -258,10 +262,11 @@ void test('the prompt asks for maps on a sibling arrival, with the rule of from,
   assert.match(prompt, /transitionRef\?, maps\?, description/);
   assert.match(prompt, /`from` is\s+empty when the producer has no such data; never invent\./);
   assert.match(prompt, /Maps of sibling arrivals/);
+  assert.match(prompt, /When `from` is filled, leave `whenMissing` out\./);
   assert.doesNotMatch(prompt, /comanda|garcom|waiter|stock|stripe|financeiro|pagador|titulo/i);
 });
 
-const NOT_A_NEED = /is not a need of this arrival: id, version, derived, filledBy \(platform or module\) and role fields are filled by the platform/;
+const NOT_OF_ARRIVAL = /is not a field of this arrival: id, version, derived, filledBy \(platform or module\) and role fields are filled by the platform/;
 
 void test('l4_p4_370: any filledBy drops the field from the arrival needs; an unmarked required field stays', () => {
   const fields: Record<string, { type: 'string'; required: true; title: string; filledBy?: 'platform' | 'module' | 'system' }> = {
@@ -319,7 +324,7 @@ void test('the gate refuses a maps row whose field is id or version: NS5_INTEGRA
   assert.equal(issue.severity, 'error');
   assert.equal(result.ok, false);
   assert.match(issue.message, /maps field StockMovement\.id/);
-  assert.match(issue.message, NOT_A_NEED);
+  assert.match(issue.message, NOT_OF_ARRIVAL);
 });
 
 void test('the gate refuses a field that is derived, filledBy system or of a role, and keeps accepting the needs', () => {
@@ -329,10 +334,12 @@ void test('the gate refuses a field that is derived, filledBy system or of a rol
   assert.deepEqual(gateIssues('financeiro', arrivalWith([{ field: 'Titulo.vencimento', from: '' }]), true), []);
 });
 
-void test('a field of an entity that the arrival does not create is not a need of the arrival', () => {
+void test('a maps row names a field of an entity the arrival creates or updates', () => {
   const [found] = load('financeiro').integration.inbound.filter(item => item.id === 'comandaFechada');
   const updateOnly = { ...found, entityEffects: [{ entityId: 'Titulo', effects: ['update'] }], maps: [{ field: 'Titulo.vencimento', from: '' }] } as Ns5IntegrationItem;
-  assert.deepEqual(gateIssues('financeiro', [updateOnly], true), ['NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[0].field']);
+  assert.deepEqual(gateIssues('financeiro', [updateOnly], true), []);
+  const transitionOnly = { ...found, entityEffects: [{ entityId: 'Titulo', effects: ['transition'] }], transitionRef: 'x', maps: [{ field: 'Titulo.vencimento', from: '' }] } as Ns5IntegrationItem;
+  assert.deepEqual(gateIssues('financeiro', [transitionOnly], true), ['NS5_INTEGRATION_MAPS_FIELD inbound[0].maps[0].field']);
   const legacy = { ...found, entityEffects: undefined, writes: ['Titulo'], effect: 'create', maps: [{ field: 'Titulo.vencimento', from: '' }] } as Ns5IntegrationItem;
   assert.deepEqual(gateIssues('financeiro', [legacy], true), [], 'the legacy form (writes + effect) creates too');
 });
@@ -346,12 +353,63 @@ void test('without the context the gate stays on the form: a system field passes
   assert.deepEqual(gateIssues('controleEstoque', [noMaps as Ns5IntegrationItem], true), []);
 });
 
-void test('the needs of the context are the ones of the fit and of the guide: one rule', () => {
+void test('the context lists every field an arrival may fill: the needs of the fit and the optional ones', () => {
   const module = load('financeiro');
   const context = integrationMapsGateContext(module.entities, siblingsOf('financeiro'));
   const guide = guideOf('financeiro', ['comandaRestaurante'], ['Titulo', 'Pagador']);
   assert.ok(guide);
-  assert.deepEqual([...context.needs.Titulo, ...(context.needs.Pagador || [])].sort(), guide.needs.map(need => need.field));
-  assert.deepEqual(context.needs.Pagador, [], 'a role gives no need');
-  assert.equal(context.needs.Titulo.some(field => field === 'Titulo.id' || field === 'Titulo.version' || field === 'Titulo.numero'), false);
+  for (const need of guide.needs) assert.ok(context.fillable.Titulo.includes(need.field), need.field);
+  const needed = new Set(guide.needs.map(need => need.field));
+  assert.ok(context.fillable.Titulo.some(field => !needed.has(field)), 'an optional field is there');
+  assert.deepEqual(context.fillable.Pagador, [], 'a role gives no field');
+  assert.equal(context.fillable.Titulo.some(field => field === 'Titulo.id' || field === 'Titulo.version' || field === 'Titulo.numero'), false);
+});
+
+void test('an optional field of the created entity is accepted in maps', () => {
+  const module = load('financeiro');
+  const context = integrationMapsGateContext(module.entities, siblingsOf('financeiro'));
+  const needed = new Set(requiredNeedsOfEntities(['Titulo'], module.entities).map(need => need.field));
+  const optional = context.fillable.Titulo.find(field => !needed.has(field));
+  assert.ok(optional);
+  assert.deepEqual(gateIssues('financeiro', arrivalWith([{ field: optional, from: '' }]), true), []);
+});
+
+/** The gate as integration70 runs it (nothing existed before) or as a release runs it (`existing`). */
+function whenMissingIssues(maps: unknown, existing?: readonly Ns5IntegrationItem[]): string[] {
+  const module = load('financeiro');
+  const siblings = siblingsOf('financeiro');
+  const result = validateNs5Integration(arrivalWith(maps), [], [], {
+    actors: [], entities: module.entities.map(entity => ({ entityId: entity.entityId })), registryModuleNames: Object.keys(siblings), sourcePrompt: '',
+    ...(existing ? { whenMissing: { existing } } : {}),
+  }, [], []);
+  return result.issues.filter(issue => issue.code === 'NS5_INTEGRATION_MAPS_WHEN_MISSING').map(issue => `${issue.severity} ${issue.path}`);
+}
+
+const HOW = { source: 'person', how: 'Someone completes it.' };
+
+void test('whenMissing is required on an empty from and refused on a filled one, in generation', () => {
+  const at = 'inbound[0].maps[0].whenMissing';
+  assert.deepEqual(whenMissingIssues([{ field: 'Titulo.vencimento', from: '' }], []), [`error ${at}`]);
+  assert.deepEqual(whenMissingIssues([{ field: 'Titulo.vencimento', from: '', whenMissing: HOW }], []), []);
+  assert.deepEqual(whenMissingIssues([{ field: 'Titulo.vencimento', from: 'Tab.closedAt' }], []), []);
+  assert.deepEqual(whenMissingIssues([{ field: 'Titulo.vencimento', from: 'Tab.closedAt', whenMissing: HOW }], []), [`error ${at}`]);
+  assert.deepEqual(whenMissingIssues([{ field: 'Titulo.vencimento', from: '', whenMissing: { source: 'other', how: 'x' } }], []), [`error ${at}`]);
+  assert.deepEqual(whenMissingIssues([{ field: 'Titulo.vencimento', from: '', whenMissing: { source: 'none', how: ' ' } }], []), [`error ${at}`]);
+});
+
+void test('a row the module already had only warns; a row that is added or rewritten is refused', () => {
+  const old = arrivalWith([{ field: 'Titulo.vencimento', from: '' }, { field: 'Titulo.pagadorId', from: 'Tab.customerId' }]);
+  const at = (index: number) => `inbound[0].maps[${index}].whenMissing`;
+  assert.deepEqual(whenMissingIssues(old[0].maps, old), [`warning ${at(0)}`]);
+  assert.deepEqual(whenMissingIssues(old[0].maps), [`warning ${at(0)}`], 'a reader of the module refuses nothing');
+  assert.deepEqual(whenMissingIssues([old[0].maps![0], { field: 'Titulo.pagadorId', from: '' }], old), [`warning ${at(0)}`, `error ${at(1)}`]);
+  assert.deepEqual(whenMissingIssues([{ field: 'Titulo.details.valor', from: '' }], old), [`error ${at(0)}`]);
+});
+
+void test('normalize keeps whenMissing, and a row without it stays { field, from }', () => {
+  const [found] = arrivalWith([{ field: 'Titulo.vencimento', from: '', whenMissing: HOW }, { field: 'Titulo.pagadorId', from: 'Tab.customerId', whenMissing: null }]);
+  assert.deepEqual(normalizeNs5IntegrationPayload({ inbound: [found] }).inbound[0].maps, [
+    { field: 'Titulo.vencimento', from: '', whenMissing: HOW },
+    { field: 'Titulo.pagadorId', from: 'Tab.customerId' },
+  ]);
 });

@@ -1839,3 +1839,35 @@ test('Improve calculation compares the base shown on the tab and continues an ex
   assert.equal(sends, sendsBeforeTimeout + 1);
   window.dispatchEvent = previousDispatch;
 });
+
+test('Integration saves an old module whose maps have an empty from and no whenMissing', async () => {
+  const { NS5_INTEGRATION_SCHEMA_VERSION } = await import('../../solution/types.ts');
+  const { NEW_RELEASE_CHANGED_EVENT } = await import('../editContract.ts');
+  const { NewReleaseIntegration102035 } = await import('./integration/integration.ts');
+  const integration = new NewReleaseIntegration102035() as unknown as Record<string, any>;
+  integration.project = 102048;
+  integration.moduleName = 'billing';
+  integration.version = 'tobe';
+  const maps = [{ field: 'Record.note', from: '' }];
+  const value = {
+    schemaVersion: NS5_INTEGRATION_SCHEMA_VERSION, moduleName: 'billing', outbound: [], plugins: [],
+    inbound: [{ id: 'closed', kind: 'event', from: 'sales', entityEffects: [{ entityId: 'Record', effects: ['create'] }], maps, description: 'Old.', entityRefs: [] }],
+  };
+  integration.data = { artifacts: { integration: { value }, entities: [], journeys: [], workflows: {}, access: {} }, diffs: [] };
+  integration.data.artifacts.entities = [{ value: {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: 'billing', entityId: 'Record', kind: 'table', title: 'Record', description: '',
+    displayField: 'note', record: { fields: { note: { type: 'string', required: true, title: 'Note' } } }, relationships: {}, capabilities: {}, rules: [],
+  } }];
+  let saved: any = null;
+  integration.addEventListener(NEW_RELEASE_CHANGED_EVENT, (event: CustomEvent) => {
+    event.preventDefault();
+    saved = event.detail.value;
+    event.detail.complete();
+  });
+  integration.beginEdit();
+  integration.updateItem('inbound', 0, { description: 'Changed on the screen.' });
+  await integration.saveEdit();
+  assert.equal(integration.editMessage, '');
+  assert.equal(saved.inbound[0].description, 'Changed on the screen.');
+  assert.deepEqual(saved.inbound[0].maps, maps);
+});

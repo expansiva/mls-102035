@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_415 s1)
+
+- `integration70`: a field the sibling does not send says what this module does without it (`maps[].whenMissing`), and `maps` takes optional fields too.
+
 ## 2026-12-22 (l4_p4_417, over l4_p4_419 s4)
 
 - The `assumptions74` call (input, check, prompt and schema loading) is in `solution/reviewReading.ts` too, so the New Release runs both calls of the review. No change of behaviour here.

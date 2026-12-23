@@ -708,9 +708,11 @@ function gateIssues(
   maps?: NrpIntegrationMapsRead,
 ): NrpGateIssue[] {
   const kinds = NRP_ARTIFACT_KINDS;
+  // A `maps` row the module already had is not charged for `whenMissing`; one this change adds or rewrites is.
+  const existing = base.integration?.inbound || [];
   return classifyNrpGateIssues(
-    checkNrpGates(base, kinds, siblingSystems, undefined, nrpIntegrationMapsGateContext(base, maps)),
-    checkNrpGates(merged, kinds, siblingSystems, undefined, nrpIntegrationMapsGateContext(merged, maps)),
+    checkNrpGates(base, kinds, siblingSystems, undefined, nrpIntegrationMapsGateContext(base, maps), existing),
+    checkNrpGates(merged, kinds, siblingSystems, undefined, nrpIntegrationMapsGateContext(merged, maps), existing),
   );
 }
 

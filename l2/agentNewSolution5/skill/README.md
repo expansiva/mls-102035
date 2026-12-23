@@ -28,7 +28,7 @@ Um módulo que já existe é recusado sem `/rebuild all`, e nada muda.
 | `rules.defs.ts` | as regras, um nome e uma frase cada | L1 (implementa a regra), New Release |
 | `workflows.defs.ts` | processos que andam sozinhos ou por tempo | L1, New Release |
 | `access.defs.ts` | quem pode o quê e o que vê | L2 e L1 (autorização), New Release |
-| `integration.defs.ts` | o que entra e sai do módulo, sistemas de fora | L1, New Release |
+| `integration.defs.ts` | o que entra e sai do módulo, sistemas de fora. Numa chegada de módulo irmão, `maps` diz campo a campo de onde vem cada valor; quando o produtor não tem o dado, `whenMissing` diz o que este módulo faz sem ele (valor fixo, calculado, uma pessoa completa depois, ou o registro começa sem) | L1, New Release |
 | `l4/<outro módulo>/tobe/integration/<este>--<evento>.defs.ts` | pedido a um módulo irmão que ainda não publica um evento que este módulo espera (conferência I11) | o NS5 daquele módulo, o New Release |
 | `pipeline/operation.md` | como o pedido funciona no dia a dia, com as fontes (ou por que o passo foi pulado) | pessoas; os passos leem o rascunho `operation15-draft.json` |
 | `pipeline/*.json` | rascunho de cada passo, estado e recibo da rodada | só diagnóstico; não é fonte |

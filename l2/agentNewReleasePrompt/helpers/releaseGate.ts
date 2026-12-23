@@ -12,7 +12,7 @@ import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewRel
 import { promptHoldSummary, promptTwinSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_EVIDENCE, NRP_JOURNEY_RULES, nrpModuleLanguageLine, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
-import type { Ns5IntegrationExternalSystem } from '/_102035_/l2/solution/types.js';
+import type { Ns5IntegrationExternalSystem, Ns5IntegrationItem } from '/_102035_/l2/solution/types.js';
 import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import type { Ns5OracleIssue } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import { integrationFitWarnings, shouldWriteIntegrationFit } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
@@ -90,8 +90,9 @@ export function checkNrpGates(
   siblingSystems: readonly Ns5IntegrationExternalSystem[],
   extras?: CandidateOracleExtras,
   integrationMaps?: IntegrationMapsGateContext,
+  existingInbound?: readonly Ns5IntegrationItem[],
 ): NrpGateIssue[] {
-  return verifyCandidateModule(artifacts, kinds, siblingSystems, extras, integrationMaps);
+  return verifyCandidateModule(artifacts, kinds, siblingSystems, extras, integrationMaps, existingInbound);
 }
 
 export function nrpIssueKey(issue: NrpGateIssue): string {

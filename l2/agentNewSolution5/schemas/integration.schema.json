@@ -109,7 +109,16 @@
             "required": ["field", "from"],
             "properties": {
               "field": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*$" },
-              "from": { "type": "string", "pattern": "^([A-Z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*)?$" }
+              "from": { "type": "string", "pattern": "^([A-Z][A-Za-z0-9]*\\.[A-Za-z][A-Za-z0-9.]*)?$" },
+              "whenMissing": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["source", "how"],
+                "properties": {
+                  "source": { "type": "string", "enum": ["fixed", "computed", "person", "none"] },
+                  "how": { "type": "string", "minLength": 1 }
+                }
+              }
             }
           }
         },

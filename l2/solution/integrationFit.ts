@@ -163,13 +163,20 @@ function entityIdOfOn(on: string): string {
   return dot < 0 ? on : on.slice(0, dot);
 }
 
-function walkRequired(fields: Ns5OntologyFieldsV3 | undefined, parent: string, entityId: string, out: NeedSpec[]): void {
+/** The leaf fields an arrival may write: not `id` nor `version`, not `derived`, with no `filledBy`. */
+function walkFillable(
+  fields: Ns5OntologyFieldsV3 | undefined,
+  parent: string,
+  entityId: string,
+  requiredOnly: boolean,
+  out: NeedSpec[],
+): void {
   for (const [id, field] of Object.entries(fields ?? {})) {
     const path = parent ? `${parent}.${id}` : id;
-    if (field.fields) walkRequired(field.fields, path, entityId, out);
+    if (field.fields) walkFillable(field.fields, path, entityId, requiredOnly, out);
     if (!parent && (id === 'id' || id === 'version')) continue;
     if (field.type === 'object') continue;
-    if (!field.required || field.derived || field.filledBy) continue;
+    if ((requiredOnly && !field.required) || field.derived || field.filledBy) continue;
     out.push({ field: `${entityId}.${path}`, description: (field.description || '').trim() });
   }
 }
@@ -192,6 +199,15 @@ function requiredNeeds(inbound: Ns5IntegrationItem, entities: readonly Ns5Ontolo
  * the model has written the arrival, so the prompt, the gate and the fit read one rule.
  */
 export function requiredNeedsOfEntities(entityIds: readonly string[], entities: readonly Ns5OntologyAnyEntity[]): NeedSpec[] {
+  return fillableOfEntities(entityIds, entities, true);
+}
+
+/** Every field an arrival may fill in these entities, required or optional: what a `maps` row may name. */
+export function fillableFieldsOfEntities(entityIds: readonly string[], entities: readonly Ns5OntologyAnyEntity[]): NeedSpec[] {
+  return fillableOfEntities(entityIds, entities, false);
+}
+
+function fillableOfEntities(entityIds: readonly string[], entities: readonly Ns5OntologyAnyEntity[], requiredOnly: boolean): NeedSpec[] {
   const out: NeedSpec[] = [];
   const seen = new Set<string>();
   for (const entityId of entityIds) {
@@ -199,7 +215,7 @@ export function requiredNeedsOfEntities(entityIds: readonly string[], entities: 
     seen.add(entityId);
     const entity = entities.find(item => item.entityId === entityId);
     if (!entity || !isNs5OntologyEntityV3(entity) || entity.kind === 'role') continue;
-    walkRequired(entity.record.fields, '', entity.entityId, out);
+    walkFillable(entity.record.fields, '', entity.entityId, requiredOnly, out);
   }
   const unique = new Map<string, NeedSpec>();
   for (const need of out) if (!unique.has(need.field)) unique.set(need.field, need);

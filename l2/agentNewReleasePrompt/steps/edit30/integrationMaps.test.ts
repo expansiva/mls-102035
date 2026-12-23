@@ -84,7 +84,7 @@ void test('the edited file passes the gate of the integration, and a maps that i
     return validateNs5Integration(inbound, outbound, [], {
       actors: [], entities: module.entities.map(entity => ({ entityId: entity.entityId })),
       registryModuleNames: ['comandaRestaurante', 'mensalidadesAcademia', 'ordenServicio'], sourcePrompt: '',
-    }, [], []).issues.filter(issue => issue.code.startsWith('NS5_INTEGRATION_MAPS'));
+    }, [], []).issues.filter(issue => issue.severity === 'error' && issue.code.startsWith('NS5_INTEGRATION_MAPS'));
   };
   const ok = normalizeNrpEdit('integration', { operations: [op({})] }, scope(withoutMaps()));
   assert.deepEqual(run(ok.files[0].artifact), []);
@@ -94,7 +94,8 @@ void test('the edited file passes the gate of the integration, and a maps that i
 
 void test('the integration edit prompt says what maps is, in one sentence of the shape, and the other kinds do not', () => {
   assert.match(NRP_INTEGRATION_SHAPE, /An inbound event from a sibling module may carry maps: a list of \{ field, from \} rows/);
-  assert.match(NRP_INTEGRATION_SHAPE, /from is an empty string when the producer has no such data\.$/);
+  assert.match(NRP_INTEGRATION_SHAPE, /from is an empty string when the producer has no such data\./);
+  assert.match(NRP_INTEGRATION_SHAPE, /When `from` is filled, leave `whenMissing` out\./);
   const prompt = buildNrpEditHumanPrompt('Say where each field comes from.', triage, 'integration', [{ id: 'integration', artifact: { inbound: [], outbound: [] } }]);
   assert.equal(prompt.includes(NRP_INTEGRATION_SHAPE), true);
   assert.equal(buildNrpEditHumanPrompt('x', triage, 'rules', [{ id: 'rules', artifact: {} }]).includes(NRP_INTEGRATION_SHAPE), false);

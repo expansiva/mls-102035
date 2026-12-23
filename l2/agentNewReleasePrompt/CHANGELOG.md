@@ -1,5 +1,10 @@
 # agentNewReleasePrompt
 
+## 2026-12-22 (l4_p4_415 s1)
+
+- A `maps` row the change adds or rewrites with `from` "" needs `whenMissing`, or gate40 sends the integration file to repair. A row the module already had is not charged. The integration shape of the edit prompt says what `whenMissing` is.
+- The frozen results of the recorded rounds 115 and 116 changed from accepted to a repair of the integration: their answers add rows with an empty `from` and no `whenMissing`.
+
 ## 2026-12-22 (l4_p4_417, adapted to the review of l4_p4_419 s4)
 
 - `review45` is the findings call of the new design (`changeIn`, unknown refs dropped by code), with `fromLatest` on each finding, only here. A finding counts when it touches a changed item or has `fromLatest`, so what a removal leaves behind goes back too.
