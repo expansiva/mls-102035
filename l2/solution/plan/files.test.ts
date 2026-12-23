@@ -8,13 +8,20 @@ import * as plan from '/_102035_/l2/solution/plan/files.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
   FRONTEND_PLAN_SCHEMA_VERSION,
+  TOBE_PLAN_SCHEMA_VERSION,
+  type BackendPlanFile,
   type FrontendPlanFile,
+  type PlanAction,
+  type PlanAnswer,
+  type PlanConversationEnd,
+  type PlanPageDraft,
   type TobeBackendFile,
   type TobeFrontendFile,
 } from '/_102035_/l2/solution/plan/types.js';
 
 const PROJECT = 109999;
-const MODULE = 'townLibrary';
+const MODULE = 'toolClub';
+const FOUR = ['frontend', 'backend', 'tobe_frontend', 'tobe_backend'];
 
 interface StorFile {
   project: number;
@@ -33,6 +40,7 @@ type Info = Pick<StorFile, 'project' | 'level' | 'folder' | 'shortName' | 'exten
 const keyOf = (info: Info): string => `${info.project}_${info.level}_${info.folder}/${info.shortName}${info.extension}`;
 
 const files: Record<string, StorFile> = {};
+const written: string[] = [];
 const deleted: string[] = [];
 
 function storFile(info: Info, content: string): StorFile {
@@ -47,6 +55,9 @@ function storFile(info: Info, content: string): StorFile {
   return file;
 }
 
+/** The write that fails, by the name of the file, to stop a closing in the middle. */
+let breakAt = '';
+
 (globalThis as unknown as { mls: unknown }).mls = {
   actualProject: PROJECT,
   events: { addEventListener() {}, removeEventListener() {}, dispatch() {}, fireFileAction() {} },
@@ -56,6 +67,8 @@ function storFile(info: Info, content: string): StorFile {
     addOrUpdateFile: async (info: Info) => storFile(info, ''),
     localStor: {
       setContent: async (file: StorFile, value: { content: string }) => {
+        if (file.shortName === breakAt) throw new Error('disk full');
+        written.push(file.shortName);
         file.content = value.content;
       },
       deleteFile: async (file: StorFile) => {
@@ -66,155 +79,166 @@ function storFile(info: Info, content: string): StorFile {
   },
 };
 
-function reset(): void {
-  for (const key of Object.keys(files)) delete files[key];
-  deleted.length = 0;
-  fs.setModuleRoot(MODULE, null);
+function put(path: string, content: unknown): void {
+  const slash = path.lastIndexOf('/');
+  const name = path.slice(slash + 1);
+  const dot = name.indexOf('.');
+  storFile(
+    { project: PROJECT, level: 4, folder: path.slice(0, slash), shortName: name.slice(0, dot), extension: name.slice(dot) },
+    typeof content === 'string' ? content : JSON.stringify(content),
+  );
 }
 
 const has = (path: string): boolean => Object.keys(files).includes(`${PROJECT}_4_${path}`);
+const content = (name: string): string => files[`${PROJECT}_4_${MODULE}/${name}.json`].content;
+const four = (): string[] => FOUR.map(content);
 
-function put(shortName: string, content: string, folder = MODULE): void {
-  storFile({ project: PROJECT, level: 4, folder, shortName, extension: '.json' }, content);
+/** Two settings journeys, one for each who keeps a table, and one of the business. */
+function putJourneys(): void {
+  const defs = (path: string, value: unknown): void =>
+    put(`${MODULE}/journeys/${path}.defs.ts`, `export const data = ${JSON.stringify(value, null, 2)} as const;\n`);
+  const journey = (journeyId: string, actorRef: string, steps: string[], extra: Record<string, unknown> = {}): void =>
+    defs(journeyId, { journeyId, ...extra, business: { actorRef, steps: steps.map(stepId => ({ stepId })) } });
+  defs('index', { journeys: ['lendTool', 'settingsCoordinator', 'settingsClerk'].map(journeyId => ({ journeyId })) });
+  journey('lendTool', 'clerk', ['pick', 'lend']);
+  journey('settingsCoordinator', 'coordinator', ['seeTools', 'retireTool'], {
+    group: 'settings', tables: [{ entity: 'Tool', maintenance: 'CRUD' }],
+  });
+  journey('settingsClerk', 'clerk', ['seeMembers'], {
+    group: 'settings', tables: [{ entity: 'Member', maintenance: 'CRUD' }],
+  });
 }
 
-function page(pageId: string) {
-  return {
-    pageId,
-    label: pageId,
-    description: 'A page.',
-    icon: 'book',
-    actors: ['librarian'],
-    shows: [],
-    does: [],
-    help: [],
-    contract: `l2/${MODULE}/web/contracts/${pageId}.defs.ts`,
-  };
+function reset(): void {
+  for (const key of Object.keys(files)) delete files[key];
+  written.length = 0;
+  deleted.length = 0;
+  breakAt = '';
+  fs.setModuleRoot(MODULE, null);
+  putJourneys();
 }
 
-function tobeFrontend(): TobeFrontendFile {
+function action(actionId: string, step: string, more: Partial<PlanAction> = {}): PlanAction {
+  return { actionId, kind: 'do', steps: [step], from: ['Tool.update'], informs: [], ...more };
+}
+
+function screen(pageId: string, actors: string[], does: PlanAction[], shows: PlanPageDraft['shows'] = []): PlanPageDraft {
+  return { pageId, label: pageId, icon: 'wrench', actors, explain: { short: 'What for.', more: 'When.' }, shows, does };
+}
+
+/** As the screen side writes a page: every field of the strict tool, the empty ones included. */
+const settings = (): PlanPageDraft => screen('settings', ['coordinator', 'clerk'], [
+  action('listTools', 'settingsCoordinator.seeTools', {
+    kind: 'see', from: ['Tool.locate.byText'], order: [], detail: '',
+    informs: [{ what: '', field: 'Tool.name', required: false }, { what: 'A period', field: null, required: false }],
+  }),
+  action('retireTool', 'settingsCoordinator.retireTool', { detail: 'Also the ones out of use.', order: ['Tool.name'] }),
+], [
+  { entity: 'Tool', fields: ['Tool.name'] },
+  { entity: 'Member', fields: ['Member.name'] },
+  { entity: 'Loan', fields: ['Loan.dueDate'] },
+]);
+
+const loans = (): PlanPageDraft => screen('loans', ['clerk'], [action('lend', 'lendTool.lend', { from: ['Loan.create'] })],
+  [{ entity: 'Tool', maintenance: 'CRUD', fields: ['Tool.name'] }]);
+
+function can(answerId: string, more: Partial<PlanAnswer> = {}): PlanAnswer {
+  return { answerId, kind: 'do', answer: 'can', basis: [], does: '', refuses: [], reads: [], writes: ['Tool'], ...more } as PlanAnswer;
+}
+
+const IDS = ['web.loans.lend', 'web.settings.listTools', 'web.settings.retireTool'];
+
+function ending(more: Partial<PlanConversationEnd> = {}): PlanConversationEnd {
   return {
-    schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION,
     moduleName: MODULE,
-    frontend: 'web',
-    pages: [{ ...page('loans'), mark: 'new' }, { ...page('books'), mark: 'new' }],
-    withoutScreen: [{ from: 'Book.delete', why: 'Kept on record.' }],
+    screens: { frontend: 'web', pages: [loans(), settings()], withoutScreen: [{ from: 'Loan.delete', why: 'Kept.' }] },
+    notes: [],
+    answers: IDS.map(id => can(id)),
+    tables: [{ entity: 'Loan' }, { entity: 'Tool' }],
+    unanswered: [],
+    ...more,
   };
 }
 
-function tobeBackend(): TobeBackendFile {
-  return {
-    schemaVersion: BACKEND_PLAN_SCHEMA_VERSION,
-    moduleName: MODULE,
-    answers: [{ answerId: 'web.loans.lend', kind: 'do', answer: 'can', basis: [], does: 'Lends.', refuses: [], reads: [], writes: ['Loan'], mark: 'new' }],
-    tables: [{ entity: 'Loan', mark: 'new' }],
-  };
-}
+const note = (subject: string) =>
+  ({ subject, l4Names: [], l4Says: 'Nothing.', decided: 'Kept.', ifWrong: 'Little.', l4ShouldSay: 'More.', importance: 'could' as const });
+
+const tasksOf = (file: TobeFrontendFile | TobeBackendFile | null) => (file?.tasks ?? []).map(task => `${task.do} ${task.item}`);
 
 void test('each of the four files goes and comes back as written', async () => {
   reset();
-  const ready: FrontendPlanFile = { ...tobeFrontend(), pages: [page('loans')] };
-  await plan.writeFrontendPlan(ready);
-  await plan.writeTobeFrontendPlan(tobeFrontend());
-  await plan.writeBackendPlan({ schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [], tables: [{ entity: 'Loan' }] });
-  await plan.writeTobeBackendPlan(tobeBackend());
+  const frontend: FrontendPlanFile = {
+    schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, frontend: 'web',
+    pages: [{ ...loans(), contract: 'l2/toolClub/web/contracts/loans.defs.ts' }], withoutScreen: [{ from: 'Loan.delete', why: 'Kept.' }],
+  };
+  const backend: BackendPlanFile = {
+    schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE,
+    operations: [{ operationId: 'web.loans.lend', kind: 'do', basis: [], does: '', refuses: [], reads: [], writes: ['Loan'] }],
+    tables: [{ entity: 'Loan' }],
+  };
+  const tobeFrontend: TobeFrontendFile = {
+    schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE,
+    tasks: [{ item: 'page:loans', do: 'create', why: 'new in the plan' }], notes: [note('screens')],
+  };
+  const tobeBackend: TobeBackendFile = {
+    schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE,
+    tasks: [{ item: 'table:Loan', do: 'change', why: 'changed field:Loan.note', failed: 'no column type' }],
+    notes: [{ ...note('backend'), item: 'operation:web.loans.lend' }],
+  };
+  await plan.writeFrontendPlan(frontend);
+  await plan.writeBackendPlan(backend);
+  await plan.writeTobeFrontendPlan(tobeFrontend);
+  await plan.writeTobeBackendPlan(tobeBackend);
 
-  assert.deepEqual(await plan.readFrontendPlan(MODULE), ready);
-  assert.deepEqual(await plan.readTobeFrontendPlan(MODULE), tobeFrontend());
-  assert.deepEqual((await plan.readBackendPlan(MODULE))?.tables, [{ entity: 'Loan' }]);
-  assert.deepEqual(await plan.readTobeBackendPlan(MODULE), tobeBackend());
-  for (const name of ['frontend', 'tobe_frontend', 'backend', 'tobe_backend']) assert.equal(has(`${MODULE}/${name}.json`), true);
+  assert.deepEqual(await plan.readFrontendPlan(MODULE), frontend);
+  assert.deepEqual(await plan.readBackendPlan(MODULE), backend);
+  assert.deepEqual(await plan.readTobeFrontendPlan(MODULE), tobeFrontend);
+  assert.deepEqual(await plan.readTobeBackendPlan(MODULE), tobeBackend);
+  for (const name of FOUR) assert.equal(has(`${MODULE}/${name}.json`), true, name);
+});
+
+void test('an empty tobe_ is written and never deleted', async () => {
+  reset();
+  const empty: TobeFrontendFile = { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] };
+  await plan.writeTobeFrontendPlan({ ...empty, tasks: [{ item: 'menu', do: 'change', why: 'changed in the plan' }] });
+  await plan.writeTobeFrontendPlan(empty);
+  await plan.writeTobeBackendPlan(empty);
+  assert.deepEqual(await plan.readTobeFrontendPlan(MODULE), empty);
+  assert.deepEqual(await plan.readTobeBackendPlan(MODULE), empty);
+  assert.deepEqual(deleted, []);
 });
 
 void test('a file that is not there is null; one that cannot be read is an error with its name', async () => {
   reset();
   assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
+  const tobe = { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] };
   const broken: [string, RegExp][] = [
-    ['', /cannot read l4\/townLibrary\/tobe_frontend\.json/],
-    ['{ "pages": [', /tobe_frontend\.json/],
+    ['', /cannot read l4\/toolClub\/tobe_frontend\.json/],
+    ['{ "tasks": [', /tobe_frontend\.json/],
     ['{}', /schemaVersion/],
-    [JSON.stringify({ ...tobeFrontend(), pages: {} }), /'pages' is not a list/],
-    [JSON.stringify({ ...tobeFrontend(), pages: [page('loans')] }), /'loans' has no valid mark/],
-    [JSON.stringify({ ...tobeFrontend(), pages: [{ mark: 'new' }] }), /without 'pageId'/],
+    [JSON.stringify({ ...tobe, tasks: {} }), /'tasks' is not a list/],
+    [JSON.stringify({ ...tobe, notes: undefined }), /'notes' is not a list/],
+    [JSON.stringify({ ...tobe, tasks: [{ do: 'create' }] }), /without 'item'/],
+    [JSON.stringify({ ...tobe, tasks: [{ item: 'page:loans', do: 'new' }] }), /'page:loans' has no valid 'do'/],
   ];
-  for (const [content, expected] of broken) {
-    put('tobe_frontend', content);
+  for (const [text, expected] of broken) {
+    put(`${MODULE}/tobe_frontend.json`, text);
     await assert.rejects(plan.readTobeFrontendPlan(MODULE), expected);
   }
+  put(`${MODULE}/frontend.json`, { schemaVersion: '2026-12-22-frontend-v1', moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [] });
+  await assert.rejects(plan.readFrontendPlan(MODULE), /schemaVersion must be '2026-12-23-frontend-v2'/);
+  put(`${MODULE}/backend.json`, { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [], tables: [] });
+  await assert.rejects(plan.readBackendPlan(MODULE), /'operations' is not a list/);
 });
 
-void test('a tobe with no items is deleted, the ready file is not', async () => {
+void test('a /candidate root is respected, and usesL4Files sees any of the four or no menu in the pool', async () => {
   reset();
-  await plan.writeTobeBackendPlan({ ...tobeBackend(), answers: [], tables: [] });
-  assert.deepEqual(Object.keys(files), []);
-  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [] });
-  await plan.writeTobeFrontendPlan(tobeFrontend());
-  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [] });
-  assert.equal(has(`${MODULE}/tobe_frontend.json`), false);
-  await plan.writeTobeBackendPlan({ ...tobeBackend(), answers: [] });
-  assert.equal(has(`${MODULE}/tobe_backend.json`), true);
-  await plan.writeTobeBackendPlan({ ...tobeBackend(), answers: [], tables: [] });
-  assert.equal(has(`${MODULE}/tobe_backend.json`), false);
-  assert.deepEqual(deleted, [`${MODULE}/tobe_frontend.json`, `${MODULE}/tobe_backend.json`]);
-  assert.equal(has(`${MODULE}/frontend.json`), true);
-});
-
-const why = [{ from: 'Book.delete', why: 'Kept on record.' }];
-const onlyPlan = (order: string[], withoutScreen = why): TobeFrontendFile =>
-  ({ ...tobeFrontend(), pages: [], withoutScreen, order });
-
-void test('with no screen to generate, a new menu order or withoutScreen goes straight to the ready file', async () => {
-  reset();
-  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [page('loans'), page('books')], withoutScreen: why });
-  const ready = files[`${PROJECT}_4_${MODULE}/frontend.json`];
-  const before = ready.content;
-  await plan.writeTobeFrontendPlan(onlyPlan(['loans', 'books']));
-  assert.equal(ready.content, before);
-
-  await plan.writeTobeFrontendPlan(onlyPlan(['books', 'loans']));
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('books'), page('loans')]);
-
-  const other = [{ from: 'Book.delete', why: 'A new reason.' }];
-  await plan.writeTobeFrontendPlan(onlyPlan(['books', 'loans'], other));
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.withoutScreen, other);
-  assert.equal(has(`${MODULE}/tobe_frontend.json`), false);
-});
-
-void test('a plan with no screen and no ready file is an error, not a silent loss', async () => {
-  reset();
-  await assert.rejects(plan.writeTobeFrontendPlan(onlyPlan([])), /no screen and there is no l4\/townLibrary\/frontend\.json/);
-  assert.deepEqual(Object.keys(files), []);
-});
-
-void test('notes go to the ready file with a moved page, and with a plan that has no screen', async () => {
-  reset();
-  const note = (subject: string) => ({ subject, l4Names: [], l4Says: 'Nothing.', decided: 'Kept.', ifWrong: 'Little.', l4ShouldSay: 'More.', importance: 'could' as const });
-  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), notes: [note('first')] });
-  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.notes, [note('first')]);
-  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'books' });
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.notes, [note('first')]);
-
-  await plan.writeTobeFrontendPlan({ ...onlyPlan(['books', 'loans']), notes: [note('later')] });
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.notes, [note('later')]);
-});
-
-void test('the planned menu order holds in the ready file, also for a new page', async () => {
-  reset();
-  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [page('books')] });
-  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [{ ...page('loans'), mark: 'new' }], order: ['loans', 'books'] });
-  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('loans'), page('books')]);
-
-  put('tobe_frontend', JSON.stringify({ ...tobeFrontend(), order: 'loans' }));
-  await assert.rejects(plan.readTobeFrontendPlan(MODULE), /'order' is not a list/);
-});
-
-void test('a /candidate root is respected', async () => {
-  reset();
+  assert.equal(plan.usesL4Files(MODULE), true);
+  put(`${MODULE}/pool/l2/web/menu.json`, {});
+  assert.equal(plan.usesL4Files(MODULE), false);
   const root = `${MODULE}/candidate`;
   fs.setModuleRoot(MODULE, root);
-  await plan.writeTobeFrontendPlan(tobeFrontend());
+  await plan.writeTobeFrontendPlan({ schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] });
   assert.equal(has(`${root}/tobe_frontend.json`), true);
   assert.equal(has(`${MODULE}/tobe_frontend.json`), false);
   assert.equal(plan.usesL4Files(MODULE), true);
@@ -222,71 +246,183 @@ void test('a /candidate root is respected', async () => {
   assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
 });
 
-void test('usesL4Files: any of the four, or no menu in the pool', () => {
+void test('closing writes the two tobe_ first, then the two definitions, and every item is to create', async () => {
   reset();
-  assert.equal(plan.usesL4Files(MODULE), true);
-  put('menu', '{}', `${MODULE}/pool/l2/web`);
-  assert.equal(plan.usesL4Files(MODULE), false);
-  for (const name of ['frontend', 'tobe_frontend', 'backend', 'tobe_backend']) {
-    put(name, '{}');
-    assert.equal(plan.usesL4Files(MODULE), true, name);
-    files[`${PROJECT}_4_${MODULE}/${name}.json`].status = 'deleted';
-    assert.equal(plan.usesL4Files(MODULE), false, name);
+  await plan.writeClosedPlan(ending({ notes: [note('screens')], answers: [can(IDS[0], { notes: [note('one')] }), can(IDS[1]), can(IDS[2])] }));
+  // The host writes a new file twice: once to create it.
+  assert.deepEqual(written.filter((name, index) => name !== written[index - 1]), ['tobe_frontend', 'tobe_backend', 'frontend', 'backend']);
+
+  const frontend = (await plan.readFrontendPlan(MODULE))!;
+  assert.deepEqual(frontend.pages.map(page => [page.pageId, page.contract]), [
+    ['loans', 'l2/toolClub/web/contracts/loans.defs.ts'],
+    ['settings', 'l2/toolClub/web/contracts/settings.defs.ts'],
+  ]);
+  // The mark is of the settings page only, whatever a draft said, and the empties are gone.
+  assert.deepEqual(frontend.pages[0].shows, [{ entity: 'Tool', fields: ['Tool.name'] }]);
+  assert.deepEqual(frontend.pages[1].shows, [
+    { entity: 'Tool', maintenance: 'CRUD', fields: ['Tool.name'] },
+    { entity: 'Member', maintenance: 'CRUD', fields: ['Member.name'] },
+    { entity: 'Loan', fields: ['Loan.dueDate'] },
+  ]);
+  assert.deepEqual(frontend.pages[1].does[0], {
+    actionId: 'listTools', kind: 'see', steps: ['settingsCoordinator.seeTools'], from: ['Tool.locate.byText'],
+    informs: [{ field: 'Tool.name', required: false }, { what: 'A period', field: null, required: false }],
+  });
+  assert.equal(frontend.pages[1].does[1].detail, 'Also the ones out of use.');
+  assert.deepEqual(frontend.pages[1].does[1].order, ['Tool.name']);
+
+  const backend = (await plan.readBackendPlan(MODULE))!;
+  assert.deepEqual(backend.operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: '', refuses: [], reads: [], writes: ['Tool'] });
+  const tobeFrontend = await plan.readTobeFrontendPlan(MODULE);
+  const tobeBackend = await plan.readTobeBackendPlan(MODULE);
+  assert.deepEqual(tasksOf(tobeFrontend), ['create page:loans', 'create page:settings']);
+  assert.deepEqual(tasksOf(tobeBackend), [...IDS.map(id => `create operation:${id}`), 'create table:Loan', 'create table:Tool']);
+  assert.deepEqual(tobeFrontend?.notes, [note('screens')]);
+  assert.deepEqual(tobeBackend?.notes, [{ ...note('one'), item: `operation:${IDS[0]}` }]);
+});
+
+/** Everything done: the definition with no task. */
+async function done(): Promise<void> {
+  await plan.writeClosedPlan(ending());
+  for (const write of [plan.writeTobeFrontendPlan, plan.writeTobeBackendPlan]) {
+    await write({ schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] });
+  }
+}
+
+void test('what each answer becomes at the end: can, open canIf, cannot and no answer', async () => {
+  reset();
+  await done();
+  const before = (await plan.readBackendPlan(MODULE))!.operations;
+  await plan.writeClosedPlan(ending({
+    answers: [
+      can(IDS[0], { answer: 'canIf', condition: { owner: 'screen', text: 'Ask for the return date.' }, does: 'Lends.' } as Partial<PlanAnswer>),
+      can(IDS[1], { answer: 'cannot', missing: { what: 'A search by text.', where: 'l4', nearest: '', whyNot: '' }, does: 'Other.' } as Partial<PlanAnswer>),
+    ],
+    unanswered: [{ answerId: IDS[2], reason: 'the answer was cut' }],
+  }));
+
+  const operations = (await plan.readBackendPlan(MODULE))!.operations;
+  assert.deepEqual(operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: 'Lends.', refuses: [], reads: [], writes: ['Tool'] });
+  assert.deepEqual(operations.slice(1), before.slice(1));
+  assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tasks, [
+    { item: `operation:${IDS[0]}`, do: 'change', why: 'changed in the plan', failed: 'Ask for the return date.' },
+    { item: `operation:${IDS[1]}`, do: 'change', why: 'not closed by the conversation', failed: 'A search by text.' },
+    { item: `operation:${IDS[2]}`, do: 'change', why: 'not closed by the conversation', failed: 'the answer was cut' },
+  ]);
+});
+
+void test('a cannot or no answer with no operation before writes nothing in the definition, only the task', async () => {
+  reset();
+  await plan.writeClosedPlan(ending({
+    answers: [can(IDS[0], { answer: 'cannot', missing: { what: 'A field.', where: 'l4', nearest: '', whyNot: '' } } as Partial<PlanAnswer>)],
+    unanswered: [{ answerId: IDS[1], reason: 'no reply' }],
+  }));
+  assert.deepEqual((await plan.readBackendPlan(MODULE))?.operations, []);
+  const operationTasks = (await plan.readTobeBackendPlan(MODULE))!.tasks.filter(task => task.item.startsWith('operation:'));
+  assert.deepEqual(operationTasks.map(task => [task.do, task.item, task.failed]), [
+    ['create', `operation:${IDS[0]}`, 'A field.'],
+    ['create', `operation:${IDS[1]}`, 'no reply'],
+    // An action of a screen nobody spoke of is unanswered too.
+    ['create', `operation:${IDS[2]}`, 'no answer came for it'],
+  ]);
+
+  // Answered later: still to create, and the failure does not stay.
+  await plan.writeClosedPlan(ending());
+  assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tasks.filter(task => task.failed), []);
+  assert.deepEqual(tasksOf(await plan.readTobeBackendPlan(MODULE)).filter(row => row.includes('operation:')).sort(),
+    IDS.map(id => `create operation:${id}`).sort());
+});
+
+void test('the notes of an operation with no new answer stay; a new answer brings its own', async () => {
+  reset();
+  await plan.writeClosedPlan(ending({ answers: [can(IDS[0], { notes: [note('old')] }), can(IDS[1], { notes: [note('kept')] }), can(IDS[2])] }));
+  await plan.writeClosedPlan(ending({ answers: [can(IDS[0], { notes: [note('new')] }), can(IDS[2])], unanswered: [{ answerId: IDS[1], reason: 'no reply' }] }));
+  assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.notes, [
+    { ...note('new'), item: `operation:${IDS[0]}` },
+    { ...note('kept'), item: `operation:${IDS[1]}` },
+  ]);
+});
+
+void test('closing again gives the same four, byte for byte', async () => {
+  reset();
+  await done();
+  const changed = ending({
+    screens: { frontend: 'web', pages: [settings()], withoutScreen: [] },
+    answers: [can(IDS[1], { does: 'Lists.' })],
+    unanswered: [{ answerId: IDS[2], reason: 'no reply' }],
+    tables: [{ entity: 'Tool' }, { entity: 'Member' }],
+  });
+  await plan.writeClosedPlan(changed);
+  const first = four();
+  await plan.writeClosedPlan(changed);
+  assert.deepEqual(four(), first);
+  assert.deepEqual(tasksOf(await plan.readTobeFrontendPlan(MODULE)), ['remove page:loans']);
+  assert.deepEqual(tasksOf(await plan.readTobeBackendPlan(MODULE)), [
+    `change operation:${IDS[1]}`, `change operation:${IDS[2]}`, 'create table:Member', `remove operation:${IDS[0]}`, 'remove table:Loan',
+  ]);
+});
+
+void test('a closing that stops in the middle and runs again ends the same, also when a create goes away', async () => {
+  const second = ending({ screens: { frontend: 'web', pages: [settings()], withoutScreen: [] }, answers: [can(IDS[1]), can(IDS[2])], tables: [{ entity: 'Tool' }] });
+  reset();
+  await plan.writeClosedPlan(ending());
+  await plan.writeClosedPlan(second);
+  const whole = four();
+  assert.deepEqual(tasksOf(await plan.readTobeFrontendPlan(MODULE)), ['create page:settings']);
+  for (const at of ['tobe_backend', 'frontend', 'backend']) {
+    reset();
+    await plan.writeClosedPlan(ending());
+    breakAt = at;
+    await assert.rejects(plan.writeClosedPlan(second), /disk full/);
+    breakAt = '';
+    await plan.writeClosedPlan(second);
+    assert.deepEqual(four(), whole, at);
   }
 });
 
-void test('moving a page takes it to the ready file, without mark or blocked', async () => {
+void test('a file of before that cannot be read stops the closing with nothing written', async () => {
   reset();
-  await plan.writeTobeFrontendPlan(tobeFrontend());
-  await plan.blockPlanItem(MODULE, { list: 'pages', id: 'loans' }, 'first try failed');
-  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
-
-  const ready = await plan.readFrontendPlan(MODULE);
-  assert.deepEqual(ready?.pages, [page('loans')]);
-  assert.deepEqual(ready?.withoutScreen, tobeFrontend().withoutScreen);
-  assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.pages, [{ ...page('books'), mark: 'new' }]);
-
-  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'books' });
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('loans'), page('books')]);
-  assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
+  await plan.writeClosedPlan(ending());
+  put(`${MODULE}/backend.json`, '{');
+  written.length = 0;
+  await assert.rejects(plan.writeClosedPlan(ending()), /cannot read l4\/toolClub\/backend\.json/);
+  assert.deepEqual(written, []);
 });
 
-void test('a removal takes the item out of the ready file', async () => {
+void test('planning from scratch: with no definition, or with every item of it still to create', async () => {
   reset();
-  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [page('loans'), page('books')] });
-  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [{ pageId: 'loans', mark: 'remove', why: 'Gone.' }] });
-  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('books')]);
-  assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
+  assert.equal(await plan.planFromScratchRefusal(MODULE), '');
+  await plan.writeClosedPlan(ending({ screens: { frontend: 'web', pages: [], withoutScreen: [] }, answers: [], tables: [] }));
+  assert.equal(await plan.planFromScratchRefusal(MODULE), '');
+
+  await plan.writeClosedPlan(ending({ unanswered: [{ answerId: IDS[0], reason: 'no reply' }] }));
+  assert.equal(await plan.planFromScratchRefusal(MODULE), '');
+
+  const open = (await plan.readTobeBackendPlan(MODULE))!;
+  // One item ready refuses; so does one being changed.
+  await plan.writeTobeBackendPlan({ ...open, tasks: open.tasks.filter(task => task.item !== 'table:Tool') });
+  assert.match(await plan.planFromScratchRefusal(MODULE), /^l4\/toolClub\/backend\.json has ready items.*no open 'create' task\): table:Tool\.$/);
+  await plan.writeTobeBackendPlan({ ...open, tasks: open.tasks.map(task => task.item === 'table:Tool' ? { ...task, do: 'change' } : task) });
+  assert.match(await plan.planFromScratchRefusal(MODULE), /table:Tool/);
+
+  await done();
+  assert.match(await plan.planFromScratchRefusal(MODULE), /^l4\/toolClub\/frontend\.json has ready screens.*: page:loans, page:settings, operation:web\.loans\.lend, .* and 2 more\.$/);
 });
 
-void test('answers and tables move one at a time', async () => {
-  reset();
-  await plan.writeTobeBackendPlan(tobeBackend());
-  await plan.movePlanItemToReady(MODULE, { list: 'answers', id: 'web.loans.lend' });
-  assert.deepEqual((await plan.readBackendPlan(MODULE))?.answers.map(row => row.answerId), ['web.loans.lend']);
-  assert.equal(JSON.stringify(await plan.readBackendPlan(MODULE)).includes('"mark"'), false);
-  assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.answers, []);
-  await plan.movePlanItemToReady(MODULE, { list: 'tables', id: 'Loan' });
-  assert.deepEqual((await plan.readBackendPlan(MODULE))?.tables, [{ entity: 'Loan' }]);
-  assert.equal(await plan.readTobeBackendPlan(MODULE), null);
-});
+const roundPath = `${MODULE}/pool/l2/frontend20/round-2.json`;
 
-void test('blocked keeps the item pending with the reason; what is not pending is named', async () => {
+void test('the screens of a round come from its file, with contract and mark, never from the definition', async () => {
   reset();
-  await plan.writeTobeBackendPlan(tobeBackend());
-  await plan.blockPlanItem(MODULE, { list: 'tables', id: 'Loan' }, ' no column type ');
-  assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tables, [{ entity: 'Loan', mark: 'new', blocked: 'no column type' }]);
-  await assert.rejects(plan.blockPlanItem(MODULE, { list: 'tables', id: 'Loan' }, '  '), /needs a reason/);
-  await assert.rejects(plan.blockPlanItem(MODULE, { list: 'answers', id: 'web.x.y' }, 'r'), /'web\.x\.y' is not pending/);
-  await assert.rejects(plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' }), /not pending in l4\/townLibrary\/tobe_frontend\.json/);
-  assert.equal(await plan.readBackendPlan(MODULE), null);
-});
-
-void test('the why of a mark is read back in the tobe and does not enter the ready file', async () => {
-  reset();
-  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [{ ...page('loans'), mark: 'change', why: 'changed rule:oneLoan' }] });
-  assert.equal(((await plan.readTobeFrontendPlan(MODULE))?.pages[0] as { why?: string }).why, 'changed rule:oneLoan');
-  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
-  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('loans')]);
+  await plan.writeClosedPlan(ending());
+  await assert.rejects(plan.readPlanScreens(MODULE, 2), /cannot read l4\/toolClub\/pool\/l2\/frontend20\/round-2\.json: it is missing/);
+  for (const text of ['{', '{}', JSON.stringify({ plan: { pages: [] } }), JSON.stringify({ plan: { frontend: 'web', pages: [{ pageId: 'x' }] } })]) {
+    put(roundPath, text);
+    await assert.rejects(plan.readPlanScreens(MODULE, 2), /cannot read l4\/toolClub\/pool\/l2\/frontend20\/round-2\.json/, text);
+  }
+  put(roundPath, { round: 2, plan: { frontend: 'web', pages: [settings()], withoutScreen: [] }, notes: [] });
+  const screens = await plan.readPlanScreens(MODULE, 2);
+  assert.equal(screens.frontend, 'web');
+  assert.deepEqual(screens.pages.map(page => [page.pageId, page.contract]), [['settings', 'l2/toolClub/web/contracts/settings.defs.ts']]);
+  assert.deepEqual(screens.pages[0].shows.map(row => row.maintenance), ['CRUD', 'CRUD', undefined]);
+  assert.equal('detail' in screens.pages[0].does[0], false);
 });

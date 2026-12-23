@@ -11,15 +11,14 @@ import test from 'node:test';
 import { createAgent } from '/_102035_/l2/agentPlannerL4/agentPlannerL4.js';
 import { buildPlPlannedSteps, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { readBackendPlan, readFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
 import {
-  readBackendPlan,
-  movePlanItemToReady,
-  readFrontendPlan,
-  readTobeBackendPlan,
-  readTobeFrontendPlan,
-  writeTobeBackendPlan,
-  writeTobeFrontendPlan,
-} from '/_102035_/l2/solution/plan/files.js';
+  readMarkedBackend,
+  readMarkedFrontend,
+  readyAnswers,
+  writeMarkedBackend,
+  writeMarkedFrontend,
+} from '/_102035_/l2/agentPlannerL4/steps/l4files/markedFiles.js';
 import { effectiveFrontend, markBackend, markFrontend } from '/_102035_/l2/solution/plan/marks.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
@@ -140,13 +139,12 @@ async function refused(command: string, expected: RegExp): Promise<void> {
 }
 
 type Draft = FrontendPlanDraft['pages'][number];
+const EXPLAIN = { short: 'A page.', more: 'A page.' };
 
 function page(pageId: string, actionIds: string[], change: Partial<Draft> = {}): Draft {
   return {
-    pageId, label: pageId, description: 'A page.', icon: 'book', actors: ['librarian'], shows: [], help: [],
-    does: actionIds.map(actionId => ({
-      actionId, kind: 'do', act: actionId, actors: [], from: ['Book.create'], steps: [], informs: [], expects: 'Done.',
-    })),
+    pageId, label: pageId, icon: 'book', actors: ['librarian'], explain: EXPLAIN, shows: [],
+    does: actionIds.map(actionId => ({ actionId, kind: 'do', steps: [], from: ['Book.create'], informs: [] })),
     ...change,
   };
 }
@@ -158,8 +156,8 @@ const base = (answerId: string) => ({ answerId, kind: 'do' as const, basis: [], 
 const can = (answerId: string): PlanAnswer => ({ ...base(answerId), answer: 'can' });
 const cannot = (answerId: string): PlanAnswer =>
   ({ ...base(answerId), answer: 'cannot', missing: { what: 'x', where: 'l4', nearest: 'Book', whyNot: 'No field.' } });
-const canIf = (answerId: string, owner: 'screen' | 'backend'): PlanAnswer =>
-  ({ ...base(answerId), answer: 'canIf', condition: { owner, text: 'Only one.' } });
+const canIf = (answerId: string): PlanAnswer =>
+  ({ ...base(answerId), answer: 'canIf', condition: { owner: 'screen', text: 'Only one.' } });
 const offered = (answerId: string): PlanAnswer =>
   ({ ...can(answerId), offers: [{ text: 'Search by title.', basis: ['ontology.Book'] }] });
 
@@ -248,12 +246,12 @@ async function begin(command: string): Promise<{ engine: Engine; context: mls.ms
 
 async function screensSide(args: PlanStepArgs, script: Script): Promise<void> {
   const scripted = script.l2?.[args.round];
-  const [ready, tobe] = await Promise.all([readFrontendPlan(MODULE), readTobeFrontendPlan(MODULE)]);
+  const [ready, tobe] = await Promise.all([readFrontendPlan(MODULE), readMarkedFrontend(MODULE)]);
   const before: FrontendPlanDraft = args.round === 1
     ? FIRST
     : { ...effectiveFrontend(ready, tobe), pages: effectiveFrontend(ready, tobe).pages.map(({ contract: _contract, ...row }) => row) };
   const next = scripted?.plan ?? before;
-  await writeTobeFrontendPlan(markFrontend(MODULE, 'web', next, ready));
+  await writeMarkedFrontend(markFrontend(MODULE, 'web', next, ready));
   const open = args.file ? json<{ items: { answerId: string }[] }>(`${POOL}/${args.file}`).items : [];
   put(`${POOL}/l2/frontend20/round-${args.round}.json`, {
     round: args.round,
@@ -264,12 +262,12 @@ async function screensSide(args: PlanStepArgs, script: Script): Promise<void> {
 }
 
 async function backendSide(args: PlanStepArgs, script: Script): Promise<void> {
-  const [ready, tobe] = await Promise.all([readFrontendPlan(MODULE), readTobeFrontendPlan(MODULE)]);
+  const [ready, tobe] = await Promise.all([readFrontendPlan(MODULE), readMarkedFrontend(MODULE)]);
   const answers = effectiveFrontend(ready, tobe).pages.flatMap(row => row.does.map(action => {
     const id = planAnswerId('web', row.pageId, action.actionId);
     return script.l1 ? script.l1(id, args.round) : can(id);
   })).filter((answer): answer is PlanAnswer => !!answer);
-  await writeTobeBackendPlan(markBackend(MODULE, { answers: [...answers, ...script.events ?? []], tables: [] }, await readBackendPlan(MODULE)));
+  await writeMarkedBackend(markBackend(MODULE, { answers: [...answers, ...script.events ?? []], tables: [] }, readyAnswers(await readBackendPlan(MODULE))));
   put(`${POOL}/l1/answer20/round-${args.round}.json`, {
     round: args.round, answered: answers.map(answer => answer.answerId), doubts: script.doubts?.[args.round] ?? [], warnings: [],
   });
@@ -403,17 +401,17 @@ void test('a conversation that closes on the first round: screens, answers, done
   ]);
   assert.match(lastStatus(engine), /done after round 1: nothing open/);
   assert.equal(all(engine.root).some(step => step.planning?.planId === 'l4files-done'), true);
-  assert.equal((await readTobeFrontendPlan(MODULE))?.pages.length, 2);
-  assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 3);
+  assert.equal((await readMarkedFrontend(MODULE))?.pages.length, 2);
+  assert.equal((await readMarkedBackend(MODULE))?.answers.length, 3);
   assert.deepEqual(poolFiles(), []);
 });
 
 void test('three rounds: only screen acts go back, and what is left stays in tobe_backend', async () => {
   reset();
   const seen: unknown[] = [];
-  const doubt: PlanDoubt = { answerId: 'web.books.fix', first: cannot('web.books.fix'), second: canIf('web.books.fix', 'backend') };
+  const doubt: PlanDoubt = { answerId: 'web.books.fix', first: cannot('web.books.fix'), second: canIf('web.books.fix') };
   const engine = await talk({
-    l1: id => id === 'web.books.add' ? cannot(id) : id === 'web.books.fix' ? cannot(id) : id === 'web.loans.lend' ? canIf(id, 'screen') : can(id),
+    l1: id => id === 'web.books.add' ? cannot(id) : id === 'web.books.fix' ? cannot(id) : id === 'web.loans.lend' ? canIf(id) : can(id),
     events: [cannot('event.bookAdded')],
     doubts: { 1: [doubt] },
     run: async (side, args) => {
@@ -426,16 +424,16 @@ void test('three rounds: only screen acts go back, and what is left stays in tob
   assert.deepEqual(engine.calls.map(call => call.args.file), [
     undefined, undefined, 'l2/frontend20/open-2.json', 'l1/answer20/input-2.json', 'l2/frontend20/open-3.json', 'l1/answer20/input-3.json',
   ]);
-  assert.deepEqual(seen[0], { round: 2, items: [cannot('web.books.add'), doubt, canIf('web.loans.lend', 'screen')], offers: [] });
+  assert.deepEqual(seen[0], { round: 2, items: [cannot('web.books.add'), doubt, canIf('web.loans.lend')], offers: [] });
   const reply = (answerId: string): PlanReply => ({ answerId, reply: 'It is on the screen.' });
   assert.deepEqual(seen[1], { round: 2, changed: [], replies: ['web.books.add', 'web.books.fix', 'web.loans.lend'].map(reply) });
   assert.match(lastStatus(engine), /after round 3: 3 act\(s\) still open/);
-  assert.equal((await readTobeBackendPlan(MODULE))?.answers.some(row => row.answerId === 'event.bookAdded'), true);
+  assert.equal((await readMarkedBackend(MODULE))?.answers.some(row => row.answerId === 'event.bookAdded'), true);
 });
 
-void test('a cannot with no screen, or a condition of the backend, opens no round', async () => {
+void test('a cannot with no screen opens no round', async () => {
   reset();
-  const engine = await talk({ l1: id => canIf(id, 'backend'), events: [cannot('event.bookAdded')] });
+  const engine = await talk({ events: [cannot('event.bookAdded')] });
   assert.deepEqual(sequence(engine), ['frontend20', 'answer20']);
   assert.match(lastStatus(engine), /nothing open/);
 });
@@ -461,7 +459,7 @@ void test('offers alone go back once, and when nothing changes the backend is no
 void test('offers that change an act are answered, and the offers of the second round open no other', async () => {
   reset();
   const next = plan(page('books', ['add', 'fix']), page('loans', ['lend']));
-  next.pages[0].does[0].expects = 'Found by its title.';
+  next.pages[0].does[0].detail = 'Found by its title.';
   const engine = await talk({ l2: { 2: { plan: next, changed: ['web.books.add'] } }, l1: id => offered(id) });
   assert.equal(engine.failure, '');
   assert.deepEqual(sequence(engine), ['frontend20', 'answer20', 'frontend20-2', 'answer20-2']);
@@ -472,14 +470,14 @@ void test('an act removed in an offers round still reaches the backend, which dr
   reset();
   const engine = await talk({ l2: { 2: { plan: plan(page('books', ['add']), page('loans', ['lend'])) } }, l1: id => offered(id) });
   assert.deepEqual(sequence(engine), ['frontend20', 'answer20', 'frontend20-2', 'answer20-2']);
-  assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 2);
+  assert.equal((await readMarkedBackend(MODULE))?.answers.length, 2);
 });
 
 void test('label, icon, order, withoutScreen and a removed act are not changes; an act changed out of `changed` is an error', async () => {
   const stillOpen = (id: string, round: number): PlanAnswer => round === 1 && id === 'web.books.add' ? cannot(id) : can(id);
   reset();
   const cosmetic: FrontendPlanDraft = {
-    pages: [page('loans', ['lend'], { label: 'Loans', icon: 'clock', description: 'Who has what.' }), page('books', ['add'])],
+    pages: [page('loans', ['lend'], { label: 'Loans', icon: 'clock', explain: { short: 'Who has what.', more: 'Who.' } }), page('books', ['add'])],
     withoutScreen: [{ from: 'Book.delete', why: 'Kept.' }],
   };
   const fine = await talk({ l2: { 2: { plan: cosmetic } }, l1: stillOpen });
@@ -497,7 +495,7 @@ void test('a change in what a page shows of a record the read one points to has 
   const screen = (field: string): FrontendPlanDraft => {
     const first = page('books', ['add', 'fix']);
     first.does[0] = { ...first.does[0], kind: 'see', from: ['Book.read.byId'] };
-    first.shows = [{ what: 'Where it is', entity: 'Shelf', fields: [field] }];
+    first.shows = [{ entity: 'Shelf', fields: [field] }];
     return plan(first);
   };
   const talkOver = async (changed: string[]): Promise<Engine> => {
@@ -553,7 +551,7 @@ void test('everything finished and no round file: the task fails saying which si
 
 void test('/answers: only the first round of the backend, over the screens on disk', async () => {
   reset();
-  await writeTobeFrontendPlan(markFrontend(MODULE, 'web', FIRST, null));
+  await writeMarkedFrontend(markFrontend(MODULE, 'web', FIRST, null));
   put(`${MODULE}/tobe_backend.json`, 'old');
   put(`${POOL}/l1/answer20-draft.json`, 'old');
   put(`${POOL}/l1/answer20/input-2.json`, 'old');
@@ -576,7 +574,7 @@ void test('/answers: only the first round of the backend, over the screens on di
   assert.deepEqual(sequence(engine), ['answer20']);
   assert.equal(files[`${PROJECT}_4_${MODULE}/tobe_frontend.json`].content, screens);
   assert.deepEqual(during, ['kept', 'kept', false, false]);
-  assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 3);
+  assert.equal((await readMarkedBackend(MODULE))?.answers.length, 3);
   assert.deepEqual(poolFiles(), []);
 });
 
@@ -594,23 +592,26 @@ const readyFile = (pages: Draft[]) => ({
 const four = (): string[] => ['frontend', 'backend', 'tobe_frontend', 'tobe_backend']
   .map(name => files[`${PROJECT}_4_${MODULE}/${name}.json`].content);
 
-void test('running again over the empty ready files works and gives the same four, and an item moves into them', async () => {
+void test('running again over the empty ready files works and gives the same four', async () => {
   reset();
   assert.equal((await talk()).failure, '');
   const first = four();
   assert.equal((await talk()).failure, '');
   assert.deepEqual(four(), first);
-  await movePlanItemToReady(MODULE, { list: 'pages', id: 'books' });
-  await movePlanItemToReady(MODULE, { list: 'answers', id: 'web.books.add' });
-  assert.deepEqual((await readFrontendPlan(MODULE))?.pages.map(row => row.pageId), ['books']);
-  assert.deepEqual((await readBackendPlan(MODULE))?.answers.map(row => row.answerId), ['web.books.add']);
-  await refused(`@@agentPlannerL4 ${MODULE} /l4files`, /has ready screens/);
+});
+
+function operation(operationId: string) {
+  const { answerId: _answerId, ...rest } = base(operationId);
+  return { operationId, ...rest };
+}
+const readyBackendFile = (ids: string[]) => ({
+  schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, operations: ids.map(operation), tables: [],
 });
 
 void test('a ready backend with an item stays through the conversation, also with an empty ready frontend', async () => {
   reset();
   put(`${MODULE}/frontend.json`, readyFile([]));
-  put(`${MODULE}/backend.json`, { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [can('web.books.add')], tables: [] });
+  put(`${MODULE}/backend.json`, readyBackendFile(['web.books.add']));
   const ready = files[`${PROJECT}_4_${MODULE}/backend.json`].content;
   assert.equal((await talk()).failure, '');
   assert.equal(files[`${PROJECT}_4_${MODULE}/backend.json`].content, ready);
@@ -668,7 +669,7 @@ void test('a good conversation changes only the two tobe_ files, opens nothing o
   assert.deepEqual(await readFrontendPlan(MODULE), {
     schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [],
   });
-  assert.deepEqual(await readBackendPlan(MODULE), { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [], tables: [] });
+  assert.deepEqual(await readBackendPlan(MODULE), { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, operations: [], tables: [] });
   assert.deepEqual(opened, []);
 });
 
@@ -687,10 +688,10 @@ void test('an act left without an answer in the last round: pool/ stays and the 
 
 void test('an answer equal to the ready one is not in tobe_backend and is not missing', async () => {
   reset();
-  put(`${MODULE}/backend.json`, { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [can('web.books.add')], tables: [] });
+  put(`${MODULE}/backend.json`, readyBackendFile(['web.books.add']));
   const engine = await talk();
   assert.equal(engine.failure, '');
-  assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 2);
+  assert.equal((await readMarkedBackend(MODULE))?.answers.length, 2);
   assert.match(lastStatus(engine), /nothing open/);
   assert.deepEqual(poolFiles(), []);
 });
@@ -711,6 +712,6 @@ void test('a pool/ that cannot be removed leaves the plan standing, and the mess
     const engine = await talk();
     assert.equal(engine.failure, '');
     assert.match(lastStatus(engine), /nothing open\. pool\/ was not fully removed: townLibrary\/pool\/unknown\.bak\./);
-    assert.equal((await readTobeBackendPlan(MODULE))?.answers.length, 3);
+    assert.equal((await readMarkedBackend(MODULE))?.answers.length, 3);
   });
 });

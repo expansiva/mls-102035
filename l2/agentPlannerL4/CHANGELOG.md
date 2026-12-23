@@ -1,5 +1,17 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_444 s1)
+
+The four plan files take form 4.0 (`solution/plan/`). Step 1: types, reading, writing and the task list.
+
+- `frontend.json` and `backend.json` are the definition (`2026-12-23-frontend-v2`, `2026-12-23-backend-v2`): a page has `explain`, an action has `steps`, `order` and `detail`, the backend lists `operations`. Gone: `description`, `help`, `act`, `expects`, the `actors` of an action and the `what` of `shows`. Files of the 3.7 form are no longer read.
+- `tobe_frontend.json` and `tobe_backend.json` are `{ tasks, notes }` (`2026-12-23-tobe-v1`). They are never deleted.
+- `writeClosedPlan` writes the four at the end of a conversation: what each answer becomes, the tasks against the definition of before (`planTasks`, `planMenuTask`), the two `tobe_` first. Running it again, also after a stop in the middle, gives the same four.
+- New for both planners: `planFromScratchRefusal` and `readPlanScreens` (`plan/files.ts`), `planActionActors` (`plan/actors.ts`). Code puts `maintenance: "CRUD"` on the tables of the `settings` page that the settings journeys mark.
+- `movePlanItemToReady` and `blockPlanItem` are gone: closing a release is step 4.
+- The conversation of `/l4files` is not changed yet (step 3): meanwhile it keeps its marked `tobe_` files through `steps/l4files/markedFiles.ts`, which is temporary. It does not call `writeClosedPlan`.
+- `check.ts`, `changed.ts` and `touched.ts` only changed enough for the new types (step 2 does the rest): who does an action is read from the actors of its page.
+
 ## 2026-12-23 (l4_p4_441 s1)
 
 - A conversation of the plan that did not fail leaves the four files on disk: `frontend.json` and `backend.json` are born empty. The entry refuses only a ready frontend with a screen; an empty ready file is removed before the first round and written back at the end.

@@ -25,13 +25,16 @@ import {
   frontendPlanFile,
   readBackendPlan,
   readFrontendPlan,
-  readTobeBackendPlan,
-  readTobeFrontendPlan,
   tobeBackendPlanFile,
   tobeFrontendPlanFile,
   writeBackendPlan,
   writeFrontendPlan,
 } from '/_102035_/l2/solution/plan/files.js';
+import {
+  readMarkedBackend,
+  readMarkedFrontend,
+  readyAnswers,
+} from '/_102035_/l2/agentPlannerL4/steps/l4files/markedFiles.js';
 import { effectiveBackend, effectiveFrontend } from '/_102035_/l2/solution/plan/marks.js';
 import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
 import {
@@ -89,7 +92,7 @@ export async function plL4FilesEntryRefusal(moduleName: string, answersOnly: boo
   const missing = [PL_TALK_SIDES.l2.agentName, PL_TALK_SIDES.l1.agentName].filter(name => !plannerAgentPresent(name));
   if (missing.length) return `${missing.join(' and ')} not available in this project: the plan needs both planners.`;
   if (answersOnly) {
-    return await readTobeFrontendPlan(moduleName)
+    return await readMarkedFrontend(moduleName)
       ? ''
       : `/answers needs ${displayPath(tobeFrontendPlanFile(moduleName))}: run @@agentPlannerL4 ${moduleName} /l4files first.`;
   }
@@ -113,7 +116,7 @@ export async function clearPlConversation(moduleName: string, answersOnly: boole
   ]);
   const targets = [
     ...screens && !screens.pages.length ? [frontendPlanFile(moduleName)] : [],
-    ...backend && !backend.answers.length && !backend.tables.length ? [backendPlanFile(moduleName)] : [],
+    ...backend && !backend.operations.length && !backend.tables.length ? [backendPlanFile(moduleName)] : [],
     tobeBackendPlanFile(moduleName),
     ...answersOnly ? [] : [tobeFrontendPlanFile(moduleName)],
     ...sides.flatMap(side => [
@@ -135,7 +138,7 @@ export async function clearPlConversation(moduleName: string, answersOnly: boole
  */
 export async function writeMissingReadyPlans(moduleName: string): Promise<void> {
   if (!await readFrontendPlan(moduleName)) {
-    const tobe = await readTobeFrontendPlan(moduleName);
+    const tobe = await readMarkedFrontend(moduleName);
     if (tobe) {
       await writeFrontendPlan({
         schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName, frontend: tobe.frontend, pages: [], withoutScreen: [],
@@ -143,7 +146,7 @@ export async function writeMissingReadyPlans(moduleName: string): Promise<void> 
     }
   }
   if (!await readBackendPlan(moduleName)) {
-    await writeBackendPlan({ schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName, answers: [], tables: [] });
+    await writeBackendPlan({ schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName, operations: [], tables: [] });
   }
 }
 
@@ -156,10 +159,10 @@ export async function plUnanswered(moduleName: string): Promise<string[]> {
   const [screens, ready, tobe, sources] = await Promise.all([
     readScreens(moduleName),
     readBackendPlan(moduleName),
-    readTobeBackendPlan(moduleName),
+    readMarkedBackend(moduleName),
     readL4PlanSources(moduleName),
   ]);
-  const { answers } = effectiveBackend(ready, tobe);
+  const { answers } = effectiveBackend(readyAnswers(ready), tobe);
   return checkBackendPlan({ ...screens, answers }, sources)
     .filter(item => item.code === 'L4PLAN_UNANSWERED')
     .map(item => item.where.slice('answers['.length, -1));
@@ -251,11 +254,11 @@ export async function plOpenActs(
   const [screens, ready, tobe] = await Promise.all([
     readScreens(moduleName),
     readBackendPlan(moduleName),
-    readTobeBackendPlan(moduleName),
+    readMarkedBackend(moduleName),
   ]);
   const onScreen = planScreenActions(screens.pages, screens.frontend);
   const doubted = new Map(doubts.map(doubt => [doubt.answerId, doubt]));
-  const answers = effectiveBackend(ready, tobe).answers.filter(answer => onScreen.has(answer.answerId));
+  const answers = effectiveBackend(readyAnswers(ready), tobe).answers.filter(answer => onScreen.has(answer.answerId));
   return {
     items: answers.flatMap<PlanAnswer | PlanDoubt>(answer => {
       const doubt = doubted.get(answer.answerId);
@@ -280,7 +283,7 @@ export async function writePlOpenRound(
 
 /** The whole plan of screens, ready and pending. */
 async function readScreens(moduleName: string): Promise<{ frontend: string; pages: PlanPageDraft[] }> {
-  const [ready, tobe] = await Promise.all([readFrontendPlan(moduleName), readTobeFrontendPlan(moduleName)]);
+  const [ready, tobe] = await Promise.all([readFrontendPlan(moduleName), readMarkedFrontend(moduleName)]);
   const frontend = tobe?.frontend ?? ready?.frontend;
   if (!frontend) {
     throw new Error(`[l4files] ${moduleName} has no tobe_frontend.json nor frontend.json.`);

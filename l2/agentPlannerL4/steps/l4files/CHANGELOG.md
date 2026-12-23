@@ -1,5 +1,9 @@
 # l4files
 
+## 2026-12-23 (l4_p4_444 s1)
+
+- The plan files changed form in `solution/plan/`. This conversation behaves as before: its marked `tobe_` files are read and written by `markedFiles.ts` (temporary, step 3 removes it), and an operation of `backend.json` counts as a `can` answer. `condition.owner` of `canIf` is only `screen`.
+
 ## 2026-12-23 (l4_p4_428 s1)
 
 - `changedPlanActions` is called once, with `planBroughtEntities`; the L4 is read whole for it (`readL4PlanSources`).

@@ -33,19 +33,24 @@ import type {
 
 export async function readL4PlanSources(moduleName: string): Promise<L4PlanSources> {
   if (!moduleName) throw new Error('[l4Plan] readL4PlanSources needs a moduleName.');
-  const [access, rules, journeyIndex, ontologyIndex, workflows, integration] = await Promise.all([
+  const [access, rules, journeys, ontologyIndex, workflows, integration] = await Promise.all([
     readRequired<Ns5AccessArtifact>(accessFile(moduleName), ['actors', 'grants']),
     readRequired<Ns5RulesAny>(rulesFile(moduleName), [], ['rules']),
-    readRequired<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName), ['journeys']),
+    readPlanJourneys(moduleName),
     readRequired<Ns5OntologyAnyIndex>(ontologyIndexFile(moduleName), ['entities']),
     readRequired<Ns5WorkflowsArtifact>(workflowsFile(moduleName), ['processes']),
     readRequired<Ns5IntegrationArtifact>(integrationFile(moduleName), ['inbound', 'outbound', 'plugins']),
   ]);
-  const journeys = await Promise.all(journeyIndex.journeys.map(row =>
-    readRequired<Ns5JourneyArtifact>(journeyFile(moduleName, row.journeyId), ['business.steps'])));
   const entities = await Promise.all(ns5OntologyEntityIds(ontologyIndex).map(entityId =>
     readRequired<Ns5OntologyAnyEntity>(ontologyEntityFile(moduleName, entityId), [], ['entityId'])));
   return { access, rules, journeys, entities, workflows, integration };
+}
+
+/** The journeys of the module, in the order of their index. */
+export async function readPlanJourneys(moduleName: string): Promise<Ns5JourneyArtifact[]> {
+  const index = await readRequired<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName), ['journeys']);
+  return Promise.all(index.journeys.map(row =>
+    readRequired<Ns5JourneyArtifact>(journeyFile(moduleName, row.journeyId), ['business.steps'])));
 }
 
 /** `lists` must be lists and `present` must be there: without them the file was not read. */

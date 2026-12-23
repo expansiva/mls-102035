@@ -19,6 +19,8 @@ A module in `l4/` without `pipeline/pipeline.json` and both planners in the proj
 
 - `agentPlL4Files.ts`: the hooks; creates the planner steps and the wait steps.
 - `conversation.ts`: the pool files, the entry refusals, what is open and what changed.
+- `markedFiles.ts`: temporary (l4_p4_444 s1 to s3): the marked `tobe_` files this conversation still uses. The
+  plan files of form 4.0, with their tasks, are in `solution/plan/`.
 - The protocol is in `../../docs/flow.json` (`l4files`).
 
 ## Invariants and traps

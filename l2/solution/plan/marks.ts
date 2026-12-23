@@ -1,35 +1,328 @@
 /// <mls fileReference="_102035_/l2/solution/plan/marks.ts" enhancement="_blank"/>
 
 /**
- * How a `tobe_` file comes from a plan and how it lands on the ready one. PURE: no `mls.*`, no I/O.
- * The mark comes from comparing the WHOLE plan with the ready file: absent there is `new`, different is
- * `change`, gone from the plan is `remove`, equal does not enter.
- * A ready item that a change of the L4 reached enters as `change` with `why`, equal or not, and the `tobe_`
- * from before keeps that mark until the item is ready.
+ * What code does with a plan. PURE: no `mls.*`, no I/O.
+ *
+ * 1. The end of a conversation (`closePlan`): the definition of the screens and of the backend, and the tasks
+ *    that say what is still to be done, from the definition of before.
+ * 2. The comparison of two plans item by item (`markFrontend` / `markBackend`, `effective*`), in memory, for
+ *    New Release and the previous conversation: absent in the ready plan is `new`, different is `change`, gone
+ *    is `remove`, equal does not enter. A ready item that a change of the L4 reached enters as `change` with
+ *    `why`, equal or not, and the marks from before keep it until the item is ready.
  */
 
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
   FRONTEND_PLAN_SCHEMA_VERSION,
+  PLAN_MENU_ITEM,
+  PLAN_SETTINGS_PAGE_ID,
+  TOBE_PLAN_SCHEMA_VERSION,
+  planAnswerId,
   planContractPath,
+  planOperationItem,
+  planPageItem,
+  planTableItem,
   type BackendPlanDraft,
   type BackendPlanFile,
   type FrontendPlanDraft,
   type FrontendPlanFile,
+  type MarkedBackendPlan,
+  type MarkedFrontendPlan,
+  type PlanAction,
   type PlanAnswer,
+  type PlanConversationEnd,
+  type PlanFiles,
+  type PlanNote,
+  type PlanOperation,
   type PlanPage,
   type PlanPageDraft,
   type PlanPendingMark,
   type PlanRemovalMark,
   type PlanTable,
+  type PlanTask,
+  type PlanTaskDo,
   type PlanWithoutScreen,
   type TobeAnswer,
-  type TobeBackendFile,
-  type TobeFrontendFile,
   type TobePage,
   type TobeTable,
 } from '/_102035_/l2/solution/plan/types.js';
 import { planWhy } from '/_102035_/l2/solution/plan/touched.js';
+import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
+
+/** The tables the settings journeys mark for maintenance (l4_p4_443: `group` and `tables` of the journey). */
+export function planMaintainedTables(journeys: readonly Ns5JourneyArtifact[]): Set<string> {
+  type Settings = { group?: string; tables?: readonly { entity: string; maintenance?: string }[] };
+  return new Set(journeys
+    .map(journey => journey as Ns5JourneyArtifact & Settings)
+    .filter(journey => journey.group === 'settings')
+    .flatMap(journey => (journey.tables ?? []).filter(table => table.maintenance === 'CRUD').map(table => table.entity)));
+}
+
+/**
+ * The pages as the definition holds them: with the `contract` and the `maintenance` code puts, whatever the
+ * draft brought in those keys, and without what is empty (`detail`, `order`, `what`).
+ */
+export function planDefinitionPages(
+  moduleName: string,
+  frontend: string,
+  drafts: readonly PlanPageDraft[],
+  journeys: readonly Ns5JourneyArtifact[],
+): PlanPage[] {
+  const maintained = planMaintainedTables(journeys);
+  return drafts.map(draft => {
+    const page = planPage(moduleName, frontend, draft);
+    return {
+      ...page,
+      shows: page.shows.map(({ entity, maintenance: _drafted, fields }) =>
+        page.pageId === PLAN_SETTINGS_PAGE_ID && maintained.has(entity)
+          ? { entity, maintenance: 'CRUD' as const, fields }
+          : { entity, fields }),
+      does: page.does.map(withoutEmpty),
+    };
+  });
+}
+
+/** `why` of a task. */
+const WHY_NEW = 'new in the plan';
+const WHY_CHANGED = 'changed in the plan';
+const WHY_LEFT = 'left the plan';
+const WHY_BACK = 'back in the plan';
+const WHY_OPEN = 'not closed by the conversation';
+
+export interface PlanTaskInput {
+  /** Item to the canonical text of its definition, before and now. */
+  before: ReadonlyMap<string, string>;
+  after: ReadonlyMap<string, string>;
+  /** The tasks open before. */
+  open: readonly PlanTask[];
+  /** Item to why a change of the L4 it cites reaches it. */
+  touched?: Readonly<Record<string, string>>;
+  /** Item to why it could not be done now: it has a task with `failed`, in the definition or not. */
+  failed?: Readonly<Record<string, string>>;
+  /** Items judged now: an earlier `failed` of theirs does not stay. */
+  judged?: ReadonlySet<string>;
+}
+
+/**
+ * How the task of each item is born, changes or goes away (`menu` has its own rule, `planMenuTask`):
+ *
+ * | the item                               | open task      | becomes                        |
+ * |----------------------------------------|----------------|--------------------------------|
+ * | new in the definition                  | none           | `create`                       |
+ * | changed, or the L4 it cites changed    | `create`       | stays `create`                 |
+ * | changed, or the L4 it cites changed    | none, `change` | `change`, with the reason      |
+ * | left                                   | `create`       | goes away: it was never done   |
+ * | left                                   | none, `change` | `remove`, with the reason      |
+ * | came back                              | `remove`       | `change`                       |
+ * | equal                                  | any            | stays                          |
+ */
+export function planTasks(input: PlanTaskInput): PlanTask[] {
+  const { before, after, open, touched = {}, failed = {}, judged = new Set<string>() } = input;
+  const openBy = new Map(open.map(task => [task.item, task]));
+  const items = new Set([...after.keys(), ...Object.keys(failed), ...before.keys(), ...openBy.keys()]);
+  items.delete(PLAN_MENU_ITEM);
+  const tasks: PlanTask[] = [];
+  for (const item of items) {
+    const prior = openBy.get(item);
+    const failure = failed[item];
+    const was = before.has(item);
+    const now = after.get(item);
+    if (now === undefined && failure === undefined) {
+      if (prior?.do === 'create') continue;
+      tasks.push(prior?.do === 'remove' ? { ...prior } : planTask(item, 'remove', WHY_LEFT));
+      continue;
+    }
+    if (prior?.do === 'remove') {
+      tasks.push(planTask(item, 'change', WHY_BACK, failure));
+      continue;
+    }
+    const reached = touched[item] ?? '';
+    const changed = was && ((now !== undefined && now !== before.get(item)) || !!reached);
+    if (!prior) {
+      if (!was) tasks.push(planTask(item, 'create', WHY_NEW, failure));
+      else if (changed) tasks.push(planTask(item, 'change', reached || WHY_CHANGED, failure));
+      else if (failure !== undefined) tasks.push(planTask(item, 'change', WHY_OPEN, failure));
+      continue;
+    }
+    const why = prior.do === 'change' && changed ? planWhy([prior.why, reached || WHY_CHANGED]) : prior.why;
+    const kept = changed || judged.has(item) ? undefined : prior.failed;
+    tasks.push(planTask(item, prior.do, why, failure ?? kept));
+  }
+  return tasks;
+}
+
+/**
+ * One task for the menu: the order, a label, an icon or an explanation of pages that are already there
+ * changed. A page still to be created brings its own entry, and one that left takes it along.
+ */
+export function planMenuTask(before: readonly PlanPage[], after: readonly PlanPage[], open: readonly PlanTask[]): PlanTask | undefined {
+  const prior = open.find(task => task.item === PLAN_MENU_ITEM);
+  const toCreate = new Set(open.filter(task => task.do === 'create').map(task => task.item));
+  const there = new Set(after.map(page => page.pageId));
+  const built = new Set(before.map(page => page.pageId).filter(id => there.has(id) && !toCreate.has(planPageItem(id))));
+  const menu = (pages: readonly PlanPage[]): string => canonicalPlanJson(pages
+    .filter(page => built.has(page.pageId))
+    .map(({ pageId, label, icon, explain }) => ({ pageId, label, icon, explain })));
+  const changed = menu(before) !== menu(after);
+  if (prior) return changed ? planTask(PLAN_MENU_ITEM, prior.do, prior.why) : { ...prior };
+  return changed ? planTask(PLAN_MENU_ITEM, 'change', WHY_CHANGED) : undefined;
+}
+
+/** The four files as they were; null for one that does not exist. */
+export type PlanFilesBefore = { [Key in keyof PlanFiles]: PlanFiles[Key] | null };
+
+export interface PlanClosed {
+  files: PlanFiles;
+  /**
+   * The `tobe_` to write before the definitions: the final tasks and the `create` of what is going away. If
+   * the writing stops in between, running again still sees that it was never done.
+   */
+  interim: Pick<PlanFiles, 'tobeFrontend' | 'tobeBackend'>;
+}
+
+const NO_ANSWER = 'no answer came for it';
+const NO_REASON = 'no reason was given';
+
+/**
+ * The four files at the end of a good conversation. A `can` is an operation; an open `canIf` is an operation
+ * and a task with `failed`; a `cannot` or no answer keeps the operation of before, if there was one, and is a
+ * task with `failed`. The same input over the result gives the same result.
+ */
+export function closePlan(
+  end: PlanConversationEnd,
+  before: PlanFilesBefore,
+  journeys: readonly Ns5JourneyArtifact[],
+  touched: Readonly<Record<string, string>> = {},
+): PlanClosed {
+  const { moduleName, screens } = end;
+  const pages = planDefinitionPages(moduleName, screens.frontend, screens.pages, journeys);
+  const pagesBefore = before.frontend?.pages ?? [];
+  const openScreens = before.tobeFrontend?.tasks ?? [];
+  const screenTasks = planTasks({
+    before: itemTexts(pagesBefore, page => planPageItem(page.pageId), pageText),
+    after: itemTexts(pages, page => planPageItem(page.pageId), pageText),
+    open: openScreens,
+    touched,
+  });
+  const menu = planMenuTask(pagesBefore, pages, openScreens);
+  if (menu) screenTasks.push(menu);
+
+  const previous = new Map((before.backend?.operations ?? []).map(row => [row.operationId, row]));
+  const answerById = new Map(end.answers.map(answer => [answer.answerId, answer]));
+  const missing = new Map(end.unanswered.map(row => [row.answerId, row.reason.trim() || NO_REASON]));
+  // A screen action nobody spoke of is unanswered, never a removal.
+  for (const page of pages) {
+    for (const action of page.does) {
+      const id = planAnswerId(screens.frontend, page.pageId, action.actionId);
+      if (!answerById.has(id) && !missing.has(id)) missing.set(id, NO_ANSWER);
+    }
+  }
+  const operations: PlanOperation[] = [];
+  const failed: Record<string, string> = {};
+  const judged = new Set<string>();
+  const notes: PlanNote[] = [];
+  const keep = (id: string): void => {
+    const old = previous.get(id);
+    if (old) operations.push(old);
+  };
+  for (const answer of answerById.values()) {
+    if (missing.has(answer.answerId)) continue;
+    const item = planOperationItem(answer.answerId);
+    judged.add(item);
+    notes.push(...(answer.notes ?? []).map(note => ({ ...note, item })));
+    if (answer.answer === 'cannot') {
+      failed[item] = answer.missing.what.trim() || NO_REASON;
+      keep(answer.answerId);
+      continue;
+    }
+    operations.push(operationOf(answer));
+    if (answer.answer === 'canIf') failed[item] = answer.condition.text.trim() || NO_REASON;
+  }
+  for (const [id, reason] of missing) {
+    const item = planOperationItem(id);
+    failed[item] = reason;
+    keep(id);
+    // With no new answer, the notes of the one before stay.
+    notes.push(...(before.tobeBackend?.notes ?? []).filter(note => note.item === item));
+  }
+  const tables = end.tables.map(({ entity }) => ({ entity }));
+  const openBackend = before.tobeBackend?.tasks ?? [];
+  const backendTasks = planTasks({
+    before: backendTexts(before.backend?.operations ?? [], before.backend?.tables ?? []),
+    after: backendTexts(operations, tables),
+    open: openBackend,
+    touched,
+    failed,
+    judged,
+  });
+
+  const tobe = (tasks: PlanTask[], kept: readonly PlanNote[]): PlanFiles['tobeFrontend'] =>
+    ({ schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName, tasks, notes: [...kept] });
+  const files: PlanFiles = {
+    frontend: {
+      schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION,
+      moduleName,
+      frontend: screens.frontend,
+      pages,
+      withoutScreen: screens.withoutScreen.map(row => ({ ...row })),
+    },
+    backend: { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName, operations, tables },
+    tobeFrontend: tobe(screenTasks, end.notes.map(note => ({ ...note }))),
+    tobeBackend: tobe(backendTasks, notes),
+  };
+  const withLeaving = (file: PlanFiles['tobeFrontend'], open: readonly PlanTask[]): PlanFiles['tobeFrontend'] => {
+    const stay = new Set(file.tasks.map(task => task.item));
+    const leaving = open.filter(task => task.do === 'create' && !stay.has(task.item));
+    return leaving.length ? { ...file, tasks: [...file.tasks, ...leaving] } : file;
+  };
+  return {
+    files,
+    interim: {
+      tobeFrontend: withLeaving(files.tobeFrontend, openScreens),
+      tobeBackend: withLeaving(files.tobeBackend, openBackend),
+    },
+  };
+}
+
+function planTask(item: string, what: PlanTaskDo, why: string, failed?: string): PlanTask {
+  return { item, do: what, why, ...(failed ? { failed } : {}) };
+}
+
+function operationOf(answer: PlanAnswer): PlanOperation {
+  const { answerId, kind, basis, does, refuses, reads, writes } = answer;
+  return { operationId: answerId, kind, basis, does, refuses, reads, writes };
+}
+
+/** What makes a page the same page: its label, icon and explanation are of the menu. */
+function pageText({ label: _label, icon: _icon, explain: _explain, ...rest }: PlanPage): string {
+  return canonicalPlanJson(rest);
+}
+
+function itemTexts<T>(list: readonly T[], itemOf: (row: T) => string, textOf: (row: T) => string): Map<string, string> {
+  const texts = new Map<string, string>();
+  for (const row of list) {
+    const item = itemOf(row);
+    if (texts.has(item)) throw new Error(`[l4Plan] '${item}' appears twice in the plan.`);
+    texts.set(item, textOf(row));
+  }
+  return texts;
+}
+
+function backendTexts(operations: readonly PlanOperation[], tables: readonly PlanTable[]): Map<string, string> {
+  return new Map([
+    ...itemTexts(operations, row => planOperationItem(row.operationId), canonicalPlanJson),
+    ...itemTexts(tables, row => planTableItem(row.entity), canonicalPlanJson),
+  ]);
+}
+
+function withoutEmpty({ order, detail, informs, ...action }: PlanAction): PlanAction {
+  return {
+    ...action,
+    informs: informs.map(({ what, ...inform }) => what ? { what, ...inform } : inform),
+    ...(order?.length ? { order } : {}),
+    ...(detail?.trim() ? { detail } : {}),
+  };
+}
 
 /** `id` to the reason it left the plan. A removal without a reason is refused, never invented. */
 export type PlanRemovalReasons = Readonly<Record<string, string>>;
@@ -54,12 +347,11 @@ export function markFrontend(
   ready: FrontendPlanFile | null,
   removed: PlanRemovalReasons = {},
   touched: PlanTouched = {},
-  previous: TobeFrontendFile | null = null,
-): TobeFrontendFile {
+  previous: MarkedFrontendPlan | null = null,
+): MarkedFrontendPlan {
   const planned = plan.pages.map(page => planPage(moduleName, frontend, page));
   const marked = markList(planned, ready?.pages ?? [], page => page.pageId, removed, 'page', touched, previous?.pages ?? []);
   return {
-    schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION,
     moduleName,
     frontend,
     pages: marked.map((row): TobePage => row.mark === 'remove'
@@ -73,15 +365,14 @@ export function markFrontend(
 export function markBackend(
   moduleName: string,
   plan: BackendPlanDraft,
-  ready: BackendPlanFile | null,
+  ready: BackendPlanDraft | null,
   removed: BackendRemovalReasons = {},
   touched: BackendTouched = {},
-  previous: TobeBackendFile | null = null,
-): TobeBackendFile {
+  previous: MarkedBackendPlan | null = null,
+): MarkedBackendPlan {
   const answers = markList(plan.answers.map(pendingFree), ready?.answers ?? [], row => row.answerId, removed.answers ?? {}, 'answer', touched.answers ?? {}, previous?.answers ?? []);
   const tables = markList(plan.tables.map(pendingFree), ready?.tables ?? [], row => row.entity, removed.tables ?? {}, 'table', touched.tables ?? {}, previous?.tables ?? []);
   return {
-    schemaVersion: BACKEND_PLAN_SCHEMA_VERSION,
     moduleName,
     answers: answers.map((row): TobeAnswer => row.mark === 'remove'
       ? { answerId: row.id, mark: 'remove', why: row.why, ...row.kept }
@@ -118,7 +409,7 @@ export function applyTobeTable(ready: readonly PlanTable[], item: TobeTable): Pl
 /** The frontend as it will be once everything pending is done: what the check looks at. */
 export function effectiveFrontend(
   ready: FrontendPlanFile | null,
-  tobe: TobeFrontendFile | null,
+  tobe: MarkedFrontendPlan | null,
 ): { pages: PlanPage[]; withoutScreen: PlanWithoutScreen[] } {
   return {
     pages: orderPages((tobe?.pages ?? []).reduce<PlanPage[]>(applyTobePage, [...(ready?.pages ?? [])]), tobe?.order),
@@ -126,7 +417,7 @@ export function effectiveFrontend(
   };
 }
 
-export function effectiveBackend(ready: BackendPlanFile | null, tobe: TobeBackendFile | null): BackendPlanDraft {
+export function effectiveBackend(ready: BackendPlanDraft | null, tobe: MarkedBackendPlan | null): BackendPlanDraft {
   return {
     answers: (tobe?.answers ?? []).reduce<PlanAnswer[]>(applyTobeAnswer, [...(ready?.answers ?? [])]),
     tables: (tobe?.tables ?? []).reduce<PlanTable[]>(applyTobeTable, [...(ready?.tables ?? [])]),
@@ -189,7 +480,7 @@ function planPage(moduleName: string, frontend: string, draft: PlanPageDraft): P
   return { ...page, contract: planContractPath(moduleName, frontend, page.pageId) };
 }
 
-/** A copy without `mark`, `why` and `blocked`: what a ready file holds. */
+/** A copy without `mark`, `why` and `blocked`: what a ready plan holds. */
 function pendingFree<T extends object>(value: T & Partial<PlanPendingMark | PlanRemovalMark>): T {
   const copy = { ...value };
   delete copy.mark;

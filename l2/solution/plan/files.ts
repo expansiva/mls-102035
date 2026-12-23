@@ -3,26 +3,33 @@
 /**
  * Reading and writing the four plan files. Every path follows `moduleFolder`, so a `/candidate` root is
  * respected. A file that exists and cannot be read is an error with its name, never an empty plan.
- * A `tobe_` file with no items is deleted.
+ * The four are written together, and a `tobe_` with nothing in it stays on disk.
  */
 
 import {
   displayPath,
   fileExists,
-  indexedFile,
   moduleFile,
   moduleFolder,
   readSourceText,
   writeJson,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
-import { applyTobeAnswer, applyTobePage, applyTobeTable, canonicalPlanJson, orderPages } from '/_102035_/l2/solution/plan/marks.js';
+import { closePlan, planDefinitionPages } from '/_102035_/l2/solution/plan/marks.js';
+import { readPlanJourneys } from '/_102035_/l2/solution/plan/sources.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
   FRONTEND_PLAN_SCHEMA_VERSION,
+  TOBE_PLAN_SCHEMA_VERSION,
+  planOperationItem,
+  planPageItem,
+  planTableItem,
   type BackendPlanFile,
   type FrontendPlanFile,
-  type PlanItemRef,
+  type PlanConversationEnd,
+  type PlanFiles,
+  type PlanPage,
+  type PlanPageDraft,
   type TobeBackendFile,
   type TobeFrontendFile,
 } from '/_102035_/l2/solution/plan/types.js';
@@ -44,19 +51,19 @@ export function tobeBackendPlanFile(moduleName: string): Ns5FileInfo {
 }
 
 export async function readFrontendPlan(moduleName: string): Promise<FrontendPlanFile | null> {
-  return readPlan<FrontendPlanFile>(frontendPlanFile(moduleName), FRONTEND_SHAPE, false);
+  return readPlan<FrontendPlanFile>(frontendPlanFile(moduleName), FRONTEND_SHAPE);
 }
 
 export async function readTobeFrontendPlan(moduleName: string): Promise<TobeFrontendFile | null> {
-  return readPlan<TobeFrontendFile>(tobeFrontendPlanFile(moduleName), FRONTEND_SHAPE, true);
+  return readPlan<TobeFrontendFile>(tobeFrontendPlanFile(moduleName), TOBE_SHAPE);
 }
 
 export async function readBackendPlan(moduleName: string): Promise<BackendPlanFile | null> {
-  return readPlan<BackendPlanFile>(backendPlanFile(moduleName), BACKEND_SHAPE, false);
+  return readPlan<BackendPlanFile>(backendPlanFile(moduleName), BACKEND_SHAPE);
 }
 
 export async function readTobeBackendPlan(moduleName: string): Promise<TobeBackendFile | null> {
-  return readPlan<TobeBackendFile>(tobeBackendPlanFile(moduleName), BACKEND_SHAPE, true);
+  return readPlan<TobeBackendFile>(tobeBackendPlanFile(moduleName), TOBE_SHAPE);
 }
 
 export async function writeFrontendPlan(plan: FrontendPlanFile): Promise<void> {
@@ -64,8 +71,7 @@ export async function writeFrontendPlan(plan: FrontendPlanFile): Promise<void> {
 }
 
 export async function writeTobeFrontendPlan(plan: TobeFrontendFile): Promise<void> {
-  if (!plan.pages.length) await applyUnmarkedFrontend(plan);
-  await writeTobe(tobeFrontendPlanFile(plan.moduleName), plan, plan.pages.length);
+  await writeJson(tobeFrontendPlanFile(plan.moduleName), plan);
 }
 
 export async function writeBackendPlan(plan: BackendPlanFile): Promise<void> {
@@ -73,7 +79,90 @@ export async function writeBackendPlan(plan: BackendPlanFile): Promise<void> {
 }
 
 export async function writeTobeBackendPlan(plan: TobeBackendFile): Promise<void> {
-  await writeTobe(tobeBackendPlanFile(plan.moduleName), plan, plan.answers.length + plan.tables.length);
+  await writeJson(tobeBackendPlanFile(plan.moduleName), plan);
+}
+
+/**
+ * The end of a good conversation: the tasks from the definition of before, then the two `tobe_` and then the
+ * two definitions. Everything is read before anything is written. Running it again gives the same four.
+ * What the plan must satisfy is checked by the caller.
+ */
+export async function writeClosedPlan(
+  end: PlanConversationEnd,
+  touched: Readonly<Record<string, string>> = {},
+): Promise<PlanFiles> {
+  const { moduleName } = end;
+  const [frontend, backend, tobeFrontend, tobeBackend, journeys] = await Promise.all([
+    readFrontendPlan(moduleName),
+    readBackendPlan(moduleName),
+    readTobeFrontendPlan(moduleName),
+    readTobeBackendPlan(moduleName),
+    readPlanJourneys(moduleName),
+  ]);
+  const { files, interim } = closePlan(end, { frontend, backend, tobeFrontend, tobeBackend }, journeys, touched);
+  await writeTobeFrontendPlan(interim.tobeFrontend);
+  await writeTobeBackendPlan(interim.tobeBackend);
+  await writeFrontendPlan(files.frontend);
+  await writeBackendPlan(files.backend);
+  if (interim.tobeFrontend !== files.tobeFrontend) await writeTobeFrontendPlan(files.tobeFrontend);
+  if (interim.tobeBackend !== files.tobeBackend) await writeTobeBackendPlan(files.tobeBackend);
+  return files;
+}
+
+/**
+ * The screens of round `round` of the conversation, as the screen side left them in its `round-<n>.json`, with
+ * the `contract` and the `maintenance` code puts. Without that file it is an error with its path: the
+ * definition on disk is never read instead.
+ */
+export async function readPlanScreens(moduleName: string, round: number): Promise<{ frontend: string; pages: PlanPage[] }> {
+  const info: Ns5FileInfo = {
+    project: moduleFile(moduleName).project,
+    level: 4,
+    folder: `${moduleFolder(moduleName)}/pool/l2/frontend20`,
+    shortName: `round-${round}`,
+    extension: '.json',
+  };
+  if (!fileExists(info)) throw unreadable(info, 'it is missing');
+  const value = await readJson(info);
+  const plan = isObject(value) && isObject(value.plan) ? value.plan : null;
+  if (!plan || typeof plan.frontend !== 'string' || !plan.frontend || !Array.isArray(plan.pages)) {
+    throw unreadable(info, `it has no 'plan' with 'frontend' and 'pages'`);
+  }
+  const broken = (plan.pages as unknown[]).some(page => !isObject(page) || typeof page.pageId !== 'string' || !page.pageId
+    || !Array.isArray(page.shows) || !Array.isArray(page.does)
+    || page.does.some(action => !isObject(action) || !Array.isArray(action.informs)));
+  if (broken) throw unreadable(info, `'plan.pages' has a page without 'pageId', 'shows', 'does' or the 'informs' of an action`);
+  const journeys = await readPlanJourneys(moduleName);
+  return {
+    frontend: plan.frontend,
+    pages: planDefinitionPages(moduleName, plan.frontend, plan.pages as PlanPageDraft[], journeys),
+  };
+}
+
+/**
+ * Why the module cannot be planned from scratch; '' when it can: there is no definition, or every item of it
+ * still has its `create` task. A new plan over something done would give what it does not repeat as removed.
+ */
+export async function planFromScratchRefusal(moduleName: string): Promise<string> {
+  const [frontend, backend, tobeFrontend, tobeBackend] = await Promise.all([
+    readFrontendPlan(moduleName),
+    readBackendPlan(moduleName),
+    readTobeFrontendPlan(moduleName),
+    readTobeBackendPlan(moduleName),
+  ]);
+  const items = [
+    ...(frontend?.pages ?? []).map(page => planPageItem(page.pageId)),
+    ...(backend?.operations ?? []).map(row => planOperationItem(row.operationId)),
+    ...(backend?.tables ?? []).map(row => planTableItem(row.entity)),
+  ];
+  const creating = new Set([...tobeFrontend?.tasks ?? [], ...tobeBackend?.tasks ?? []]
+    .filter(task => task.do === 'create').map(task => task.item));
+  const done = items.filter(item => !creating.has(item));
+  if (!done.length) return '';
+  const named = done.length > 5 ? `${done.slice(0, 5).join(', ')} and ${done.length - 5} more` : done.join(', ');
+  const screens = done.some(item => item.startsWith(planPageItem('')));
+  const file = displayPath(screens ? frontendPlanFile(moduleName) : backendPlanFile(moduleName));
+  return `${file} has ready ${screens ? 'screens' : 'items'}, done or being changed (no open 'create' task): ${named}.`;
 }
 
 /**
@@ -91,87 +180,10 @@ export function usesL4Files(moduleName: string): boolean {
   return !fileExists({ ...moduleFile(moduleName), folder: `${moduleFolder(moduleName)}/pool/l2/web`, shortName: 'menu', extension: '.json' });
 }
 
-/**
- * The item was materialized: `new` and `change` enter the ready file, `remove` leaves it, and it goes out of
- * the `tobe_`. The ready file is written first, so a failure in between leaves the item pending, not lost.
- */
-export async function movePlanItemToReady(moduleName: string, ref: PlanItemRef): Promise<void> {
-  if (ref.list === 'pages') {
-    const tobe = await readTobeFrontendPlan(moduleName);
-    const item = tobe?.pages.find(page => page.pageId === ref.id);
-    if (!tobe || !item) throw notPending(tobeFrontendPlanFile(moduleName), ref);
-    const ready = await readFrontendPlan(moduleName);
-    await writeFrontendPlan({
-      schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION,
-      moduleName: tobe.moduleName,
-      frontend: tobe.frontend,
-      pages: orderPages(applyTobePage(ready?.pages ?? [], item), tobe.order),
-      withoutScreen: tobe.withoutScreen,
-      ...notesOf(tobe.notes ?? ready?.notes),
-    });
-    await writeTobeFrontendPlan({ ...tobe, pages: tobe.pages.filter(page => page !== item) });
-    return;
-  }
-  const tobe = await readTobeBackendPlan(moduleName);
-  if (!tobe) throw notPending(tobeBackendPlanFile(moduleName), ref);
-  const ready: BackendPlanFile = await readBackendPlan(moduleName)
-    ?? { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: tobe.moduleName, answers: [], tables: [] };
-  if (ref.list === 'answers') {
-    const item = tobe.answers.find(row => row.answerId === ref.id);
-    if (!item) throw notPending(tobeBackendPlanFile(moduleName), ref);
-    await writeBackendPlan({ ...ready, answers: applyTobeAnswer(ready.answers, item) });
-    await writeTobeBackendPlan({ ...tobe, answers: tobe.answers.filter(row => row !== item) });
-    return;
-  }
-  const item = tobe.tables.find(row => row.entity === ref.id);
-  if (!item) throw notPending(tobeBackendPlanFile(moduleName), ref);
-  await writeBackendPlan({ ...ready, tables: applyTobeTable(ready.tables, item) });
-  await writeTobeBackendPlan({ ...tobe, tables: tobe.tables.filter(row => row !== item) });
-}
-
-/** The generation of the item failed: it stays in the `tobe_`, with the reason. */
-export async function blockPlanItem(moduleName: string, ref: PlanItemRef, reason: string): Promise<void> {
-  const blocked = reason.trim();
-  if (!blocked) throw new Error(`[l4Plan] a blocked item needs a reason: ${ref.list} '${ref.id}'.`);
-  if (ref.list === 'pages') {
-    const tobe = await readTobeFrontendPlan(moduleName);
-    const item = tobe?.pages.find(page => page.pageId === ref.id);
-    if (!tobe || !item) throw notPending(tobeFrontendPlanFile(moduleName), ref);
-    item.blocked = blocked;
-    await writeTobeFrontendPlan(tobe);
-    return;
-  }
-  const tobe = await readTobeBackendPlan(moduleName);
-  const item = ref.list === 'answers'
-    ? tobe?.answers.find(row => row.answerId === ref.id)
-    : tobe?.tables.find(row => row.entity === ref.id);
-  if (!tobe || !item) throw notPending(tobeBackendPlanFile(moduleName), ref);
-  item.blocked = blocked;
-  await writeTobeBackendPlan(tobe);
-}
-
-/**
- * With no screen to generate, what is left of the plan (the menu order, `withoutScreen` and `notes`) goes straight to
- * the ready file. With no ready file either, the plan would be lost: that is an error.
- */
-async function applyUnmarkedFrontend(plan: TobeFrontendFile): Promise<void> {
-  const ready = await readFrontendPlan(plan.moduleName);
-  if (!ready) {
-    throw new Error(`[l4Plan] the plan of ${plan.moduleName} has no screen and there is no ${displayPath(frontendPlanFile(plan.moduleName))}: nothing would be left of it.`);
-  }
-  const next: FrontendPlanFile = { ...ready, pages: orderPages(ready.pages, plan.order), withoutScreen: plan.withoutScreen, ...notesOf(plan.notes) };
-  if (canonicalPlanJson(next) !== canonicalPlanJson(ready)) await writeFrontendPlan(next);
-}
-
-/** No `notes` key when there is none. */
-function notesOf(notes: FrontendPlanFile['notes']): Pick<FrontendPlanFile, 'notes'> {
-  return notes ? { notes } : {};
-}
-
 interface PlanShape {
   schemaVersion: string;
   strings: readonly string[];
-  /** List name to the key that identifies its items; '' when the items have no mark. */
+  /** List name to the key that identifies its items; '' when nothing depends on one. */
   lists: Readonly<Record<string, string>>;
 }
 
@@ -184,34 +196,40 @@ const FRONTEND_SHAPE: PlanShape = {
 const BACKEND_SHAPE: PlanShape = {
   schemaVersion: BACKEND_PLAN_SCHEMA_VERSION,
   strings: ['moduleName'],
-  lists: { answers: 'answerId', tables: 'entity' },
+  lists: { operations: 'operationId', tables: 'entity' },
+};
+
+const TOBE_SHAPE: PlanShape = {
+  schemaVersion: TOBE_PLAN_SCHEMA_VERSION,
+  strings: ['moduleName'],
+  lists: { tasks: 'item', notes: '' },
 };
 
 function planFile(moduleName: string, shortName: string): Ns5FileInfo {
   return { ...moduleFile(moduleName), shortName, extension: '.json' };
 }
 
-async function readPlan<T>(info: Ns5FileInfo, shape: PlanShape, pending: boolean): Promise<T | null> {
+async function readPlan<T>(info: Ns5FileInfo, shape: PlanShape): Promise<T | null> {
   if (!fileExists(info)) return null;
-  const source = await readSourceText(info);
-  let value: unknown;
-  try {
-    value = JSON.parse(source);
-  } catch (error) {
-    throw unreadable(info, error instanceof Error ? error.message : String(error));
-  }
-  const problem = shapeProblem(value, shape, pending);
+  const value = await readJson(info);
+  const problem = shapeProblem(value, shape);
   if (problem) throw unreadable(info, problem);
   return value as T;
 }
 
-/** Only what reading and moving an item depend on; what the items say is for the check. */
-function shapeProblem(value: unknown, shape: PlanShape, pending: boolean): string {
+async function readJson(info: Ns5FileInfo): Promise<unknown> {
+  const source = await readSourceText(info);
+  try {
+    return JSON.parse(source) as unknown;
+  } catch (error) {
+    throw unreadable(info, error instanceof Error ? error.message : String(error));
+  }
+}
+
+/** Only what reading, comparing and the tasks depend on; what the items say is for the check. */
+function shapeProblem(value: unknown, shape: PlanShape): string {
   if (!isObject(value)) return 'it is not a JSON object';
   if (value.schemaVersion !== shape.schemaVersion) return `schemaVersion must be '${shape.schemaVersion}'`;
-  if (pending && value.order !== undefined && !(Array.isArray(value.order) && value.order.every(id => typeof id === 'string'))) {
-    return `'order' is not a list of pageId`;
-  }
   for (const key of shape.strings) {
     if (typeof value[key] !== 'string' || !value[key]) return `'${key}' is missing`;
   }
@@ -222,8 +240,8 @@ function shapeProblem(value: unknown, shape: PlanShape, pending: boolean): strin
       if (!isObject(item)) return `'${name}' has an item that is not an object`;
       if (!idKey) continue;
       if (typeof item[idKey] !== 'string' || !item[idKey]) return `'${name}' has an item without '${idKey}'`;
-      if (pending && item.mark !== 'new' && item.mark !== 'change' && item.mark !== 'remove') {
-        return `'${name}' item '${String(item[idKey])}' has no valid mark`;
+      if (name === 'tasks' && item.do !== 'create' && item.do !== 'change' && item.do !== 'remove') {
+        return `'${name}' item '${String(item[idKey])}' has no valid 'do'`;
       }
     }
   }
@@ -234,21 +252,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-async function writeTobe(info: Ns5FileInfo, plan: TobeFrontendFile | TobeBackendFile, items: number): Promise<void> {
-  if (items > 0) {
-    await writeJson(info, plan);
-    return;
-  }
-  const file = indexedFile(info);
-  if (!file || file.status === 'deleted') return;
-  const { deleteFile } = await import('/_102027_/l2/libStor.js');
-  await deleteFile(file);
-}
-
 function unreadable(info: Ns5FileInfo, why: string): Error {
   return new Error(`[l4Plan] cannot read ${displayPath(info)}: ${why}.`);
-}
-
-function notPending(info: Ns5FileInfo, ref: PlanItemRef): Error {
-  return new Error(`[l4Plan] ${ref.list} '${ref.id}' is not pending in ${displayPath(info)}.`);
 }

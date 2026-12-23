@@ -91,6 +91,20 @@ three rounds. No model call here.
   `l4files-done` result name it. An action that changed, failed and has an old ready answer does not show.
 - The messages and the rules are in `docs/flow.json` (`l4files`).
 
+## The plan files (form 4.0, `solution/plan/`)
+
+- `frontend.json` and `backend.json` are the definition: the screens (the order of `pages` is the menu, the
+  `settings` screen last) and one operation for each screen action, event, arrival or process task.
+- `tobe_frontend.json` and `tobe_backend.json` are what is still to be done: `tasks`
+  (`page:<pageId>`, `menu`, `operation:<operationId>`, `table:<Entity>`, each `create`, `change` or `remove`,
+  with `why` and, when it could not be done, `failed`) and `notes`, what the L4 does not say. An item of the
+  definition with no task is ready. A `tobe_` always exists, also with nothing in it.
+- `files.ts`: `writeClosedPlan` writes the four at the end of a conversation; `readPlanScreens` gives the
+  screens of a round; `planFromScratchRefusal` says whether the module can be planned from scratch.
+  `actors.ts`: `planActionActors`, who does an action, from its steps.
+- Until the conversation is rewritten (l4_p4_444 s3), `/l4files` above still writes its own marked `tobe_`
+  files and does not call `writeClosedPlan`.
+
 ## What entry10 writes
 
 If `l5/config.json` of the current project is missing `102020` or `102021` in

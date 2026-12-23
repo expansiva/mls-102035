@@ -46,8 +46,8 @@ export function planPageCites(page: PlanPageDraft): PlanCites {
     ],
     [
       ...page.does.flatMap(action => action.steps.map(step => `journeys.${step}`)),
-      // A page written before the plan had `help` does not have the key.
-      ...(page.help ?? []).map(journeyId => `journeys.${journeyId}`),
+      // The form no longer has `help`; a page that carries it is still reached by those journeys.
+      ...((page as PlanPageDraft & { help?: string[] }).help ?? []).map(journeyId => `journeys.${journeyId}`),
       ...from.places,
     ],
   );

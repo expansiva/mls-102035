@@ -30,8 +30,9 @@ export function changedPlanActions(
 ): string[] {
   const old = planScreenActions(before, frontend);
   const seen = ({ page, action }: PlacedPlanAction): string => canonicalPlanJson({
-    // An action that names no actor is done by the ones of its page.
-    action: action.actors.length ? action : { ...action, actors: page.actors },
+    action,
+    // Who does it comes from its steps; the page holds the actors of its actions.
+    actors: page.actors,
     shows: action.kind === 'see'
       ? action.from.flatMap(entitiesOf).map(entity => page.shows.filter(row => row.entity === entity))
       : [],

@@ -142,7 +142,10 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
       }
       actionIds.add(action.actionId);
       checkId('actionId', action.actionId, where, issues);
-      checkAction(action, action.actors.length ? action.actors : page.actors, where, l4, issues);
+      // The form no longer has the actors of an action: without them it is done by the ones of its page.
+      // l4_p4_444 s2 reads who does it from its steps (`planActionActors`).
+      const own = actorsCarried(action);
+      checkAction(action, own.length ? own : page.actors, where, l4, issues);
       for (const ref of [...action.from, ...action.steps]) placed.add(ref);
       for (const ref of action.from) for (const step of l4.from.get(ref)?.usedBy ?? []) placed.add(step);
     }
@@ -349,7 +352,7 @@ function checkBasis(basis: readonly string[], where: string, l4: L4Index, issues
 }
 
 function checkAction(action: PlanAction, actors: readonly string[], where: string, l4: L4Index, issues: L4PlanIssue[]): void {
-  checkActors(action.actors, where, l4, issues);
+  checkActors(actorsCarried(action), where, l4, issues);
   const known = actors.filter(actor => l4.actors.includes(actor));
   const writing = (): string[] => [...l4.from].filter(([, address]) => address.writes).map(([ref]) => ref);
 
@@ -412,6 +415,10 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
       issues.push(issue('L4PLAN_INFORM_NOT_PERSON', `${where}.informs`, `'${inform.field}' is calculated or filled by the system: the person does not inform it. ${valid('Fields a person fills', typed)}`));
     }
   }
+}
+
+function actorsCarried(action: PlanAction): readonly string[] {
+  return (action as PlanAction & { actors?: string[] }).actors ?? [];
 }
 
 /**
@@ -522,8 +529,8 @@ function checkPlaces(plan: FrontendPlanDraft, placed: ReadonlySet<string>, l4: L
  */
 function checkHelp(pages: readonly PlanPageDraft[], l4: L4Index, issues: L4PlanIssue[]): void {
   const known = l4.help.map(row => row.journeyId);
-  // A page written before the plan had `help` does not have the key: it shows none.
-  const helpOf = (page: PlanPageDraft): readonly string[] => page.help ?? [];
+  // The form no longer has `help`: a page shows none. Check 8 leaves with l4_p4_444 s2.
+  const helpOf = (page: PlanPageDraft): readonly string[] => (page as PlanPageDraft & { help?: string[] }).help ?? [];
   for (const page of pages) {
     for (const id of helpOf(page)) {
       if (known.includes(id)) continue;

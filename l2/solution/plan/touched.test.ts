@@ -17,13 +17,12 @@ const SOURCES = {
 } as unknown as L4PlanSources;
 
 const PAGE: PlanPageDraft = {
-  pageId: 'loans', label: 'Loans', description: 'The loans.', icon: 'book', actors: ['librarian'],
-  shows: [{ what: 'The loans', entity: 'Loan', fields: ['Loan.dueDate'] }],
+  pageId: 'loans', label: 'Loans', icon: 'book', actors: ['librarian'], explain: { short: 'The loans.', more: 'More.' },
+  shows: [{ entity: 'Loan', fields: ['Loan.dueDate'] }],
   does: [{
-    actionId: 'lend', kind: 'do', act: 'Lend', actors: [], from: ['Loan.create'], steps: ['lendBook.pick'],
-    informs: [{ what: 'Who', field: 'Member.id', required: true }], expects: 'Lent.',
+    actionId: 'lend', kind: 'do', from: ['Loan.create'], steps: ['lendBook.pick'],
+    informs: [{ field: 'Member.id', required: true }],
   }],
-  help: ['gettingStartedLoans'],
 };
 
 function change(kind: L4DiffKind, id: string, extra: Partial<L4DiffItem> = {}): L4DiffItem {
@@ -72,8 +71,9 @@ void test('a cited journey step, and not another of the same journey', () => {
   assert.deepEqual(reached([change('journey', 'lendBook')]), ['changed journey:lendBook']);
 });
 
-void test('help is reached by the text of its journey', () => {
-  assert.deepEqual(reached([change('step', 'gettingStartedLoans/explain')]), ['changed step:gettingStartedLoans/explain']);
+void test('a page that still carries help is reached by the text of its journey', () => {
+  const old = { ...PAGE, help: ['gettingStartedLoans'] };
+  assert.deepEqual(reached([change('step', 'gettingStartedLoans/explain')], old), ['changed step:gettingStartedLoans/explain']);
 });
 
 void test('an entity nobody cites reaches nothing', () => {

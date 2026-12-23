@@ -1,31 +1,41 @@
 /// <mls fileReference="_102035_/l2/solution/plan/types.ts" enhancement="_blank"/>
 
 /**
- * The four plan files of a module in `l4/<module>/`: what the screens and the backend are meant to do.
- *   `tobe_frontend.json` / `tobe_backend.json`  planned and still missing (written by each planner side)
- *   `frontend.json` / `backend.json`            what is ready (an item moves here when it is materialized)
- * The two files of a side have the same form; the ready one has no `mark` and no `blocked`.
+ * The four plan files of a module in `l4/<module>/` (form 4.0).
+ *   `frontend.json` / `backend.json`            the definition: what the screens and the backend are
+ *   `tobe_frontend.json` / `tobe_backend.json`  the tasks: what is still to be done, and the notes
+ * An item of the definition is ready when it has no task. The four are written together, once, at the end of
+ * a good conversation; during the rounds nothing leaves `pool/`. A `tobe_` file always exists.
  * They hold decisions only. The one address they carry is `contract`, the link between the two sides.
  */
 
-export const FRONTEND_PLAN_SCHEMA_VERSION = '2026-12-22-frontend-v1' as const;
-export const BACKEND_PLAN_SCHEMA_VERSION = '2026-12-22-backend-v1' as const;
+import type { ImproveNoteDraft } from '/_102035_/l2/solution/improve/notes.js';
+import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
-/** Set by code, from the comparison with the ready file. A model never writes it. */
+export const FRONTEND_PLAN_SCHEMA_VERSION = '2026-12-23-frontend-v2' as const;
+export const BACKEND_PLAN_SCHEMA_VERSION = '2026-12-23-backend-v2' as const;
+export const TOBE_PLAN_SCHEMA_VERSION = '2026-12-23-tobe-v1' as const;
+
+/** The one screen of the base tables, the last of the menu. */
+export const PLAN_SETTINGS_PAGE_ID = 'settings';
+
+/** Of an item of the comparison (`markFrontend` / `markBackend`). A model never writes it. */
 export type PlanMark = 'new' | 'change' | 'remove';
 
 /** `see` reads, `do` writes. */
 export type PlanActionKind = 'see' | 'do';
 
 export interface PlanShows {
-  what: string;
   entity: string;
+  /** Set by code on a table of the `settings` page that the settings journeys mark. */
+  maintenance?: 'CRUD';
   /** `<Entity>.<path>`. */
   fields: string[];
 }
 
 export interface PlanInform {
-  what: string;
+  /** Only when `field` is null. */
+  what?: string;
   /** `<Entity>.<path>`; null when it is not a field (a search text, a period). */
   field: string | null;
   required: boolean;
@@ -34,31 +44,33 @@ export interface PlanInform {
 export interface PlanAction {
   actionId: string;
   kind: PlanActionKind;
-  act: string;
-  actors: string[];
+  /** `<journeyId>.<stepId>`, never empty: the text and the actor of the action come from them. */
+  steps: string[];
   /** `<Entity>.<capability>` or `<Entity>.<transitionId>`. A `do` cites exactly one, a writing one. */
   from: string[];
-  /** `<journeyId>.<stepId>`; empty when no journey speaks of the action. */
-  steps: string[];
   /** What the person informs. What the system fills is not listed. */
   informs: PlanInform[];
-  expects: string;
+  /** L4 fields the list is ordered by; absent when there is none. */
+  order?: string[];
+  /** Only what the steps, the fields, the search and the order do not say; absent when there is nothing. */
+  detail?: string;
 }
 
-/** A page as a model proposes it: no `contract`, no `mark`. */
+export interface PlanExplain {
+  short: string;
+  more: string;
+}
+
+/** A page as a model proposes it: no `contract`. */
 export interface PlanPageDraft {
   pageId: string;
   label: string;
-  description: string;
   icon: string;
+  /** The actors of its actions, no more and no less. */
   actors: string[];
+  explain: PlanExplain;
   shows: PlanShows[];
   does: PlanAction[];
-  /**
-   * `journeyId` of the onboarding journeys (`gettingStarted…`) whose text this page shows; empty when none.
-   * The plan only says where; the text stays in `journeys/`. The backend does not answer it.
-   */
-  help: string[];
 }
 
 export interface PlanPage extends PlanPageDraft {
@@ -83,7 +95,8 @@ export interface PlanRefusal {
 }
 
 export interface PlanCondition {
-  owner: 'backend' | 'screen' | 'l4' | 'platform';
+  /** A condition is something the screen has to change; what the backend enforces goes in `does` or `refuses`. */
+  owner: 'screen';
   text: string;
 }
 
@@ -115,6 +128,8 @@ export interface PlanAnswerBase {
   reads: string[];
   writes: string[];
   offers?: PlanOffer[];
+  /** What the L4 does not say and this action had to decide. Only in the conversation. */
+  notes?: ImproveNoteDraft[];
 }
 
 export type PlanAnswer =
@@ -131,27 +146,113 @@ export interface BackendPlanDraft {
   tables: PlanTable[];
 }
 
+/** The definition of the screens. The order of `pages` is the menu. */
 export interface FrontendPlanFile {
   schemaVersion: typeof FRONTEND_PLAN_SCHEMA_VERSION;
   moduleName: string;
   frontend: string;
   pages: PlanPage[];
   withoutScreen: PlanWithoutScreen[];
-  /** What the screen side left noted, of every round. */
-  notes?: ImproveNoteDraft[];
 }
 
+/** One operation of the backend definition: an answer without what only the conversation has. */
+export interface PlanOperation {
+  /** The `answerId` of the conversation. */
+  operationId: string;
+  kind: PlanActionKind;
+  basis: string[];
+  /** Only what the step does not say; may be empty. */
+  does: string;
+  refuses: PlanRefusal[];
+  reads: string[];
+  writes: string[];
+}
+
+/** The definition of the server. */
 export interface BackendPlanFile {
   schemaVersion: typeof BACKEND_PLAN_SCHEMA_VERSION;
   moduleName: string;
-  answers: PlanAnswer[];
+  operations: PlanOperation[];
   tables: PlanTable[];
 }
 
-import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
-import type { ImproveNoteDraft } from '/_102035_/l2/solution/improve/notes.js';
+export type PlanTaskDo = 'create' | 'change' | 'remove';
 
-/** What only a `tobe_` item has. */
+export interface PlanTask {
+  /** `page:<pageId>`, `menu`, `operation:<operationId>` or `table:<Entity>`. */
+  item: string;
+  do: PlanTaskDo;
+  /** Written by code. */
+  why: string;
+  /** Why the item could not be done; it stays pending. */
+  failed?: string;
+}
+
+/** What the L4 does not say. It leaves with the release. */
+export interface PlanNote extends ImproveNoteDraft {
+  /** When the note is of one item, as written in a task. */
+  item?: string;
+}
+
+/** `tobe_frontend.json` and `tobe_backend.json`. */
+export interface PlanTobeFile {
+  schemaVersion: typeof TOBE_PLAN_SCHEMA_VERSION;
+  moduleName: string;
+  tasks: PlanTask[];
+  notes: PlanNote[];
+}
+
+export type TobeFrontendFile = PlanTobeFile;
+export type TobeBackendFile = PlanTobeFile;
+
+/** The four files of a module. */
+export interface PlanFiles {
+  frontend: FrontendPlanFile;
+  backend: BackendPlanFile;
+  tobeFrontend: TobeFrontendFile;
+  tobeBackend: TobeBackendFile;
+}
+
+/** The `menu` task: only the order, a label, an icon or an explanation of the pages changed. */
+export const PLAN_MENU_ITEM = 'menu';
+
+export function planPageItem(pageId: string): string {
+  return `page:${pageId}`;
+}
+
+export function planOperationItem(operationId: string): string {
+  return `operation:${operationId}`;
+}
+
+export function planTableItem(entity: string): string {
+  return `table:${entity}`;
+}
+
+/** An answer the backend side could not give, with the reason. */
+export interface PlanUnanswered {
+  answerId: string;
+  reason: string;
+}
+
+/** What a good conversation ends with: the last round of each side. */
+export interface PlanConversationEnd {
+  moduleName: string;
+  /** `plan` of the last `round-<n>.json` of the screen side. */
+  screens: { frontend: string; pages: PlanPageDraft[]; withoutScreen: PlanWithoutScreen[] };
+  /** `notes` of the same file. */
+  notes: ImproveNoteDraft[];
+  /** `answers`, `tables` and `unanswered` of the last `round-<n>.json` of the backend side. */
+  answers: PlanAnswer[];
+  tables: PlanTable[];
+  unanswered: PlanUnanswered[];
+}
+
+/*
+ * The comparison of two plans item by item, in memory: what New Release and the previous conversation read.
+ * It is not the form of any file on disk.
+ */
+
+/** What only a marked item has. */
 export interface PlanPendingMark {
   mark: 'new' | 'change';
   /** Only on `change`, and it says one thing: a change of the L4 reached the item. It stays until ready. */
@@ -171,34 +272,24 @@ export type TobePage = (PlanPage & PlanPendingMark) | ({ pageId: string } & Plan
 export type TobeAnswer = (PlanAnswer & PlanPendingMark) | ({ answerId: string } & PlanRemovalMark);
 export type TobeTable = (PlanTable & PlanPendingMark) | ({ entity: string } & PlanRemovalMark);
 
-export interface TobeFrontendFile {
-  schemaVersion: typeof FRONTEND_PLAN_SCHEMA_VERSION;
+export interface MarkedFrontendPlan {
   moduleName: string;
   frontend: string;
   pages: TobePage[];
   withoutScreen: PlanWithoutScreen[];
-  /** What the screen side left noted, of every round; it goes to the ready file with `withoutScreen`. */
-  notes?: ImproveNoteDraft[];
-  /** Every `pageId` of the plan, the ready ones included, in the planned menu order. Set by code. */
+  /** Every `pageId` of the plan, in the planned menu order. Set by code. */
   order?: string[];
 }
 
-export interface TobeBackendFile {
-  schemaVersion: typeof BACKEND_PLAN_SCHEMA_VERSION;
+export interface MarkedBackendPlan {
   moduleName: string;
   answers: TobeAnswer[];
   tables: TobeTable[];
 }
 
-/** One item of a `tobe_` file: a page of the frontend, an answer or a table of the backend. */
-export interface PlanItemRef {
-  list: 'pages' | 'answers' | 'tables';
-  id: string;
-}
-
 /*
- * The conversation of the two planners, in files of `l4/<module>/pool/`. The pool only talks: the decision
- * stays in the `tobe_` files. A side's round is over when its `round-<n>.json` exists, written last.
+ * The conversation of the two planners, in files of `l4/<module>/pool/`. Each side delivers its whole plan in
+ * its `round-<n>.json`, written last: the round is over when it exists.
  */
 
 /** What each side's step receives; `file` only on the second and third rounds. */
@@ -243,12 +334,20 @@ export interface PlanFrontendRound {
   replies: PlanReply[];
   removed: PlanRemoved[];
   warnings: PlanWarning[];
+  /** The whole plan of screens. */
+  plan: { frontend: string; pages: PlanPageDraft[]; withoutScreen: PlanWithoutScreen[] };
+  /** Every note left so far, the ones of earlier rounds included. */
+  notes: ImproveNoteDraft[];
 }
 
 /** `l1/answer20/round-<n>.json`, written by the backend side. */
 export interface PlanBackendRound {
   round: number;
+  /** The whole plan of answers, the ones kept from earlier rounds included. */
+  answers: PlanAnswer[];
+  tables: PlanTable[];
   answered: string[];
+  unanswered: PlanUnanswered[];
   doubts: PlanDoubt[];
   removed?: PlanRemoved[];
   warnings: PlanWarning[];

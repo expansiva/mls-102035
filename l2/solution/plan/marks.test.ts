@@ -11,21 +11,23 @@ import {
   effectiveFrontend,
   markBackend,
   markFrontend,
+  planMenuTask,
+  planTasks,
 } from '/_102035_/l2/solution/plan/marks.js';
 import {
-  BACKEND_PLAN_SCHEMA_VERSION,
   FRONTEND_PLAN_SCHEMA_VERSION,
-  type BackendPlanFile,
+  type BackendPlanDraft,
   type FrontendPlanFile,
   type PlanAnswer,
   type PlanPage,
   type PlanPageDraft,
+  type PlanTask,
 } from '/_102035_/l2/solution/plan/types.js';
 
 const MODULE = 'townLibrary';
 
 function draft(pageId: string, label = pageId): PlanPageDraft {
-  return { pageId, label, description: `About ${pageId}.`, icon: 'book', actors: ['librarian'], shows: [], does: [], help: [] };
+  return { pageId, label, icon: 'book', actors: ['librarian'], explain: { short: `About ${pageId}.`, more: 'More.' }, shows: [], does: [] };
 }
 
 function page(pageId: string, label = pageId): PlanPage {
@@ -40,8 +42,8 @@ function readyFrontend(pages: PlanPage[]): FrontendPlanFile {
   return { schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, frontend: 'web', pages, withoutScreen: [] };
 }
 
-function readyBackend(answers: PlanAnswer[], tables: string[]): BackendPlanFile {
-  return { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers, tables: tables.map(entity => ({ entity })) };
+function readyBackend(answers: PlanAnswer[], tables: string[]): BackendPlanDraft {
+  return { answers, tables: tables.map(entity => ({ entity })) };
 }
 
 void test('marks.ts stays a pure file', () => {
@@ -61,7 +63,6 @@ void test('the four marks: absent is new, different is change, gone is remove, e
     { ...page('members'), mark: 'new' },
     { pageId: 'fines', mark: 'remove', why: 'Fines ended.' },
   ]);
-  assert.equal(tobe.schemaVersion, FRONTEND_PLAN_SCHEMA_VERSION);
   assert.deepEqual(tobe.withoutScreen, [{ from: 'Book.delete', why: 'A lent book stays on record.' }]);
 });
 
@@ -73,16 +74,10 @@ void test('contract and mark come from code, whatever the draft brought', () => 
 
 void test('key order is not a change, list order is', () => {
   const ready = readyFrontend([{ ...page('loans'), actors: ['librarian', 'reader'] }]);
-  const same = { help: [], does: [], shows: [], actors: ['librarian', 'reader'], icon: 'book', description: 'About loans.', label: 'loans', pageId: 'loans' };
+  const same = { does: [], shows: [], actors: ['librarian', 'reader'], icon: 'book', explain: { more: 'More.', short: 'About loans.' }, label: 'loans', pageId: 'loans' };
   assert.deepEqual(markFrontend(MODULE, 'web', { pages: [same], withoutScreen: [] }, ready).pages, []);
   const swapped = { ...same, actors: ['reader', 'librarian'] };
   assert.equal(markFrontend(MODULE, 'web', { pages: [swapped], withoutScreen: [] }, ready).pages[0].mark, 'change');
-});
-
-void test('a page whose help alone changed is a change', () => {
-  const ready = readyFrontend([page('loans')]);
-  const told = { ...draft('loans'), help: ['gettingStartedLoans'] };
-  assert.deepEqual(markFrontend(MODULE, 'web', { pages: [told], withoutScreen: [] }, ready).pages, [{ ...page('loans'), help: told.help, mark: 'change' }]);
 });
 
 void test('a removal without a reason and a repeated id are refused', () => {
@@ -191,4 +186,83 @@ void test('a change without why that is equal to ready again leaves', () => {
 void test('why does not enter the ready item', () => {
   assert.deepEqual(applyTobePage([page('loans')], { ...page('loans'), mark: 'change', why: LOANS }), [page('loans')]);
   assert.deepEqual(applyTobeAnswer([], { ...answer('web.loans.lend'), mark: 'change', why: LOANS }), [answer('web.loans.lend')]);
+});
+
+/* The tasks: one test for each row of the table of l4_p4_444. */
+
+type Texts = Record<string, string>;
+const task = (item: string, what: PlanTask['do'], why: string, failed?: string): PlanTask =>
+  ({ item, do: what, why, ...(failed ? { failed } : {}) });
+
+function tasks(before: Texts, after: Texts, open: PlanTask[] = [], more: Omit<Parameters<typeof planTasks>[0], 'before' | 'after' | 'open'> = {}): PlanTask[] {
+  return planTasks({ before: new Map(Object.entries(before)), after: new Map(Object.entries(after)), open, ...more });
+}
+
+const A = 'page:loans';
+const REACHED = { [A]: LOANS };
+
+void test('row 1: new in the definition, no open task: create', () => {
+  assert.deepEqual(tasks({}, { [A]: '1' }), [task(A, 'create', 'new in the plan')]);
+});
+
+void test('row 2: changed, or its L4 changed, with a create open: stays create', () => {
+  const open = [task(A, 'create', 'new in the plan', 'it did not compile')];
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '2' }, open), [task(A, 'create', 'new in the plan')]);
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, open, { touched: REACHED }), [task(A, 'create', 'new in the plan')]);
+});
+
+void test('row 3: changed, or its L4 changed, with no task or a change: change, with the reason', () => {
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '2' }), [task(A, 'change', 'changed in the plan')]);
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, [], { touched: REACHED }), [task(A, 'change', LOANS)]);
+  const open = [task(A, 'change', LOANS, 'it did not compile')];
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '2' }, open), [task(A, 'change', `${LOANS}; changed in the plan`)]);
+});
+
+void test('row 4: it left and its create was open: the task goes away, it was never done', () => {
+  assert.deepEqual(tasks({ [A]: '1' }, {}, [task(A, 'create', 'new in the plan')]), []);
+  // The same for one that never entered the definition, such as a cannot.
+  assert.deepEqual(tasks({}, {}, [task(A, 'create', 'new in the plan', 'no field')]), []);
+});
+
+void test('row 5: it left with no task or a change: remove, with the reason', () => {
+  assert.deepEqual(tasks({ [A]: '1' }, {}), [task(A, 'remove', 'left the plan')]);
+  assert.deepEqual(tasks({ [A]: '1' }, {}, [task(A, 'change', LOANS, 'broke')]), [task(A, 'remove', 'left the plan')]);
+});
+
+void test('row 6: it came back while its remove was open: change', () => {
+  const open = [task(A, 'remove', 'left the plan')];
+  assert.deepEqual(tasks({}, { [A]: '1' }, open), [task(A, 'change', 'back in the plan')]);
+  assert.deepEqual(tasks({}, {}, open, { failed: { [A]: 'no field' } }), [task(A, 'change', 'back in the plan', 'no field')]);
+});
+
+void test('row 7: equal: whatever is open stays', () => {
+  for (const open of [task(A, 'create', 'new in the plan'), task(A, 'change', LOANS, 'broke')]) {
+    assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, [open]), [open]);
+  }
+  const removing = task(A, 'remove', 'left the plan', 'broke');
+  assert.deepEqual(tasks({}, {}, [removing]), [removing]);
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }), []);
+});
+
+void test('a failure of now is in the task; an item judged now loses the earlier one', () => {
+  assert.deepEqual(tasks({}, { [A]: '1' }, [], { failed: { [A]: 'one only' } }), [task(A, 'create', 'new in the plan', 'one only')]);
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, [], { failed: { [A]: 'no field' } }),
+    [task(A, 'change', 'not closed by the conversation', 'no field')]);
+  const open = [task(A, 'create', 'new in the plan', 'one only')];
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, open, { judged: new Set([A]) }), [task(A, 'create', 'new in the plan')]);
+});
+
+void test('the menu is one task, for order, label, icon or explanation of pages already there', () => {
+  const before = [page('loans'), page('books')];
+  const menu = [task('menu', 'change', 'changed in the plan')];
+  assert.equal(planMenuTask(before, before, []), undefined);
+  assert.deepEqual(planMenuTask(before, [page('books'), page('loans')], []), menu[0]);
+  assert.deepEqual(planMenuTask(before, [page('loans', 'Lending'), page('books')], []), menu[0]);
+  assert.deepEqual(planMenuTask(before, [{ ...page('loans'), icon: 'clock' }, page('books')], []), menu[0]);
+  assert.deepEqual(planMenuTask(before, [{ ...page('loans'), explain: { short: 'x', more: 'y' } }, page('books')], []), menu[0]);
+  // A page that enters or leaves brings or takes its own entry.
+  assert.equal(planMenuTask(before, [page('members'), page('books')], []), undefined);
+  assert.equal(planMenuTask(before, [page('books', 'Catalog'), page('loans')], [task('page:books', 'create', 'x'), task('page:loans', 'create', 'x')]), undefined);
+  assert.deepEqual(planMenuTask(before, before, menu), menu[0]);
+  assert.deepEqual(planMenuTask([], [], menu), menu[0]);
 });
