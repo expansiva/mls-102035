@@ -1,7 +1,10 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/moduleLayers.ts" enhancement="_blank" />
 
 import { fileExists, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-import { originalL4FileInfo, readL4Release, resolveL4Folders, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import {
+  L4_PLAN_FILES, l4PlanBeforeInfo, l4PlanFileInfo, listCurrentL4BusinessArtifactPaths, originalL4FileInfo, readL4Release,
+  resolveL4Folders, withModuleWriter,
+} from '/_102035_/l2/solution/candidate/moduleRevision.js';
 
 export const MODULE_LAYERS_SCHEMA = '2026-11-06-module-layers-v2' as const;
 const LEGACY_LAYERS_SCHEMA = '2026-10-08-module-layers-v1' as const;
@@ -464,6 +467,18 @@ export async function sealModuleLayers(project: number, moduleName: string, base
   });
 }
 
+/** The module's four plan files as they were before the base was left. A base sealed without the record changes none. */
+async function readPlanBefore(project: number, moduleName: string, baseId: string): Promise<Array<[Ns5FileInfo, string | null]>> {
+  const info = l4PlanBeforeInfo(project, moduleName, baseId);
+  if (!fileExists(info)) return [];
+  const saved = JSON.parse(await readSourceText(info)) as Record<string, unknown> | null;
+  return L4_PLAN_FILES.map(name => {
+    const content = saved?.[name];
+    if (content !== null && typeof content !== 'string') throw new Error('module-restoration.invalid_plan');
+    return [l4PlanFileInfo(project, moduleName, name), content];
+  });
+}
+
 export async function restoreModuleFromSeals(project: number, moduleName: string, baseId: string): Promise<void> {
   const { originalL4Path } = resolveL4Folders(project, moduleName, baseId);
   await withModuleWriter(project, moduleName, async () => {
@@ -500,8 +515,25 @@ export async function restoreModuleFromSeals(project: number, moduleName: string
       return { info: { ...source, folder: moduleName + source.folder.slice(originalL4Path.slice(3).length) },
         content: await readSourceText(source), sha256 };
     }));
+    const plan = await readPlanBefore(project, moduleName, baseId);
     for (const file of [...l4, ...layers]) await writeSourceText(file.info, file.content);
     const { deleteFile } = await import('/_102027_/l2/libStor.js');
+    // L4 sources the base does not have. Only the folders the inventory reads; the catalog and improve records stay.
+    const kept = new Set(Object.keys(release.files));
+    const defFolders = new Map([[moduleName, ''], ...['journeys', 'ontology', 'workspaces']
+      .map(name => [`${moduleName}/${name}`, `${name}/`] as [string, string])]);
+    for (const file of Object.values(mls.stor.files)) {
+      if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted' || file.extension !== '.defs.ts') continue;
+      const prefix = defFolders.get(file.folder);
+      if (prefix === undefined) continue;
+      const path = `${prefix}${file.shortName}${file.extension}`;
+      if (path === 'catalog.defs.ts' || path === 'improve.defs.ts' || kept.has(path)) continue;
+      await deleteFile(file);
+    }
+    for (const [info, content] of plan) {
+      if (content !== null) await writeSourceText(info, content);
+      else if (fileExists(info)) await deleteFile(mls.stor.files[mls.stor.getKeyToFile(info)]);
+    }
     for (const file of diff.filter(file => file.status === 'added')) {
       const indexed = mls.stor.files[mls.stor.getKeyToFile(layerInfo(file))];
       if (indexed) await deleteFile(indexed);
@@ -509,6 +541,9 @@ export async function restoreModuleFromSeals(project: number, moduleName: string
     if ((await diffModuleLayers(project, moduleName, baseId)).length) throw new Error('module-restoration.layers_mismatch');
     for (const file of l4) {
       if (await hash(await readSourceText(file.info)) !== file.sha256) throw new Error('module-restoration.l4_mismatch');
+    }
+    if ((await listCurrentL4BusinessArtifactPaths(project, moduleName)).length !== kept.size) {
+      throw new Error('module-restoration.l4_mismatch');
     }
   });
 }

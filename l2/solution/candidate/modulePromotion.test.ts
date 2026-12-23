@@ -93,7 +93,7 @@ test('mr_14 s4: seal, promote, regenerate and restore exact hashes with real del
     assert.equal(added.status, 'deleted');
     assert.equal(materialization.status, 'unchanged');
     assert.equal(ordinary.status, 'unchanged');
-    assert.deepEqual([...fixture.contents].filter(([key]) => key.includes('/pipeline/releases/')), release);
+    assert.deepEqual([...fixture.contents].filter(([key]) => key.includes('/pipeline/releases/') && !key.endsWith(':plan.json')), release);
   } finally { fixture.restore(); }
 });
 
@@ -148,7 +148,7 @@ test('mr_14 s3: promotes exact defs and pool bytes without touching the release'
       assert.equal(hash(fixture.contents.get(`${project}:4:fixture${slash < 0 ? '' : '/' + path.slice(0, slash)}:${path.slice(slash + 1)}`)!), hash(source));
     }
     assert.equal(fixture.contents.get(`${project}:4:fixture/pool/nested:receipt.json`), '{"text":"ação"}\n');
-    assert.deepEqual([...fixture.contents].filter(([key]) => key.includes('/pipeline/releases/')), release);
+    assert.deepEqual([...fixture.contents].filter(([key]) => key.includes('/pipeline/releases/') && !key.endsWith(':plan.json')), release);
     const change = await readActiveL4Change(project, moduleName);
     assert.equal(change?.promotedRevisionId, 'rev2');
     assert.ok(change?.promotedAt);

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
-import { L4_REVISION_SCHEMA, markL4Result, originalL4FileInfo, readActiveL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { L4_REVISION_SCHEMA, markL4Result, originalL4FileInfo, prepareL4Change, readActiveL4Change, readL4Revision, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { restoreModuleFromSeals } from '/_102035_/l2/solution/candidate/moduleLayers.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { mergeChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import { CHANGE_EFFORT_SCHEMA_VERSION } from '/_102035_/l2/solution/poolPlan.js';
@@ -16,7 +17,7 @@ const sha = (source: string) => `sha256:${createHash('sha256').update(source).di
 const defs = (value: unknown) => `export const fixture = ${JSON.stringify(value)} as const;\n`;
 
 /** A module with one change: the base, the edited version, a sealed revision, its effort and its result. */
-async function install(effort: { status?: string; structural?: boolean } = {}) {
+async function install(effort: { status?: string; structural?: boolean; creates?: boolean } = {}) {
   const previous = (globalThis as any).mls;
   const files: Record<string, any> = {};
   const contents = new Map<string, string>();
@@ -74,6 +75,13 @@ async function install(effort: { status?: string; structural?: boolean } = {}) {
     activeRevisionId: 'rev1', requestRevision: 1, resultRevisionId: null, sourcePrompt: 'original', updatedAt: '2026-11-25T00:00:00.000Z',
   });
   json('pipeline/changes/change1/requests', 'request-1', { request: 'pedido' });
+  if (effort.creates) {
+    const tobe = (path: Ns5TobeArtifactPath, value: object) => add(tobeArtifactFileInfo(project, moduleName, path, 'tobe'), defs(value));
+    tobe('journeys/index.defs.ts', { schemaVersion: 'fixture', journeys: [{ journeyId: 'newJourney' }] });
+    tobe('journeys/newJourney.defs.ts', { schemaVersion: 'fixture', journeyId: 'newJourney' });
+    tobe('ontology/index.defs.ts', { schemaVersion: 'fixture', entities: ['Widget'] });
+    tobe('ontology/Widget.defs.ts', { schemaVersion: 'fixture', entityId: 'Widget' });
+  }
   const sealed = await sealL4Revision(project, moduleName, 'rev1');
   const revisionId = sealed.revisionId;
   // blocked: a master could not answer (the module has no generated L1); the status follows from the answers
@@ -193,5 +201,98 @@ void test('l4_p4_432: an Improve round that does not close leaves the change app
     assert.equal(result.improveRoundNotClosed, 'improve closure is ambiguous');
     assert.equal(fixture.canonical('rules.defs.ts'), fixture.rulesAfter);
     assert.equal(await readActiveL4Change(project, moduleName), null);
+  } finally { fixture.restore(); }
+});
+
+type Fixture = Awaited<ReturnType<typeof install>>;
+const FOUR = ['frontend', 'backend', 'tobe_frontend', 'tobe_backend'];
+const versionRoot = (fixture: Fixture) => `${moduleName}/pipeline/changes/change1/revisions/${fixture.revisionId}/l4`;
+const planInfo = (folder: string, shortName: string) => ({ project, level: 4 as const, folder, shortName, extension: '.json' });
+const putPlans = (fixture: Fixture, folder: string, names: string[], tag: string) => {
+  for (const name of names) fixture.add(planInfo(folder, name), `{ "${tag}": "${name} ação" }\n`);
+};
+const plans = (fixture: Fixture) => Object.fromEntries(FOUR.map(name => [name, fixture.contents.get(fixture.keyOf(planInfo(moduleName, name))) ?? null]));
+const sources = (fixture: Fixture) => [...fixture.contents]
+  .filter(([key]) => !key.includes('/pipeline/') && !key.includes('/tobe/') && !key.includes('/pool/')).sort(([a], [b]) => a.localeCompare(b));
+
+void test('l4_p4_418 s4: applies the four of the version and the return gives back the module four, byte by byte', async () => {
+  const fixture = await install();
+  try {
+    putPlans(fixture, moduleName, ['frontend', 'tobe_frontend', 'tobe_backend'], 'before');
+    putPlans(fixture, versionRoot(fixture), ['frontend', 'backend', 'tobe_backend'], 'version');
+    assert.ok(await readL4Revision(project, moduleName, 'change1', fixture.revisionId), 'the four do not invalidate the sealed version');
+    const before = plans(fixture);
+    const beforeSources = sources(fixture);
+    const result = await applyL4Revision(project, moduleName, 'someone@example.test');
+    assert.equal('planNotReviewed' in result, false);
+    assert.deepEqual(plans(fixture), {
+      frontend: '{ "version": "frontend ação" }\n', backend: '{ "version": "backend ação" }\n',
+      tobe_frontend: null, tobe_backend: '{ "version": "tobe_backend ação" }\n',
+    });
+    await restoreModuleFromSeals(project, moduleName, 'base1');
+    assert.deepEqual(plans(fixture), before);
+    assert.deepEqual(sources(fixture), beforeSources);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_418 s4: a version without a plan leaves the module plan and says so', async () => {
+  const fixture = await install();
+  try {
+    putPlans(fixture, moduleName, ['frontend', 'tobe_backend'], 'before');
+    const before = plans(fixture);
+    const result = await applyL4Revision(project, moduleName, 'someone@example.test');
+    assert.ok(result.planNotReviewed?.includes(`/l4files /candidate ${versionRoot(fixture)}`));
+    assert.deepEqual(plans(fixture), before);
+    await restoreModuleFromSeals(project, moduleName, 'base1');
+    assert.deepEqual(plans(fixture), before);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_418 s4: without any plan the apply answers as before', async () => {
+  const fixture = await install();
+  try {
+    const result = await applyL4Revision(project, moduleName, 'someone@example.test');
+    assert.equal('planNotReviewed' in result, false);
+    assert.deepEqual(plans(fixture), { frontend: null, backend: null, tobe_frontend: null, tobe_backend: null });
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_418 s4: the return deletes only the sources the base does not have, and the next New Release opens', async () => {
+  const fixture = await install({ creates: true });
+  try {
+    const own = (folder: string, shortName: string, extension = '.defs.ts') =>
+      fixture.add({ project, level: 4, folder, shortName, extension }, 'keep');
+    own(moduleName, 'catalog');
+    own(moduleName, 'improve');
+    own(`${moduleName}/catalog`, 'card');
+    own(`${moduleName}/improve`, 'round');
+    own(`${moduleName}/journeys`, 'notes', '.json');
+    own(`${moduleName}Other/journeys`, 'newJourney');
+    const beforeKeys = [...fixture.contents.keys()].filter(key => !key.includes('/pipeline/') && !key.includes('/tobe/'));
+    await applyL4Revision(project, moduleName, 'someone@example.test');
+    putPlans(fixture, moduleName, FOUR, 'later');
+    const journey = `${project}:4:${moduleName}/journeys:newJourney.defs.ts`;
+    const entity = `${project}:4:${moduleName}/ontology:Widget.defs.ts`;
+    assert.ok(fixture.contents.has(journey) && fixture.contents.has(entity));
+    const applied = [...fixture.contents.keys()];
+    await restoreModuleFromSeals(project, moduleName, 'base1');
+    assert.deepEqual(applied.filter(key => !fixture.contents.has(key)).sort(),
+      [journey, entity, ...FOUR.map(name => fixture.keyOf(planInfo(moduleName, name)))].sort());
+    for (const key of beforeKeys) assert.ok(fixture.contents.has(key), key);
+    assert.equal((await prepareL4Change(project, moduleName)).created, true);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_418 s4: a base without the plan record leaves the four alone', async () => {
+  const fixture = await install();
+  try {
+    await applyL4Revision(project, moduleName, 'someone@example.test');
+    const record = planInfo(`${moduleName}/pipeline/releases/base1`, 'plan');
+    assert.ok(fixture.contents.has(fixture.keyOf(record)));
+    fixture.contents.delete(fixture.keyOf(record)); delete fixture.files[fixture.keyOf(record)];
+    putPlans(fixture, moduleName, ['frontend'], 'later');
+    const before = plans(fixture);
+    await restoreModuleFromSeals(project, moduleName, 'base1');
+    assert.deepEqual(plans(fixture), before);
   } finally { fixture.restore(); }
 });

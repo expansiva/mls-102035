@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_418 s4)
+
+- The plan goes with the version and comes back: applying copies the four plan files of the version root to the module and records the previous ones in `pipeline/releases/<baseId>/plan.json`; a version with none leaves them and `/apply` answers `planNotReviewed`. The return from the seals gives the four back and deletes the L4 `.defs.ts` that the base does not have.
+
 ## 2026-12-23 (l4_p4_418 s1)
 
 - Check of the plan (`solution/plan/check.ts`): `L4PLAN_INFORM_NOT_PERSON` holds only for a `do` action. A `see` action may be searched by what the system filled (a sequence number, a calculated field); the field still has to exist and be visible to the actor.

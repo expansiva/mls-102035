@@ -991,6 +991,19 @@ export async function adoptL4ReviewResult(project: number, moduleName: string, i
   });
 }
 
+/** The four plan files. They sit at a module root and at a version root, outside every seal and inventory. */
+export const L4_PLAN_FILES = ['frontend.json', 'backend.json', 'tobe_frontend.json', 'tobe_backend.json'] as const;
+
+export function l4PlanFileInfo(project: number, folder: string, name: typeof L4_PLAN_FILES[number]): Ns5FileInfo {
+  return { project, level: 4, folder, shortName: name.slice(0, -'.json'.length), extension: '.json' };
+}
+
+/** What the module had of the four before a version from this base was applied. */
+export function l4PlanBeforeInfo(project: number, moduleName: string, baseId: string): Ns5FileInfo {
+  assertSegment(baseId);
+  return jsonInfo(project, moduleName, `pipeline/releases/${baseId}`, 'plan');
+}
+
 /** Promote the active sealed defs and the pool bytes captured from that same revision. */
 export async function promoteL4Revision(project: number, moduleName: string, changeId: string, revisionId: string): Promise<L4ChangeRecord> {
   return withModuleWriter(project, moduleName, async () => {
@@ -1026,6 +1039,23 @@ export async function promoteL4Revision(project: number, moduleName: string, cha
       copies.push({ info: { project, level: 4, folder: `${moduleName}${file.folder.slice(root.length)}`,
         shortName: file.shortName, extension: file.extension }, source, sha256: await sourceHash(source) });
     }
+    // A version with any of the four replaces the module's four; a version with none leaves them as they are.
+    const before: Record<string, string | null> = {};
+    const absent: Ns5FileInfo[] = [];
+    let planned = false;
+    for (const name of L4_PLAN_FILES) {
+      const target = l4PlanFileInfo(project, moduleName, name);
+      before[name] = fileExists(target) ? await readSourceText(target) : null;
+      const version = l4PlanFileInfo(project, root, name);
+      if (!fileExists(version)) { absent.push(target); continue; }
+      planned = true;
+      const source = await readSourceText(version);
+      copies.push({ info: target, source, sha256: await sourceHash(source) });
+    }
+    // Promoting again must not record the applied plan as the one from before.
+    if (change.promotedRevisionId !== revisionId) {
+      await writeJson(l4PlanBeforeInfo(project, moduleName, sealed.manifest.baseId), before);
+    }
     for (const copy of copies) {
       await writeSourceText(copy.info, copy.source);
       if (await sourceHash(await readSourceText(copy.info)) !== copy.sha256) {
@@ -1041,6 +1071,10 @@ export async function promoteL4Revision(project: number, moduleName: string, cha
         await deleteFile(indexed);
         if (fileExists(info)) throw new Error('module-promotion.revision_mismatch');
       }
+    }
+    if (planned && absent.some(fileExists)) {
+      const { deleteFile } = await import('/_102027_/l2/libStor.js');
+      for (const info of absent.filter(fileExists)) await deleteFile(mls.stor.files[mls.stor.getKeyToFile(info)]);
     }
     const promotedAt = new Date().toISOString();
     const promoted = { ...change, promotedRevisionId: revisionId, promotedAt, updatedAt: promotedAt };
