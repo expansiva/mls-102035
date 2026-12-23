@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/gates/workflows50/contracts.ts" enhancement="_blank"/>
 
 import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
-import { isLucideIcon } from '/_102035_/l2/solution/lucideIcons.js';
+import { lucideIconName } from '/_102035_/l2/solution/lucideIcons.js';
 import { ns5ArrivalEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import { splitNs5EntityRef } from '/_102035_/l2/solution/ontologyView.js';
 import {
@@ -441,7 +441,8 @@ function optionalIcon(
   if (value == null) return undefined;
   const name = text(value);
   if (!name) return undefined;
-  if (isLucideIcon(name)) return name;
+  const catalogName = lucideIconName(name);
+  if (catalogName) return catalogName;
   normalizations.push({
     kind: NS5_WORKFLOW_DROP_UNKNOWN_ICON,
     processId,

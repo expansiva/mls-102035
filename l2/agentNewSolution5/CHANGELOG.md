@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_419 s1)
+
+- journeys20 and workflows50 store an icon by its catalog name (`FilePlus` becomes `file-plus`) and drop only a name that does not exist. Skill unchanged: it says nothing about icons.
+
 ## 2026-12-22 (l4_p4_414 s5c)
 
 - A repair of `review72` cannot fail the module. After a `journeys20` or `workflows50` repair the entity gate, I1 and I2 of the oracle and the access checks run over the whole L4, and what newly fails joins the same round with the gate message. The L4 is kept before the first round; if the `finalize80` oracle newly fails after the rounds, or the reading that follows a round fails, it comes back whole with the assumptions of the first reading and every finding becomes a warning with the reason.

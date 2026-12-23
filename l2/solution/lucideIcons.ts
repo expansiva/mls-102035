@@ -2188,3 +2188,16 @@ const LUCIDE_ICON_SET = new Set<string>(LUCIDE_ICONS);
 export function isLucideIcon(name: string): boolean {
   return LUCIDE_ICON_SET.has(name);
 }
+
+/** Spellings that differ only by case, `-`, `_` or space meet here. Two catalog names that meet are aliases. */
+const LUCIDE_BY_SPELLING = new Map<string, string>(LUCIDE_ICONS.map(name => [iconSpelling(name), name]));
+
+function iconSpelling(name: string): string {
+  return name.replace(/[\s_-]+/g, '').toLowerCase();
+}
+
+/** The catalog name of an icon written as `FilePlus`, `filePlus`, `file_plus` or `file plus`; empty when it does not exist. */
+export function lucideIconName(name: string): string {
+  if (isLucideIcon(name)) return name;
+  return LUCIDE_BY_SPELLING.get(iconSpelling(name)) || '';
+}

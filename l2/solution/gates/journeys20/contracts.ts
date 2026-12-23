@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/gates/journeys20/contracts.ts" enhancement="_blank"/>
 
 import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
-import { isLucideIcon } from '/_102035_/l2/solution/lucideIcons.js';
+import { lucideIconName } from '/_102035_/l2/solution/lucideIcons.js';
 import {
   NS5_JOURNEY_SCHEMA_VERSION,
   type Ns5JourneyArtifact,
@@ -187,7 +187,8 @@ function optionalIcon(
   if (value == null) return undefined;
   const name = text(value);
   if (!name) return undefined;
-  if (isLucideIcon(name)) return name;
+  const catalogName = lucideIconName(name);
+  if (catalogName) return catalogName;
   normalizations.push({
     kind: NS5_JOURNEY_DROP_UNKNOWN_ICON,
     journeyId,
