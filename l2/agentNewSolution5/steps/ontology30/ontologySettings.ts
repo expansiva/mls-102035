@@ -134,7 +134,7 @@ export function ns5SettingsToolSchema(
 }
 
 /**
- * Form only: each record once, in `records` or in `leftOut`; each table with see, create, change, and delete or
+ * Form only: each record once, in `records` or in `leftOut`; each table with a see step, then create, change, and delete or
  * retire, or the operation in `without` with its reason; who retires also restores, by the same rule. Which of
  * them fits a record is the model's choice. No issue means `journeys` can be written.
  */
@@ -200,13 +200,15 @@ export function checkNs5Settings(
       const operation = operationOf(entry.operation);
       const why = text(entry.why);
       if (!operation) issues.push(`${where}.without: ${text(entry.operation) || '(empty)'} is not an operation.`);
+      else if (operation === 'see') issues.push(`${where}.without.see: seeing is never left out; write its step.`);
       else if (done.has(operation)) issues.push(`${where}: ${operation} has a step and is also in \`without\`; keep one of them.`);
       else if (!why) issues.push(`${where}.without.${operation}: write the reason.`);
       else if (!without.some(other => other.operation === operation)) without.push({ operation, why });
     }
 
     const said = (operation: Ns5SettingsOperation) => done.has(operation) || without.some(item => item.operation === operation);
-    const missing: string[] = (['see', 'create', 'change'] as const).filter(operation => !said(operation));
+    const missing: string[] = (['create', 'change'] as const).filter(operation => !said(operation));
+    if (!done.has('see')) missing.unshift('see');
     if (!said('retire') && !said('delete')) missing.push('retire or delete');
     if (done.has('retire') && !said('restore')) missing.push('restore');
     if (missing.length) {

@@ -37,7 +37,7 @@
         "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
         "without": {
           "type": "array",
-          "description": "The operations of see, create, change, retire or delete, and restore that have no step, each with its reason. Empty when none is missing.",
+          "description": "The operations of create, change, retire or delete, and restore that have no step, each with its reason. Empty when none is missing.",
           "items": { "$ref": "#/$defs/without" }
         }
       }
@@ -57,7 +57,7 @@
       "additionalProperties": false,
       "required": ["operation", "why"],
       "properties": {
-        "operation": { "$ref": "#/$defs/operation" },
+        "operation": { "type": "string", "enum": ["create", "change", "retire", "restore", "delete"] },
         "why": { "type": "string" }
       }
     },

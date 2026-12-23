@@ -177,6 +177,8 @@ void test('l4_p4_443 s3: the code checks the form and says what is missing', () 
   assert.match(issuesOf(answer(undefined, [{ entityId: 'Emprestimo', why: '' }])), /leftOut\.Emprestimo: write the reason/);
   assert.match(issuesOf(answer([{ ...FERRAMENTA, steps: [step('create')] }, SOCIO])), /records\.Ferramenta: missing see, change, retire or delete\./);
   assert.match(issuesOf(answer([{ ...FERRAMENTA, steps: ['see', 'create', 'change', 'retire'].map(step) }, SOCIO])), /records\.Ferramenta: missing restore\./);
+  assert.match(issuesOf(answer([{ ...FERRAMENTA, steps: ['create', 'change', 'delete'].map(step), without: [{ operation: 'see', why: 'Outra tela mostra.' }] }, SOCIO])),
+    /without\.see: seeing is never left out[\s\S]*records\.Ferramenta: missing see\./);
   assert.match(issuesOf(answer([FERRAMENTA, { ...SOCIO, without: [{ operation: 'create', why: ' ' }] }])), /without\.create: write the reason/);
   assert.match(issuesOf(answer([{ ...FERRAMENTA, actorRef: 'relogio2' }, SOCIO])), /actorRef relogio2 is not an actor/);
   assert.match(issuesOf(answer(undefined, undefined, [keeper('atendente')])), /journeys: write one item for coordenadora, who keeps Ferramenta/);

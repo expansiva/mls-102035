@@ -20,7 +20,7 @@ It never receives the `writer`. It answers who keeps each record and each step w
 operations left `without` and why, or `leftOut` with the reason, and the title and goal of each keeper's
 journey.
 
-The code checks only the form (`ontologySettings.ts`): every record once; each table with see, create,
+The code checks only the form (`ontologySettings.ts`): every record once; each table with a see step (never left out), create,
 change, and delete or retire, or the operation in `without` with its reason; who retires also restores,
 by the same rule. It writes `journeys/settings<Actor>.defs.ts` with `group: "settings"`, `tables` marked
 `CRUD` and the steps (`see` → `inspect`; `create`, `delete` → `act` of the same effect; `change`,

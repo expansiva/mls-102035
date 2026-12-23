@@ -1,5 +1,10 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_443 s3, after the paid check)
+
+- `promptSettings.md`: the first question is now base record or work, and work never enters the settings. The first text let seven work records in, two of them with delete.
+- `see` is mandatory on every kept table: it is refused in `without`.
+
 ## 2026-12-23 (l4_p4_443 s3)
 
 - New stage `Ontology · settings`, between the table list and the detail: one call (`promptSettings.md`, `ontology-settings.schema.json`, tool `submitNs5Settings`) says who keeps each record and with which steps (`see`, `create`, `change`, `retire`, `restore`, `delete`), which are missing and why (`without`), or why the record is left out. The `writer` is not sent; external, `ddm`, inbound and time-series records stay out.
