@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_419 s2)
+
+- Prompts: journeys20 says who keeps a record that decides money or people and asks for the journey that goes on with an open record; ontology30 says a value changed by an act of a person is `"person"` and that ids, state codes and enum codes are always in English.
+
 ## 2026-12-22 (l4_p4_419 s1)
 
 - journeys20 and workflows50 store an icon by its catalog name (`FilePlus` becomes `file-plus`) and drop only a name that does not exist. Skill unchanged: it says nothing about icons.

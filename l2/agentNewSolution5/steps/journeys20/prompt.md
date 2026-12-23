@@ -33,11 +33,15 @@ A journey is what a person does to reach an outcome. It is not a screen.
 
 ## Records someone keeps
 
-Some records must exist before the work can happen, and the request often does not say who keeps them. For each one that no other journey creates, declare one journey: the actor given whose work is closest to that responsibility finds the record, registers it, corrects it and takes it out of use.
+Some records must exist before the work can happen, and the request often does not say who keeps them. For each one that no other journey creates, declare one journey: the actor given whose work is closest to that responsibility finds the record, registers it, corrects it and takes it out of use. When more than one actor could keep it, weigh what the record decides: a price, a limit or who takes part usually belongs to whoever answers for the money or for the team, and not to whoever only uses the record during the work.
 - Taking out of use is an `act` with `effect: update`: the record stays in the history, stops being offered, and can come back.
 - When the record is a person who already signs in to the organization, registering is choosing that person among its users: an `act` with `effect: create`, because the role begins in this module.
 - A record that another module or another system delivers has no such journey, and neither does one that only the daily work or an event creates.
 - What a person opens by mistake has a way out: some journey lets her correct it, cancel it or take it out of use. When the request does not say how, choose the simplest way.
+
+## Records that stay open
+
+Some records are started at one moment and worked on later, more than once, before they end. Starting one and going on with it are different journeys: the one that goes on begins with a `locate` of that record among the ones still open, and never depends on having just started it. Every actor who works on an open record has such a journey, or finds it at the beginning of her own.
 
 ## What the person sees
 

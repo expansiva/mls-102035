@@ -8,7 +8,7 @@ frozen: do not rename it, change its kind, subtype, class, displayField or write
 entities or links. The two skills above carry the form of a record; follow them.
 
 Call the tool `submitNs5Entity` once, for the requested entity. Do not write Markdown around the tool
-arguments. Ids and closed-domain codes are best in English (lowerCamel; UpperCamel for entities), or the platform's own codes, whatever the user language; human-facing text is in the user language.
+arguments. Ids, state codes and enum value codes are always in English (lowerCamel; UpperCamel for entities), or the platform's own codes, whatever the user language; human-facing text is in the user language.
 
 `fields` is a **flat list**, one item per field at any depth. Each `id` is the dotted path from the record: a column is `<column>`, a field of the document is `details.<field>`, a field inside a group is `details.<group>.<field>`. A group is an item of its own, of `type: object`, and its fields are other items of the same list. Never nest `fields`.
 
@@ -44,7 +44,7 @@ own, prefixed with the module name — a number a person quotes comes from `sequ
 from `attach.document`, a note from `comment`. Never invent an id for something the catalog already has,
 and never declare an id of another family.
 
-A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise. A value the system fills says in its `description` where it comes from: the session, the moment of the act, another record, or a calculation. If nothing in the module or in the platform gives that value, the person informs it or the field does not exist.
+A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise. A value the system fills says in its `description` where it comes from: the session, the moment of the act, another record, or a calculation. If nothing in the module or in the platform gives that value, the person informs it or the field does not exist. A value that changes because of an act of a person, such as taking a record out of use and bringing it back, is `"person"`, even when she does not type it.
 
 A field is a **column** only when something filters, sorts, deduplicates or searches by it. Everything
 else goes inside `details`, as a tree, however deep the business needs.

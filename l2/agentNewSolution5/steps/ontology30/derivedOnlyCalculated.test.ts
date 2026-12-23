@@ -14,11 +14,14 @@ void test('l4_p4_263: derived is only the value calculated on read, never stored
   const prompt = withNs5LifecycleForm(readFileSync(path.join(HERE, 'promptEntity.md'), 'utf8'));
   const added = 'A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module\'s own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise.';
   assert.equal(prompt.split(added).length - 1, 1);
-  // Followed by where a system value comes from (l4_p4_414), then the paragraph about columns, where the old sentence was.
+  // Followed by where a system value comes from (l4_p4_414) and by the value an act changes (l4_p4_419), then the paragraph about columns, where the old sentence was.
   const source = 'A value the system fills says in its `description` where it comes from: the session, the moment of the act, another record, or a calculation. If nothing in the module or in the platform gives that value, the person informs it or the field does not exist.';
   const rest = prompt.slice(prompt.indexOf(added) + added.length).trimStart();
   assert.ok(rest.startsWith(source));
-  assert.ok(rest.slice(source.length).trimStart().startsWith('A field is a **column** only when'));
+  const act = 'A value that changes because of an act of a person, such as taking a record out of use and bringing it back, is `"person"`, even when she does not type it.';
+  const afterSource = rest.slice(source.length).trimStart();
+  assert.ok(afterSource.startsWith(act));
+  assert.ok(afterSource.slice(act.length).trimStart().startsWith('A field is a **column** only when'));
   for (const old of [
     'A column the system fills — the number `sequence.next` issues, the moment the row is created or received — is',
     'The moment or the data of something that happened',
