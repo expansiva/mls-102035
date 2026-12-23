@@ -75,7 +75,7 @@ An inbound `kind: event` from a sibling may carry `maps`, one `{ field, from, wh
 
 `whenMissing` (`{ source: 'fixed' | 'computed' | 'person' | 'none', how }`) says what this module does without the field. It goes with an empty `from`, and only with it: the gate refuses the row otherwise (`NS5_INTEGRATION_MAPS_WHEN_MISSING`). The refusal applies to what is being written (this step, and the rows a New Release adds or rewrites). A row a module already had is a warning, so a finished module stays valid. A caller says which case it is with `whenMissing: { existing }` in the gate context; without it every such row only warns.
 
-The human prompt lists the required fields and the published records (`solution/integrationMapsGuide.ts`, with the rule of `solution/integrationFit.ts`); it does not list the optional fields. The gate checks the form, that `field` may be filled by the arrival (not `id`, `version`, `derived`, `filledBy` or of a role; the refusal lists the ones that may) and that `from` is published (`NS5_INTEGRATION_MAPS_*`). Whether the arrival is complete is the integration fit of finalize80 and gate40, as a warning.
+The human prompt lists the required fields, then the optional ones of the same entities that a person fills or reads (nothing calculated or system-filled), and the published records (`solution/integrationMapsGuide.ts`, with the rule of `solution/integrationFit.ts`). The gate checks the form, that `field` may be filled by the arrival (not `id`, `version`, `derived`, `filledBy` or of a role; the refusal lists the ones that may) and that `from` is published (`NS5_INTEGRATION_MAPS_*`). Whether the arrival is complete is the integration fit of finalize80 and gate40, as a warning.
 
 ## `carries` of an outbound event (l4_p4_415)
 

@@ -172,8 +172,11 @@ void test('the integration edit of a module with arrivals from siblings shows bo
   assert.ok(human.indexOf(NRP_INTEGRATION_SHAPE) < human.indexOf(SECTION));
   assert.ok(human.indexOf(SECTION) < human.indexOf('Files:\n'));
   const lines = human.slice(human.indexOf(SECTION)).split('\n');
-  const needs = lines.filter(line => /^- [A-Z][A-Za-z]*\.\S+( ·|$)/u.test(line) && !line.includes('record')).map(line => line.slice(2).split(' ')[0]);
-  assert.deepEqual(needs, NEEDS, 'the required fields the arrival fills; a role gives none (no Pagador.*)');
+  const fieldsOf = (part: string[]) => part.filter(line => /^- [A-Z][A-Za-z]*\.\S+( ·|$)/u.test(line) && !line.includes('record')).map(line => line.slice(2).split(' ')[0]);
+  const at = lines.findIndex(line => line.startsWith('Optional fields of the same entities ('));
+  assert.ok(at > 0);
+  assert.deepEqual(fieldsOf(lines.slice(0, at)), NEEDS, 'the required fields the arrival fills; a role gives none (no Pagador.*)');
+  assert.deepEqual(fieldsOf(lines.slice(at)), ['Titulo.details.descricao'], 'optional, and neither derived nor system-filled');
   assert.ok(lines.some(line => line.startsWith('- comandaRestaurante.comandaFechada · record ')));
   assert.ok(lines.some(line => line.startsWith('  paths: ') && line.includes('Tab.details.total')));
   assert.ok(lines.some(line => line.startsWith('  paths: ') && line.includes('MonthlyFee.details.value')));

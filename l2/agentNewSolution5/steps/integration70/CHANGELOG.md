@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-22 (l4_p4_415, planner's review)
+
+- The maps guide of the human prompt lists, after the required fields, the optional ones a person fills or reads, so the model does not guess their names.
+
 ## 2026-12-22 (l4_p4_415 s2)
 
 - An outbound event says in `carries` which fields of its record another module may count on. The paragraph of the prompt that told the model not to declare the payload is replaced. The gate checks the paths and refuses an empty list; without `carries` the whole record is offered, as before.

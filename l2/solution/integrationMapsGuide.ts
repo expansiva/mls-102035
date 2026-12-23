@@ -22,12 +22,16 @@ import {
 import { resolvableFieldPaths } from '/_102035_/l2/solution/ontologyPaths.js';
 import type { Ns5IntegrationItem, Ns5OntologyAnyEntity } from '/_102035_/l2/solution/types.js';
 
+const OPTIONAL_LINE = 'Optional fields of the same entities (write a row only when the arrival brings the value and a person needs it to recognize the record or to act on it; never write whenMissing for these):';
+
 /** One line in the human prompt. A longer description is cut so the list stays scannable. */
 const NEED_TEXT_MAX = 160;
 
 export interface IntegrationMapsGuide {
   /** Required fields of the entities an arrival creates, by `field`. */
   needs: IntegrationFitNeedSpec[];
+  /** Fields of the same entities a person fills or reads and nothing requires: not calculated, not system-filled. */
+  optional: IntegrationFitNeedSpec[];
   /** The record each sibling event publishes (`outbound.on`) and every path of it, by module and event. */
   records: Array<{ moduleName: string; event: string; entityId: string; paths: string[] }>;
 }
@@ -72,7 +76,9 @@ export function integrationMapsGuide(input: {
       if (record) records.push({ moduleName, event, entityId: record.entityId, paths: record.paths });
     }
   }
-  return { needs, records };
+  const required = new Set(needs.map(need => need.field));
+  const optional = fillableFieldsOfEntities(created, input.entities).filter(item => !required.has(item.field));
+  return { needs, optional, records };
 }
 
 /** The section of the human prompt. */
@@ -81,10 +87,12 @@ export function formatIntegrationMapsGuide(guide: IntegrationMapsGuide): string 
     const line = text.replace(/\s+/g, ' ').trim();
     return line.length <= NEED_TEXT_MAX ? line : line.slice(0, NEED_TEXT_MAX);
   };
+  const fieldLine = (item: IntegrationFitNeedSpec): string => (item.description ? `- ${item.field} · ${clip(item.description)}` : `- ${item.field}`);
   return [
     '## Maps of sibling arrivals (each inbound event from a sibling carries `maps`: one { field, from } row for each required field below that its entities fill)',
     'Required fields of the entities an arrival creates (`field`, exactly as listed):',
-    ...guide.needs.map(need => (need.description ? `- ${need.field} · ${clip(need.description)}` : `- ${need.field}`)),
+    ...guide.needs.map(fieldLine),
+    ...(guide.optional.length ? [OPTIONAL_LINE, ...guide.optional.map(fieldLine)] : []),
     'Records the siblings publish (`from` is a path of the record of that event, exactly as listed):',
     ...(guide.records.length
       ? guide.records.flatMap(record => [`- ${record.moduleName}.${record.event} · record ${record.entityId}`, `  paths: ${record.paths.join(', ')}`])

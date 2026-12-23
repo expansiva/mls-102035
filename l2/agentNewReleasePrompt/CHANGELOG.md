@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-22 (l4_p4_415, planner's review)
+
+- The maps lists of the integration edit and repair prompts carry the optional fields too (`solution/integrationMapsGuide.ts`).
+
 ## 2026-12-22 (l4_p4_415 s2)
 
 - The integration shape of the edit prompt says what `carries` of an outbound event is. gate40 checks its paths when the triage edits the integration file. The frozen refusal of round 117 lists `carries` among the keys of a row.

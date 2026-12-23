@@ -1871,3 +1871,29 @@ test('Integration saves an old module whose maps have an empty from and no whenM
   assert.equal(saved.inbound[0].description, 'Changed on the screen.');
   assert.deepEqual(saved.inbound[0].maps, maps);
 });
+
+test('Integration shows a handled need with its text and offers no action on it', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const { NewReleaseIntegration102035 } = await import('./integration/integration.ts');
+  const { integrationFitNeedsAttention } = await import('./integration/integrationModel.ts');
+  const integration = new NewReleaseIntegration102035() as unknown as Record<string, any>;
+  integration.data = { validation: { coverage: { oracle: { status: 'checked' } } } };
+  const rows = [{
+    id: 'sales.closed|Record.payer', key: 'sales.closed', inboundId: 'closed', producer: 'sales', event: 'closed',
+    field: 'Record.payer', from: '', offerHash: 'h', state: 'handled', value: 'Someone completes it.',
+  }];
+  integration.fit = { rows, report: { asConsumer: [], asProducer: [] } };
+  for (const [language, expected] of [
+    ['en', 'Handled by this module: Someone completes it.'],
+    ['pt', 'Resolvido por este módulo: Someone completes it.'],
+    ['es', 'Resuelto por este módulo: Someone completes it.'],
+  ] as const) {
+    integration.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
+    const view = templateText(integration.renderFitAdjustments());
+    assert.ok(view.includes(expected), view);
+    assert.ok(view.includes('Record.payer'));
+    assert.doesNotMatch(view, /<button|integration\.fit\./);
+  }
+  assert.equal(integrationFitNeedsAttention(rows as never), false);
+});
+

@@ -453,3 +453,26 @@ void test('the tool takes carries on an outbound row, optional, and the prompt s
   assert.doesNotMatch(prompt, /payload of an event is not declared/);
 });
 
+void test('the guide lists, after the required fields, the optional ones a person fills or reads', () => {
+  const leaf = (title: string, extra: Record<string, unknown> = {}) => ({ type: 'string', title, ...extra });
+  const entity = {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: 'buyer', entityId: 'Item', kind: 'table', title: 'Item', description: '',
+    displayField: 'code', relationships: {}, capabilities: {}, rules: [],
+    record: { fields: {
+      id: leaf('Id'), code: leaf('Code', { required: true }), note: leaf('Note', { description: `  A   note ${'x'.repeat(200)}` }),
+      stamp: leaf('Stamp', { filledBy: 'platform' }), number: leaf('Number', { filledBy: 'module' }), total: leaf('Total', { derived: true }),
+      details: { type: 'object', title: 'Details', fields: { place: leaf('Place') } },
+      summary: { type: 'object', title: 'Summary', derived: true, fields: { count: leaf('Count') } },
+    } },
+  } as unknown as Ns5OntologyAnyEntity;
+  const guide = integrationMapsGuide({ entities: [entity], inboundWriters: ['Item'], interest: ['seller'], siblings: { seller: null } });
+  assert.ok(guide);
+  assert.deepEqual(guide.optional.map(item => item.field), ['Item.details.place', 'Item.note']);
+  const lines = formatIntegrationMapsGuide(guide).split('\n');
+  const at = lines.indexOf('Optional fields of the same entities (write a row only when the arrival brings the value and a person needs it to recognize the record or to act on it; never write whenMissing for these):');
+  assert.ok(at > lines.indexOf('- Item.code'));
+  assert.deepEqual(lines.slice(at + 1, at + 3), ['- Item.details.place', `- Item.note · ${`A note ${'x'.repeat(200)}`.slice(0, 160)}`]);
+  assert.match(lines[at + 3], /^Records the siblings publish/);
+  assert.equal(formatIntegrationMapsGuide({ ...guide, optional: [] }).includes('Optional fields'), false);
+});
+

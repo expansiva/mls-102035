@@ -87,6 +87,22 @@ for (const dir of DIRS) {
   });
 }
 
+/**
+ * l4_p4_415: rounds 115 and 116 were accepted when they were recorded. Their answers add `maps` rows with an empty `from` and
+ * no `whenMissing`, and the gate of today refuses that on a row a release adds: the frozen result of both is a repair of the
+ * integration. That is the intended effect of the rule, not a regression.
+ */
+void test('rounds 115 and 116 ask for a repair only because of their empty rows without whenMissing (l4_p4_415)', () => {
+  for (const dir of ['l4_p4_284_financeiro_115', 'l4_p4_284_controleEstoque_116']) {
+    if (ONLY.size && !ONLY.has(String(roundOf(dir)))) continue;
+    const item = replayed.get(dir);
+    assert.ok(item, `${dir} is missing`);
+    assert.equal(item.result.flow, 'needs a repair of integration', dir);
+    const codes = new Set(item.result.gates.flatMap(gate => gate.fresh.map(issue => issue.code)));
+    assert.deepEqual([...codes], ['NS5_INTEGRATION_MAPS_WHEN_MISSING'], dir);
+  }
+});
+
 void test('a round with an answers.jsonl is replayed from that file, in the RAW tier, through the real hooks (l4_p4_303)', () => {
   const item = replayed.get('synthetic_repoHost_9001');
   if (ONLY.size && !ONLY.has('9001')) return;

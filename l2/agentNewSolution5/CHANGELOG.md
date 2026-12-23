@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_415, planner's review)
+
+- `integration70`: the maps guide lists the optional fields too.
+
 ## 2026-12-22 (l4_p4_415 s3)
 
 - The integration fit no longer asks a producer for a field: `handled` and `staleSource` states, and the pending need is the receiver's.

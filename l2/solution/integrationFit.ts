@@ -161,7 +161,10 @@ function entityIdOfOn(on: string): string {
   return dot < 0 ? on : on.slice(0, dot);
 }
 
-/** The leaf fields an arrival may write: not `id` nor `version`, not `derived`, with no `filledBy`. */
+/**
+ * The leaf fields an arrival may write: not `id` nor `version`, not `derived`, with no `filledBy`. The required needs read
+ * the flags of the leaf alone; the list of every fillable field also leaves out what is under a `derived` group.
+ */
 function walkFillable(
   fields: Ns5OntologyFieldsV3 | undefined,
   parent: string,
@@ -171,7 +174,7 @@ function walkFillable(
 ): void {
   for (const [id, field] of Object.entries(fields ?? {})) {
     const path = parent ? `${parent}.${id}` : id;
-    if (field.fields) walkFillable(field.fields, path, entityId, requiredOnly, out);
+    if (field.fields && (requiredOnly || !field.derived)) walkFillable(field.fields, path, entityId, requiredOnly, out);
     if (!parent && (id === 'id' || id === 'version')) continue;
     if (field.type === 'object') continue;
     if ((requiredOnly && !field.required) || field.derived || field.filledBy) continue;
