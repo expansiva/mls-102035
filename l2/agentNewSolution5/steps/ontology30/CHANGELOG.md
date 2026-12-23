@@ -1,5 +1,15 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_442 s7a2)
+
+- The table judge is a sequential step (`Ontology · judge`, then `Ontology · judge 2`) that waits for the detail or for fix 1. When it unlocks, it opens the counting fan inside itself and `Ontology · check` beside it. A parallel step would arm its children at creation and ignore that wait.
+
+## 2026-12-23 (l4_p4_442 s7a)
+
+- After the detail, a parallel code judge (`judge:<Entity>`) runs `validateNs5OntologyEntityV3`, writes a draft, and completes with no model. The draft is removed when that table is written again. Finalize still decides the return and puts the draft lines into the one repair request of that table.
+- Own titles: `Ontology · detail {{completed}}/{{total}}`, `Ontology · judge {{completed}}/{{total}}`, `Ontology · fix 1`, `Ontology · judge 2`, `Ontology · fix 2`, `Ontology · check`. Fix 2 is not followed by a judge. Rounds 10 and 20 keep the previous titles and do not schedule a judge.
+- No prompt, skill or model text changed.
+
 ## 2026-12-23 (l4_p4_442 s4)
 
 - `prompt.md`, `promptEntity.md` and `skills/ontologyTable.md` are again the texts of `f928922b`. The heading constant of `skills/mdm.md` follows that file.

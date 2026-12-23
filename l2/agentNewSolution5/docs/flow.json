@@ -95,7 +95,7 @@
       "clarificationAnchor": { "id": "ontology30-clarification", "status": "reserved" },
       "modelAlias": "reasoning",
       "artifact": "l4/{module}/ontology/{Entity}.defs.ts",
-      "goal": "Entities, mdm, details, lifecycle with allowed transitions, relationships. Honours the transitions cited by the journeys and by the process stages; a transition cited only by a process is owned by it (by: []). A repair of one entity is read from the parent step; an entity with no request does not receive another's."
+      "goal": "Entities, mdm, details, lifecycle with allowed transitions, relationships. Honours the transitions cited by the journeys and by the process stages; a transition cited only by a process is owned by it (by: []). A repair of one entity is read from the parent step; an entity with no request does not receive another's. Own rounds, titles only: Ontology · detail, then a sequential Ontology · judge that waits for the detail and opens Ontology · judge {{completed}}/{{total}} inside itself and Ontology · check beside it; Ontology · fix 1, Ontology · judge 2 the same way, Ontology · fix 2, then Ontology · check. The judge is the code check, one child judge:<Entity>, and does not call a model. A repair from judge35 (round 10) or the reread (round 20) stays a direct entity repair with no judge. ontology30-done is unchanged."
     },
     {
       "id": "judge35",
@@ -104,7 +104,7 @@
       "doneAnchor": "judge35-done",
       "modelAlias": "reasoning",
       "artifact": "l4/{module}/pipeline/judge35-draft.json",
-      "goal": "Judge journey completeness against human ontology transitions and decide branches. Empty candidate list approves with no LLM call. missingJourney schedules a nested journeys20 repair; transitionUnjustified is recorded and the transition is kept."
+      "goal": "Task title Journeys · check. The plan id stays judge35. It checks that every person-action the ontology declares is in some journey. Empty candidate list approves with no LLM call. missingJourney schedules a nested journeys20 repair; transitionUnjustified is recorded and the transition is kept."
     },
     {
       "id": "rules40",

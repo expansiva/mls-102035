@@ -28,6 +28,7 @@ import {
   ns5ErrorCodes,
   ns5IssueCodes,
   ns5OntologyEntitySelector,
+  ns5OntologyJudgeSelector,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   composeNs5SystemPrompt,
@@ -105,6 +106,7 @@ import {
   validateNs5OntologyEntityV3,
   validateNs5OntologyPlanV3,
 } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
+import { judgeDraftFile, judgeFindingLines, judgeGateStep, parallelJudgeStep } from '/_102035_/l2/agentNewSolution5/steps/ontology30/ontologyJudge.js';
 
 export function buildNs5OntologyPlanTool(
   schema: Record<string, unknown>,
@@ -210,11 +212,13 @@ function decideOnlyErrors(issues: readonly Ns5OntologyV3Issue[]): Ns5OntologyV3I
 interface OntologyArgs {
   planId: string;
   moduleName: string;
-  stage: 'plan' | 'finalize';
+  stage: 'plan' | 'finalize' | 'judge';
   repairAttempt: number;
   transportAttempt: number;
   entityRepairRound: number;
   gateFeedback: string;
+  /** Tables the judge gate opens. Empty on every other stage. */
+  entityIds: string[];
   /** ns5_58: the gate issues of each entity of a repair round, keyed by entityId. */
   entityFeedback: Record<string, string>;
 }
@@ -339,21 +343,31 @@ export async function beforeNs5OntologyPromptStep(
   args?: string,
 ): Promise<mls.msg.AgentIntent[]> {
   if (!context.task) throw new Error('[agentNewSolution5:ontology30] task invalid');
-  const entityId = ns5OntologyEntitySelector(args) || ns5OntologyEntitySelector(step.prompt);
+  const judgeId = ns5OntologyJudgeSelector(args) || ns5OntologyJudgeSelector(step.prompt);
+  const entityId = judgeId ? '' : ns5OntologyEntitySelector(args) || ns5OntologyEntitySelector(step.prompt);
   let moduleName = '';
   try {
+    if (judgeId) {
+      const parsed = ns5OntologyChildArgs(context, parentStep.prompt);
+      moduleName = parsed.moduleName;
+      return [await concludeTableJudge(context, parentStep, step, hookSequential, parsed, judgeId)];
+    }
     // The fan-out child prompt is only `entity:<Name>`. The repair text is on the parent step.
     const parsed = entityId ? ns5OntologyChildArgs(context, parentStep.prompt) : resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     if (entityId) return [await buildEntityPrompt(context, parentStep, hookSequential, args || String(step.prompt || ''), parsed, entityId)];
+    if (parsed.stage === 'judge') {
+      return await openJudgeFan(context, parentStep, step, hookSequential, parsed);
+    }
     if (parsed.stage === 'finalize') {
       return await finalizeOntology(context, parentStep, step, hookSequential, parsed);
     }
     return [await buildPlanPrompt(context, parentStep, hookSequential, args || String(step.prompt || ''), parsed)];
   } catch (error) {
     const message = errorMessage(error);
-    if (entityId) {
-      return [updateStatus(context, parentStep, step, hookSequential, 'completed', `Entity ${entityId} prompt failed; finalizer will repair it. | ${message}`)];
+    if (judgeId || entityId) {
+      const named = judgeId || entityId;
+      return [updateStatus(context, parentStep, step, hookSequential, 'completed', `Entity ${named} ${judgeId ? 'judge' : 'prompt'} failed; finalizer will repair it. | ${message}`)];
     }
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
     return [
@@ -587,10 +601,8 @@ async function handlePlanResult(
     });
     throw ns5CheckFailure(feedback, codes);
   }
-  const parallel = parallelEntityStep(context, step, agent.agentName, plan, 0);
   return [
-    parallel,
-    addStep(context, mutationParent, createFinalizeStep(parsed.moduleName, 0, [String(parallel.step.planning?.planId || '')])),
+    ...await scheduleOntologyWave(context, mutationParent, plan, 0),
     updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 overview ready; detailing ${plan.entities.length} entities with maxParallel=${NS5_ONTOLOGY_V3_MAX_PARALLEL}.`),
   ];
 }
@@ -619,6 +631,7 @@ async function handleEntityResult(
   const joined = joinNs5FlatEntity(payload, frozen ? flatJoinOptions(frozen, parsed.moduleName) : {});
   if (!joined.ok || !joined.result) {
     await writeJson(entityDraftFile(parsed.moduleName, entityId), { flat: payload });
+    await removeDraft(judgeDraftFile(parsed.moduleName, entityId));
     await writeJson(entityRejectionFile(parsed.moduleName, entityId), { joinIds: joined.ids });
     const ids = joined.ids.join(', ') || '(none)';
     return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} flat list did not join; finalizer will repair it. | ids: ${ids}`)];
@@ -638,6 +651,7 @@ async function handleEntityResult(
     return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} is not in the plan; finalizer will repair it.${joinNote}`)];
   }
   await writeJson(entityDraftFile(parsed.moduleName, entityId), { entity, normalizations });
+  await removeDraft(judgeDraftFile(parsed.moduleName, entityId));
   await removeDraft(entityRejectionFile(parsed.moduleName, entityId));
   const gate = validateNs5OntologyEntityV3(entity, plan, {
     moduleName: parsed.moduleName,
@@ -754,10 +768,8 @@ async function finalizeOntology(
     normalizations.push(...(saved?.normalizations || []));
   }
   if (invalid.length && parsed.entityRepairRound < MAX_ENTITY_REPAIR_ROUNDS) {
-    const parallel = parallelEntityStep(context, step, NS5_AGENT_NAME, plan, parsed.entityRepairRound + 1, invalid, entityFeedback);
     return [
-      parallel,
-      addStep(context, mutationParent, createFinalizeStep(parsed.moduleName, parsed.entityRepairRound + 1, [String(parallel.step.planning?.planId || '')])),
+      ...await scheduleOntologyWave(context, mutationParent, plan, parsed.entityRepairRound + 1, invalid, await withJudgeFindings(parsed.moduleName, entityFeedback)),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `${invalid.length} invalid/missing entities; targeted parallel repair started: ${invalid.join(', ')}.`),
     ];
   }
@@ -783,11 +795,9 @@ async function finalizeOntology(
   // `module.details` and leaves the ontology (ns5_42 T6, the v3 form of the v2 aggregate lift).
   const lift = liftNs5AggregateOnlyEntitiesV3(plan, entities, journeys, workflows);
   const index = assembleNs5OntologyIndexV3(lift.plan, moduleNamespaceDescription(parsed.moduleName));
-  const repairEntities = (entityIds: string[], feedback: Record<string, string>, cause: string): mls.msg.AgentIntent[] => {
-    const parallel = parallelEntityStep(context, step, NS5_AGENT_NAME, lift.plan, parsed.entityRepairRound + 1, entityIds, feedback);
+  const repairEntities = async (entityIds: string[], feedback: Record<string, string>, cause: string): Promise<mls.msg.AgentIntent[]> => {
     return [
-      parallel,
-      addStep(context, mutationParent, createFinalizeStep(parsed.moduleName, parsed.entityRepairRound + 1, [String(parallel.step.planning?.planId || '')])),
+      ...await scheduleOntologyWave(context, mutationParent, lift.plan, parsed.entityRepairRound + 1, entityIds, await withJudgeFindings(parsed.moduleName, feedback)),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `${entityIds.length} entities ${cause}; targeted parallel repair started: ${entityIds.join(', ')}.`),
     ];
   };
@@ -945,6 +955,12 @@ export async function checkNs5OntologyEntityFiles(
   return found;
 }
 
+function entityWaveTitle(repairRound: number): string {
+  if (repairRound >= 10) return 'Detailing {{completed}}/{{total}} ontology entities, failed {{failed}}';
+  if (repairRound === 0) return 'Ontology · detail {{completed}}/{{total}}';
+  return `Ontology · fix ${repairRound}`;
+}
+
 function moduleNamespaceDescription(moduleName: string): string {
   return `Branch details.${moduleName} of the master records this module has a role on; only this module writes it.`;
 }
@@ -1015,6 +1031,79 @@ async function persistArtifacts(
   return { artifactPaths, compile };
 }
 
+/** Own waves (rounds 0, 1, 2) insert a code judge before finalize. Rounds 10 and 20 do not. */
+export async function scheduleOntologyWave(
+  context: mls.msg.ExecutionContext,
+  hostStep: mls.msg.AIAgentStep,
+  plan: Ns5OntologyV3PlanDraft,
+  round: number,
+  entityIds = plan.entities.map(entity => entity.entityId),
+  entityFeedback: Record<string, string> = {},
+): Promise<mls.msg.AgentIntent[]> {
+  const parallel = parallelEntityStep(context, hostStep, NS5_AGENT_NAME, plan, round, entityIds, entityFeedback);
+  const waveId = String(parallel.step.planning?.planId || '');
+  if (round < 10 && round < MAX_ENTITY_REPAIR_ROUNDS) {
+    return [parallel, addStep(context, hostStep, judgeGateStep(plan.moduleName, round, entityIds, [waveId]))];
+  }
+  return [parallel, addStep(context, hostStep, createFinalizeStep(plan.moduleName, round, [waveId]))];
+}
+
+/** The gate waited out the wave. Open the judge fan and the check inside it, then finish. */
+async function openJudgeFan(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  parsed: OntologyArgs,
+): Promise<mls.msg.AgentIntent[]> {
+  const plan = await readPlanDraft(parsed.moduleName);
+  const entityIds = parsed.entityIds.filter(entityId => plan.entities.some(entity => entity.entityId === entityId));
+  const fan = parallelJudgeStep(context, step, plan, parsed.entityRepairRound, entityIds);
+  const fanId = fan.step.type === 'agent' ? String(fan.step.planning?.planId || '') : '';
+  return [
+    fan,
+    // The check sits beside the gate. Inside it, the host would keep the gate open and nest the next waves under it.
+    addStep(context, findMutableParent(context, parentStep), createFinalizeStep(parsed.moduleName, parsed.entityRepairRound, [fanId])),
+    updateStatus(context, parentStep, step, hookSequential, 'completed', `opened ${entityIds.length} ontology judges`),
+  ];
+}
+
+async function withJudgeFindings(moduleName: string, feedback: Record<string, string>): Promise<Record<string, string>> {
+  const next = { ...feedback };
+  for (const entityId of Object.keys(next)) {
+    const saved = await readJson<{ findings?: string[] }>(judgeDraftFile(moduleName, entityId));
+    const extra = (saved?.findings || []).filter(line => line && !next[entityId].includes(line));
+    if (extra.length) next[entityId] = `${next[entityId]}\n${extra.join('\n')}`;
+  }
+  return next;
+}
+
+async function concludeTableJudge(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  parsed: OntologyArgs,
+  entityId: string,
+): Promise<mls.msg.AgentIntentUpdateStatus> {
+  const plan = await readPlanDraft(parsed.moduleName);
+  const moduleArtifact = await readModule(parsed.moduleName);
+  const [journeys, workflows, actors] = await Promise.all([
+    readJourneys(parsed.moduleName),
+    readWorkflows(parsed.moduleName),
+    readNs5Actors(parsed.moduleName),
+  ]);
+  const saved = await readJson<{ entity?: Ns5OntologyEntityV3 }>(entityDraftFile(parsed.moduleName, entityId));
+  const gateContext = await ontologyGateContext(context, parsed.moduleName, moduleArtifact, journeys, workflows, actors);
+  const gate = saved?.entity ? validateNs5OntologyEntityV3(saved.entity, plan, gateContext) : null;
+  const findings = gate ? judgeFindingLines(gate.issues.filter(issue => issue.severity === 'error')) : [
+    `The draft of ${entityId} is missing; write it again from the frozen plan.`,
+  ];
+  await writeJson(judgeDraftFile(parsed.moduleName, entityId), { findings });
+  const trace = findings.length ? `Entity ${entityId} judge: ${findings.join(' | ')}` : `Entity ${entityId} judge: no finding.`;
+  return updateStatus(context, parentStep, step, hookSequential, 'completed', trace);
+}
+
 export function parallelEntityStep(
   context: mls.msg.ExecutionContext,
   hostStep: mls.msg.AIAgentStep,
@@ -1042,7 +1131,7 @@ export function parallelEntityStep(
         trace: [`queued ${entityIds.length} ontology30 entities with maxParallel=${NS5_ONTOLOGY_V3_MAX_PARALLEL}`],
         payload: null,
       },
-      stepTitle: 'Detailing {{completed}}/{{total}} ontology entities, failed {{failed}}',
+      stepTitle: entityWaveTitle(repairRound),
       status: 'in_progress',
       nextSteps: [],
       agentName,
@@ -1064,7 +1153,7 @@ export function createFinalizeStep(moduleName: string, entityRepairRound: number
     type: 'agent',
     stepId: 0,
     interaction: null,
-    stepTitle: entityRepairRound ? `Finalize ontology · ${entityRepairRound}` : 'Finalize ontology',
+    stepTitle: entityRepairRound >= 10 ? `Finalize ontology · ${entityRepairRound}` : 'Ontology · check',
     status: dependsOn.length ? 'waiting_dependency' : 'waiting_human_input',
     nextSteps: [],
     agentName: NS5_AGENT_NAME,
@@ -1276,11 +1365,12 @@ function resolveArgs(context: mls.msg.ExecutionContext, value: unknown): Ontolog
   return {
     planId: text(root.planId) || 'ontology30',
     moduleName: text(root.moduleName) || memoryString(context, 'moduleName'),
-    stage: stage === 'finalize' ? stage : 'plan',
+    stage: stage === 'finalize' || stage === 'judge' ? stage : 'plan',
     repairAttempt: integer(root.repairAttempt),
     transportAttempt: integer(root.transportAttempt),
     entityRepairRound: integer(root.entityRepairRound),
     gateFeedback: text(root.gateFeedback),
+    entityIds: Array.isArray(root.entityIds) ? root.entityIds.filter((item): item is string => typeof item === 'string' && item.length > 0) : [],
     entityFeedback: textRecord(root.entityFeedback),
   };
 }

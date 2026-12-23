@@ -23,6 +23,7 @@ import {
   ns5ErrorCodes,
   ns5IssueCodes,
   ns5OntologyEntitySelector,
+  ns5OntologyJudgeSelector,
   ownerStepId,
   parseNs5Invocation,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
@@ -185,6 +186,8 @@ void test('ownerStepId maps ontology fan-out children and leaves done-anchors un
   assert.equal(ownerStepId('judge35-done'), '');
   assert.equal(ns5OntologyEntitySelector('entity:ItemCardapio'), 'ItemCardapio');
   assert.equal(ns5OntologyEntitySelector('{"planId":"ontology30"}'), '');
+  assert.equal(ns5OntologyJudgeSelector('judge:ItemCardapio'), 'ItemCardapio');
+  assert.equal(ns5OntologyJudgeSelector('entity:ItemCardapio'), '');
 });
 
 void test('nextNs5RunNn and markNs5Complete close the pipeline', () => {

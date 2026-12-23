@@ -1,5 +1,13 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_442 s7a2)
+
+- `ontology30` waits for the detail (and for fix 1) on a sequential step before it opens the per-table judge. The counting fan is created inside that step; the check is created beside it.
+
+## 2026-12-23 (l4_p4_442 s7a)
+
+- `ontology30` runs a per-table code judge between the detail and the check, then fix 1, judge 2 and fix 2. The task title of `judge35` is `Journeys · check`; the plan id stays `judge35`.
+
 ## 2026-12-23 (l4_p4_442 s4b)
 
 - `review72` prompt: a gap no longer counts registering, correcting or taking out of use a record that a person keeps. The same sentence now says a record an event, another module or the daily work creates, or that only keeps history, does not need the last one.

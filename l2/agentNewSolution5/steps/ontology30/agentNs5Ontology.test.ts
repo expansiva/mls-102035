@@ -1637,6 +1637,7 @@ void test('ownerStepId keeps ontology fan-out on the ontology30 hook and ignores
   assert.equal(ns5OntologyEntitySelector('entity:Customer'), 'Customer');
   assert.equal(typeof NS5_STEP_HOOKS.ontology30?.beforePromptStep, 'function');
   assert.equal(typeof hooksFor('', 'entity:Mesa')?.beforePromptStep, 'function');
+  assert.equal(typeof hooksFor('', 'judge:Mesa')?.beforePromptStep, 'function');
 });
 
 function planoPlan(writer?: 'crud' | 'inbound'): Ns5OntologyPlanEntity {

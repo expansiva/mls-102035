@@ -38,7 +38,7 @@ export const NS5_STEP_TITLES: Record<Ns5StepId, string> = {
   operation15: 'Operation',
   journeys20: 'Journeys',
   ontology30: 'Ontology',
-  judge35: 'Judge',
+  judge35: 'Journeys · check',
   rules40: 'Rules',
   workflows50: 'Workflows',
   access60: 'Access',
@@ -95,6 +95,13 @@ export function ownerStepId(planId: string): Ns5StepId | '' {
 export function ns5OntologyEntitySelector(value: unknown): string {
   if (typeof value !== 'string') return '';
   const match = /^entity:([A-Z][A-Za-z0-9]*)$/.exec(value.trim());
+  return match?.[1] || '';
+}
+
+/** Parallel ontology judge children are `judge:<PascalId>`. */
+export function ns5OntologyJudgeSelector(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const match = /^judge:([A-Z][A-Za-z0-9]*)$/.exec(value.trim());
   return match?.[1] || '';
 }
 

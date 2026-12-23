@@ -122,10 +122,17 @@ export async function runUntilDone(
         }
         const mode = (intent as { executionMode?: { type?: string; args?: string[] } }).executionMode;
         if (mode?.type === 'parallel') {
-          // Like the real host: one child per arg, the arg is the child prompt; the parent closes when its children do.
+          // Like the real host: children are armed at creation. The parent's dependsOn is ignored,
+          // and a non-JSON arg (`entity:<Name>`, `judge:<Name>`) is the child plan id.
+          const parentAgent = step as mls.msg.AIAgentStep;
+          if ((parentAgent.planning?.dependsOn ?? []).length) parentAgent.status = 'in_progress';
           const children: number[] = [];
           for (const arg of mode.args ?? []) {
-            const planId = (JSON.parse(arg) as { planId?: string }).planId;
+            let planId: string | undefined;
+            try {
+              const parsed = JSON.parse(arg) as { planId?: string };
+              planId = typeof parsed.planId === 'string' ? parsed.planId : arg;
+            } catch { planId = arg; }
             const child: mls.msg.AIAgentStep = {
               type: 'agent', stepId: nextId++, interaction: null, nextSteps: [], status: 'waiting_human_input',
               agentName: step.type === 'agent' ? step.agentName : parent.agentName, stepTitle: planId ?? 'worker', prompt: arg, rags: [],
@@ -195,8 +202,14 @@ export async function runUntilDone(
       context.task.status = 'done';
       return { context, steps, executedPlans, intents };
     }
-    const step = pending.find(item => (item.planning?.dependsOn ?? []).every(id =>
-      steps.some(dependency => dependency.planning?.planId === id && dependency.status === 'completed')));
+    const depsMet = (item: mls.msg.AIPayload) => (item.planning?.dependsOn ?? []).every(id =>
+      steps.some(dependency => dependency.planning?.planId === id && dependency.status === 'completed'));
+    // A parallel parent that is still waiting is not a gate: its children run anyway.
+    const early = pending.find(item => {
+      const parent = parents.get(item.stepId);
+      return !!parent && fanouts.has(parent.stepId) && !depsMet(parent);
+    });
+    const step = early ?? pending.find(item => depsMet(item));
     if (!step || step.type !== 'agent') throw new Error(`Replay stopped with unresolved step dependencies: ${pending.map(item => `${item.planning?.planId ?? item.stepId} [${item.status}] needs ${(item.planning?.dependsOn ?? []).join('+') || '-'}`).join('; ')}.`);
     const parent = parents.get(step.stepId)!;
     const planId = step.planning?.planId ?? String(step.stepId);

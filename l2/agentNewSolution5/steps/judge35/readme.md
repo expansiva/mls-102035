@@ -1,5 +1,7 @@
 # judge35 — what has to hold
 
+The task title is `Journeys · check`. The plan id and the step name stay `judge35`.
+
 One LLM call with tool `submitNs5Judge`, and only when the deterministic candidate list is not
 empty. Writes `l4/<mod>/pipeline/judge35-draft.json`. No clarification. `/fast` auto-approves.
 

@@ -3,6 +3,10 @@
 Plan + fan-out, like NS4 E4: one overview call (`submitNs5OntologyPlan`), one call per entity
 (`submitNs5Entity`), then a deterministic finalize. The child step prompt is `entity:<Name>`; a repair
 round keeps the request on the parent step, and the child reads only its own entity from there.
+After the detail, a sequential step with no model waits, then opens a code judge per table
+(`judge:<Name>`) inside itself and the check beside it. The finalize still
+decides the return: fix 1, judge 2 of the repaired tables, fix 2, then Ontology · check.
+A repair asked by judge35 or the reread does not open that judge.
 Writes `l4/<mod>/ontology/<Entity>.defs.ts` and `ontology/index.defs.ts`. Clarification is reserved
 and has no screen; `/fast` auto-approves.
 

@@ -3,7 +3,7 @@
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { writePipeline } from '/_102035_/l2/solution/fs.js';
 import type { Ns5PipelineState, Ns5StepId } from '/_102035_/l2/solution/types.js';
-import { NS5_AGENT_NAME, ns5OntologyEntitySelector, ownerStepId } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { NS5_AGENT_NAME, ns5OntologyEntitySelector, ns5OntologyJudgeSelector, ownerStepId } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 
 export type Ns5StepBeforePrompt = (
   agent: IAgentMeta,
@@ -48,7 +48,7 @@ export function planIdOf(step: mls.msg.AIAgentStep): string {
 export function hooksFor(planId: string, ...selectors: unknown[]): Ns5StepHooks | undefined {
   const stepId = ownerStepId(planId);
   if (stepId) return NS5_STEP_HOOKS[stepId];
-  if (selectors.some(value => ns5OntologyEntitySelector(value))) return NS5_STEP_HOOKS.ontology30;
+  if (selectors.some(value => ns5OntologyEntitySelector(value) || ns5OntologyJudgeSelector(value))) return NS5_STEP_HOOKS.ontology30;
   return undefined;
 }
 
