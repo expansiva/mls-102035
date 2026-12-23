@@ -342,7 +342,8 @@ export async function beforeNs5OntologyPromptStep(
   const entityId = ns5OntologyEntitySelector(args) || ns5OntologyEntitySelector(step.prompt);
   let moduleName = '';
   try {
-    const parsed = entityId ? ns5OntologyChildArgs(context, step.prompt) : resolveArgs(context, args || step.prompt);
+    // The fan-out child prompt is only `entity:<Name>`. The repair text is on the parent step.
+    const parsed = entityId ? ns5OntologyChildArgs(context, parentStep.prompt) : resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     if (entityId) return [await buildEntityPrompt(context, parentStep, hookSequential, args || String(step.prompt || ''), parsed, entityId)];
     if (parsed.stage === 'finalize') {
@@ -1286,7 +1287,7 @@ function resolveArgs(context: mls.msg.ExecutionContext, value: unknown): Ontolog
 
 /**
  * ns5_58: a fan-out child resolves its args from a stub — it must not inherit the host's stage or
- * repair counters. Its gate issues, though, live only on the host prompt, so they are carried over.
+ * repair counters. Its gate issues live only on the parent step prompt, so they are carried over.
  */
 export function ns5OntologyChildArgs(context: mls.msg.ExecutionContext, hostPrompt: unknown): OntologyArgs {
   const host = resolveArgs(context, hostPrompt);

@@ -5,9 +5,12 @@
 // The module is invented.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-import { beforeNs5OntologyPromptStep } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
+import { beforeNs5OntologyPromptStep, parallelEntityStep } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
 import {
   draftFile, journeyFile, journeyIndexFile, moduleFile, ontologyEntityFile, ontologyIndexFile, pipelineFile,
   readJson, workflowsFile,
@@ -15,6 +18,7 @@ import {
 import type { Ns5PipelineState } from '/_102035_/l2/solution/types.js';
 
 const MODULE = 'oficinaBicicleta';
+const MONOREPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const COLUMN = 'NS5_ONTOLOGY_LIFECYCLE_STATUS_COLUMN';
 
 interface Case {
@@ -147,6 +151,66 @@ async function written(): Promise<{ type: string; indexed: boolean; values: unkn
   const draft = await readJson<{ entities: Array<{ entityId: string; record: { fields: { status: { type: string; indexed: boolean; values: unknown } } } }> }>(draftFile(MODULE, 'ontology30'));
   return draft!.entities.find(item => item.entityId === 'Conserto')!.record.fields.status;
 }
+
+/** `install` replaces the stor. Agent prompts and schemas stay on disk. */
+function allowAgentFilesFromDisk(): void {
+  const files = mls.stor.files as Record<string, unknown>;
+  mls.stor.files = new Proxy(files, {
+    get(target, key) {
+      if (typeof key === 'symbol' || key in target) return target[key as string];
+      const parts = String(key).split('|');
+      if (parts.length !== 5) return undefined;
+      const [project, level, folder, shortName, extension] = parts;
+      const filePath = path.join(MONOREPO, `mls-${project}`, `l${level}`, folder, `${shortName}${extension}`);
+      try {
+        const content = readFileSync(filePath, 'utf8');
+        return { content, status: 'unchanged', getValueInfo: async () => ({ content }), getContent: async () => content };
+      } catch {
+        return undefined;
+      }
+    },
+  }) as typeof mls.stor.files;
+}
+
+/** The platform reuses the child with `prompt` = `entity:<Name>`. The request stays on the parent. */
+async function entityHumanPrompt(entityId: string, entityFeedback: Record<string, string>): Promise<string> {
+  allowAgentFilesFromDisk();
+  const plan = await readJson<Parameters<typeof parallelEntityStep>[3]>(draftFile(MODULE, 'ontology30-plan'));
+  assert.ok(plan);
+  const root = { type: 'agent', stepId: 1, nextSteps: [] } as mls.msg.AIAgentStep;
+  const context = {
+    message: { orderAt: '1', threadId: 'repair-request' },
+    task: { PK: 'repair-request', iaCompressed: { longMemory: { moduleName: MODULE }, nextSteps: [root] } },
+  } as mls.msg.ExecutionContext;
+  const intent = parallelEntityStep(context, { stepId: 7 } as mls.msg.AIAgentStep, 'agentNewSolution5', plan, 1, [entityId], entityFeedback);
+  const host = { ...(intent.step as object), stepId: 26 } as mls.msg.AIAgentStep;
+  const arg = `entity:${entityId}`;
+  const child = { type: 'agent', stepId: 27, prompt: arg, nextSteps: [] } as mls.msg.AIAgentStep;
+  const out = await beforeNs5OntologyPromptStep({} as never, context, host, child, 3, arg);
+  const ready = out.find(item => item.type === 'prompt_ready');
+  assert.ok(ready && ready.type === 'prompt_ready', JSON.stringify(out).slice(0, 500));
+  return ready.humanPrompt;
+}
+
+void test('l4_p4_442: the child step reads only its own repair request from the parent prompt', async () => {
+  const cases = {
+    conference: 'ERROR NS5_SAMPLE_FIELD entities.Conserto.displayField: MARK_CONFERENCE apelido is not a field of Conserto.',
+    decide: 'ERROR NS5_ONTOLOGY_DECIDE_NEEDS_BRANCH entities.Conserto.transitions: MARK_DECIDE Conserto has a decide step in journey escolherPeca (escolher).',
+    reread: 'The repairs of this round made the checks below fail. Change only what they ask; keep everything else as it is.\nMARK_REREAD Conserto has no way out of a row opened by mistake.',
+  } as const;
+  for (const [name, own] of Object.entries(cases)) {
+    const other = `MARK_OTHER_${name} belongs to Peca only`;
+    install();
+    const prompt = await entityHumanPrompt('Conserto', { Conserto: own, Peca: other });
+    assert.match(prompt, /## Deterministic repair required/u, name);
+    assert.match(prompt, new RegExp(name === 'conference' ? 'MARK_CONFERENCE' : name === 'decide' ? 'MARK_DECIDE' : 'MARK_REREAD'), name);
+    assert.equal(prompt.includes(other), false, `${name} must not carry the other table`);
+    install();
+    const quiet = await entityHumanPrompt('Peca', { Conserto: own });
+    assert.equal(quiet.includes('Deterministic repair required'), false, `${name}: a table with no request stays without one`);
+    assert.equal(quiet.includes('MARK_'), false, name);
+  }
+});
 
 void test('l4_p4_435: an assembly error of one entity goes back to that entity only', async () => {
   for (const round of [0, 1]) {

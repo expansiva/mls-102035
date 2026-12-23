@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_442 s2)
+
+- `ontology30`: the entity child reads its repair request from the parent step. The child's own prompt stays `entity:<Name>`.
+
 ## 2026-12-23 (l4_p4_442 s1)
 
 - `judge35` no longer treats a boolean or two-value enum cited by a rule, a process or another record as a candidate, and no longer schedules an ontology repair for it. The ontology repair of an open decide stays. No new sentence in the judge prompt.

@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_442 s2)
+
+- A fan-out child (`prompt` = `entity:<Name>`) reads the repair request from the parent step. Before, that text stayed on the parent and the entity call was built without it. An entity with no entry in `entityFeedback` still receives none of another entity's request.
+
 ## 2026-12-23 (l4_p4_435 s1)
 
 - An error of the ontology assembly whose `path` is under `entities.<Entity>.` goes back to that entity, with its gate lines, when every error is of an entity and a repair round is left (same path and budget as a compile error). Measured: a `status` column that came without its values stopped the run with no repair.

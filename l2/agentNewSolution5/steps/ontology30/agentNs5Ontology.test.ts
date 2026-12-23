@@ -10,7 +10,6 @@ import { lintToolSchema } from '/_102025_/l2/toolSchemaLint.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { ns5OntologyEntitySelector, ownerStepId } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
-  buildNs5OntologyEntityHumanPrompt,
   buildNs5OntologyPlanHumanPrompt,
   ns5EntityGateFeedback,
   ns5OntologyChildArgs,
@@ -1936,23 +1935,11 @@ void test('the entity repair round carries the gate issue of each entity into it
     Mensalidade: 'NS5_ONTOLOGY_V3_DISPLAY_FIELD_UNRESOLVED: displayField "nome" is not a field of Mensalidade.',
   });
   // The child of the fan-out resolves from a stub; ns5OntologyChildArgs is what carries the issues over.
+  // The child prompt is only `entity:<Name>`. Reading the host text here used to hide that the
+  // hook never did. The model text is proved in assemblyRepair.test.ts (l4_p4_442).
   const parsed = ns5OntologyChildArgs(context, (intent.step as { prompt?: unknown }).prompt);
   assert.match(ns5EntityGateFeedback(parsed, 'Mensalidade'), /displayField "nome" is not a field/u);
   assert.equal(ns5EntityGateFeedback(parsed, 'Aluno'), '');
-
-  const prompt = buildNs5OntologyEntityHumanPrompt({
-    sourcePrompt: 'Academia',
-    userLanguage: 'pt',
-    actors: [],
-    journeys: [],
-    workflows: null,
-    plan: plan as never,
-    entityId: 'Mensalidade',
-    platformCatalog: '## Platform catalog',
-    gateFeedback: ns5EntityGateFeedback(parsed, 'Mensalidade'),
-  });
-  assert.match(prompt, /## Deterministic repair required/u);
-  assert.match(prompt, /NS5_ONTOLOGY_V3_DISPLAY_FIELD_UNRESOLVED/u);
 
   // The first fan-out has no feedback at all, so it stays exactly as it was.
   const first = parallelEntityStep(context, host, 'agentNewSolution5', plan, 0);

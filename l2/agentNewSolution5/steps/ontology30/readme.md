@@ -1,8 +1,10 @@
 # ontology30 — the things of the business and what may happen to them
 
 Plan + fan-out, like NS4 E4: one overview call (`submitNs5OntologyPlan`), one call per entity
-(`submitNs5Entity`), then a deterministic finalize. Writes `l4/<mod>/ontology/<Entity>.defs.ts` and
-`ontology/index.defs.ts`. Clarification is reserved and has no screen; `/fast` auto-approves.
+(`submitNs5Entity`), then a deterministic finalize. The child step prompt is `entity:<Name>`; a repair
+round keeps the request on the parent step, and the child reads only its own entity from there.
+Writes `l4/<mod>/ontology/<Entity>.defs.ts` and `ontology/index.defs.ts`. Clarification is reserved
+and has no screen; `/fast` auto-approves.
 
 ## v3 (ns5_42) — what the step generates today
 
@@ -31,6 +33,10 @@ The tool schemas ask for **arrays** of `{ id, … }` where the artifact keeps a 
 (`record.fields`, `capabilities`, `relationships`): a strict tool schema must declare
 `additionalProperties: false` on every object, so an open key set is not expressible. `normalize`
 turns the arrays into the maps and still reads a map, so a hand-written file goes through unchanged.
+
+## Repair request on the child
+
+The platform stores `entity:<Name>` on the child. The request (code check, `judge35` via `decide`, or reread) stays on the parent prompt, keyed by entity. The child reads that prompt and keeps only its own entry.
 
 ## Input
 

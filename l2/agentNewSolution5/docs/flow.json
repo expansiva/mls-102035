@@ -95,7 +95,7 @@
       "clarificationAnchor": { "id": "ontology30-clarification", "status": "reserved" },
       "modelAlias": "reasoning",
       "artifact": "l4/{module}/ontology/{Entity}.defs.ts",
-      "goal": "Entities, mdm, details, lifecycle with allowed transitions, relationships. Honours the transitions cited by the journeys and by the process stages; a transition cited only by a process is owned by it (by: [])."
+      "goal": "Entities, mdm, details, lifecycle with allowed transitions, relationships. Honours the transitions cited by the journeys and by the process stages; a transition cited only by a process is owned by it (by: []). A repair of one entity is read from the parent step; an entity with no request does not receive another's."
     },
     {
       "id": "judge35",
