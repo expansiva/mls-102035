@@ -14,6 +14,7 @@ import {
   collectExactModuleFiles,
   collectTobeIntegrationFilesCiting,
   displayPath,
+  hostRemoveDir,
   isProtectedModuleFile,
   MODULE_TREE_LEVELS,
   normalizeModuleName,
@@ -27,6 +28,8 @@ export interface RemoveModuleResult {
   skipped: string[];
   /** Live files of the module per tree level, before and after the deletion. Only after a real run. */
   levels?: RemovedLevel[];
+  /** The module folders of l1, l2 and l4 were removed; false when the program cannot remove folders. */
+  foldersRemoved?: boolean;
 }
 
 export interface RemovedLevel {
@@ -52,8 +55,30 @@ function liveRemovableFiles(files: mls.stor.IFileInfo[]): mls.stor.IFileInfo[] {
   return files.filter(file => file.status !== 'deleted' && !isProtectedModuleFile(file));
 }
 
-export function formatRemovedLevels(levels: readonly RemovedLevel[]): string {
-  return `removed: ${levels.map(item => `l${item.level} ${item.found} found, ${item.left} left`).join('; ')}`;
+export function formatRemovedLevels(levels: readonly RemovedLevel[], foldersRemoved: boolean): string {
+  const counts = levels.map(item => `l${item.level} ${item.found} found, ${item.left} left`).join('; ');
+  return `removed: ${counts}; ${foldersRemoved ? 'folders removed' : 'folders not checked (this program cannot remove folders)'}`;
+}
+
+/** The levels where the module has a folder of its own. */
+const MODULE_FOLDER_LEVELS = [1, 2, 4] as const;
+
+/** Removes the module folders that have no file left; a file the stor does not know keeps its folder and is an error. */
+async function removeModuleFolders(name: string): Promise<boolean> {
+  const removeDir = hostRemoveDir();
+  if (!removeDir) return false;
+  const held: string[] = [];
+  for (const level of MODULE_FOLDER_LEVELS) held.push(...await removeDir(mls.actualProject || 0, level, name));
+  if (held.length) throw new Error(`Module ${name} was not fully removed. ${held.length} file(s) hold its folders: ${held.join(', ')}`);
+  return true;
+}
+
+function countLevels(found: mls.stor.IFileInfo[], left: mls.stor.IFileInfo[]): RemovedLevel[] {
+  return MODULE_TREE_LEVELS.map(level => ({
+    level,
+    found: found.filter(file => Number(file.level) === level).length,
+    left: left.filter(file => Number(file.level) === level).length,
+  }));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -212,10 +237,13 @@ export async function removeModule(moduleName: string, opts?: RemoveModuleOpts):
   }
   edited.sort();
 
-  if (!deleted.length && !edited.length) {
-    return { deleted, edited, skipped: skipped.length ? skipped : [name] };
+  const nothing = !deleted.length && !edited.length;
+  if (opts?.dryRun) return { deleted, edited, skipped: nothing && !skipped.length ? [name] : skipped };
+  // l4_p4_439 s1: an empty folder has no file, so the folders go even when there is nothing else to remove.
+  if (nothing) {
+    const foldersRemoved = await removeModuleFolders(name);
+    return { deleted, edited, skipped: skipped.length ? skipped : [name], levels: countLevels([], []), foldersRemoved };
   }
-  if (opts?.dryRun) return { deleted, edited, skipped };
 
   const found = liveRemovableFiles(allFiles);
   const failures = new Map<string, string>();
@@ -237,13 +265,10 @@ export async function removeModule(moduleName: string, opts?: RemoveModuleOpts):
       .map(path => failures.has(path) ? `${path} (${failures.get(path)})` : path);
     throw new Error(`Module ${name} was not fully removed. ${left.length} file(s) left: ${paths.join(', ')}`);
   }
-  const levels = MODULE_TREE_LEVELS.map(level => ({
-    level,
-    found: found.filter(file => Number(file.level) === level).length,
-    left: left.filter(file => Number(file.level) === level).length,
-  }));
+  const foldersRemoved = await removeModuleFolders(name);
+  const levels = countLevels(found, left);
   if (nextProject?.changed) await writeNs4L5Project(nextProject.value);
   if (nextConfig?.changed) await writeNs4L5Config(nextConfig.value);
   if (nextRegistry) await writeNs4SolutionRegistry(nextRegistry);
-  return { deleted, edited, skipped, levels };
+  return { deleted, edited, skipped, levels, foldersRemoved };
 }

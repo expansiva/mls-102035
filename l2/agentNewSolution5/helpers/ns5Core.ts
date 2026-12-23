@@ -344,7 +344,7 @@ export async function startNs5Pipeline(
     const existing = await readPipeline(moduleName);
     keptThreadId = existing?.messageThreadId;
     const result = await removeModule(moduleName);
-    if (result.levels) removalNote = formatRemovedLevels(result.levels);
+    if (result.levels) removalNote = formatRemovedLevels(result.levels, !!result.foldersRemoved);
     rebuildReport = { deleted: result.deleted, edited: result.edited, at: new Date().toISOString() };
   }
   const pipeline = createEmptyPipeline(

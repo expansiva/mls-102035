@@ -8,7 +8,7 @@ Never: `l4/organization/*` besides the registry, `l2/designSystem.ts`, `l2/proje
 
 `opts.dryRun` returns the inventory without writing. A module that is nowhere → `skipped`, no throw.
 
-After deleting, the module is listed again; a live file left throws with its path, before any write. A real run also returns `levels: { level, found, left }[]`.
+After deleting, the module is listed again; a live file left throws with its path, before any write. A real run also returns `levels: { level, found, left }[]` and `foldersRemoved`. Where the program has `localStor.removeDir`, the module folders of l1, l2 and l4 are removed, also when nothing else is to delete; a file that holds one throws.
 
 Example: `{ deleted: ["l4/venda/module.defs.ts", "l1/venda/router.ts"], edited: ["l4/organization/registry.defs.ts", "l5/config.json", "l5/project.json"], skipped: [] }`.
 

@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-23 (l4_p4_439 s2, pasta)
+
+- After deleting the files, removes the `pipeline/` folder where the program can (`localStor.removeDir`).
+
 ## 2026-12-23 (l4_p4_439 s2)
 
 - A run that passed deletes `l4/<mod>/pipeline/` (`pipeline.json` last). The report warnings (code and text) go in the `finalize80-done` result. A failed run deletes nothing. A file that cannot be deleted leaves the module approved and is named in the step message.

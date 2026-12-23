@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_439 s1/s2, pastas)
+
+- Where the program has `localStor.removeDir`, `/rebuild all` removes the module folders of l1, l2 and l4 (also when there is no file to delete) and stops with the paths if a file holds one; a run that passes removes `pipeline/` itself, and a file that holds it is only named. Without the function nothing changes and the `module10` message says the folders were not checked.
+
 ## 2026-12-23 (l4_p4_439 s3)
 
 - `module.defs.ts` keeps the research of `operation15` in `research` (`description`, `notRequested`, `sources`), whole, so it no longer lives only in `pipeline/`. `operation15` compiles the file and is in `NS5_DEFS_WRITING_STEPS`; a skipped step writes no field. No LLM request changes.

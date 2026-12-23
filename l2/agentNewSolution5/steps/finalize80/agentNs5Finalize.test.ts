@@ -1503,3 +1503,22 @@ void test('l4_p4_439 s2: a file that cannot be deleted leaves the module approve
     disk.restore();
   }
 });
+
+void test('l4_p4_439 s2: where the program removes folders, pipeline/ goes, and a file that holds it is only named', async () => {
+  for (const held of [[] as string[], [`l4/${P439_MODULE}/pipeline/stray.bin`]]) {
+    const disk = p439Disk();
+    const calls: string[] = [];
+    (mls.stor.localStor as unknown as { removeDir: unknown }).removeDir = (project: number, level: number, folder: string) => {
+      calls.push(`${project}:l${level}/${folder}`);
+      return held;
+    };
+    try {
+      const run = await p439Run(false);
+      assert.equal(run.status, 'completed', run.trace);
+      assert.deepEqual(calls, [`${P439_PROJECT}:l4/${P439_MODULE}/pipeline`]);
+      assert.equal(run.trace.includes('stray.bin'), held.length > 0, run.trace);
+    } finally {
+      disk.restore();
+    }
+  }
+});

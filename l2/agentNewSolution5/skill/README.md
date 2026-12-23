@@ -14,7 +14,7 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 |---|---|
 | `@@newSolution5 <pedido> /module <nome>` | gera o módulo com esse nome de pasta; sem `/module`, o `module10` propõe o nome |
 | `/fast` | não para nas âncoras de esclarecimento (hoje nenhuma tem tela) e aprova cada passo |
-| `@@newSolution5 /rebuild all <módulo>` | apaga o módulo (`l4`, `l2`, `l1`, `l5`, o registro dele na organização) e gera de novo; os vizinhos ficam; confere que não sobrou arquivo (se sobrou, para com o caminho) e a mensagem do `module10` diz quantos havia por nível |
+| `@@newSolution5 /rebuild all <módulo>` | apaga o módulo (`l4`, `l2`, `l1`, `l5`, o registro dele na organização) e gera de novo; os vizinhos ficam; confere que não sobrou arquivo (se sobrou, para com o caminho) e a mensagem do `module10` diz quantos havia por nível; onde o programa sabe apagar pasta, as pastas vazias do módulo em `l1`, `l2` e `l4` saem também |
 | `@@newSolution5 /resume <módulo>` | continua uma rodada que parou, sobre o L4 que está no disco (`l4_p4_426`) |
 
 Um módulo que já existe é recusado sem `/rebuild all`, e nada muda.

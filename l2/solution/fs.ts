@@ -281,6 +281,18 @@ export function isExactModuleFolder(folder: string, moduleName: string): boolean
 
 export const MODULE_TREE_LEVELS = [1, 2, 4, 5] as const;
 
+type HostRemoveDir = (project: number, level: number, folder: string) => string[] | Promise<string[]>;
+
+/**
+ * l4_p4_439: only the program that holds the disk can remove a folder left with no file (an empty folder does not
+ * exist in the stor). It returns the files that stopped it; empty when the folder is gone or was not there.
+ * Undefined where the program has no such function (the Studio).
+ */
+export function hostRemoveDir(): HostRemoveDir | undefined {
+  const fn = (mls.stor.localStor as { removeDir?: unknown } | undefined)?.removeDir;
+  return typeof fn === 'function' ? fn as HostRemoveDir : undefined;
+}
+
 export function isProtectedModuleFile(file: { level?: number; folder?: string; shortName?: string }): boolean {
   const first = String(file.folder || '').split('/').filter(Boolean)[0] || '';
   const folder = String(file.folder || '');

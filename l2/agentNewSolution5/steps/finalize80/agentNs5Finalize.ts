@@ -23,6 +23,7 @@ import {
   displayPath,
   fileExists,
   finalizeReportFile,
+  hostRemoveDir,
   integrationFitFile,
   integrationRequestFile,
   listPipelineJsonShortNames,
@@ -252,7 +253,11 @@ async function deletePipeline(moduleName: string): Promise<string> {
       current = displayPath(file);
       await deleteFile(file);
     }
-    return '';
+    // The folder too, where the program can. A file that holds it is only reported: the module is approved.
+    current = `l4/${folder}/`;
+    const removeDir = hostRemoveDir();
+    const held = removeDir ? await removeDir(project, 4, folder) : [];
+    return held.length ? ` The module stays approved, but ${current} stays: ${held.join(', ')}.` : '';
   } catch (error) {
     return ` The module stays approved, but ${current} could not be deleted: ${errorMessage(error)}.`;
   }

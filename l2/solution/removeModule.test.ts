@@ -155,7 +155,7 @@ function twoModuleFiles(): Record<string, StorInfo> {
   return files;
 }
 
-async function loadRemove(files: Record<string, StorInfo>, disk: StorInfo[] = [], stuck?: { file: StorInfo; reason?: string }) {
+async function loadRemove(files: Record<string, StorInfo>, disk: StorInfo[] = [], stuck?: { file: StorInfo; reason?: string }, removeDir?: (project: number, level: number, folder: string) => string[]) {
   const g = globalThis as unknown as { mls?: unknown };
   const prev = g.mls;
   const deletedCalls: string[] = [];
@@ -168,6 +168,7 @@ async function loadRemove(files: Record<string, StorInfo>, disk: StorInfo[] = []
       files,
       getKeyToFile: keyOf,
       localStor: {
+        ...(removeDir ? { removeDir } : {}),
         deleteFile: (file: StorInfo) => {
           const key = keyOf(file);
           deletedCalls.push(displayOf(file));
@@ -327,7 +328,8 @@ void test('missing module is skipped with no throw and no writes', async () => {
   const harness = await loadRemove(files);
   try {
     const result = await harness.removeModule('ausente');
-    assert.deepEqual(result, { deleted: [], edited: [], skipped: ['ausente'] });
+    assert.deepEqual([result.deleted, result.edited, result.skipped], [[], [], ['ausente']]);
+    assert.equal(result.foldersRemoved, false);
     assert.deepEqual(harness.deletedCalls, []);
     assert.deepEqual(harness.written, {});
   } finally {
@@ -389,7 +391,7 @@ void test('removeModule empties every level and folder of the module, counts the
       { level: 4, found: 6, left: 0 },
       { level: 5, found: 1, left: 0 },
     ]);
-    assert.equal(formatRemovedLevels(result.levels!), 'removed: l1 1 found, 0 left; l2 1 found, 0 left; l4 6 found, 0 left; l5 1 found, 0 left');
+    assert.equal(formatRemovedLevels(result.levels!, !!result.foldersRemoved), 'removed: l1 1 found, 0 left; l2 1 found, 0 left; l4 6 found, 0 left; l5 1 found, 0 left; folders not checked (this program cannot remove folders)');
     assert.deepEqual(Object.values(files).filter(file => file.folder === 'venda' || file.folder.startsWith('venda/')), []);
     for (const file of [EXTERNA_L1, EXTERNA_L2, EXTERNA_L4, EXTERNA_L5]) assert.ok(files[keyOf(file)]);
   } finally {
@@ -406,6 +408,38 @@ void test('a file that cannot be deleted stops the removal with its path, before
         () => harness.removeModule('venda'),
         (error: Error) => error.message.includes(displayOf(VENDA_L2)) && (!reason || error.message.includes(reason)),
       );
+      assert.deepEqual(harness.written, {});
+    } finally {
+      harness.restore();
+    }
+  }
+});
+
+void test('the module folders of l1, l2 and l4 go when the program can remove folders, also with no file at all', async () => {
+  for (const moduleName of ['venda', 'ausente']) {
+    const calls: string[] = [];
+    const harness = await loadRemove(twoModuleFiles(), [], undefined, (project, level, folder) => {
+      calls.push(`${project}:l${level}/${folder}`);
+      return [];
+    });
+    try {
+      const result = await harness.removeModule(moduleName);
+      assert.deepEqual(calls, [1, 2, 4].map(level => `${PROJECT}:l${level}/${moduleName}`));
+      assert.equal(result.foldersRemoved, true);
+      assert.ok(formatRemovedLevels(result.levels!, true).endsWith('; folders removed'));
+      assert.deepEqual((await harness.removeModule(moduleName, { dryRun: true })).foldersRemoved, undefined);
+      assert.equal(calls.length, 3);
+    } finally {
+      harness.restore();
+    }
+  }
+});
+
+void test('a file that holds a module folder stops the removal with its path, before any write', async () => {
+  for (const moduleName of ['venda', 'ausente']) {
+    const harness = await loadRemove(twoModuleFiles(), [], undefined, (_project, level, folder) => level === 2 ? [`l2/${folder}/stray.bin`] : []);
+    try {
+      await assert.rejects(() => harness.removeModule(moduleName), (error: Error) => error.message.includes(`l2/${moduleName}/stray.bin`));
       assert.deepEqual(harness.written, {});
     } finally {
       harness.restore();
