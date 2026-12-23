@@ -291,9 +291,10 @@ void test('an ontology edit prompt sends the target file, not the whole kind', (
   const oneBytes = new TextEncoder().encode(one).length;
   const wholeBytes = new TextEncoder().encode(whole).length;
   // 4424 before the JSON blocks: Targets, Creates and the one file are three blocks of 12 bytes (opening line, closing line, one more line break).
-  assert.equal(oneBytes, 4424 + 3 * 12);
+  // 227: the sentence of l4_p4_434 s1c on `required`, in every ontology request.
+  assert.equal(oneBytes, 4424 + 3 * 12 + 227);
   // 5688 before the blocks; Targets, Creates and the three files (the index and two entities) are five blocks.
-  assert.equal(wholeBytes, 5688 + 5 * 12);
+  assert.equal(wholeBytes, 5688 + 5 * 12 + 227);
   assert.ok(oneBytes < wholeBytes);
   assert.equal(one.includes('Tarefa'), true);
   assert.equal(one.includes('"entityId":"Lista"') || one.includes('"entityId": "Lista"'), false);

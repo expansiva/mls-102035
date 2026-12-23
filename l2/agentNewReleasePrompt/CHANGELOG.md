@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-23 (l4_p4_434 s1c)
+
+- `edit30`: the ontology request says that `required: true` means no record is created without the field, and that a field only a transition asks for goes in its `payload`, not `required`. Text only, no check. Skill unchanged: it describes the steps and what is checked, not the sentences of the prompt.
+
 ## 2026-12-23 (l4_p4_434 s1b)
 
 - `edit30` and the `gate40` repair (`normalizeNrpEdit`): a `create` of an id the triage lists as new for another kind leaves the list when `artifacts` has that kind. The other operations are applied and the edit's reasons name the id and the owner. With the owner outside `artifacts` the refusal stays, and it says whose id it is.

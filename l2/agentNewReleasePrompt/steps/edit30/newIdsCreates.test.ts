@@ -23,7 +23,7 @@ import {
   nrpShapeReference,
   type NrpEditCursor,
 } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
-import type { NrpNewId, NrpTriage } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
+import { NRP_ARTIFACT_KINDS, type NrpNewId, type NrpTriage } from '/_102035_/l2/agentNewReleasePrompt/steps/triage20/triage20.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GOLDEN = path.join(HERE, 'fixtures/newIdsCreates/withoutNewIds.json');
@@ -225,4 +225,11 @@ void test('l4_p4_434: an unknown target outside newIds, or a triage without newI
     { ontology: ['Part'], journeys: ['Part'] },
   );
   assert.deepEqual(shopCreates(['Job', 'Part', 'giveBack'], undefined), { ontology: ['Part', 'giveBack'], journeys: ['Part', 'giveBack'] });
+});
+
+void test('l4_p4_434: the ontology request says what required means and where a field only a transition asks for goes, and only it', () => {
+  const sentence = '`required: true` on a field means that no record can be created without it. A field that only a transition asks for goes in its `payload` and is not `required`; the `description` of the transition says that it has to be given.';
+  const triage = { artifacts: ['ontology'], targets: ['Job'], mechanical: [] } as unknown as NrpTriage;
+  const asked = NRP_ARTIFACT_KINDS.filter(kind => buildNrpEditHumanPrompt('Add a way to give a job back.', triage, kind, [], [], []).includes(sentence));
+  assert.deepEqual(asked, ['ontology']);
 });

@@ -28,6 +28,7 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASELINE = path.join(HERE, 'fixtures/noNewIdsBaseline.json');
+const REQUIRED_SENTENCE = ' `required: true` on a field means that no record can be created without it. A field that only a transition asks for goes in its `payload` and is not `required`; the `description` of the transition says that it has to be given.';
 
 // The raw payloads below are what the model sends today (no `newIds`).
 const payloads: Record<string, unknown> = {
@@ -96,7 +97,9 @@ void test('proof (d) of l4_p4_275 after the JSON blocks: without the two fence l
   assert.equal(Object.keys(before).length, 2 * NRP_ARTIFACT_KINDS.length);
   for (const key of Object.keys(before)) {
     assert.notEqual(actual[key], before[key], `${key} now has its blocks`);
-    assert.equal(stripNrpFences(actual[key].replaceAll(`\n\n${NRP_JOURNEY_EVIDENCE}`, '')), before[key], key);
+    // The sentence of l4_p4_434 s1c came after these prompts too.
+    const older = actual[key].replaceAll(`\n\n${NRP_JOURNEY_EVIDENCE}`, '').replaceAll(REQUIRED_SENTENCE, '');
+    assert.equal(stripNrpFences(older), before[key], key);
   }
 });
 
