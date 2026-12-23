@@ -58,6 +58,22 @@ test('a module capability outside the spelling is joined as lowerCamel; when the
   assert.deepEqual(twice.issues, ['NS5_ONTOLOGY_CAPABILITY_ID']);
 });
 
+test('a module prefix in another case is the module\'s, on a capability and on a rule', () => {
+  const plan = normalizeNs5OntologyPlanV3({
+    businessDomain: 'Bar',
+    entities: [{ entityId: 'Tab', kind: 'entity', class: 'core', storageKind: 'relational', title: 'Tab', description: 'x', displayField: 'code' }],
+    relationships: [],
+  } as never, 'barTabs');
+  const normalizations: Ns5OntologyV3Normalization[] = [];
+  const entity = normalizeNs5OntologyEntityV3({
+    ...fields(code), relationships: [], rules: ['bartabs.oneTab'],
+    capabilities: [{ id: 'bartabs.locateFree', sentence: 'x' }, { id: 'bar_tabs.close', sentence: 'y' }],
+  } as never, 'Tab', { moduleName: 'barTabs', mdm, tdm, ddm, plan }, normalizations)! as any;
+  assert.deepEqual(Object.keys(entity.capabilities), ['barTabs.locateFree', 'barTabs.close']);
+  assert.deepEqual(entity.rules, ['oneTab']);
+  assert.deepEqual(validateNs5OntologyEntityV3(entity, plan, { ...gateContext, moduleName: 'barTabs' }).issues, []);
+});
+
 test('a rule outside the spelling is joined, in the list and in the transition that cites it', () => {
   const states = [{ state: 'open', reachedBy: 'actor' }, { state: 'closed', reachedBy: 'actor' }];
   const out = build({

@@ -418,6 +418,13 @@ function lowerCamelId(id: string): string {
   return MEMBER_ID.test(joined) ? joined : id;
 }
 
+/** A module prefix that differs only in case, `_` or `-` (the model copies the table name) is the module's. */
+function moduleSpelledId(id: string, moduleName: string): string {
+  const dot = id.indexOf('.');
+  const plain = (value: string) => value.replace(/[_\-]/gu, '').toLowerCase();
+  return dot > 0 && plain(id.slice(0, dot)) === plain(moduleName) ? `${moduleName}${id.slice(dot)}` : id;
+}
+
 /** The plan rows of the table of l4_p4_422. */
 function normalizePlanForm(
   entities: Ns5OntologyV3PlanEntity[],
@@ -489,8 +496,9 @@ function normalizeEntityForm(
     const capabilities: Record<string, string> = {};
     for (const [was, sentence] of written) {
       let id = was;
-      if (was.startsWith(prefix)) {
-        const next = `${prefix}${lowerCamelId(was.slice(prefix.length))}`;
+      const spelled = moduleSpelledId(was, context.moduleName);
+      if (spelled.startsWith(prefix)) {
+        const next = `${prefix}${lowerCamelId(spelled.slice(prefix.length))}`;
         if (next !== was && !taken.has(next)) {
           id = next;
           taken.add(next);
@@ -920,10 +928,11 @@ function stripModulePrefixFromRules(
   normalizations: Ns5OntologyV3Normalization[],
 ): string[] {
   const prefix = `${moduleName}.`;
-  const taken = new Set(ids.filter(id => !id.startsWith(prefix)));
+  const taken = new Set(ids.filter(id => !moduleSpelledId(id, moduleName).startsWith(prefix)));
   return ids.map(id => {
-    if (!id.startsWith(prefix)) return id;
-    const bare = id.slice(prefix.length);
+    const spelled = moduleSpelledId(id, moduleName);
+    if (!spelled.startsWith(prefix)) return id;
+    const bare = spelled.slice(prefix.length);
     if (!bare || taken.has(bare)) return id;
     taken.add(bare);
     normalizations.push({ kind: 'rulePrefixStripped', entityId, detail: `${id} → ${bare}` });
