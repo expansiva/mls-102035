@@ -16,13 +16,12 @@
     "verdict": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["candidateId", "verdict", "journeyBrief", "coveredBy", "states"],
+      "required": ["candidateId", "verdict", "journeyBrief", "coveredBy"],
       "properties": {
         "candidateId": { "type": "string", "minLength": 1 },
-        "verdict": { "type": "string", "enum": ["missingJourney", "transitionUnjustified", "coveredByAct", "switchNeedsLifecycle"] },
+        "verdict": { "type": "string", "enum": ["missingJourney", "transitionUnjustified", "coveredByAct"] },
         "journeyBrief": { "$ref": "#/$defs/journeyBrief" },
-        "coveredBy": { "type": "string" },
-        "states": { "type": "array", "items": { "type": "string" } }
+        "coveredBy": { "type": "string" }
       }
     },
     "journeyBrief": {

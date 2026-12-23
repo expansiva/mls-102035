@@ -85,23 +85,6 @@ function validateCoveredByAct(
   }
 }
 
-function validateSwitchNeedsLifecycle(
-  issues: Ns5JudgeGateIssue[],
-  verdict: Ns5JudgeVerdict,
-  candidate: Ns5JudgeCandidate | undefined,
-  path: string,
-): void {
-  if (!candidate) return;
-  if (candidate.kind !== 'writtenSwitch') {
-    error(issues, 'NS5_JUDGE_SWITCH_KIND', 'switchNeedsLifecycle applies only to a written switch field.', `${path}.verdict`);
-    return;
-  }
-  const states = (verdict.states || []).map(item => item.trim()).filter(Boolean);
-  if (states.length !== 2) {
-    error(issues, 'NS5_JUDGE_SWITCH_STATES', 'switchNeedsLifecycle needs states: [<on>, <off>] in English.', `${path}.states`);
-  }
-}
-
 function collectVerdictIssues(
   verdict: Ns5JudgeVerdict,
   candidates: readonly Ns5JudgeCandidate[],
@@ -124,7 +107,7 @@ function collectVerdictIssues(
   }
   seen.add(verdict.candidateId);
   if (!(NS5_JUDGE_VERDICTS as readonly string[]).includes(verdict.verdict)) {
-    error(issues, 'NS5_JUDGE_VERDICT', 'verdict must be missingJourney, transitionUnjustified, coveredByAct or switchNeedsLifecycle.', `${path}.verdict`);
+    error(issues, 'NS5_JUDGE_VERDICT', 'verdict must be missingJourney, transitionUnjustified or coveredByAct.', `${path}.verdict`);
   }
   if (verdict.verdict === 'missingJourney') {
     const brief = verdict.journeyBrief;
@@ -139,9 +122,6 @@ function collectVerdictIssues(
   }
   if (verdict.verdict === 'coveredByAct') {
     validateCoveredByAct(issues, verdict, byId.get(verdict.candidateId), context, path);
-  }
-  if (verdict.verdict === 'switchNeedsLifecycle') {
-    validateSwitchNeedsLifecycle(issues, verdict, byId.get(verdict.candidateId), path);
   }
   return issues;
 }

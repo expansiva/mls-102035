@@ -104,7 +104,7 @@
       "doneAnchor": "judge35-done",
       "modelAlias": "reasoning",
       "artifact": "l4/{module}/pipeline/judge35-draft.json",
-      "goal": "Judge journey completeness against human ontology transitions, decide branches and written switches cited by a rule, process or derived field. Empty candidate list approves with no LLM call. missingJourney schedules a nested journeys20 repair; switchNeedsLifecycle schedules one ontology30 entity repair then the journeys repair; transitionUnjustified is recorded and the transition or field is kept."
+      "goal": "Judge journey completeness against human ontology transitions and decide branches. Empty candidate list approves with no LLM call. missingJourney schedules a nested journeys20 repair; transitionUnjustified is recorded and the transition is kept."
     },
     {
       "id": "rules40",

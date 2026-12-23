@@ -117,7 +117,6 @@ export function buildNs5JudgeHumanPrompt(input: {
     '',
     '## Candidates (judge only these)',
     'likelyCoveredBy is a deterministic hint; confirm or decide otherwise.',
-    'citedBy on a writtenSwitch is a deterministic hint; confirm switchNeedsLifecycle or keep the field.',
     input.candidates.length ? JSON.stringify(input.candidates, null, 2) : '(none)',
   ].join('\n');
 }
@@ -240,24 +239,6 @@ export async function beforeNs5JudgePromptStep(
       ];
     }
 
-    if (action.type === 'repairOntology') {
-      await writeJson(draftFile(moduleName, 'judge35'), {
-        candidates,
-        verdicts,
-        rounds: parsed.repairAttempt,
-      } satisfies Ns5JudgeDraft);
-      return await scheduleOntologyRepair(
-        context,
-        mutationParent,
-        step,
-        hookSequential,
-        agent.agentName,
-        moduleName,
-        action,
-        parsed.repairAttempt,
-      );
-    }
-
     if (action.type === 'commentLeftovers') {
       const comments = ns5JudgeLeftoverComments(action.leftovers);
       const warnings = unjustifiedWarnings(candidates, verdicts);
@@ -362,25 +343,6 @@ export async function afterNs5JudgePromptStep(
         addStep(context, mutationParent, planned.revalidate),
         updateStatus(context, mutationParent, step, hookSequential, 'completed', `judge35 scheduled journeys20 repair ${action.attempt}.`),
       ];
-    }
-
-    if (action.type === 'repairOntology') {
-      await writeJson(draftFile(moduleName, 'judge35'), {
-        candidates,
-        verdicts,
-        rounds: parsed.repairAttempt,
-        ...(comments.length ? { comments } : {}),
-      } satisfies Ns5JudgeDraft);
-      return await scheduleOntologyRepair(
-        context,
-        mutationParent,
-        step,
-        hookSequential,
-        agent.agentName,
-        moduleName,
-        action,
-        parsed.repairAttempt,
-      );
     }
 
     if (action.type === 'commentLeftovers') {
@@ -526,7 +488,7 @@ async function scheduleOntologyRepair(
   hookSequential: number,
   agentName: string,
   moduleName: string,
-  action: Extract<ReturnType<typeof decideNs5JudgeAction>, { type: 'repairOntology' }>,
+  action: Extract<ReturnType<typeof decideNs5JudgeDecideAction>, { type: 'repairOntology' }>,
   repairAttempt: number,
 ): Promise<mls.msg.AgentIntent[]> {
   const plan = await readJson<Ns5OntologyV3PlanDraft>(draftFile(moduleName, 'ontology30-plan'));

@@ -211,7 +211,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     open: { reader: '102034 l2/mdm/resolveMdmEntity.ts, ontology screen', since: '2026-09-16' },
     secret: { reader: 'the screen mask (102020) and the connection inputSecrets (102021) come with the How', since: '2026-11-27' },
     display: { reader: 'the screen (102020) when it shows the value (onRequest or never); comes with the How', since: '2026-12-01' },
-    filledBy: { reader: '102035 solution/ontologyView.ts writtenFieldIdsV3 and steps/judge35/contracts.ts isWrittenSwitch (a column the system fills is not written by the module), newRelease/widgets/ontology/ontologyPanelModel.ts (read only); 102020/102021 come with the How', since: '2026-12-03' },
+    filledBy: { reader: '102035 solution/ontologyView.ts writtenFieldIdsV3 (a column the system fills is not written by the module), newRelease/widgets/ontology/ontologyPanelModel.ts (read only); 102020/102021 come with the How', since: '2026-12-03' },
   },
   Ns5OntologyRelationshipV3: {
     relationshipId: { reader: 'solution/gates/ontology30/gateV3.ts, index cross-check', since: '2026-09-16' },

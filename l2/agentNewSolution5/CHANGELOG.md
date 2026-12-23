@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_442 s1)
+
+- `judge35` no longer treats a boolean or two-value enum cited by a rule, a process or another record as a candidate, and no longer schedules an ontology repair for it. The ontology repair of an open decide stays. No new sentence in the judge prompt.
+
 ## 2026-12-23 (l4_p4_439 s1/s2, pastas)
 
 - Where the program has `localStor.removeDir`, `/rebuild all` removes the module folders of l1, l2 and l4 (also when there is no file to delete) and stops with the paths if a file holds one; a run that passes removes `pipeline/` itself, and a file that holds it is only named. Without the function nothing changes and the `module10` message says the folders were not checked.

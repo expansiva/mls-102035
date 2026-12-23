@@ -1,5 +1,9 @@
 # judge35
 
+## 2026-12-23 (l4_p4_442 s1)
+
+- A boolean or two-value enum cited by a rule, a process or another record is not a candidate and does not schedule an ontology repair. The open-decide ontology repair stays.
+
 ## 2026-12-18 (l4_p4_370 s2b)
 
 - `filledBy` on the field view is `platform`, `module` or legacy `system`. The value is copied as it came. `isWrittenSwitch` skips any mark: a person does not fill it.

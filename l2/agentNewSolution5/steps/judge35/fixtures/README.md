@@ -7,8 +7,7 @@
   Includes the four index relationships (`contratoLocacaoEquipamentos` is the N:N the coverage
   hint/gate uses).
 - `locacaoEquipamentos-after.json` — ns5_63 regenerated slice: Equipamento has no lifecycle,
-  written `emManutencao` (boolean) and derived `situacaoAtual`, plus the module rules. Input of
-  the written-switch collector (one candidate: `Equipamento.emManutencao`).
+  written `emManutencao` (boolean) and derived `situacaoAtual`, plus the module rules.
 - `financeiro/` — the `financeiro` of the rebuildAll batch (mls-102047@3cbdfb78), input of
   `decideOpenIssue.test.ts` (l4_p4_265 s2b). `module.defs.ts`, `workflows.defs.ts` and `journeys/*` are literal
   copies. The batch stopped in ontology30 and left no ontology, so `ontology/*.defs.ts` and `pipeline.json`
