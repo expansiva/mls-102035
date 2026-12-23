@@ -370,6 +370,36 @@ void test('5: the list of what only reads', () => {
   }
 });
 
+void test('6: of the five kinds of process task, only mechanical, llm and alert ask for an answer', () => {
+  const l4 = sources();
+  l4.workflows.processes[0].tasks = (['mechanical', 'llm', 'alert', 'human', 'wait'] as const)
+    .map(kind => ({ taskId: `${kind}Step`, kind, next: [], description: kind }));
+  const others = answerIds.filter(id => !id.startsWith('process.'));
+  const run = (ids: string[]): L4PlanIssue[] =>
+    checkBackendPlan({ frontend: 'web', pages: good().pages, answers: ids.map(id => answer(id)) }, l4);
+  const asked = ['process.returns.mechanicalStep', 'process.returns.llmStep', 'process.returns.alertStep'];
+
+  assert.deepEqual(run(others).map(item => [item.code, item.where]), asked.map(id => ['L4PLAN_UNANSWERED', `answers[${id}]`]));
+  assert.deepEqual(run([...others, ...asked]), []);
+  for (const id of ['process.returns.humanStep', 'process.returns.waitStep']) {
+    assert.deepEqual(codes(run([...others, ...asked, id])), ['L4PLAN_ANSWER_SURPLUS'], id);
+  }
+});
+
+void test('6: a process function asks for an answer, unless it receives a connection operation', () => {
+  const l4 = sources();
+  l4.workflows.processes[0].functions = [
+    { functionId: 'sendReminders', description: 'Writes to who is late.' },
+    { functionId: 'takeReply', receives: 'mail.receive', description: 'Reads the reply that arrives.' },
+  ];
+  const run = (ids: string[]): L4PlanIssue[] =>
+    checkBackendPlan({ frontend: 'web', pages: good().pages, answers: ids.map(id => answer(id)) }, l4);
+
+  assert.deepEqual(run(answerIds).map(item => [item.code, item.where]), [['L4PLAN_UNANSWERED', 'answers[process.returns.sendReminders]']]);
+  assert.deepEqual(run([...answerIds, 'process.returns.sendReminders']), []);
+  assert.deepEqual(codes(run([...answerIds, 'process.returns.sendReminders', 'process.returns.takeReply'])), ['L4PLAN_ANSWER_SURPLUS']);
+});
+
 void test('6: every action, event, arrival and process task has one answer, and no answer is left over', () => {
   for (const missing of answerIds) {
     const issues = backend(answerIds.filter(id => id !== missing).map(id => answer(id)));

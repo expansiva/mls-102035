@@ -29,6 +29,7 @@ import {
   type Ns5OntologyAnyEntity,
   type Ns5OntologyFieldsV3,
   type Ns5RulesAny,
+  type Ns5WorkflowTask,
   type Ns5WorkflowsArtifact,
 } from '/_102035_/l2/solution/types.js';
 
@@ -420,6 +421,12 @@ function checkPlaces(plan: FrontendPlanDraft, placed: ReadonlySet<string>, l4: L
   }
 }
 
+/**
+ * The process tasks the backend runs: a `human` one is answered by its screen, a `wait` does nothing.
+ * A process function asks too, unless it `receives`: then the arrival of that operation is what is answered.
+ */
+const ANSWERED_TASK_KINDS: ReadonlySet<Ns5WorkflowTask['kind']> = new Set<Ns5WorkflowTask['kind']>(['mechanical', 'llm', 'alert']);
+
 function expectedAnswerIds(input: BackendPlanCheckInput, sources: L4PlanSources): Set<string> {
   const ids = new Set<string>();
   for (const page of input.pages) {
@@ -432,7 +439,12 @@ function expectedAnswerIds(input: BackendPlanCheckInput, sources: L4PlanSources)
     if (row.direction === 'serve') ids.add(`arrival.${row.connectionId}.${row.operationId}`);
   }
   for (const process of sources.workflows.processes) {
-    for (const task of process.tasks) ids.add(`process.${process.processId}.${task.taskId}`);
+    for (const task of process.tasks) {
+      if (ANSWERED_TASK_KINDS.has(task.kind)) ids.add(`process.${process.processId}.${task.taskId}`);
+    }
+    for (const fn of process.functions ?? []) {
+      if (!fn.receives) ids.add(`process.${process.processId}.${fn.functionId}`);
+    }
   }
   return ids;
 }

@@ -99,7 +99,7 @@ export interface PlanOffer {
 export interface PlanAnswerBase {
   /**
    * `<frontend>.<pageId>.<actionId>`, `event.<outboundId>`, `arrival.<inboundId>`,
-   * `arrival.<connectionId>.<operationId>` or `process.<processId>.<taskId>`.
+   * `arrival.<connectionId>.<operationId>`, `process.<processId>.<taskId>` or `process.<processId>.<functionId>`.
    */
   answerId: string;
   kind: PlanActionKind;

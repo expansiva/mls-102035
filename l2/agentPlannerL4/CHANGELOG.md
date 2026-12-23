@@ -1,5 +1,10 @@
 # agentPlannerL4
 
+## 2026-12-22 (l4_p4_416, itens 6 e 7)
+
+- The plan check expects a backend answer for `mechanical`, `llm` and `alert` process tasks and for process functions without `receives`; `human` and `wait` tasks ask for none.
+- `readL4PlanSources` in `solution/plan/sources.ts` is the one reading of the L4 for the plan check, for both planners.
+
 ## 2026-12-22 (l4_p4_416 s2)
 
 - `solution/plan/check.ts` holds the seven plan checks, offers included, and `capabilities.ts` the list of what only reads. Nothing calls them yet.
