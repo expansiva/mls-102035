@@ -877,3 +877,7 @@ void test('the refusal of a repeated value rests on the uniqueKeys of an entity 
   assert.deepEqual(codes(none), ['L4PLAN_UNKNOWN_BASIS']);
   assert.match(none[0].message, /ontology\.Member\.capabilities\.locate\.users/);
 });
+
+void test('l4_p4_444 s5: a search without its text goes back once and then stays as a warning', () => {
+  assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has('L4PLAN_SEARCH_TEXT'), true);
+});

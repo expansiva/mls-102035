@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_444 s5, review)
+
+- `L4PLAN_SEARCH_TEXT` goes back once and then stays as a warning (`L4_PLAN_WARN_AFTER_ONE_RETURN`).
+
 ## 2026-12-23 (l4_p4_444 s5)
 
 - `solution/plan/check.ts`: new code `L4PLAN_SEARCH_TEXT`: a `see` citing `<Entity>.locate.byText` or `locate.byName` with no inform for what the person types (`field` null and `what`).

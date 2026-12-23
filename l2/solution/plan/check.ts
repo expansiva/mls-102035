@@ -87,6 +87,8 @@ export interface L4PlanIssue extends PlanWarning {
 /** These go back to the model once; what is left after that is a warning, not a stop. */
 export const L4_PLAN_WARN_AFTER_ONE_RETURN: ReadonlySet<L4PlanIssueCode> = new Set<L4PlanIssueCode>([
   'L4PLAN_NO_PLACE',
+  // A search without the typed text must not stop a whole conversation.
+  'L4PLAN_SEARCH_TEXT',
 ]);
 
 /**
