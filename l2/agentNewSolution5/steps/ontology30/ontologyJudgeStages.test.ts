@@ -214,6 +214,18 @@ void test('l4_p4_442 s7a: rounds 10 and 20 schedule no judge', async () => {
   assert.equal(typeof hooksFor('ontology30-judge-2', 'judge:Peca')?.beforePromptStep, 'function');
 });
 
+/** Checks still waiting whose dependencies are all completed, by the host's rule (plan ids). */
+function readyChecks(ctx: mls.msg.ExecutionContext): string[] {
+  const all: mls.msg.AIPayload[] = [];
+  const walk = (step: mls.msg.AIPayload) => { all.push(step); (step.nextSteps ?? []).forEach(walk); };
+  (ctx.task?.iaCompressed?.nextSteps ?? []).forEach(walk);
+  const completed = new Set(all.filter(step => step.status === 'completed').map(step => step.planning?.planId));
+  return all
+    .filter(step => step.type === 'agent' && step.stepTitle === 'Ontology · check' && step.status !== 'completed'
+      && (step.planning?.dependsOn ?? []).every(planId => completed.has(planId)))
+    .map(step => String(step.stepId));
+}
+
 async function waveOrder(round: number): Promise<string[]> {
   const order: string[] = [];
   const host = {
@@ -236,6 +248,9 @@ async function waveOrder(round: number): Promise<string[]> {
         const done = [{ type: 'update-status', stepId: step.stepId, status: 'completed', parentStepId: parent.stepId, hookSequential: hook, messageId: '1', threadId: 'ontology-judge', taskId: 'task/#ensaio' } as mls.msg.AgentIntent];
         if (args) {
           order.push(args);
+          // The host unlocks a step once every plan id it waits for is completed. While a judge child
+          // runs, the check must not be unlockable, even with the gate already finished.
+          if (args.startsWith('judge:')) assert.deepEqual(readyChecks(ctx), [], `check unlocked before ${args} finished`);
           return done;
         }
         if (step.planning?.executionMode === 'sequential' && String(step.prompt || '').includes('"stage":"judge"')) {

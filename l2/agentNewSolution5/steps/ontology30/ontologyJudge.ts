@@ -65,7 +65,8 @@ export function parallelJudgeStep(
   if (!context.task) throw new Error('[agentNewSolution5:ontology30] task invalid');
   if (!entityIds.length) throw new Error('ontology30 judge fan-out cannot be empty.');
   const judgeNumber = round + 1;
-  const planId = `ontology30-judge-${judgeNumber}`;
+  // Its own name: with the gate's plan id the check would unlock as soon as the gate finished.
+  const planId = `ontology30-judge-${judgeNumber}-tables`;
   return {
     type: 'add-step',
     messageId: context.message.orderAt,
