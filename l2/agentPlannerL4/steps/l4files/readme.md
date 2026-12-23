@@ -1,10 +1,11 @@
 # l4files — the conversation of the two planners over the four plan files
 
-Deterministic. No LLM call. Runs only with `/l4files`; it is not one of the four steps of the plain run.
+Deterministic. No LLM call. Runs for a module of the new way (`usesL4Files`), with or without `/l4files`; it is
+not one of the four steps of the previous way.
 
 ## Input
 
-A complete module in `l4/`. A full run needs no `frontend.json`; `/answers` needs `tobe_frontend.json`.
+A module in `l4/` without `pipeline/pipeline.json` and both planners in the project. A full run needs no `frontend.json`; `/answers` needs `tobe_frontend.json`.
 
 ## Output
 

@@ -29,8 +29,8 @@
     "candidatePath": "@@agentPlannerL4 <lowerCamel> /candidate <relativeRoot>",
     "l4files": "@@agentPlannerL4 <lowerCamel> /l4files",
     "l4filesAnswers": "@@agentPlannerL4 <lowerCamel> /l4files /answers",
-    "l4filesRule": "With /l4files none of the steps below runs: the run is the one of the l4files section. It does not go with /adopt, /apply, /seal, /implemented, /languages or /candidate, and /answers goes only with it. It refuses, touching nothing: a full run over a module with frontend.json (a revision, not done yet) and /answers without tobe_frontend.json. Module, pipeline and l5 rules are the same.",
-    "moduleRule": "The module name is the first lowerCamel token. The module must already exist in l4/. Canonical and manual roots require pipeline.status complete. A sealed revision root is gated by the revision manifest, not pipeline.status.",
+    "l4filesRule": "The module picks the path (usesL4Files of solution/plan/files), not the option: a module with any of the four plan files, or without pool/l2/web/menu.json, runs the l4files section with or without /l4files, and none of the steps below runs. Any other module runs the steps below and refuses /l4files. /candidate always runs the steps below. /l4files does not go with /adopt, /apply, /seal, /implemented, /languages or /candidate, and /answers goes only with it. The new path refuses, touching nothing: l4/<module>/pipeline/pipeline.json present (only its presence; pipeline/ without it is a complete module), a planner missing from the project, a full run over a module with frontend.json (a revision, not done yet) and /answers without tobe_frontend.json. It neither reads pipeline/ nor reads or writes l5/config.json.",
+    "moduleRule": "The module name is the first lowerCamel token. The module must already exist in l4/. On the previous path canonical and manual roots require pipeline.status complete. A sealed revision root is gated by the revision manifest, not pipeline.status.",
     "candidateRule": "/candidate alone points moduleFolder at <mod>/tobe/plan (manual root: revision is null; base is the sealed catalog, else canonical). /candidate pipeline/changes/<changeId>/revisions/<revisionId>/l4 is a sealed revision: entry requires readL4Revision, refuses a missing pipeline/releases/<baseId>/l4, and records revision on pipeline.json and both l4diff.json. The diff base is that release and never falls back to canonical. Without the flag the canonical l4 is unchanged.",
     "estimateRule": "/estimate as an invocation flag is refused ('not available yet') — there is nothing to opt into: dispatch20 and loop30 already tag every pool message mode: estimate, the only mode this planning loop reads or writes. mode: implement is written elsewhere, by the newRelease accept once a run is ready.",
     "rebuildRule": "There is no /rebuild. This flow does not create or wipe a module."
@@ -51,7 +51,7 @@
         "id": "l4files",
         "kind": "deterministic",
         "planIds": "l4files, then l4files-wait-<n> (one each time it waits), and the done anchor l4files-done",
-        "goal": "Append the planner projects to l5/config.json when missing; delete the two tobe_ files, the conversation files and the two drafts (with /answers only the backend side); create L2 round 1 (with /answers, L1 round 1). After each side: wait while any planner step is open; its round-<n>.json is what ends the round, and without it the task fails naming the side and the round. Decide who is asked next, up to 3 rounds."
+        "goal": "Delete the two tobe_ files, the conversation files and the two drafts (with /answers only the backend side); create L2 round 1 (with /answers, L1 round 1). After each side: wait while any planner step is open; its round-<n>.json is what ends the round, and without it the task fails naming the side and the round. Decide who is asked next, up to 3 rounds."
       }
     ],
     "sides": {

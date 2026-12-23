@@ -43,7 +43,7 @@ export const PL_AGENT_NAME = 'agentPlannerL4' as const;
 
 export const PL_STEP_IDS = ['entry10', 'diff20', 'dispatch20', 'loop30'] as const;
 export type PlStepId = (typeof PL_STEP_IDS)[number];
-/** The step of `/l4files`. Not in `PL_STEP_IDS`: a run without the option never creates it. */
+/** The step of the four plan files. Not in `PL_STEP_IDS`: a run of the previous path never creates it. */
 export const PL_L4FILES_STEP_ID = 'l4files' as const;
 export type PlHookId = PlStepId | typeof PL_L4FILES_STEP_ID;
 
@@ -298,15 +298,22 @@ export function plL4FilesRefusal(invocation: PlParsedInvocation): string {
   return other.length ? `/l4files does not go with ${other.join(', ')}.` : '';
 }
 
+/** The refusals both paths share, before anything of the module is looked at. */
+export function plModuleRefusal(invocation: PlParsedInvocation, moduleExists: boolean): string {
+  if (invocation.estimate) return 'not available yet';
+  if (!invocation.module) return 'Provide the module name after @@agentPlannerL4 (lowerCamel).';
+  if (!moduleTokenOk(invocation.module)) return 'Module name must be lowerCamel (example: stockControl).';
+  if (!moduleExists) return `Module "${invocation.module}" does not exist in l4/.`;
+  return '';
+}
+
 /**
  * Every deterministic refusal of the invocation in one pure place. Empty string means
  * the run may continue. Texts are English (i18n default).
  */
 export function plEntryRefusal(invocation: PlParsedInvocation, facts: PlEntryFacts): string {
-  if (invocation.estimate) return 'not available yet';
-  if (!invocation.module) return 'Provide the module name after @@agentPlannerL4 (lowerCamel).';
-  if (!moduleTokenOk(invocation.module)) return 'Module name must be lowerCamel (example: stockControl).';
-  if (!facts.moduleExists) return `Module "${invocation.module}" does not exist in l4/.`;
+  const unnamed = plModuleRefusal(invocation, facts.moduleExists);
+  if (unnamed) return unnamed;
   // A sealed revision has no pipeline.json. The manifest is the gate; the release folder must exist.
   const rev = parseRevisionRoot(invocation.candidate);
   if (rev) {

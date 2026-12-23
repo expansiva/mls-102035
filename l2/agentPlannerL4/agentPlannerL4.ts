@@ -7,6 +7,7 @@ import { plApplyText } from '/_102035_/l2/agentPlannerL4/helpers/plApply.js';
 import { plSealText } from '/_102035_/l2/agentPlannerL4/helpers/plSeal.js';
 import { plLanguagesText } from '/_102035_/l2/agentPlannerL4/helpers/plLanguages.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { usesL4Files } from '/_102035_/l2/solution/plan/files.js';
 import {
   PL_AGENT_NAME,
   buildPlPlannedSteps,
@@ -16,6 +17,7 @@ import {
   parsePlInvocation,
   plEntryRefusal,
   plL4FilesRefusal,
+  plModuleRefusal,
   type PlStepId,
 } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import {
@@ -58,13 +60,19 @@ async function beforePromptImplicit(
   if (invocation.languages) return statusTask(agent, context, await plLanguagesText(invocation.module, invocation.languages.codes, invocation.languages.defaultLanguage));
   if (invocation.implemented) return statusTask(agent, context, await plImplementedText(invocation.module, invocation.confirm, { ownerId: context.message?.senderId || context.task?.owner || '' }));
   setModuleRoot(invocation.module, invocation.candidate || null);
-  const facts = await gatherPlEntryFacts(invocation.module);
-  const refusal = plEntryRefusal(invocation, facts);
+  const existing = invocation.module ? existingModuleName(invocation.module) : '';
+  // One rule picks the path: the module, not the option. `/candidate` is always the previous path.
+  const l4Files = !invocation.candidate && !!existing && usesL4Files(existing);
+  if (invocation.l4Files && existing && !l4Files) {
+    return statusTask(agent, context, `Module "${existing}" is still of the previous way (pool/l2/web/menu.json and none of the four plan files): run @@agentPlannerL4 ${existing} without /l4files.`);
+  }
+  // The new path reads no pipeline and no l5: `gatherPlEntryFacts` is of the previous one.
+  const refusal = l4Files
+    ? plModuleRefusal(invocation, true) || await plL4FilesEntryRefusal(existing, invocation.answers)
+    : plEntryRefusal(invocation, await gatherPlEntryFacts(invocation.module));
   if (refusal) return statusTask(agent, context, refusal);
 
-  const moduleName = existingModuleName(invocation.module) || invocation.module;
-  const l4FilesRefused = invocation.l4Files ? await plL4FilesEntryRefusal(moduleName, invocation.answers) : '';
-  if (l4FilesRefused) return statusTask(agent, context, l4FilesRefused);
+  const moduleName = existing || invocation.module;
   const addMessage: mls.msg.AgentIntentAddMessageAI = {
     type: 'add-message-ai',
     skipRootLLM: true,
@@ -84,13 +92,13 @@ async function beforePromptImplicit(
         moduleName,
         candidate: invocation.candidate,
         ...(invocation.fast ? { fastMode: 'true' } : {}),
-        ...(invocation.l4Files ? { l4Files: 'true' } : {}),
+        ...(l4Files ? { l4Files: 'true' } : {}),
         ...(invocation.answers ? { l4FilesAnswers: 'true' } : {}),
       },
     },
   };
 
-  const planned = invocation.l4Files ? [createPlL4FilesStep(moduleName)] : buildPlPlannedSteps(moduleName);
+  const planned = l4Files ? [createPlL4FilesStep(moduleName)] : buildPlPlannedSteps(moduleName);
   const steps = planned.map(step => addStepIntent(context, step));
   return [addMessage, ...steps];
 }

@@ -112,10 +112,26 @@ function reset(planners = ['agentPlannerL2', 'agentPlannerL1']): void {
   for (const key of Object.keys(files)) delete files[key];
   setModuleRoot(MODULE, null);
   put(`${MODULE}/module.defs.ts`, '');
-  put(`${MODULE}/pipeline/pipeline.json`, { flowId: 'agentNewSolution5', moduleName: MODULE, status: 'complete', steps: {} });
   putL4();
   put('config.json', { workspaceDependencies: ['102020', '102021'], projects: { '102020': {}, '102021': {} } }, 5);
   for (const name of planners) put(`${name}/${name}.ts`, '', 2);
+}
+
+/** A module of the previous way: the menu of the pool, none of the four files, its pipeline complete. */
+function oldModule(): void {
+  reset();
+  put(`${POOL}/l2/web/menu.json`, {});
+  put(`${MODULE}/pipeline/pipeline.json`, { flowId: 'agentNewSolution5', moduleName: MODULE, status: 'complete', steps: {} });
+}
+
+/** The status of an invocation that was refused, with nothing on disk touched. */
+async function refused(command: string, expected: RegExp): Promise<void> {
+  const before = snapshot();
+  const { intents } = await begin(command);
+  const status = intents[1] as mls.msg.AgentIntentAddStep & { step: mls.msg.AIResultStep };
+  assert.match(String(status.step.result), expected);
+  assert.equal(intents.length, 2);
+  assert.equal(snapshot(), before);
 }
 
 type Draft = FrontendPlanDraft['pages'][number];
@@ -285,16 +301,63 @@ async function talk(script: Script = {}, command = `@@agentPlannerL4 ${MODULE} /
 const sequence = (engine: Engine): string[] => engine.calls.map(call => call.planId);
 const lastStatus = (engine: Engine): string => engine.statuses[engine.statuses.length - 1];
 
-void test('without /l4files nothing changes: the same steps, the same memory and no file touched', async () => {
+void test('a module of the previous way, without /l4files: the same steps, the same memory and no file touched', async () => {
   for (const [command, extra] of [[MODULE, {}], [`${MODULE} /fast`, { fastMode: 'true' }]] as const) {
-    reset();
-    put(`${MODULE}/frontend.json`, 'not read on this path');
+    oldModule();
     const before = snapshot();
     const { intents } = await begin(`@@agentPlannerL4 ${command}`);
     const [message, ...steps] = intents as [mls.msg.AgentIntentAddMessageAI, ...mls.msg.AgentIntentAddStep[]];
     assert.deepEqual(message.request.longTermMemory, { taskName: 'plannerL4', flowName: 'agentPlannerL4', moduleName: MODULE, candidate: '', ...extra });
     assert.deepEqual(steps.map(intent => intent.step), buildPlPlannedSteps(MODULE));
     assert.equal(snapshot(), before);
+  }
+});
+
+void test('a module of the previous way refuses /l4files', async () => {
+  for (const option of ['/l4files', '/l4files /answers']) {
+    oldModule();
+    await refused(`@@agentPlannerL4 ${MODULE} ${option}`, /is still of the previous way/);
+  }
+});
+
+void test('a new module takes the conversation with and without /l4files', async () => {
+  for (const command of [MODULE, `${MODULE} /l4files`]) {
+    reset();
+    const before = snapshot();
+    const { intents } = await begin(`@@agentPlannerL4 ${command}`);
+    const [message, ...steps] = intents as [mls.msg.AgentIntentAddMessageAI, ...mls.msg.AgentIntentAddStep[]];
+    assert.deepEqual(message.request.longTermMemory, { taskName: 'plannerL4', flowName: 'agentPlannerL4', moduleName: MODULE, candidate: '', l4Files: 'true' }, command);
+    assert.deepEqual(steps.map(intent => intent.step.planning?.planId), ['l4files'], command);
+    assert.equal(snapshot(), before);
+    const engine = await talk({}, `@@agentPlannerL4 ${command}`);
+    assert.equal(engine.failure, '', command);
+    assert.deepEqual(sequence(engine), ['frontend20', 'answer20'], command);
+  }
+});
+
+void test('pipeline.json refuses; the folder pipeline/ without it is a complete module; no content is read', async () => {
+  const unreadable = (path: string): void => {
+    put(path, 'x');
+    const file = files[`${PROJECT}_4_${path}`];
+    file.getContent = file.getValueInfo = async () => assert.fail(`${path} was read`);
+  };
+  reset();
+  unreadable(`${MODULE}/pipeline/pipeline.json`);
+  await refused(`@@agentPlannerL4 ${MODULE}`, /still has l4\/townLibrary\/pipeline\/pipeline\.json: the NS5 did not end well/);
+
+  reset();
+  unreadable(`${MODULE}/pipeline/changes/c1/change.json`);
+  const engine = await talk({}, `@@agentPlannerL4 ${MODULE}`);
+  assert.equal(engine.failure, '');
+  assert.deepEqual(sequence(engine), ['frontend20', 'answer20']);
+});
+
+void test('a planner that is not in the project refuses the entry by name, with nothing touched', async () => {
+  for (const [present, missing] of [['agentPlannerL1', /agentPlannerL2 not available/], ['agentPlannerL2', /agentPlannerL1 not available/]] as const) {
+    reset([present]);
+    put(`${MODULE}/tobe_backend.json`, 'old');
+    put(`${POOL}/l1/answer20-draft.json`, 'old');
+    await refused(`@@agentPlannerL4 ${MODULE}`, missing);
   }
 });
 
@@ -483,13 +546,6 @@ void test('everything finished and no round file: the task fails saying which si
   assert.match(other.failure, /'round' must be 1/);
 });
 
-void test('a planner that is not in the project stops the run by name', async () => {
-  reset(['agentPlannerL1']);
-  const engine = await talk();
-  assert.match(engine.failure, /agentPlannerL2 is not available/);
-  assert.deepEqual(engine.calls, []);
-});
-
 void test('/answers: only the first round of the backend, over the screens on disk', async () => {
   reset();
   await writeTobeFrontendPlan(markFrontend(MODULE, 'web', FIRST, null));
@@ -512,14 +568,6 @@ void test('/answers: only the first round of the backend, over the screens on di
 });
 
 void test('entry: /answers needs tobe_frontend.json, and /l4files does not plan over ready screens; nothing is touched', async () => {
-  const refused = async (command: string, expected: RegExp): Promise<void> => {
-    const before = snapshot();
-    const { intents } = await begin(command);
-    const status = intents[1] as mls.msg.AgentIntentAddStep & { step: mls.msg.AIResultStep };
-    assert.match(String(status.step.result), expected);
-    assert.equal(intents.length, 2);
-    assert.equal(snapshot(), before);
-  };
   reset();
   await refused(`@@agentPlannerL4 ${MODULE} /l4files /answers`, /\/answers needs l4\/townLibrary\/tobe_frontend\.json/);
   put(`${MODULE}/frontend.json`, {});

@@ -10,7 +10,6 @@
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import {
-  applyL5PlannerDeps,
   PL_AGENT_NAME,
   PL_L4FILES_STEP_ID,
   plannerAgentPresent,
@@ -72,7 +71,6 @@ export async function beforePlL4FilesPromptStep(
       answersOnly: memoryString(context, 'l4FilesAnswers') === 'true',
     };
     if (step.planning?.planId !== PL_L4FILES_STEP_ID) return await afterSide(talk);
-    await applyL5PlannerDeps(moduleName);
     await clearPlConversation(moduleName, talk.answersOnly);
     return askSide(talk, { side: talk.answersOnly ? 'l1' : 'l2', round: 1 });
   } catch (error) {

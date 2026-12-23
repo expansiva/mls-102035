@@ -11,10 +11,12 @@ import {
   indexedFile,
   moduleFile,
   moduleFolder,
+  pipelineFile,
   readSourceText,
   writeJson,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
+import { plannerAgentPresent } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { changedPlanActions, planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
 import { planBroughtEntities } from '/_102035_/l2/solution/plan/check.js';
 import {
@@ -74,6 +76,12 @@ export function plTalkFile(moduleName: string, path: string): Ns5FileInfo {
 
 /** Why `/l4files` cannot start on this module; '' when it can. Nothing is touched before this. */
 export async function plL4FilesEntryRefusal(moduleName: string, answersOnly: boolean): Promise<string> {
+  // The last file the NS5 removes. Only its presence counts: `pipeline/changes/` may stay, and nothing is read.
+  if (fileExists(pipelineFile(moduleName))) {
+    return `Module "${moduleName}" still has ${displayPath(pipelineFile(moduleName))}: the NS5 did not end well on it.`;
+  }
+  const missing = [PL_TALK_SIDES.l2.agentName, PL_TALK_SIDES.l1.agentName].filter(name => !plannerAgentPresent(name));
+  if (missing.length) return `${missing.join(' and ')} not available in this project: the plan needs both planners.`;
   if (answersOnly) {
     return await readTobeFrontendPlan(moduleName)
       ? ''

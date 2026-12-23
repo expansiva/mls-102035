@@ -1,5 +1,10 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_440 s1)
+
+- The module picks the path (`usesL4Files`): a new module takes the conversation over the four files with or without `/l4files`; a module of the previous way refuses `/l4files` and is otherwise unchanged.
+- The entry of the new path refuses while `pipeline/pipeline.json` exists (presence only) and when a planner is missing; it neither reads `pipeline/` content nor reads or writes `l5/config.json`.
+
 ## 2026-12-23 (l4_p4_418 s2)
 
 - `solution/plan/touched.ts` says which items of a plan a change of the L4 reaches, one rule for both planners: by entity (entity, field, transition, rule, grant) or by place (journey, step, process, integration). `title`, `icon` and `artifact` reach nothing.

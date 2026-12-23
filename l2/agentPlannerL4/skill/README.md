@@ -6,7 +6,7 @@ Regra de manutenção: o commit que muda um passo, uma conferência ou um tipo d
 
 ## 1. O que recebe e o que escreve
 
-**Recebe:** o nome de um módulo que já existe em `l4/` e está completo (`pipeline.status: complete`). Com `/candidate`, lê a versão em edição (`l4/<módulo>/tobe/plan`) ou uma revisão selada, no lugar do L4 vigente.
+**Recebe:** o nome de um módulo que já existe em `l4/` e está completo. Quem escolhe o caminho é o módulo (§3b): no anterior, completo é `pipeline.status: complete`; no dos quatro arquivos, é não ter `pipeline/pipeline.json`. As tabelas e os passos abaixo (§1 a §3) são do caminho anterior. Com `/candidate`, lê a versão em edição (`l4/<módulo>/tobe/plan`) ou uma revisão selada, no lugar do L4 vigente.
 
 **Escreve:**
 
@@ -49,7 +49,7 @@ O agente não chama modelo por conta própria. A única chamada é a do esforço
 
 ## 3b. `/l4files`: a conversa sobre os quatro arquivos do plano
 
-`@@agentPlannerL4 <módulo> /l4files` não roda nenhum dos passos acima e não apaga o pool antigo. O passo `l4files` (`steps/l4files/`) cria os passos dos dois planejadores e conta as voltas; não chama modelo. Sem a opção, nada muda.
+Módulo com algum dos quatro arquivos, ou sem `pool/l2/web/menu.json`, vai por aqui, com `@@agentPlannerL4 <módulo>` ou com `/l4files` (é o mesmo); o outro segue o caminho anterior e recusa `/l4files`; `/candidate` é sempre o anterior. A entrada deste caminho não lê o conteúdo de `pipeline/` (recusa se `pipeline/pipeline.json` existe), não lê nem grava `l5/config.json` e recusa, sem tocar em nada, quando falta um dos dois planejadores. Ele não roda nenhum dos passos acima e não apaga o pool no começo. O passo `l4files` (`steps/l4files/`) cria os passos dos dois planejadores e conta as voltas; não chama modelo.
 
 - **Quem grava o quê.** O L2 grava `tobe_frontend.json` (as telas); o L1, `tobe_backend.json` (uma resposta por ação). O pool é só a conversa: `pool/l2/frontend20/open-<n>.json` e `pool/l1/answer20/input-<n>.json` são deste agente, e cada lado encerra a volta gravando `round-<n>.json`.
 - **Voltas.** L2, depois L1. Volta ao L2 só com item de ação de tela: `cannot`, condição com dono `screen` ou dúvida. Oferta sozinha volta uma vez; se ele não mudar nem retirar nada, o L1 não é chamado de novo. No máximo três voltas; o que sobrar fica no `tobe_backend.json`.

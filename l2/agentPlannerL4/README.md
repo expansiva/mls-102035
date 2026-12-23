@@ -64,10 +64,17 @@ and l2 with no fresh work and `pool/l4` with no pendency. The l4 pipeline record
 
 ## `/l4files`: the conversation over the four plan files
 
-With the option none of `entry10`, `diff20`, `dispatch20` or `loop30` runs, and nothing of the old pool is
-wiped. One step (`steps/l4files/`) creates the planner steps and counts the rounds: L2 proposes the screens
+The module picks the path, not the option (`usesL4Files`): a module with any of the four plan files, or with
+no `pool/l2/web/menu.json`, takes this conversation with or without `/l4files`. A module of the previous way
+runs the four steps above and refuses `/l4files`; `/candidate` is always the previous way. What the text
+above says of `entry10`, `pipeline.json` and `l5/config.json` is of the previous way only: the new one reads
+nothing of `pipeline/` (it refuses while `pipeline/pipeline.json` exists), neither reads nor writes
+`l5/config.json`, and refuses at the entry when one of the two planners is not in the project.
+
+On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs, and nothing of the old pool is
+wiped at the start. One step (`steps/l4files/`) creates the planner steps and counts the rounds: L2 proposes the screens
 (`tobe_frontend.json`), L1 answers each action (`tobe_backend.json`), and what stays open goes back, up to
-three rounds. Without the option nothing changes. No model call here.
+three rounds. No model call here.
 
 - A full run deletes the two `tobe_` files, the files of an earlier conversation and the two drafts before
   the first round. `/answers` deletes only what is of L1 and runs only its first round, over the
