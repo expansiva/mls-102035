@@ -9,15 +9,14 @@ import {
   displayPath,
   fileExists,
   indexedFile,
-  integrationFile,
   moduleFile,
   moduleFolder,
-  readDefsJson,
   readSourceText,
   writeJson,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
 import { changedPlanActions, planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
+import { planBroughtEntities } from '/_102035_/l2/solution/plan/check.js';
 import {
   frontendPlanFile,
   readBackendPlan,
@@ -28,6 +27,7 @@ import {
   tobeFrontendPlanFile,
 } from '/_102035_/l2/solution/plan/files.js';
 import { effectiveBackend, effectiveFrontend } from '/_102035_/l2/solution/plan/marks.js';
+import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
 import type {
   PlanBackendInput,
   PlanBackendRound,
@@ -37,7 +37,6 @@ import type {
   PlanOpenFile,
   PlanPageDraft,
 } from '/_102035_/l2/solution/plan/types.js';
-import type { Ns5IntegrationArtifact } from '/_102035_/l2/solution/types.js';
 
 export type PlTalkSide = 'l2' | 'l1';
 
@@ -133,25 +132,18 @@ export async function readPlRound<T extends PlanFrontendRound | PlanBackendRound
  */
 export async function plBackendInput(moduleName: string, said: PlanFrontendRound): Promise<PlanBackendInput | null> {
   const { round } = said;
-  const [before, screens, open, integration] = await Promise.all([
+  const [before, screens, open, sources] = await Promise.all([
     readTalkJson<PlanPageDraft[]>(plTalkFile(moduleName, `l2/frontend20/before-${round}.json`)),
     readScreens(moduleName),
     readTalkJson<PlanOpenFile>(plTalkFile(moduleName, `l2/frontend20/open-${round}.json`)),
-    readDefsJson<Ns5IntegrationArtifact>(integrationFile(moduleName)),
+    readL4PlanSources(moduleName),
   ]);
-  const entityOf = (from: string): string[] => [from.split('.')[0]];
-  const unlisted = changedPlanActions(before, screens.pages, screens.frontend, entityOf)
+  const unlisted = changedPlanActions(before, screens.pages, screens.frontend, planBroughtEntities(sources))
     .filter(answerId => !said.changed.includes(answerId));
   if (unlisted.length) {
     throw new Error(`[l4files] agentPlannerL2 round ${round} changed actions it did not list in 'changed': ${unlisted.join(', ')}.`);
   }
-  // An action that reads another system names a connection, not an entity: the entities are its `entityRefs`.
-  const connections = new Map((integration?.connections ?? [])
-    .map(row => [`${row.connectionId}.${row.operationId}`, row.entityRefs ?? []]));
-  const changed = [...new Set([
-    ...said.changed,
-    ...changedPlanActions(before, screens.pages, screens.frontend, from => connections.get(from) ?? entityOf(from)),
-  ])];
+  const changed = [...new Set(said.changed)];
   const now = planScreenActions(screens.pages, screens.frontend);
   const gone = [...planScreenActions(before, screens.frontend).keys()].some(answerId => !now.has(answerId));
   if (!open.items.length && !changed.length && !gone) return null;

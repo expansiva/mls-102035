@@ -81,6 +81,15 @@ export interface BackendPlanCheckInput {
   answers: readonly PlanAnswer[];
 }
 
+/**
+ * The entities a `from` brings: its own (a connection operation brings its `entityRefs`) and the ones those
+ * records point to, one hop. Check 7 and `changedPlanActions` take this same answer, on both planners.
+ */
+export function planBroughtEntities(sources: L4PlanSources): (from: string) => string[] {
+  const l4 = indexL4(sources);
+  return from => broughtBy(l4, from);
+}
+
 /** The frontend side: references, access, what the person informs, transition actors, places and reads. */
 export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSources): L4PlanIssue[] {
   const l4 = indexL4(sources);
@@ -163,6 +172,12 @@ interface FromAddress {
   usedBy?: readonly string[];
 }
 
+/** A link whose key is on the record itself: reading the record says which record of `to` it points to. */
+interface PointingLink {
+  to: string;
+  via: string;
+}
+
 /** `pageId` and `actionId` become part of an `answerId`, split by dots, and of a file name. */
 const PLAN_ID = /^[a-z][A-Za-z0-9]*$/;
 
@@ -176,6 +191,8 @@ interface L4Index {
   grants: readonly Ns5AccessGrant[];
   views: Map<string, Ns5OntologyEntityViewItem>;
   from: Map<string, FromAddress>;
+  /** By entity, the records it points to. */
+  links: Map<string, PointingLink[]>;
   steps: Set<string>;
   needPlace: PlaceNeeded[];
   basis: Set<string>;
@@ -187,6 +204,7 @@ function indexL4(sources: L4PlanSources): L4Index {
     grants: sources.access.grants,
     views: new Map(),
     from: new Map(),
+    links: new Map(),
     steps: new Set(),
     needPlace: [],
     basis: new Set(),
@@ -227,7 +245,14 @@ function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
       l4.from.set(`${id}.${capability}`, { entityIds: [id], writes });
       if (writes) l4.needPlace.push({ ref: `${id}.${capability}`, kind: 'capability' });
     }
-    for (const name of Object.keys(source.relationships ?? {})) l4.basis.add(`ontology.${id}.relationships.${name}`);
+    const links: PointingLink[] = [];
+    for (const [name, link] of Object.entries(source.relationships ?? {})) {
+      l4.basis.add(`ontology.${id}.relationships.${name}`);
+      // The side is told by `via`, never by `direction`: the key has to be on this record.
+      const single = link.cardinality === 'N:1' || link.cardinality === '1:1';
+      if (single && link.via?.startsWith(`${id}.`)) links.push({ to: link.to, via: link.via });
+    }
+    l4.links.set(id, links);
     for (const rule of source.rules ?? []) l4.basis.add(`ontology.${id}.rules.${rule}`);
   }
 
@@ -365,20 +390,28 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
   }
 }
 
-/** Every entity a page shows is brought by some `see` action of that page: that is what loads it. */
+/**
+ * Every entity a page shows is brought by some `see` action of that page, directly or as a record that one it
+ * reads points to: that is what loads it.
+ */
 function checkShownAreRead(page: PlanPageDraft, at: string, l4: L4Index, issues: L4PlanIssue[]): void {
-  const read = new Set<string>();
-  for (const action of page.does) {
-    if (action.kind !== 'see') continue;
-    for (const ref of action.from) {
-      for (const id of l4.from.get(ref)?.entityIds ?? []) read.add(id);
-    }
-  }
+  const read = new Set(page.does.filter(action => action.kind === 'see')
+    .flatMap(action => action.from.flatMap(ref => broughtBy(l4, ref))));
   for (const entity of new Set(page.shows.map(shown => shown.entity))) {
     if (!l4.views.has(entity) || read.has(entity)) continue;
-    const reading = [...l4.from].filter(([, address]) => address.entityIds.includes(entity) && !address.writes).map(([ref]) => ref);
-    issues.push(issue('L4PLAN_SHOWS_WITHOUT_SEE', `${at}.shows`, `the page shows '${entity}' and no 'see' action of it brings it. Add a 'see' action on '${entity}' or stop showing it. ${valid('Reading ones', reading)}`));
+    const pointing = [...l4.links].flatMap(([id, links]) =>
+      links.filter(link => link.to === entity && id !== entity).map(link => `${id} (by ${link.via})`));
+    const reading = [...l4.from].filter(([ref, address]) => !address.writes && broughtBy(l4, ref).includes(entity)).map(([ref]) => ref);
+    issues.push(issue('L4PLAN_SHOWS_WITHOUT_SEE', `${at}.shows`, `the page shows '${entity}' and no 'see' action of it brings it. Add a 'see' action that reads '${entity}', or one that reads a record that points to it, or stop showing it. ${valid('Records that point to it', pointing)} ${valid('Reading ones', reading)}`));
   }
+}
+
+/** See `planBroughtEntities`. */
+function broughtBy(l4: L4Index, from: string): string[] {
+  const own = l4.from.get(from)?.entityIds ?? [];
+  // A link may point outside the module (a platform subtype): that is not an entity a page shows.
+  const pointed = own.flatMap(id => (l4.links.get(id) ?? []).map(link => link.to)).filter(to => l4.views.has(to));
+  return [...new Set([...own, ...pointed])];
 }
 
 function checkField(field: string, where: string, l4: L4Index, issues: L4PlanIssue[]): boolean {

@@ -90,11 +90,30 @@ const has = (path: string): boolean => Object.keys(files).includes(`${PROJECT}_4
 const json = <T>(path: string): T => JSON.parse(files[`${PROJECT}_4_${path}`].content) as T;
 const snapshot = (): string => JSON.stringify(Object.entries(files).map(([key, file]) => [key, file.content, file.status]));
 
+/** The L4 the comparison between two rounds reads: a book is on a shelf. */
+function putL4(): void {
+  const defs = (path: string, value: unknown): void =>
+    put(`${MODULE}/${path}.defs.ts`, `export const data = ${JSON.stringify(value, null, 2)} as const;\n`);
+  const entity = (entityId: string, relationships: Record<string, unknown>): void => defs(`ontology/${entityId}`, {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', entityId, kind: 'entity', title: entityId,
+    record: { fields: { id: { type: 'uuid', derived: true } } }, capabilities: { 'read.byId': 'Reads one.' }, relationships,
+  });
+  defs('access', { actors: [{ actorId: 'librarian' }, { actorId: 'reader' }], grants: [] });
+  defs('rules', { schemaVersion: '2026-09-16-ns5-rules-v2', rules: {} });
+  defs('workflows', { processes: [] });
+  defs('integration', { inbound: [], outbound: [], plugins: [] });
+  defs('journeys/index', { journeys: [] });
+  defs('ontology/index', { schemaVersion: '2026-09-17-ns5-ontology-v3.1', entities: [{ entityId: 'Book' }, { entityId: 'Shelf' }] });
+  entity('Book', { shelf: { relationshipId: 'bookShelf', to: 'Shelf', via: 'Book.shelfId', mode: 'fk', cardinality: 'N:1', title: 'Shelf' } });
+  entity('Shelf', {});
+}
+
 function reset(planners = ['agentPlannerL2', 'agentPlannerL1']): void {
   for (const key of Object.keys(files)) delete files[key];
   setModuleRoot(MODULE, null);
   put(`${MODULE}/module.defs.ts`, '');
   put(`${MODULE}/pipeline/pipeline.json`, { flowId: 'agentNewSolution5', moduleName: MODULE, status: 'complete', steps: {} });
+  putL4();
   put('config.json', { workspaceDependencies: ['102020', '102021'], projects: { '102020': {}, '102021': {} } }, 5);
   for (const name of planners) put(`${name}/${name}.ts`, '', 2);
 }
@@ -404,6 +423,26 @@ void test('label, icon, order, withoutScreen and a removed act are not changes; 
   const wrong = await talk({ l2: { 2: { plan: silent } }, l1: stillOpen });
   assert.match(wrong.failure, /did not list in 'changed': web\.loans\.lend/);
   assert.deepEqual(sequence(wrong), ['frontend20', 'answer20', 'frontend20-2']);
+});
+
+void test('a change in what a page shows of a record the read one points to has to be in `changed`', async () => {
+  const screen = (field: string): FrontendPlanDraft => {
+    const first = page('books', ['add', 'fix']);
+    first.does[0] = { ...first.does[0], kind: 'see', from: ['Book.read.byId'] };
+    first.shows = [{ what: 'Where it is', entity: 'Shelf', fields: [field] }];
+    return plan(first);
+  };
+  const talkOver = async (changed: string[]): Promise<Engine> => {
+    reset();
+    return talk({
+      l2: { 1: { plan: screen('Shelf.id'), changed: [] }, 2: { plan: screen('Shelf.version'), changed } },
+      l1: (id, round) => round === 1 && id === 'web.books.fix' ? cannot(id) : can(id),
+    });
+  };
+  assert.match((await talkOver([])).failure, /did not list in 'changed': web\.books\.add/);
+  const listed = await talkOver(['web.books.add']);
+  assert.equal(listed.failure, '');
+  assert.deepEqual(json<{ changed: string[] }>(`${POOL}/l1/answer20/input-2.json`).changed, ['web.books.add']);
 });
 
 void test('a finished step with a child still open does not end the round; the round file does', async () => {

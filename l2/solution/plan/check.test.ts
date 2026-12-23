@@ -5,9 +5,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { isReadOnlyCapability } from '/_102035_/l2/solution/plan/capabilities.js';
+import { changedPlanActions } from '/_102035_/l2/solution/plan/changed.js';
 import {
   checkBackendPlan,
   checkFrontendPlan,
+  planBroughtEntities,
   L4_PLAN_WARN_AFTER_ONE_RETURN,
   type L4PlanIssue,
   type L4PlanSources,
@@ -516,4 +518,72 @@ void test('pageId and actionId are lowerCamel: they become an answerId and a fil
   assert.deepEqual(codes(issues), ['L4PLAN_ID_FORMAT', 'L4PLAN_ID_FORMAT']);
   assert.match(issues[0].message, /pageId 'Members\.list'.*\^\[a-z\]\[A-Za-z0-9\]\*\$/);
   assert.match(issues[1].message, /actionId 'enrol-member'/);
+});
+
+/** A loan points to a copy, the copy to its shelf; the shelf does not point back with a key of its own. */
+function linked(): L4PlanSources {
+  const table = (entityId: string, relationships: Ns5OntologyEntityV3['relationships']): Ns5OntologyEntityV3 => ({
+    ...book, entityId, title: entityId, lifecycleStates: [], transitions: [], rules: [],
+    capabilities: { 'read.byId': 'Reads one.' }, relationships,
+  });
+  const link = (to: string, via: string, cardinality: 'N:1' | '1:N' | '1:1', direction?: 'to') =>
+    ({ relationshipId: `${to}Link`, to, via, mode: 'fk' as const, cardinality, title: to, ...(direction ? { direction } : {}) });
+  const l4 = sources([
+    book,
+    member,
+    table('Loan', { copy: link('Copy', 'Loan.copyId', 'N:1'), receipt: link('Receipt', 'Loan.receiptId', '1:1', 'to') }),
+    table('Copy', { shelf: link('Shelf', 'Copy.shelfId', 'N:1'), loans: link('Loan', 'Loan.copyId', '1:N'), owner: link('Person', 'Copy.ownerId', 'N:1') }),
+    table('Shelf', { copies: link('Copy', 'Copy.shelfId', '1:N', 'to') }),
+    table('Receipt', { loan: link('Loan', 'Loan.receiptId', '1:1') }),
+  ]);
+  l4.integration.connections = [{
+    connectionId: 'catalog', operationId: 'lookup', direction: 'call', effect: 'read', entityRefs: ['Loan'], usedBy: [], description: 'Looks up.',
+  }];
+  return l4;
+}
+
+const lending = (shows: string[], from: string[], kind: PlanAction['kind'] = 'see'): PlanPageDraft => ({
+  pageId: 'desk', label: 'Desk', description: 'The counter.', icon: 'book', actors: ['librarian'],
+  shows: shows.map(entity => ({ what: entity, entity, fields: [`${entity}.title`] })),
+  does: from.map((ref, index) => act(`act${index}`, kind, ['librarian'], ref)),
+});
+
+const unread = (page: PlanPageDraft): L4PlanIssue[] =>
+  checkFrontendPlan({ pages: [page], withoutScreen: [] }, linked()).filter(item => item.code === 'L4PLAN_SHOWS_WITHOUT_SEE');
+
+void test('a from brings its entities and the ones their records point to, one hop, told by the via', () => {
+  const brought = planBroughtEntities(linked());
+  assert.deepEqual(brought('Loan.read.byId'), ['Loan', 'Copy', 'Receipt']);
+  assert.deepEqual(brought('Copy.read.byId'), ['Copy', 'Shelf']);
+  assert.deepEqual(brought('Shelf.read.byId'), ['Shelf']);
+  assert.deepEqual(brought('Receipt.read.byId'), ['Receipt']);
+  assert.deepEqual(brought('catalog.lookup'), ['Loan', 'Copy', 'Receipt']);
+  assert.deepEqual(brought('Loan.fly'), []);
+});
+
+void test('a shown record that a read one points to needs no action of its own; further or the other way, it does', () => {
+  assert.deepEqual(unread(lending(['Loan', 'Copy'], ['Loan.read.byId'])), []);
+  assert.deepEqual(unread(lending(['Copy'], ['catalog.lookup'])), []);
+
+  const twoHops = unread(lending(['Shelf'], ['Loan.read.byId']));
+  assert.equal(twoHops.length, 1);
+  assert.match(twoHops[0].message, /a 'see' action that reads 'Shelf', or one that reads a record that points to it/);
+  assert.match(twoHops[0].message, /Records that point to it: Copy \(by Copy\.shelfId\)\./);
+  assert.match(twoHops[0].message, /Reading ones: Copy\.read\.byId, Shelf\.read\.byId\./);
+
+  // The key is on the loan: reading the copy does not bring its loans.
+  assert.equal(unread(lending(['Loan'], ['Copy.read.byId'])).length, 1);
+  assert.equal(unread(lending(['Copy'], ['Shelf.read.byId'])).length, 1);
+  // Only reading brings.
+  assert.equal(unread(lending(['Copy'], ['Loan.read.byId'], 'do')).length, 1);
+});
+
+void test('what a page shows of a pointed record changes the action that reads who points to it', () => {
+  const changed = (before: PlanPageDraft, entity: string): string[] => {
+    const after = { ...before, shows: before.shows.map(row => row.entity === entity ? { ...row, fields: [...row.fields, `${entity}.id`] } : row) };
+    return changedPlanActions([before], [after], 'web', planBroughtEntities(linked()));
+  };
+  const page = lending(['Loan', 'Copy', 'Shelf'], ['Loan.read.byId', 'Shelf.read.byId', 'catalog.lookup']);
+  assert.deepEqual(changed(page, 'Copy'), ['web.desk.act0', 'web.desk.act2']);
+  assert.deepEqual(changed(page, 'Shelf'), ['web.desk.act1']);
 });

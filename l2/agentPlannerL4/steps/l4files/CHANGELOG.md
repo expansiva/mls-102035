@@ -1,5 +1,11 @@
 # l4files
 
+## 2026-12-23 (l4_p4_428 s1)
+
+- `changedPlanActions` is called once, with `planBroughtEntities`; the L4 is read whole for it (`readL4PlanSources`).
+  Supersedes the second call, which added a `see` of a connection to `changed` without failing L2: L2 now has to
+  compare with the same function.
+
 ## 2026-12-22 (l4_p4_416 s3)
 
 - Created: L2 → L1 and back with what is open, up to three rounds; `/answers` runs the first round of L1 alone.

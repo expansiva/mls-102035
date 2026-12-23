@@ -3,7 +3,7 @@
 /**
  * Which screen actions the backend has to answer again between two plans of screens. PURE.
  * An action changed when it is new, or when itself, who does it or, on a `see`, what its page shows of an
- * entity it brings is different. Label, description, icon, page order, `withoutScreen` and a removed action
+ * entity it brings (also one its record points to) is different. Label, description, icon, page order, `withoutScreen` and a removed action
  * are not changes.
  */
 
@@ -21,7 +21,7 @@ export function planScreenActions(pages: readonly PlanPageDraft[], frontend: str
     [planAnswerId(frontend, page.pageId, action.actionId), { page, action }])));
 }
 
-/** `entitiesOf` says which entities a `from` of a `see` brings. */
+/** `entitiesOf` says which entities a `from` of a `see` brings: both planners pass `planBroughtEntities`. */
 export function changedPlanActions(
   before: readonly PlanPageDraft[],
   after: readonly PlanPageDraft[],

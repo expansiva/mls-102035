@@ -1,5 +1,10 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_428 s1)
+
+- A read record brings the ones it points to (`planBroughtEntities` in `solution/plan/check.ts`): one hop, by a link `N:1` or `1:1` whose `via` is on the record. Check 7 takes it, so a page shows a pointed record without an action of its own.
+- The comparison between two rounds uses the same function, once. An action that brings a pointed record, or the `entityRefs` of a connection, and whose page changes what it shows of it must be in `changed`: it is no longer added for L2 without failing.
+
 ## 2026-12-22 (l4_p4_416 s3)
 
 - `@@agentPlannerL4 <m> /l4files` runs the conversation of the two planners over the four plan files (`steps/l4files/`), and `/l4files /answers` only the first round of the backend. Without the option the run is the same. Flow schema `2026-12-22-pl-flow-v6`.

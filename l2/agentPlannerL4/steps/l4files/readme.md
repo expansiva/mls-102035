@@ -25,3 +25,5 @@ A complete module in `l4/`. A full run needs no `frontend.json`; `/answers` need
 - The planner step and its wait step are added before the current one completes, or the task closes.
 - `planId` of the planners is fixed by them: `frontend20`, `frontend20-2`, `answer20`, `answer20-2`.
 - Nothing of 102020 or 102021 is imported; the message types are in `solution/plan/types.ts`.
+- L2 compares its own rounds with the same function (`changedPlanActions` + `planBroughtEntities`): a copy that
+  reads the entity from the `from` prefix lists less than this step computes, and the task fails.
