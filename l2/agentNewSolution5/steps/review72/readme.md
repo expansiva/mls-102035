@@ -24,12 +24,14 @@ order, and nothing reads the L4 again. While it runs the step is `running` and t
 State: `pipeline/review72-repair-draft.json`.
 
 An owner gets its current draft and, in `gateFeedback`, its findings: the text, the other places with their
-content as what stays, and the change. `journeys20` gets and writes only the journeys of `changeIn`, plus a
+content as what stays, and the change. In the request of an `ontology30` entity, its own whole table is only
+named (`Stays: ontology.<Entity>`): it is already in `## Current draft` (l4_p4_445). `journeys20` gets and writes only the journeys of `changeIn`, plus a
 new one when something is missing; code keeps the others (`reviewJourneys` on the step prompt). The hooks
 run through `runNs5ReviewOwnerHook` (dispatch in `agentNewSolution5.ts`): retries keep the findings; when
 the owner ends, the next step is scheduled; when it fails, the files go back to what they were before it,
 nothing is drained and its findings are kept as rejected. `ontology30` has one call per entity and one
-finalize; the entity drafts are first copied from the files.
+finalize; the entity drafts are first copied from the files. Its finalize may rename a column to `status`
+and rewrite `access` and `integration` where they cite it, so both are kept with its files.
 
 A ref of `changeIn` to a journey with `group` (a settings journey) goes to no step, since `journeys20`
 does not get it. The finding, from the reading or from a check, is kept in `held` and is a warning of

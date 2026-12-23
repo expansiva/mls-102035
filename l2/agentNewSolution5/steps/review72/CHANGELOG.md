@@ -1,5 +1,10 @@
 # review72
 
+## 2026-12-23 (l4_p4_445)
+
+- The request to an `ontology30` entity names its own table in what stays and no longer repeats it: the table is in `## Current draft`.
+- The files kept for an `ontology30` repair include `access` and `integration`, which a column taking the name `status` rewrites.
+
 ## 2026-12-23 (l4_p4_443, decisions)
 
 - `citingJourneys` looks only at journeys without `group`: an entity nothing writes that only a settings journey cites asks for a new business journey (before, a warning and a refusal in `finalize80`).

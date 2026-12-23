@@ -207,7 +207,7 @@ void test('l4_p4_442 s7a: rounds 10 and 20 schedule no judge', async () => {
   ]);
   assert.equal(outside.some(item => item.type === 'add-step' && item.executionMode?.args?.some(arg => arg.startsWith('judge:'))), false);
   const reread = await wave(20, ['Peca']);
-  assert.equal(titlesOf(reread).includes('Finalize ontology · 20'), true);
+  assert.deepEqual(titlesOf(reread), ['Ontology · fix (review) {{completed}}/{{total}}', 'Finalize ontology · 20']);
   assert.equal(reread.some(item => item.type === 'add-step' && item.executionMode?.args?.some(arg => arg.startsWith('judge:'))), false);
   assert.equal(ns5OntologyJudgeSelector('judge:Peca'), 'Peca');
   assert.equal(typeof hooksFor('', 'judge:Peca')?.beforePromptStep, 'function');

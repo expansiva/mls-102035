@@ -1,5 +1,12 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_445 s3 to s6)
+
+- A lifecycle record with no `status` and exactly one `enum` column holding its states: that column becomes `status` before the assembly check, instead of a second column written beside it. Citations follow, in `access` and `integration` too when they exist.
+- The repair of a table asked by the reread is titled `Ontology · fix (review)`, with the count.
+- A link the creating journey only inspects before the act is filled by the person, as one it locates. `promptEntity.md`: the sentence of who fills a field counts the record she picks or is working on as hers.
+- A repair shows the current table in the shape of the tool, not of the file (`ns5EntityToolDraft`).
+
 ## 2026-12-23 (l4_p4_443 s3, after the paid check)
 
 - `promptSettings.md`: the first question is now base record or work, and work never enters the settings. The first text let seven work records in, two of them with delete.

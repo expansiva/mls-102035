@@ -511,6 +511,21 @@ void test('the owner comes from changeIn, and the other refs go with their conte
   assert.match(tasks[0].feedback, /  Stays: journeys\.criarTarefa\.criar = \{/);
 });
 
+void test('l4_p4_445: the table an entity writes again is named in what stays, not repeated; the other places keep their content', async () => {
+  installHost();
+  const sources = (await readNs5ReviewSources(MODULE)).sources;
+  const [task] = planNs5ReviewTasks(sources, [{
+    ...GRANT_FINDING, kind: 'contradiction',
+    refs: ['ontology.Tarefa', 'journeys.criarTarefa.criar', 'ontology.Tarefa.transitions.cancelar'],
+    changeIn: ['ontology.Tarefa.transitions.cancelar'],
+  }]);
+  assert.equal(task.owner, 'ontology30');
+  assert.match(task.entityFeedback.Tarefa, /^ {2}Stays: ontology\.Tarefa$/m);
+  assert.match(task.entityFeedback.Tarefa, /^ {2}Stays: journeys\.criarTarefa\.criar = \{/m);
+  const [other] = planNs5ReviewTasks(sources, [{ ...GRANT_FINDING, refs: ['ontology.Tarefa', 'access.membroTarefas'], changeIn: ['access.membroTarefas'] }]);
+  assert.match(other.feedback, /^ {2}Stays: ontology\.Tarefa = \{/m, 'a step that has no draft of the table reads it whole');
+});
+
 void test('two owners run one after the other, in the order of NS5', async () => {
   const host = installHost();
   const places = ['access.membroTarefas', 'journeys.criarTarefa.criar'];

@@ -45,8 +45,9 @@ export interface Ns5ReviewTask {
 
 const FEEDBACK_HEADER = 'A review of the finished design found the items below. Change only what each item asks; keep everything else as it is.';
 
-function feedbackItem(sources: Ns5ReviewSources, finding: Ns5ReviewFinding, targets: readonly string[]): string {
-  const staying = ns5ReviewStaying(sources, finding);
+function feedbackItem(sources: Ns5ReviewSources, finding: Ns5ReviewFinding, targets: readonly string[], drafted = ''): string {
+  // The table an entity writes again is already its `## Current draft`: named here, not repeated (l4_p4_445).
+  const staying = ns5ReviewStaying(sources, finding).map(line => line.startsWith(`${drafted} = `) ? drafted : line);
   return [
     `- ${finding.text}`,
     ...(staying.length ? staying.map(line => `  Stays: ${line}`) : ['  Stays: the client request']),
@@ -98,7 +99,8 @@ export function planNs5ReviewTasks(sources: Ns5ReviewSources, findings: readonly
       }
       for (const entityId of new Set(mine.map(ref => ref.split('.')[1]))) {
         const own = mine.filter(ref => ref.split('.')[1] === entityId);
-        task.entities.set(entityId, [...(task.entities.get(entityId) || []), feedbackItem(sources, finding, own)]);
+        const item = feedbackItem(sources, finding, own, `ontology.${entityId}`);
+        task.entities.set(entityId, [...(task.entities.get(entityId) || []), item]);
       }
     }
   }

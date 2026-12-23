@@ -2,6 +2,7 @@
 
 // l4_p4_435: an error of one entity that only shows on the ontology assembly goes back to that entity, and
 // when no repair round is left the code writes a missing `status` column from `lifecycleStates`.
+// l4_p4_445: before that, the one `enum` column that already holds the states becomes `status`.
 // The module is invented.
 
 import assert from 'node:assert/strict';
@@ -12,10 +13,10 @@ import { fileURLToPath } from 'node:url';
 
 import { beforeNs5OntologyPromptStep, parallelEntityStep } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
 import {
-  draftFile, journeyFile, journeyIndexFile, moduleFile, ontologyEntityFile, ontologyIndexFile, pipelineFile,
-  readJson, workflowsFile,
+  accessFile, draftFile, integrationFile, journeyFile, journeyIndexFile, moduleFile, ontologyEntityFile, ontologyIndexFile, pipelineFile,
+  readDefsJson, readJson, workflowsFile,
 } from '/_102035_/l2/solution/fs.js';
-import type { Ns5PipelineState } from '/_102035_/l2/solution/types.js';
+import type { Ns5AccessArtifact, Ns5IntegrationArtifact, Ns5PipelineState } from '/_102035_/l2/solution/types.js';
 
 const MODULE = 'oficinaBicicleta';
 const MONOREPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
@@ -28,6 +29,8 @@ interface Case {
   arrivesAt?: string;
   /** A link of the index to something that is not there: an error of no entity. */
   badLink?: boolean;
+  /** Columns of Conserto in place of `status`, cited by its key, its move, and the access and integration files. */
+  columns?: Record<string, unknown>;
 }
 
 const NO_VALUES = { type: 'string', required: true, indexed: true, title: 'Situação', filledBy: 'module' };
@@ -106,7 +109,20 @@ function install(options: Case = {}): void {
   const conserto = entity('Conserto', {
     lifecycleStates: [{ state: 'recebido', reachedBy: 'actor' }, { state: 'pronto', reachedBy: 'actor' }],
     transitions: [{ transitionId: 'concluir', from: ['recebido'], to: options.arrivesAt ?? 'pronto', by: [options.actor ?? 'mecanico'], description: 'conclui' }],
-  }, { status: options.status ?? NO_VALUES });
+  }, options.columns ?? { status: options.status ?? NO_VALUES });
+  if (options.columns) {
+    conserto.uniqueKeys = [['name', 'situacao']];
+    (conserto.transitions as Array<Record<string, unknown>>)[0].payload = ['situacao'];
+    put(accessFile(MODULE), defs('oficinaBicicletaAccess', {
+      moduleName: MODULE,
+      grants: [{ grantId: 'ver', disclosure: { mode: 'fieldsOnly', allowedFields: ['Conserto.situacao', 'Conserto.name'], deniedFields: ['Peca.situacao'] } }],
+    }));
+    put(integrationFile(MODULE), defs('oficinaBicicletaIntegration', {
+      moduleName: MODULE,
+      inbound: [{ id: 'chegada', maps: [{ field: 'Conserto.situacao', from: 'Conserto.situacao' }] }],
+      outbound: [{ id: 'saida', on: 'Conserto.concluir', carries: ['Conserto.situacao'] }],
+    }));
+  }
   put(draftFile(MODULE, 'ontology30-entity-Conserto'), JSON.stringify({ entity: conserto }));
   put(draftFile(MODULE, 'ontology30-entity-Peca'), JSON.stringify({ entity: entity('Peca', {}, {}) }));
   put(draftFile(MODULE, 'ontology30'), '');
@@ -265,4 +281,74 @@ void test('l4_p4_435: a name the model already gave a state is kept', async () =
   const intents = await runFinalize(2);
   assert.match(JSON.stringify(intents), /the name of pronto is missing/);
   assert.deepEqual((await written()).values, [{ value: 'recebido', title: 'Recebido' }, { value: 'pronto', title: 'pronto' }]);
+});
+
+const STATES = [{ value: 'recebido', title: 'Recebido' }, { value: 'pronto', title: 'Pronto' }];
+const stateColumn = (extra: Record<string, unknown> = {}) => ({ type: 'enum', required: true, indexed: true, title: 'Situação', values: STATES, ...extra });
+
+interface Written { displayField: string; uniqueKeys: string[][]; transitions: Array<{ payload: string[] }>; record: { fields: Record<string, Record<string, unknown>> } }
+
+async function conserto(): Promise<Written> {
+  const draft = await readJson<{ entities: Array<Written & { entityId: string }> }>(draftFile(MODULE, 'ontology30'));
+  return draft!.entities.find(item => item.entityId === 'Conserto')!;
+}
+
+/** The columns that hold exactly the states, by name. */
+async function stateColumns(): Promise<string[]> {
+  return Object.entries((await conserto()).record.fields)
+    .filter(([, field]) => JSON.stringify((field.values as Array<{ value: string }> | undefined)?.map(item => item.value)) === '["recebido","pronto"]')
+    .map(([name]) => name);
+}
+
+const citations = async () => ({
+  access: (await readDefsJson<Ns5AccessArtifact>(accessFile(MODULE)))!.grants[0].disclosure,
+  integration: (await readDefsJson<Ns5IntegrationArtifact>(integrationFile(MODULE)))!,
+});
+
+const renames = async () => (await ontologyState())?.normalizations?.filter(item => item.kind.startsWith('statusColumnFrom'));
+
+void test('l4_p4_445: the one column that holds the states becomes `status`, and whoever cites it follows', async () => {
+  install({ columns: { situacao: stateColumn(), turno: stateColumn({ values: ['manha', 'tarde'], title: 'Turno' }) } });
+  const intents = await runFinalize(0);
+  assert.equal(intents.some(intent => intent.type === 'add-step' && 'executionMode' in intent && intent.executionMode?.type === 'parallel'), false);
+  assert.equal((await ontologyState())?.status, 'approved');
+  const written = await conserto();
+  assert.deepEqual(Object.keys(written.record.fields), ['id', 'version', 'name', 'status', 'turno', 'details']);
+  assert.deepEqual(written.record.fields.status, { ...stateColumn(), filledBy: 'module' });
+  assert.deepEqual(await stateColumns(), ['status']);
+  assert.deepEqual(written.uniqueKeys, [['name', 'status']]);
+  assert.deepEqual(written.transitions[0].payload, ['status']);
+  assert.deepEqual(await renames(), [{
+    kind: 'statusColumnFromEnum', entityId: 'Conserto',
+    detail: 'record.fields.situacao → record.fields.status: its values are the lifecycleStates recebido|pronto',
+  }]);
+  const { access, integration } = await citations();
+  assert.deepEqual(access.allowedFields, ['Conserto.status', 'Conserto.name']);
+  assert.deepEqual(access.deniedFields, ['Peca.situacao']);
+  assert.deepEqual(integration.inbound[0].maps, [{ field: 'Conserto.status', from: 'Conserto.situacao' }]);
+  assert.deepEqual(integration.outbound[0].carries, ['Conserto.status']);
+  assert.equal(integration.outbound[0].on, 'Conserto.concluir');
+});
+
+void test('l4_p4_445: with no column that holds exactly the states, the repair and the last round stay as they were', async () => {
+  const columns = { situacao: stateColumn({ values: ['recebido', 'pronto', 'entregue'] }) };
+  install({ columns });
+  assert.match(repairOf(await runFinalize(0)).Conserto, /NS5_ONTOLOGY_LIFECYCLE_STATUS_COLUMN/);
+  install({ columns });
+  await runFinalize(2);
+  assert.deepEqual(Object.keys((await conserto()).record.fields), ['id', 'version', 'name', 'situacao', 'details', 'status']);
+  assert.deepEqual(await stateColumns(), ['status']);
+  assert.deepEqual((await renames())?.map(item => item.kind), ['statusColumnFromLifecycle']);
+  assert.deepEqual((await citations()).access.allowedFields, ['Conserto.situacao', 'Conserto.name']);
+});
+
+void test('l4_p4_445: with two columns that hold the states, none is renamed', async () => {
+  const columns = { situacao: stateColumn(), etapa: stateColumn({ title: 'Etapa' }) };
+  install({ columns });
+  assert.match(repairOf(await runFinalize(0)).Conserto, /NS5_ONTOLOGY_LIFECYCLE_STATUS_COLUMN/);
+  install({ columns });
+  await runFinalize(2);
+  assert.deepEqual(Object.keys((await conserto()).record.fields), ['id', 'version', 'name', 'situacao', 'etapa', 'details', 'status']);
+  assert.deepEqual((await renames())?.map(item => item.kind), ['statusColumnFromLifecycle']);
+  assert.deepEqual((await citations()).access.allowedFields, ['Conserto.situacao', 'Conserto.name']);
 });

@@ -2,11 +2,16 @@
 
 Plan + fan-out, like NS4 E4: one overview call (`submitNs5OntologyPlan`), one call per entity
 (`submitNs5Entity`), then a deterministic finalize. The child step prompt is `entity:<Name>`; a repair
-round keeps the request on the parent step, and the child reads only its own entity from there.
+round keeps the request on the parent step, and the child reads only its own entity from there. In a repair,
+`## Current draft` is the saved table exactly as `submitNs5Entity` returns it (l4_p4_445): lists instead of
+the maps of the file, only the keys of that entity's tool schema, calculated values back in `derived[]`; what
+the code derives (`id`, `version`, the platform's keys, `via`) is not there. An answer that did not join is
+shown as it came.
 After the detail, a sequential step with no model waits, then opens a code judge per table
 (`judge:<Name>`) inside itself and the check beside it. The finalize still
 decides the return: fix 1, judge 2 of the repaired tables, fix 2, then Ontology · check.
-A repair asked by judge35 or the reread does not open that judge.
+A repair asked by judge35 or the reread does not open that judge; the one of the reread is titled
+`Ontology · fix (review)`.
 Writes `l4/<mod>/ontology/<Entity>.defs.ts` and `ontology/index.defs.ts`. Clarification is reserved
 and has no screen; `/fast` auto-approves.
 
@@ -173,7 +178,8 @@ one-sentence `description`. Organization-wide aggregates go in typed `module.det
 Each one is recorded in the entity `normalizations`.
 
 - A field description that cites a dotted capability id of the catalog of the entity's family adds the capability, with the description as its sentence.
-- A `record` field marked `filledBy: "module"` loses the mark when a journey that creates the entity has, before that `act`, a `locate` of the target.
+- A `record` field marked `filledBy: "module"` loses the mark when a journey that creates the entity has, before that `act`, a `locate` or an `inspect` of the target (l4_p4_445).
+- l4_p4_445: a record with `lifecycleStates`, no `status`, and exactly one `enum` column whose values are those states: before the assembly check the finalizer renames it to `status` (its own titles, `indexed`, `filledBy: "module"`), in `uniqueKeys`, `displayField` and the transition `payload` too, and in a repair in `access` (`allowedFields`, `deniedFields`) and `integration` (`maps[].field`, `carries`) (`statusColumnFromEnum`). With none or more than one, nothing changes.
 - On a record with `lifecycleStates`, `status` is `filledBy: "module"`.
 - l4_p4_435: an assembly error under `entities.<Entity>.` goes back to that entity while a repair round is left. With none left, a missing `status` column (the only error) is written by the code from `lifecycleStates` (`statusColumnFromLifecycle`).
 - A `record` field marked `filledBy: "module"` whose target is a platform subtype the plan declares neither as an entity nor as the subtype of a role becomes a `string` (l4_p4_421).

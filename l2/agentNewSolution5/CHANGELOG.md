@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_445 s3 to s6)
+
+- `ontology30`: the one `enum` column that holds the lifecycle states becomes `status`; a link to a record the creating journey inspects is filled by the person; a table repair shows the current table in the shape of the tool; the reread's table repair is titled `Ontology · fix (review)`. Details in `steps/ontology30/CHANGELOG.md`.
+
 ## 2026-12-23 (l4_p4_443, journeys repair)
 
 - A journeys repair that runs after `ontology30` (`judge35` or `review72`) no longer destroys the settings journeys: `journeys20` leaves the journeys with `group` out of the call and keeps their files and index lines. A `review72` finding that asks to change one of them goes to no step and is a warning of `finalize80`; its table part goes to its owner as usual.

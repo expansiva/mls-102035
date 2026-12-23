@@ -44,7 +44,7 @@ own, prefixed with the module name — a number a person quotes comes from `sequ
 from `attach.document`, a note from `comment`. Never invent an id for something the catalog already has,
 and never declare an id of another family.
 
-A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value and the user never sends it — its `description` says when — and `"person"` otherwise.
+A column whose value is calculated from other data when the row is read is `derived: true`; its `description` says the calculation, and it is never stored. Every field also says who fills it: `filledBy: "module"` when the module's own flow writes the value without her choosing it, from the session or from another record — its `description` says when — and `"person"` otherwise, including a reference to the record she picks or is working on when she acts.
 
 A field is a **column** only when something filters, sorts, deduplicates or searches by it. Everything
 else goes inside `details`, as a tree, however deep the business needs.

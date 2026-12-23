@@ -2,8 +2,8 @@
 
 import { withNs5LifecycleForm } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import {
-  flattenNs5Entity,
   joinNs5FlatEntity,
+  ns5EntityToolDraft,
   selectNs5OntologyOnly,
   type FlatJoinOptions,
 } from '/_102035_/l2/solution/helpers/ontologyFlatList.js';
@@ -42,7 +42,9 @@ import {
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import {
+  accessFile,
   draftFile,
+  integrationFile,
   journeyFile,
   journeyIndexFile,
   displayPath,
@@ -65,7 +67,9 @@ import {
   unwrapArtifactPayload,
 } from '/_102035_/l2/solution/lib.js';
 import type {
+  Ns5AccessArtifact,
   Ns5CompileRecord,
+  Ns5IntegrationArtifact,
   Ns5IntegrationExternalSystem,
   Ns5JourneyArtifact,
   Ns5JourneyIndexArtifact,
@@ -494,7 +498,8 @@ async function buildEntityPrompt(
   ]);
   const sourcePrompt = await readSourcePrompt(context, parsed.moduleName, moduleArtifact);
   const operationBlock = await readNs5OperationBlock(parsed.moduleName);
-  const tool = buildNs5OntologyEntityV3Tool(ns5EntityToolSchemaFor(schema, frozen), createStrictArtifactTool);
+  const entitySchema = ns5EntityToolSchemaFor(schema, frozen);
+  const tool = buildNs5OntologyEntityV3Tool(entitySchema, createStrictArtifactTool);
   const humanPrompt = buildNs5OntologyEntityHumanPrompt({
     sourcePrompt,
     operationBlock,
@@ -508,28 +513,30 @@ async function buildEntityPrompt(
     platformCatalog: formatNs5PlatformCatalog(mdm),
     externalCatalogFields: await externalCatalogFieldsFor(frozen),
     gateFeedback: ns5EntityGateFeedback(parsed, entityId),
-    previousDraft: flatRepairDraft(previous),
+    previousDraft: flatRepairDraft(previous, entitySchema),
   });
   return promptReady(context, parentStep, hookSequential, args, await ontologySystemPrompt(prompt, 'entity'), humanPrompt, tool);
 }
 
-/** Repair shows the previous entity as the flat tool returns it, with no nested `fields`. */
-export function flatRepairDraft(previous: unknown): unknown {
+/**
+ * Repair shows the previous entity exactly as the tool of this entity returns it: the model copies what it
+ * sees. An answer that did not join is kept as it came, without the nested `fields` the tool does not have.
+ */
+export function flatRepairDraft(previous: unknown, toolSchema: Record<string, unknown>): unknown {
   if (!isRecord(previous)) return previous;
-  const source = isRecord(previous.entity) ? previous.entity : isRecord(previous.flat) ? previous.flat : null;
-  if (!source) return previous;
-  const flat = 'record' in source ? flattenNs5Entity(source) : { ...source };
-  const fields = Array.isArray(flat.fields)
-    ? flat.fields.map(item => {
+  if (isRecord(previous.entity)) return ns5EntityToolDraft(previous.entity, toolSchema);
+  const flat = previous.flat;
+  if (!isRecord(flat)) return previous;
+  if (!Array.isArray(flat.fields)) return flat;
+  return {
+    ...flat,
+    fields: flat.fields.map(item => {
       if (!isRecord(item)) return item;
       const copy = { ...item };
       delete copy.fields;
       return copy;
-    })
-    : flat.fields;
-  const rest: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(previous)) if (key !== 'flat') rest[key] = value;
-  return { ...rest, entity: { ...flat, fields } };
+    }),
+  };
 }
 
 /** The delivered fields of the platform catalog an external entity reads from; empty for any other entity. */
@@ -938,7 +945,7 @@ async function handleEntityResult(
   return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} detail saved.${suffix}${joinNote}`)];
 }
 
-function flatJoinOptions(
+export function flatJoinOptions(
   entity: Ns5OntologyV3PlanDraft['entities'][number],
   moduleName: string,
 ): FlatJoinOptions {
@@ -1047,6 +1054,12 @@ async function finalizeOntology(
       ns5IssueCodes(invalidCodes.map(code => ({ code }))),
     );
   }
+  // l4_p4_445: before the assembly asks for `status`, a column that already is the state takes that name.
+  const renamed: Array<[entityId: string, column: string]> = [];
+  for (const entity of entities) {
+    const column = renameStatusColumn(entity, normalizations);
+    if (column) renamed.push([entity.entityId, column]);
+  }
   // l4_p4_422: a displayField the code resolved or picked is the plan's too, so both say the same.
   let displayMoved = false;
   for (const planned of plan.entities) {
@@ -1134,6 +1147,7 @@ async function finalizeOntology(
     }
     throw new Error(formatNs5CompileFeedback(compile));
   }
+  await renameCitedColumns(parsed.moduleName, renamed);
   const intents: mls.msg.AgentIntent[] = [];
   if (!hasPlanId(context, 'ontology30-done')) {
     intents.push(doneAnchor(context, mutationParent, parsed.moduleName, artifactPaths));
@@ -1141,6 +1155,72 @@ async function finalizeOntology(
   const openNotice = stillOpen.map(issue => ` | entity ${issue.entityId} concluded with ${issue.code} for judge35 to repair: ${issue.message}`).join('');
   intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}${openNotice}${statusNotice}`));
   return intents;
+}
+
+/**
+ * l4_p4_445: the model declared a lifecycle and kept the state in a column of another name. Exactly one `enum`
+ * column with the states as its values is the status: it takes the name, with its own titles, and so does
+ * whoever cites it on the table. Returns the old name; '' when the table stays as it is.
+ */
+function renameStatusColumn(entity: Ns5OntologyEntityV3, normalizations: Ns5OntologyV3Normalization[]): string {
+  if (entity.kind !== 'entity' || !entity.lifecycleStates?.length || entity.record.fields.status) return '';
+  const states = new Set(entity.lifecycleStates.map(item => item.state));
+  const same = Object.entries(entity.record.fields).filter(([, field]) => {
+    if (field.type !== 'enum' || field.derived || field.collection) return false;
+    const codes = new Set((field.values ?? []).map(value => typeof value === 'string' ? value : value.value));
+    return codes.size === states.size && [...codes].every(code => states.has(code));
+  });
+  if (same.length !== 1) return '';
+  const column = same[0][0];
+  const cite = (id: string) => id === column ? 'status' : id;
+  entity.record.fields = Object.fromEntries(Object.entries(entity.record.fields).map(([id, field]) =>
+    [cite(id), id === column ? { ...field, indexed: true, filledBy: 'module' as const } : field]));
+  entity.displayField = cite(entity.displayField);
+  if (entity.uniqueKeys) entity.uniqueKeys = entity.uniqueKeys.map(key => key.map(cite));
+  if (entity.transitions) {
+    entity.transitions = entity.transitions.map(item => item.payload ? { ...item, payload: item.payload.map(cite) } : item);
+  }
+  normalizations.push({
+    kind: 'statusColumnFromEnum',
+    entityId: entity.entityId,
+    detail: `record.fields.${column} → record.fields.status: its values are the lifecycleStates ${[...states].join('|')}`,
+  });
+  return column;
+}
+
+/** In a repair, access and integration already exist and cite `Entity.<column>` by the old name. */
+async function renameCitedColumns(moduleName: string, renamed: ReadonlyArray<readonly [string, string]>): Promise<void> {
+  if (!renamed.length) return;
+  const names = new Map(renamed.map(([entityId, column]) => [`${entityId}.${column}`, `${entityId}.status`]));
+  let cited = 0;
+  const cite = (ref: string): string => {
+    const name = names.get(ref);
+    if (name) cited += 1;
+    return name ?? ref;
+  };
+  const written: Array<ReturnType<typeof accessFile>> = [];
+  const access = await readDefsJson<Ns5AccessArtifact>(accessFile(moduleName));
+  for (const { disclosure } of access?.grants ?? []) {
+    if (disclosure.allowedFields) disclosure.allowedFields = disclosure.allowedFields.map(cite);
+    if (disclosure.deniedFields) disclosure.deniedFields = disclosure.deniedFields.map(cite);
+  }
+  if (cited) {
+    await writeDefs(accessFile(moduleName), `${moduleName}Access`, access, 'Ns5AccessArtifact');
+    written.push(accessFile(moduleName));
+  }
+  cited = 0;
+  const integration = await readDefsJson<Ns5IntegrationArtifact>(integrationFile(moduleName));
+  for (const item of [...integration?.inbound ?? [], ...integration?.outbound ?? []]) {
+    if (item.maps) item.maps = item.maps.map(row => ({ ...row, field: cite(row.field) }));
+    if (item.carries) item.carries = item.carries.map(cite);
+  }
+  if (cited) {
+    await writeDefs(integrationFile(moduleName), `${moduleName}Integration`, integration, 'Ns5IntegrationArtifact');
+    written.push(integrationFile(moduleName));
+  }
+  if (!written.length) return;
+  const compile = await compileNs5Defs(written);
+  if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
 }
 
 /**
@@ -1221,6 +1301,8 @@ export async function checkNs5OntologyEntityFiles(
 }
 
 function entityWaveTitle(repairRound: number): string {
+  // Round 20 is the repair the reread asked for (review72).
+  if (repairRound >= 20) return 'Ontology · fix (review) {{completed}}/{{total}}';
   if (repairRound >= 10) return 'Detailing {{completed}}/{{total}} ontology entities, failed {{failed}}';
   if (repairRound === 0) return 'Ontology · detail {{completed}}/{{total}}';
   return `Ontology · fix ${repairRound}`;

@@ -358,12 +358,27 @@ void test('l4_p4_420: a link located before the act that creates the record is f
   assert.deepEqual(normalizations.filter(item => item.kind === 'chosenLinkFilledByPerson').map(item => item.detail), ['crateId.filledBy']);
 });
 
-void test('l4_p4_420: a link from the session, with no locate before the act, stays filled by the module', () => {
+void test('l4_p4_445: a link to the record the person has open before the act that creates is filled by her', () => {
+  const { entity, normalizations } = depotEntry({
+    fields: [CRATE_LINK],
+    journeys: [journey(
+      { kind: 'inspect', entity: 'Crate' },
+      { kind: 'act', entity: 'CrateEntry', effect: 'create' },
+    )],
+  });
+  assert.equal('filledBy' in entity.record.fields.crateId!, false);
+  assert.deepEqual(normalizations.filter(item => item.kind === 'chosenLinkFilledByPerson').map(item => item.detail), ['crateId.filledBy']);
+});
+
+void test('l4_p4_420: a link from the session, with no locate or inspect before the act, stays filled by the module', () => {
   const cases: Ns5OntologyV3JourneyView[][] = [
     [journey({ kind: 'act', entity: 'CrateEntry', effect: 'create' })],
     [journey({ kind: 'act', entity: 'CrateEntry', effect: 'create' }, { kind: 'locate', entity: 'Crate' })],
     [journey({ kind: 'locate', entity: 'Shelf' }, { kind: 'act', entity: 'CrateEntry', effect: 'create' })],
     [journey({ kind: 'locate', entity: 'Crate' }, { kind: 'act', entity: 'CrateEntry', effect: 'update' })],
+    [journey({ kind: 'act', entity: 'CrateEntry', effect: 'create' }, { kind: 'inspect', entity: 'Crate' })],
+    [journey({ kind: 'inspect', entity: 'Shelf' }, { kind: 'act', entity: 'CrateEntry', effect: 'create' })],
+    [journey({ kind: 'inspect', entity: 'Crate' }, { kind: 'act', entity: 'CrateEntry', effect: 'update' })],
   ];
   for (const journeys of cases) {
     const { entity, normalizations } = depotEntry({ fields: [CRATE_LINK], journeys });

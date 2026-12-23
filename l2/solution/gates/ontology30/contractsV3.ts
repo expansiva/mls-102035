@@ -195,7 +195,7 @@ export type Ns5OntologyV3NormalizationKind =
   | 'rulePrefixStripped'
   /** l4_p4_420: a field description cites a catalog capability the entity did not declare; it joins `capabilities`. */
   | 'capabilityFromDescription'
-  /** l4_p4_420: a link the creating journey locates first is chosen by the person; `filledBy: "module"` comes off. */
+  /** l4_p4_420: a link the creating journey locates or inspects first is chosen by the person; `filledBy: "module"` comes off. */
   | 'chosenLinkFilledByPerson'
   /** l4_p4_420: the `status` of a record with a lifecycle is written by its transitions. */
   | 'statusFilledByModule'
@@ -208,7 +208,9 @@ export type Ns5OntologyV3NormalizationKind =
   /** l4_p4_422: a check that is only about form; `detail` starts with the code of the gate it would have failed. */
   | 'formFixed'
   /** l4_p4_435: no repair round left and no `status` column: the code writes it from `lifecycleStates`. */
-  | 'statusColumnFromLifecycle';
+  | 'statusColumnFromLifecycle'
+  /** l4_p4_445: no `status`, and one `enum` column holds the states: it takes the name. */
+  | 'statusColumnFromEnum';
 
 export interface Ns5OntologyV3Normalization {
   kind: Ns5OntologyV3NormalizationKind;
@@ -872,8 +874,9 @@ function addCitedCapabilities(
 }
 
 /**
- * l4_p4_420: a link to a record the person has located, in the journey that creates this one and before
- * the act, is her choice. Left as `module` the field drops out of the input of the route.
+ * l4_p4_420: a link to a record the person has located or has open (`inspect`, l4_p4_445), in the journey
+ * that creates this one and before the act, is her choice. Left as `module` the field drops out of the input
+ * of the route.
  */
 function clearChosenLinks(
   entity: Ns5OntologyEntityV3,
@@ -884,7 +887,7 @@ function clearChosenLinks(
   for (const journey of context.journeys ?? []) {
     const located: string[] = [];
     for (const step of journey.business.steps) {
-      if (step.kind === 'locate') located.push(step.entity);
+      if (step.kind === 'locate' || step.kind === 'inspect') located.push(step.entity);
       if (step.kind === 'act' && step.effect === 'create' && step.entity === entity.entityId) {
         for (const id of located) chosen.add(id);
       }

@@ -2,7 +2,7 @@
 
 /**
  * The entity call returns `fields` as a flat list of dotted ids. This module rebuilds the nested
- * `record.fields` the gate already knows, and flattens a saved entity back for a repair round.
+ * `record.fields` the gate already knows, and turns a saved entity back into the tool's shape for a repair round.
  * List order is the order of the items (l4_p4_400). `details` is created here for a role, and for a
  * table only as the parent of its `details.*` items: a table with none gets it from the normalizer,
  * with empty `fields`. An external entity never gets one.
@@ -71,6 +71,89 @@ export function flattenNs5Entity(entity: Json): Json {
   const rest: Json = {};
   for (const [key, value] of Object.entries(entity)) if (key !== 'record') rest[key] = value;
   return { ...rest, fields };
+}
+
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const mapOf = (value: unknown): Array<[string, unknown]> => (isJson(value) ? Object.entries(value) : []);
+
+/** The keys of `source` that a definition of the tool schema offers, in the order it declares them. */
+function offered(definition: unknown, source: Json): Json {
+  const properties = isJson(definition) && isJson(definition.properties) ? Object.keys(definition.properties) : [];
+  return Object.fromEntries(properties.filter(key => source[key] !== undefined).map(key => [key, source[key]]));
+}
+
+/** The tool asks a title on every value; an empty one reads back as a bare code. */
+function toolValues(values: unknown): unknown[] | undefined {
+  if (!Array.isArray(values)) return undefined;
+  return values.map(item => (isJson(item) ? { ...item, title: item.title ?? '' } : { value: item, title: '' }));
+}
+
+/** A field as `foldDerived` writes an item of `derived[]`: derived, and nothing a column would say. */
+function isFoldedDerived(item: Json): boolean {
+  const own = ['id', 'type', 'title', 'description', 'values', 'derived'];
+  return item.derived === true && Object.keys(item).every(key => own.includes(key))
+    && /^[a-z][A-Za-z0-9]*$/.test(localId(String(item.id)));
+}
+
+/**
+ * Saved entity → exactly what `submitNs5Entity` returns: lists for the maps of the file and only the keys of
+ * `schema`, the tool schema of this entity. What the code derives (`id` and `version` of a table or a role,
+ * the platform's keys, `via`, `mode`) is left out, and comes back when the answer is read.
+ */
+export function ns5EntityToolDraft(entity: Json, schema: Json): Json {
+  const defs = isJson(schema.$defs) ? schema.$defs : {};
+  const all = flattenNs5Record(entity.record)
+    .filter(item => entity.kind === 'external' || (item.id !== 'id' && item.id !== 'version'));
+  // The calculated values at the end of the branch that holds them go back to `derived[]`. A `ddm` row is
+  // derived whole and takes no `derived[]`; an external record folds none.
+  const ddm = all.some(item => item.id === 'details' && item.derived === true);
+  const home = ddm ? '' : entity.kind === 'entity' ? 'details' : entity.kind === 'role' ? `details.${String(entity.moduleName)}` : '';
+  const calculated: Json[] = [];
+  if (home) {
+    const children = all.filter(item => parentPath(String(item.id)) === home);
+    while (children.length && isFoldedDerived(children[children.length - 1])) calculated.unshift(children.pop()!);
+  }
+  const fields = all.filter(item => !calculated.includes(item)).map(item => {
+    const definition = defs[item.type === 'object' ? 'fieldGroup' : item.type === 'enum' ? 'fieldEnum' : 'fieldPlain'];
+    return offered(definition, {
+      ...item,
+      required: item.required === true,
+      // `system` is the legacy word for `module`; no mark is a person.
+      filledBy: item.filledBy ? 'module' : 'person',
+      values: toolValues(item.values),
+    });
+  });
+  const derived = calculated.map(item => offered(defs[item.type === 'enum' ? 'derivedFieldEnum' : 'derivedFieldPlain'], {
+    ...item,
+    id: localId(String(item.id)),
+    title: item.title ?? '',
+    description: item.description ?? '',
+    ruleRefs: [],
+    values: toolValues(item.values),
+  }));
+  const relationships = mapOf(entity.relationships).map(([name, value]) => {
+    const link = isJson(value) ? value : {};
+    return offered(defs.link, {
+      ...link,
+      name,
+      requiredWhen: typeof link.required === 'string' ? link.required : undefined,
+      role: link.roles === undefined ? link.role : undefined,
+    });
+  });
+  const some = (items: unknown[]) => (items.length ? items : undefined);
+  return offered(schema, {
+    entityId: entity.entityId,
+    uniqueKeys: some(listOf(entity.uniqueKeys).map(key => (Array.isArray(key) ? { fields: key } : key))),
+    timeField: isJson(entity.storage) ? entity.storage.timeField : undefined,
+    lifecycleStates: some(listOf(entity.lifecycleStates).map(item => offered(defs.lifecycleState, item as Json))),
+    initialState: entity.initialState,
+    transitions: some(listOf(entity.transitions).map(item => offered(defs.transition, item as Json))),
+    derived: some(derived),
+    relationships,
+    capabilities: mapOf(entity.capabilities).map(([id, sentence]) => ({ id, sentence })),
+    rules: listOf(entity.rules),
+    fields,
+  });
 }
 
 function roleBranchIds(options: FlatJoinOptions): string[] {
