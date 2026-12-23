@@ -446,3 +446,15 @@ void test('a file that holds a module folder stops the removal with its path, be
     }
   }
 });
+
+void test('a removeDir that throws stops the removal before any write', async () => {
+  for (const moduleName of ['venda', 'ausente']) {
+    const harness = await loadRemove(twoModuleFiles(), [], undefined, () => { throw new Error('project not allowed'); });
+    try {
+      await assert.rejects(() => harness.removeModule(moduleName), /project not allowed/u);
+      assert.deepEqual(harness.written, {});
+    } finally {
+      harness.restore();
+    }
+  }
+});

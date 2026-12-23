@@ -1522,3 +1522,16 @@ void test('l4_p4_439 s2: where the program removes folders, pipeline/ goes, and 
     }
   }
 });
+
+void test('l4_p4_439 s2: a removeDir that throws leaves the module approved and is named', async () => {
+  const disk = p439Disk();
+  (mls.stor.localStor as unknown as { removeDir: unknown }).removeDir = () => { throw new Error('disk says no to the folder'); };
+  try {
+    const run = await p439Run(false);
+    assert.equal(run.status, 'completed', run.trace);
+    assert.match(run.trace, /l4\/cantinaInventada\/pipeline\/ could not be deleted: disk says no to the folder/u);
+    assert.deepEqual(disk.inPipeline(), []);
+  } finally {
+    disk.restore();
+  }
+});
