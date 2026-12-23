@@ -1,5 +1,10 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_435 s1)
+
+- An error of the ontology assembly whose `path` is under `entities.<Entity>.` goes back to that entity, with its gate lines, when every error is of an entity and a repair round is left (same path and budget as a compile error). Measured: a `status` column that came without its values stopped the run with no repair.
+- No round left and the only error is `NS5_ONTOLOGY_LIFECYCLE_STATUS_COLUMN`: the code writes `status` as an indexed `enum`, one value per state of `lifecycleStates` (`statusColumnFromLifecycle`). A name the model already gave a state is kept; any other title is the state code, and the closing status of the step says those names are missing. Gate, prompts and number of rounds are unchanged.
+
 ## 2026-12-23 (l4_p4_427)
 
 - `promptEntity`: an amount, price, quantity or discount that makes no sense below zero has `min: 0`; whole units are `integer`.

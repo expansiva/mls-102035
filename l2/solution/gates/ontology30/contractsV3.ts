@@ -203,7 +203,9 @@ export type Ns5OntologyV3NormalizationKind =
   /** l4_p4_422: the plan froze a displayField the entity did not create; the code picks one the entity has. */
   | 'displayFieldChosen'
   /** l4_p4_422: a check that is only about form; `detail` starts with the code of the gate it would have failed. */
-  | 'formFixed';
+  | 'formFixed'
+  /** l4_p4_435: no repair round left and no `status` column: the code writes it from `lifecycleStates`. */
+  | 'statusColumnFromLifecycle';
 
 export interface Ns5OntologyV3Normalization {
   kind: Ns5OntologyV3NormalizationKind;

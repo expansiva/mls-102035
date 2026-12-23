@@ -146,6 +146,7 @@ Each one is recorded in the entity `normalizations`.
 - A field description that cites a dotted capability id of the catalog of the entity's family adds the capability, with the description as its sentence.
 - A `record` field marked `filledBy: "module"` loses the mark when a journey that creates the entity has, before that `act`, a `locate` of the target.
 - On a record with `lifecycleStates`, `status` is `filledBy: "module"`.
+- l4_p4_435: an assembly error under `entities.<Entity>.` goes back to that entity while a repair round is left. With none left, a missing `status` column (the only error) is written by the code from `lifecycleStates` (`statusColumnFromLifecycle`).
 - A `record` field marked `filledBy: "module"` whose target is a platform subtype the plan declares neither as an entity nor as the subtype of a role becomes a `string` (l4_p4_421).
 - A capability, rule or relationship id written with dots or underscores is joined as lowerCamel (`locate.livres` → `locateLivres`), and a module prefix that differs only in case, `_` or `-` takes the module's spelling; if the result already exists, the gate charges the id (l4_p4_422).
 - A `displayField` the entity did not create is, in this order: the same field id elsewhere in the record, the first required and unique text, the first required text, the sequence number. The finalizer writes it on the plan too. With none, the gate charges it.

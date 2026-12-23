@@ -1,0 +1,204 @@
+/// <mls fileReference="_102035_/l2/agentNewSolution5/steps/ontology30/assemblyRepair.test.ts" enhancement="_blank"/>
+
+// l4_p4_435: an error of one entity that only shows on the ontology assembly goes back to that entity, and
+// when no repair round is left the code writes a missing `status` column from `lifecycleStates`.
+// The module is invented.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { beforeNs5OntologyPromptStep } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
+import {
+  draftFile, journeyFile, journeyIndexFile, moduleFile, ontologyEntityFile, ontologyIndexFile, pipelineFile,
+  readJson, workflowsFile,
+} from '/_102035_/l2/solution/fs.js';
+import type { Ns5PipelineState } from '/_102035_/l2/solution/types.js';
+
+const MODULE = 'oficinaBicicleta';
+const COLUMN = 'NS5_ONTOLOGY_LIFECYCLE_STATUS_COLUMN';
+
+interface Case {
+  /** The `status` field the model sent. */
+  status?: Record<string, unknown>;
+  actor?: string;
+  arrivesAt?: string;
+  /** A link of the index to something that is not there: an error of no entity. */
+  badLink?: boolean;
+}
+
+const NO_VALUES = { type: 'string', required: true, indexed: true, title: 'Situação', filledBy: 'module' };
+
+function defs(name: string, value: unknown): string {
+  return `export const ${name} = ${JSON.stringify(value, null, 2)} as const;\n\nexport default ${name};\n`;
+}
+
+function entity(entityId: string, extra: Record<string, unknown>, fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: MODULE, entityId, title: entityId, description: entityId,
+    displayField: 'name', relationships: {}, capabilities: {}, rules: [], writer: 'journey', kind: 'entity', class: 'core',
+    storage: { target: 'moduleDatabase', table: `oficinabicicleta_${entityId.toLowerCase()}`, kind: 'relational' },
+    record: {
+      fields: {
+        id: { type: 'uuid', required: true, derived: true, indexed: true, title: 'Id' },
+        version: { type: 'integer', required: true, derived: true },
+        name: { type: 'string', required: true, indexed: true, title: 'Nome' },
+        ...fields,
+        details: { type: 'object', required: true, fields: {} },
+      },
+    },
+    ...extra,
+  };
+}
+
+function install(options: Case = {}): void {
+  const files: Record<string, { content: string; status: string; getValueInfo: () => Promise<{ content: string }>; getContent: () => Promise<string> }> = {};
+  const keyOf = (info: { project?: number; level?: number; folder?: string; shortName?: string; extension?: string }) =>
+    [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
+  mls.stor.getKeyToFile = keyOf as typeof mls.stor.getKeyToFile;
+  mls.stor.files = files as unknown as typeof mls.stor.files;
+  mls.stor.localStor = {
+    async setContent(file, payload) { (file as unknown as { content: string }).content = String(payload?.content ?? ''); },
+  } as typeof mls.stor.localStor;
+  const put = (info: Parameters<typeof keyOf>[0], content: string) => {
+    const file = { content, status: 'changed', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
+    files[keyOf(info)] = file;
+  };
+
+  put(moduleFile(MODULE), defs('oficinaBicicletaModule', {
+    schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE, title: 'Oficina', userLanguage: 'pt-BR',
+    productLanguages: ['pt-BR'], defaultLanguage: 'pt-BR', sourcePrompt: 'consertos de bicicleta e peças',
+  }));
+  put(pipelineFile(MODULE), JSON.stringify({
+    schemaVersion: '2026-09-10-ns5-pipeline-v1', flowId: 'agentNewSolution5', moduleName: MODULE, status: 'running',
+    steps: { module10: { status: 'approved', actors: [{ actorId: 'mecanico', kind: 'internal', origin: 'named', title: 'Mecânico', description: 'conserta' }] }, journeys20: { status: 'approved' }, workflows50: { status: 'approved' } },
+    sourcePrompt: 'consertos de bicicleta e peças', invocation: { module: MODULE },
+  }));
+  put(journeyIndexFile(MODULE), defs('oficinaBicicletaJourneyIndex', {
+    schemaVersion: '2026-09-10-ns5-journey-v1', moduleName: MODULE,
+    journeys: [{ journeyId: 'registrarConserto', actorRef: 'mecanico', title: 'Registrar conserto' }],
+  }));
+  put(journeyFile(MODULE, 'registrarConserto'), defs('registrarConsertoJourney', {
+    schemaVersion: '2026-09-10-ns5-journey-v1', journeyId: 'registrarConserto',
+    business: {
+      actorRef: 'mecanico', title: 'Registrar conserto', goal: 'registrar', entry: { mode: 'coldStart' },
+      steps: ['Conserto', 'Peca'].map(id => ({ stepId: `criar${id}`, kind: 'act', entity: id, effect: 'create', title: id, description: id })),
+      outcome: { statement: 'registrado', evidence: ['registro'] },
+    },
+  }));
+  put(workflowsFile(MODULE), defs('oficinaBicicletaWorkflows', {
+    schemaVersion: '2026-09-17-ns5-workflows-v3', moduleName: MODULE, processes: [], journeyDecisions: [],
+  }));
+
+  const planned = (entityId: string) => ({
+    entityId, kind: 'entity', family: 'tdm', title: entityId, description: entityId, displayField: 'name', writer: 'journey',
+    class: 'core', storage: { target: 'moduleDatabase', table: `oficinabicicleta_${entityId.toLowerCase()}`, kind: 'relational' },
+  });
+  put(draftFile(MODULE, 'ontology30-plan'), JSON.stringify({
+    moduleName: MODULE, businessDomain: 'Oficina', entities: [planned('Conserto'), planned('Peca')],
+    relationships: options.badLink
+      ? [{ relationshipId: 'fornecedorPeca', from: 'Fornecedor', to: 'Peca', type: 'oneToMany', required: false, mode: 'mdmRelationship', description: 'fornece' }]
+      : [],
+  }));
+  const conserto = entity('Conserto', {
+    lifecycleStates: [{ state: 'recebido', reachedBy: 'actor' }, { state: 'pronto', reachedBy: 'actor' }],
+    transitions: [{ transitionId: 'concluir', from: ['recebido'], to: options.arrivesAt ?? 'pronto', by: [options.actor ?? 'mecanico'], description: 'conclui' }],
+  }, { status: options.status ?? NO_VALUES });
+  put(draftFile(MODULE, 'ontology30-entity-Conserto'), JSON.stringify({ entity: conserto }));
+  put(draftFile(MODULE, 'ontology30-entity-Peca'), JSON.stringify({ entity: entity('Peca', {}, {}) }));
+  put(draftFile(MODULE, 'ontology30'), '');
+  put(ontologyIndexFile(MODULE), '');
+  for (const id of ['Conserto', 'Peca']) put(ontologyEntityFile(MODULE, id), '');
+}
+
+async function runFinalize(entityRepairRound: number): Promise<mls.msg.AgentIntent[]> {
+  const parent = { type: 'agent', stepId: 1, status: 'running', nextSteps: [] } as mls.msg.AIAgentStep;
+  const context = {
+    message: { orderAt: '1', threadId: 'assembly-repair' },
+    task: { PK: 'assembly-repair', iaCompressed: { longMemory: { moduleName: MODULE }, nextSteps: [parent] } },
+  } as mls.msg.ExecutionContext;
+  const step = {
+    type: 'agent', stepId: 2, status: 'running', nextSteps: [],
+    prompt: JSON.stringify({ planId: 'ontology30', moduleName: MODULE, stage: 'finalize', entityRepairRound }),
+  } as mls.msg.AIAgentStep;
+  return beforeNs5OntologyPromptStep({} as never, context, parent, step, 3, step.prompt);
+}
+
+function repairOf(intents: mls.msg.AgentIntent[]): Record<string, string> {
+  const repair = intents.find(intent => intent.type === 'add-step' && 'executionMode' in intent && intent.executionMode?.type === 'parallel');
+  assert.ok(repair && repair.type === 'add-step', 'an entity repair is scheduled');
+  return (JSON.parse(String(repair.step.prompt)) as { entityFeedback: Record<string, string> }).entityFeedback;
+}
+
+/** The step fails with the gate lines, schedules nothing and approves nothing. */
+async function assertStops(round: number, error: RegExp): Promise<void> {
+  const intents = await runFinalize(round);
+  assert.equal(intents.some(intent => intent.type === 'add-step'), false);
+  const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
+  assert.equal(status?.status, 'failed');
+  assert.match(String(status?.traceMsg), error);
+  assert.notEqual((await ontologyState())?.status, 'approved');
+}
+
+async function ontologyState() {
+  return (await readJson<Ns5PipelineState>(pipelineFile(MODULE)))?.steps.ontology30;
+}
+
+async function written(): Promise<{ type: string; indexed: boolean; values: unknown }> {
+  const draft = await readJson<{ entities: Array<{ entityId: string; record: { fields: { status: { type: string; indexed: boolean; values: unknown } } } }> }>(draftFile(MODULE, 'ontology30'));
+  return draft!.entities.find(item => item.entityId === 'Conserto')!.record.fields.status;
+}
+
+void test('l4_p4_435: an assembly error of one entity goes back to that entity only', async () => {
+  for (const round of [0, 1]) {
+    install();
+    const feedback = repairOf(await runFinalize(round));
+    assert.deepEqual(Object.keys(feedback), ['Conserto']);
+    assert.equal(feedback.Conserto, `ERROR ${COLUMN} entities.Conserto.record.fields.status: Conserto has a lifecycle and no indexed 'status' column covering recebido|pronto.`);
+    assert.notEqual((await ontologyState())?.status, 'approved', 'nothing is approved yet');
+  }
+  install({ actor: 'cliente' });
+  assert.match(repairOf(await runFinalize(0)).Conserto, /NS5_ONTOLOGY_TRANSITION_ACTOR_UNKNOWN entities\.Conserto\.transitions\.concluir\.by/);
+});
+
+void test('l4_p4_435: an error of the index, alone or with an entity one, stops', async () => {
+  const valid = { type: 'enum', required: true, indexed: true, values: ['recebido', 'pronto'] };
+  for (const [status, round] of [[valid, 0], [undefined, 0], [undefined, 2]] as const) {
+    install({ badLink: true, status });
+    await assertStops(round, /NS5_ONTOLOGY_RELATIONSHIP_ENDPOINT relationships\.fornecedorPeca\.from/);
+  }
+});
+
+void test('l4_p4_435: no round left, another entity error stops, and a missing state is not invented', async () => {
+  for (const options of [{ actor: 'cliente' }, { arrivesAt: 'entregue' }]) {
+    // 10: a round judge35 scheduled; it has no budget of its own either.
+    for (const round of [2, 10]) {
+      install(options);
+      await assertStops(round, /NS5_ONTOLOGY_TRANSITION_/);
+    }
+  }
+});
+
+void test('l4_p4_435: no round left and only the status column: the code writes it and records it', async () => {
+  install();
+  const intents = await runFinalize(2);
+  const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
+  assert.equal(status?.status, 'completed');
+  assert.match(String(status?.traceMsg), /^ontology30 approved: .* \| entity Conserto: the code wrote record\.fields\.status from lifecycleStates; the name of recebido, pronto is missing \(the title is the state code\)$/);
+  assert.deepEqual(await written(), {
+    ...NO_VALUES, type: 'enum', indexed: true,
+    values: [{ value: 'recebido', title: 'recebido' }, { value: 'pronto', title: 'pronto' }],
+  });
+  const state = await ontologyState();
+  assert.equal(state?.status, 'approved');
+  assert.deepEqual(state?.normalizations?.filter(item => item.kind === 'statusColumnFromLifecycle'), [{
+    kind: 'statusColumnFromLifecycle', entityId: 'Conserto',
+    detail: 'record.fields.status: enum, indexed, values copied from lifecycleStates recebido|pronto; title is the state code for recebido|pronto',
+  }]);
+});
+
+void test('l4_p4_435: a name the model already gave a state is kept', async () => {
+  install({ status: { type: 'enum', required: true, indexed: true, title: 'Situação', values: [{ value: 'recebido', title: 'Recebido' }] } });
+  const intents = await runFinalize(2);
+  assert.match(JSON.stringify(intents), /the name of pronto is missing/);
+  assert.deepEqual((await written()).values, [{ value: 'recebido', title: 'Recebido' }, { value: 'pronto', title: 'pronto' }]);
+});

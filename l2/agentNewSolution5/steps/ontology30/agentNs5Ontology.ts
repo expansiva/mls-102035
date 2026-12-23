@@ -782,8 +782,42 @@ async function finalizeOntology(
   // `module.details` and leaves the ontology (ns5_42 T6, the v3 form of the v2 aggregate lift).
   const lift = liftNs5AggregateOnlyEntitiesV3(plan, entities, journeys, workflows);
   const index = assembleNs5OntologyIndexV3(lift.plan, moduleNamespaceDescription(parsed.moduleName));
-  const assembly = validateNs5OntologyAssemblyV3(index, lift.entities, gateContext);
-  if (!assembly.ok) throw ns5CheckFailure(formatNs5OntologyV3Gate(assembly.issues), ns5IssueCodes(assembly.issues));
+  const repairEntities = (entityIds: string[], feedback: Record<string, string>, cause: string): mls.msg.AgentIntent[] => {
+    const parallel = parallelEntityStep(context, step, NS5_AGENT_NAME, lift.plan, parsed.entityRepairRound + 1, entityIds, feedback);
+    return [
+      parallel,
+      addStep(context, mutationParent, createFinalizeStep(parsed.moduleName, parsed.entityRepairRound + 1, [String(parallel.step.planning?.planId || '')])),
+      updateStatus(context, mutationParent, step, hookSequential, 'completed', `${entityIds.length} entities ${cause}; targeted parallel repair started: ${entityIds.join(', ')}.`),
+    ];
+  };
+  let assembly = validateNs5OntologyAssemblyV3(index, lift.entities, gateContext);
+  let statusNotice = '';
+  if (!assembly.ok) {
+    // l4_p4_435: some errors of one entity only show on the assembly; they go back to it, same budget.
+    const errors = assembly.issues.filter(issue => issue.severity === 'error');
+    const assemblyFeedback: Record<string, string> = {};
+    let attributed = 0;
+    for (const { entityId } of lift.entities) {
+      const own = errors.filter(issue => issue.path?.startsWith(`entities.${entityId}.`));
+      if (own.length) assemblyFeedback[entityId] = formatNs5OntologyV3Gate(own);
+      attributed += own.length;
+    }
+    const roundLeft = parsed.entityRepairRound < MAX_ENTITY_REPAIR_ROUNDS;
+    if (attributed === errors.length && roundLeft) {
+      return repairEntities(Object.keys(assemblyFeedback), assemblyFeedback, 'failed the ontology assembly');
+    }
+    // No round left and only the status column is missing: the states are on the entity, the code writes it.
+    if (!roundLeft && errors.every(issue => issue.code === 'NS5_ONTOLOGY_LIFECYCLE_STATUS_COLUMN')) {
+      for (const entity of lift.entities) {
+        if (!assemblyFeedback[entity.entityId] || entity.kind !== 'entity') continue;
+        const unnamed = writeStatusColumn(entity, normalizations);
+        statusNotice += ` | entity ${entity.entityId}: the code wrote record.fields.status from lifecycleStates${
+          unnamed.length ? `; the name of ${unnamed.join(', ')} is missing (the title is the state code)` : ''}`;
+      }
+      assembly = validateNs5OntologyAssemblyV3(index, lift.entities, gateContext);
+    }
+    if (!assembly.ok) throw ns5CheckFailure(formatNs5OntologyV3Gate(assembly.issues), ns5IssueCodes(assembly.issues));
+  }
   if (lift.liftedEntityIds.length) {
     await writeJson(draftFile(parsed.moduleName, 'ontology30-plan'), lift.plan);
     await writeDefs(
@@ -820,12 +854,7 @@ async function finalizeOntology(
     const failedIds = Object.keys(compileFeedback);
     const attributed = errors.filter(line => failedIds.some(id => line.startsWith(`${displayPath(ontologyEntityFile(parsed.moduleName, id))}: `)));
     if (failedIds.length && attributed.length === errors.length && parsed.entityRepairRound < MAX_ENTITY_REPAIR_ROUNDS) {
-      const parallel = parallelEntityStep(context, step, NS5_AGENT_NAME, lift.plan, parsed.entityRepairRound + 1, failedIds, compileFeedback);
-      return [
-        parallel,
-        addStep(context, mutationParent, createFinalizeStep(parsed.moduleName, parsed.entityRepairRound + 1, [String(parallel.step.planning?.planId || '')])),
-        updateStatus(context, mutationParent, step, hookSequential, 'completed', `${failedIds.length} entities failed the Studio compile; targeted parallel repair started: ${failedIds.join(', ')}.`),
-      ];
+      return repairEntities(failedIds, compileFeedback, 'failed the Studio compile');
     }
     throw new Error(formatNs5CompileFeedback(compile));
   }
@@ -834,8 +863,39 @@ async function finalizeOntology(
     intents.push(doneAnchor(context, mutationParent, parsed.moduleName, artifactPaths));
   }
   const openNotice = stillOpen.map(issue => ` | entity ${issue.entityId} concluded with ${issue.code} for judge35 to repair: ${issue.message}`).join('');
-  intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}${openNotice}`));
+  intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}${openNotice}${statusNotice}`));
   return intents;
+}
+
+/**
+ * l4_p4_435: one enum value per lifecycle state. A value the entity already titled keeps its name; the
+ * others are titled with the state code and are returned: the module language has no name for them.
+ */
+function writeStatusColumn(
+  entity: Extract<Ns5OntologyEntityV3, { kind: 'entity' }>,
+  normalizations: Ns5OntologyV3Normalization[],
+): string[] {
+  const states = (entity.lifecycleStates ?? []).map(item => item.state);
+  const previous = entity.record.fields.status;
+  const unnamed: string[] = [];
+  const values = states.map(state => {
+    for (const value of previous?.values ?? []) {
+      if (typeof value !== 'string' && value.value === state && value.title) return value;
+    }
+    unnamed.push(state);
+    return { value: state, title: state };
+  });
+  entity.record.fields = {
+    ...entity.record.fields,
+    status: { ...(previous ?? { required: true, filledBy: 'module', title: 'status' }), type: 'enum', indexed: true, values: values as [typeof values[number], ...typeof values] },
+  };
+  normalizations.push({
+    kind: 'statusColumnFromLifecycle',
+    entityId: entity.entityId,
+    detail: `record.fields.status: enum, indexed, values copied from lifecycleStates ${states.join('|')}${
+      unnamed.length ? `; title is the state code for ${unnamed.join('|')}` : ''}`,
+  });
+  return unnamed;
 }
 
 async function ontologyGateContext(
