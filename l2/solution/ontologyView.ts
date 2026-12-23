@@ -48,6 +48,8 @@ export interface Ns5OntologyEdgeView {
   toEntity: string;
   required: boolean;
   type: string;
+  /** v3 fk: the column that holds the link, `Entity.field`. */
+  field?: string;
 }
 
 /** One entity, as every step after ontology30 reads it. */
@@ -147,6 +149,7 @@ export function ns5OntologyEdges(index: Ns5OntologyAnyIndex): Ns5OntologyEdgeVie
       toEntity: row.to,
       required: row.required,
       type: row.type,
+      ...(row.field ? { field: row.field } : {}),
     }));
   }
   return (index.relationships || []).map((row: Ns5OntologyRelationship) => ({

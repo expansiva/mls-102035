@@ -13,6 +13,9 @@ import {
   isPersonScopeMode,
   ns5AccessFieldRefExists,
   ns5AccessIdentityRef,
+  ns5AccessKeyedRelationships,
+  ns5AccessOptionalLinkEntities,
+  ns5AccessOptionalOwnMessage,
   ns5AccessResolvableFieldRefs,
   splitAccessFieldRef,
   NS5_ACCESS_DISCLOSURE_MODES,
@@ -63,6 +66,7 @@ export function validateNs5Access(
 ): Ns5AccessGateResult {
   const issues: Ns5AccessGateIssue[] = [];
   const entityById = new Map(context.entities.map(entity => [entity.entityId, entity]));
+  const anchorLinks = ns5AccessKeyedRelationships(context.relationships, context.entities);
   const actors = context.actors || [];
   const actorById = new Map(actors.map(actor => [actor.actorId, actor]));
   const actorIds = new Set(actors.map(actor => actor.actorId).filter(Boolean));
@@ -150,15 +154,20 @@ export function validateNs5Access(
         } else {
           grant.entityRefs.forEach((entityId, position) => {
             if (!entityById.has(entityId)) return;
-            if (anchorPath(entityId, anchor, context.relationships) === null) {
+            if (anchorPath(entityId, anchor, anchorLinks, 'any') === null) {
               error(
                 issues,
                 'NS5_ACCESS_ANCHOR_UNREACHABLE',
-                `${entityId} cannot reach ${anchor} by required relationships.`,
+                `${entityId} cannot reach ${anchor} by any relationship.`,
                 `${base}.entityRefs[${position}]`,
               );
             }
           });
+          if (actor?.kind === 'external' && grant.dataScope.mode === 'own') {
+            for (const entityId of ns5AccessOptionalLinkEntities(grant.entityRefs, anchor, anchorLinks)) {
+              warning(issues, 'NS5_ACCESS_OWN_OPTIONAL_LINK', ns5AccessOptionalOwnMessage(grant.grantId, entityId, anchor), `${base}.dataScope.anchorEntity`);
+            }
+          }
         }
       }
     }

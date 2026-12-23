@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-23 (l4_p4_425 s1)
+
+- I5 walks the same links as access60 (`anchorPath(…, 'any')`): an `own` grant through a link that may be empty passes. For an external actor it is an I5 warning naming the entity.
+
 ## 2026-12-22 (l4_p4_415 s3)
 
 - The integration fit has two new states: `handled` (met, `whenMissing` answers) and `staleSource` (the `from` is not in the published record; its warning says the name and the record). The suggestion to add a field to the producer is gone.

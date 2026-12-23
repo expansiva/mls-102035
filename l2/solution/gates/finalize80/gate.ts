@@ -11,7 +11,12 @@
  * ontology30 rejects appendOnly plus a transition act or decide first, with repair.
  */
 
-import { anchorPath } from '/_102035_/l2/solution/gates/access60/contracts.js';
+import {
+  anchorPath,
+  ns5AccessKeyedRelationships,
+  ns5AccessOptionalLinkEntities,
+  ns5AccessOptionalOwnMessage,
+} from '/_102035_/l2/solution/gates/access60/contracts.js';
 import {
   collectNs5LifecycleSignal,
   ns5EntityHasActOrAffects,
@@ -97,7 +102,7 @@ export function runNs5Oracle(sources: Ns5OracleSources): Ns5FinalizeReport {
   checkI2(sources, error, warning);
   checkI3(sources, error);
   checkI4(sources, error);
-  checkI5(sources, error);
+  checkI5(sources, error, warning);
   checkI6(sources, warning);
   checkI7(sources, error);
   checkI9(sources, error);
@@ -438,14 +443,9 @@ function checkI4(sources: Ns5OracleSources, error: IssueFn): void {
   }
 }
 
-function checkI5(sources: Ns5OracleSources, error: IssueFn): void {
+function checkI5(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): void {
   const entityById = entityMap(sources);
-  const relationships = ns5OntologyEdges(sources.ontologyIndex).map(item => ({
-    relationshipId: item.relationshipId,
-    fromEntity: item.fromEntity,
-    toEntity: item.toEntity,
-    required: item.required,
-  }));
+  const relationships = ns5AccessKeyedRelationships(ns5OntologyEdges(sources.ontologyIndex), sources.entities);
   const personIds = sources.entities.filter(entity => entity.party === 'person').map(entity => entity.entityId);
 
   for (const entity of sources.entities) {
@@ -463,14 +463,18 @@ function checkI5(sources: Ns5OracleSources, error: IssueFn): void {
       if (!entity || entity.kind === 'mdm') continue;
       const target = anchor && entityById.get(anchor)?.party === 'person'
         ? anchor
-        : personIds.find(personId => anchorPath(entityId, personId, relationships) !== null) || '';
-      if (!target || anchorPath(entityId, target, relationships) === null) {
+        : personIds.find(personId => anchorPath(entityId, personId, relationships, 'any') !== null) || '';
+      if (!target || anchorPath(entityId, target, relationships, 'any') === null) {
         error(
           'I5',
           `access.grants[${index}].entityRefs`,
           `own grant ${grant.grantId} entity ${entityId} does not reach a party:person.`,
         );
       }
+    }
+    if (!sources.access.actors.some(actor => actor.actorId === grant.actorRef && actor.kind === 'external')) return;
+    for (const entityId of ns5AccessOptionalLinkEntities(grant.entityRefs, anchor, relationships)) {
+      warning('I5', `access.grants[${index}].entityRefs`, ns5AccessOptionalOwnMessage(grant.grantId, entityId, anchor));
     }
   });
 }

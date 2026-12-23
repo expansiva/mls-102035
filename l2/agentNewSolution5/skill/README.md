@@ -65,7 +65,7 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 **Regra.** Um nome e uma frase. *Não é* estrutura: nada lê a frase por código. A entidade reserva o nome da regra; o `rules40` escreve a frase depois. Quando uma jornada tira um registro de uso, uma regra diz o que deixa de se poder fazer com ele e outra se ele pode sair de uso com algo aberto que depende dele.
 
-**Acesso (grant).** Um ator, as entidades, o alcance dos dados (toda a organização, só os próprios, sob medida) e o que é mostrado. É a única fonte de "quem pode". Para ator interno o alcance é a organização toda, salvo quando o pedido ou uma jornada diz que a pessoa vê só os seus; guardar quem fez o registro não restringe.
+**Acesso (grant).** Um ator, as entidades, o alcance dos dados (toda a organização, só os próprios, sob medida) e o que é mostrado. É a única fonte de "quem pode". Para ator interno o alcance é a organização toda, salvo quando o pedido ou uma jornada diz que a pessoa vê só os seus; guardar quem fez o registro não restringe. "Só os próprios" vale mesmo quando a ligação com a pessoa pode ficar vazia: registro sem pessoa ligada não é de ninguém e não aparece para ator externo.
 
 **Processo (workflow).** Algo que anda por gatilho de tempo ou de evento, com etapas humanas, mecânicas, de modelo ou de espera. *Não é* cópia dos passos da jornada nem a máquina de estados da entidade.
 

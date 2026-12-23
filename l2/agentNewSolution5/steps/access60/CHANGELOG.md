@@ -1,5 +1,11 @@
 # access60
 
+## 2026-12-23 (l4_p4_425 s1)
+
+- `own` / `assigned` / `related` take a link that may be empty: `anchorPath(…, 'any')` prefers a path of mandatory links, the shortest, and else takes any link. A record with no key is not one of the person's. The default of `anchorPath` stays the mandatory walk (the `custom` check reads it). The mandatory key column of a child counts as a mandatory link (`ns5AccessKeyedRelationships`, over the `field` that `ns5OntologyEdges` now carries).
+- Gate: an external actor with `own` through such a link is warning `NS5_ACCESS_OWN_OPTIONAL_LINK`, one per entity. It never asks for a repair.
+- Prompt: what an `own` grant reaches when the link may be empty, and the scope `description` says how each entity reaches the person. The human prompt lists every relationship (`## Relationships (anchor walk)`), marking the ones that may be empty.
+
 ## 2026-12-23 (l4_p4_424 s1)
 
 - Gate: `NS5_ACCESS_CUSTOM_HAS_ANCHOR` went from error to warning, and only when the actor's own `personEntity` is reachable by required relationships from every entity of the grant; the message names that person. It used to fire on any reachable person plus the actor cited in the prose, and asked for the first reachable person (the client, for a technician who sees "mine or unassigned"), which no answer could satisfy. The description is no longer read.
@@ -27,7 +33,6 @@
 ## 2026-11-19 (l4_p4_126)
 
 - `prompt`: the same sentence in every step that writes a journey, an entity, a field, a rule, a permission or a process: what an administrator gives to connect the module to a system outside the app is none of them; the platform keeps it and has the screen. Intent only, no gate. `integration70` declares it in `externalSystems.settings`; `module10` and `judge35` write none of those and do not carry it.
-
 
 ## 2026-10-02 (p4_21)
 

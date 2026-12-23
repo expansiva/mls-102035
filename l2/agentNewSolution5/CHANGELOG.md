@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_425 s1)
+
+- access60 and finalize80 I5: `own` takes a link that may be empty (a title with no payer yet is not shown to the payer). An external actor's `own` through such a link is a warning in the finalize80 report, with the entity named.
+
 ## 2026-12-23 (l4_p4_424 s1)
 
 - `access60`: a `custom` scope is no longer refused because a person is reachable and the text names the actor; it is a warning only when the actor's own person is reachable from every entity of the grant. `skill/README.md` unchanged: it already says a grant may be tailor-made, and no behaviour it describes changed.

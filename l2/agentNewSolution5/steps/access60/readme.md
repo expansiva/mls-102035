@@ -40,7 +40,7 @@ carries `actorRef`, `title`, `description`, `entityRefs`, `dataScope` (`mode` + 
   (non-empty and not the complete resolvable set). Unrestricted `fieldsOnly` is normalized to
   `fullRecord` before the gate. Every ref resolves (`fields[]` ∪ `storage.idField` ∪ `details.<name>`).
 - `own` / `assigned` / `related` name `anchorEntity` as a `party: person` entity reachable from
-  every `entityRef` by required relationships. `anchorPath()` computes that walk and is not stored.
+  every `entityRef` by any link, one that may be empty included (`anchorPath(…, 'any')`: a path of mandatory links first, a child's mandatory key column counting as one; never stored). An external `own` through a link that may be empty is warning `NS5_ACCESS_OWN_OPTIONAL_LINK`.
   `anchorEntity` on any other mode is dropped before the gate. `assigned` is a direct FK to the
   login Person; `related` is a level-1 relationship (`MemberOf`, `ReportsTo`, `Employs`…).
 - `custom` is a predicate that is not a person path (for example "mine or unassigned") and passes

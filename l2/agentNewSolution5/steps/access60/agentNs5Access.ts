@@ -62,6 +62,7 @@ import {
   buildNs5AccessArtifact,
   collectNs5AccessRefCatalog,
   mergeNs5AccessActors,
+  ns5AccessKeyedRelationships,
   normalizeNs5AccessPayload,
   type Ns5AccessFormNormalization,
 } from '/_102035_/l2/solution/gates/access60/contracts.js';
@@ -130,8 +131,8 @@ export function buildNs5AccessHumanPrompt(input: {
     '## Ontology (entities, fields, party)',
     formatOntology(input.entities),
     '',
-    '## Required relationships (anchor walk)',
-    formatRelationships(input.relationships),
+    '## Relationships (anchor walk)',
+    formatRelationships(input.relationships, input.entities),
     '',
     '## Valid reference ids',
     JSON.stringify({
@@ -579,12 +580,12 @@ function formatOntology(views: Ns5OntologyEntityViewItem[]): string {
   }).join('\n\n');
 }
 
-function formatRelationships(relationships: Ns5OntologyEdgeView[]): string {
-  const required = relationships.filter(item => item.required);
-  if (!required.length) return '(none)';
-  return required.map(item =>
-    `- ${item.relationshipId}: ${item.fromEntity} -> ${item.toEntity} (${item.type})`,
-  ).join('\n');
+function formatRelationships(relationships: Ns5OntologyEdgeView[], entities: Ns5OntologyEntityViewItem[]): string {
+  if (!relationships.length) return '(none)';
+  return ns5AccessKeyedRelationships(relationships, entities).map(item => {
+    const empty = item.required ? '' : item.keyedFrom ? `, never empty on ${item.keyedFrom}` : ', may be empty';
+    return `- ${item.relationshipId}: ${item.fromEntity} -> ${item.toEntity} (${item.type}${empty})`;
+  }).join('\n');
 }
 
 function promptReady(

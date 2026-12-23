@@ -887,7 +887,8 @@ void test('l4_p4_424: custom of mine-or-unassigned passes without a warning; own
   assert.equal(custom.issues.some(issue => issue.code === 'NS5_ACCESS_CUSTOM_HAS_ANCHOR'), false);
   const own = gateOf({
     grants: [{ ...grant, dataScope: { mode: 'own', anchorEntity: 'Tecnico', description: 'Del tecnico.' } }],
-  }, context);
+    // Without the link to the technician nothing reaches them (l4_p4_425: an empty-able link does).
+  }, { ...context, relationships: [context.relationships[0], context.relationships[2]] });
   assert.equal(own.ok, false);
   assert.ok(own.issues.some(issue => issue.severity === 'error' && issue.code === 'NS5_ACCESS_ANCHOR_UNREACHABLE'));
 });

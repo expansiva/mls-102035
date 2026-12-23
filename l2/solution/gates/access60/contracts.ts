@@ -3,12 +3,15 @@
 import { normalizeModuleName } from '/_102035_/l2/solution/fs.js';
 import { resolvableFieldIds } from '/_102035_/l2/solution/lib.js';
 import {
+  isNs5OntologyEntityV3,
   NS5_ACCESS_SCHEMA_VERSION,
   type Ns5AccessActor,
   type Ns5AccessArtifact,
   type Ns5AccessDataScope,
   type Ns5AccessGrant,
   type Ns5ModuleActor,
+  type Ns5OntologyAnyEntity,
+  type Ns5OntologyFieldsV3,
 } from '/_102035_/l2/solution/types.js';
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
@@ -75,6 +78,8 @@ export interface Ns5AccessEntityView {
   paths?: readonly string[];
   /** True when the entity's own record is already an aggregate (`aggregate.*` capability). */
   aggregate?: boolean;
+  /** The entity file, when the view carries it; says which key columns are mandatory. */
+  source?: Ns5OntologyAnyEntity;
 }
 
 export interface Ns5AccessRelationshipView {
@@ -83,7 +88,18 @@ export interface Ns5AccessRelationshipView {
   toEntity: string;
   required: boolean;
   type?: string;
+  /** The column that holds an fk link, `Entity.field`. */
+  field?: string;
+  /** Set by `ns5AccessKeyedRelationships`: the entity whose column of this link is mandatory. */
+  keyedFrom?: string;
 }
+
+/**
+ * Which links an anchor walk follows. `mandatory`: a required link, or the mandatory key column of the
+ * record at hand. `any`: also a link that may be empty — what own/assigned/related take, since a record
+ * with no key is simply not one of the person's.
+ */
+export type Ns5AccessAnchorLinks = 'mandatory' | 'any';
 
 export interface Ns5AccessAnchorHop {
   fromEntity: string;
@@ -296,7 +312,8 @@ export function collectNs5AccessRefCatalog(
 }
 
 /**
- * Shortest path of required relationships from `fromEntity` to `anchorEntity`.
+ * The path from `fromEntity` to `anchorEntity`: the shortest one of mandatory links; with `links: 'any'`
+ * and no such path, the shortest one of all links.
  * Empty array when they are the same entity. Null when unreachable.
  * The path is derived for the gate and the backend; it is never stored on the grant.
  */
@@ -304,29 +321,50 @@ export function anchorPath(
   fromEntity: string,
   anchorEntity: string,
   relationships: readonly Ns5AccessRelationshipView[],
-  maxHops = NS5_ACCESS_MAX_ANCHOR_HOPS,
+  links: Ns5AccessAnchorLinks = 'mandatory',
+  maxHops: number = NS5_ACCESS_MAX_ANCHOR_HOPS,
 ): Ns5AccessAnchorHop[] | null {
   if (!fromEntity || !anchorEntity) return null;
   if (fromEntity === anchorEntity) return [];
-  const edges = requiredEdges(relationships);
-  const queue: Array<{ entity: string; hops: Ns5AccessAnchorHop[] }> = [
-    { entity: fromEntity, hops: [] },
-  ];
-  const visited = new Set<string>([fromEntity]);
-  while (queue.length) {
-    const current = queue.shift()!;
-    if (current.hops.length >= maxHops) continue;
-    const outgoing = edges.get(current.entity);
-    if (!outgoing) continue;
-    for (const hop of outgoing) {
-      if (visited.has(hop.toEntity)) continue;
-      const hops = [...current.hops, hop];
-      if (hop.toEntity === anchorEntity) return hops;
-      visited.add(hop.toEntity);
-      queue.push({ entity: hop.toEntity, hops });
+  const mandatory = walkAnchor(fromEntity, anchorEntity, anchorEdges(relationships, 'mandatory'), maxHops);
+  if (mandatory || links === 'mandatory') return mandatory;
+  return walkAnchor(fromEntity, anchorEntity, anchorEdges(relationships, 'any'), maxHops);
+}
+
+/** A child is sure to have its parent when the column of its key is mandatory, whatever the link says. */
+export function ns5AccessKeyedRelationships(
+  relationships: readonly Ns5AccessRelationshipView[],
+  entities: ReadonlyArray<Pick<Ns5AccessEntityView, 'entityId' | 'source'>>,
+): Ns5AccessRelationshipView[] {
+  const sources = new Map(entities.map(entity => [entity.entityId, entity.source]));
+  return relationships.map(relationship => {
+    const [owner, ...path] = (relationship.field ?? '').split('.');
+    const source = sources.get(owner);
+    if (!source || !isNs5OntologyEntityV3(source)) return relationship;
+    let fields: Ns5OntologyFieldsV3 | undefined = source.record.fields;
+    let mandatory = false;
+    for (const id of path) {
+      const column: Ns5OntologyFieldsV3[string] | undefined = fields?.[id];
+      mandatory = column?.required === true;
+      fields = column?.fields;
     }
-  }
-  return null;
+    return mandatory ? { ...relationship, keyedFrom: owner } : relationship;
+  });
+}
+
+/** The entities of `entityRefs` that reach the person only through a link that may be empty. */
+export function ns5AccessOptionalLinkEntities(
+  entityRefs: readonly string[],
+  anchorEntity: string,
+  relationships: readonly Ns5AccessRelationshipView[],
+): string[] {
+  return entityRefs.filter(entityId => anchorPath(entityId, anchorEntity, relationships) === null
+    && anchorPath(entityId, anchorEntity, relationships, 'any') !== null);
+}
+
+/** What the reviewer reads when an external actor's own grant goes through a link that may be empty. */
+export function ns5AccessOptionalOwnMessage(grantId: string, entityId: string, anchorEntity: string): string {
+  return `own grant ${grantId}: ${entityId} reaches ${anchorEntity} by a link that may be empty; a record with no ${anchorEntity} linked is not shown to this external actor.`;
 }
 
 export function ns5AccessFieldRefExists(ref: string, entity: Ns5AccessEntityView): boolean {
@@ -396,10 +434,41 @@ export function isLimitedDisclosureMode(mode: string): boolean {
   return (NS5_ACCESS_LIMITED_DISCLOSURE_MODES as readonly string[]).includes(mode);
 }
 
-function requiredEdges(relationships: readonly Ns5AccessRelationshipView[]): Map<string, Ns5AccessAnchorHop[]> {
+function walkAnchor(
+  fromEntity: string,
+  anchorEntity: string,
+  edges: Map<string, Ns5AccessAnchorHop[]>,
+  maxHops: number,
+): Ns5AccessAnchorHop[] | null {
+  const queue: Array<{ entity: string; hops: Ns5AccessAnchorHop[] }> = [
+    { entity: fromEntity, hops: [] },
+  ];
+  const visited = new Set<string>([fromEntity]);
+  while (queue.length) {
+    const current = queue.shift()!;
+    if (current.hops.length >= maxHops) continue;
+    const outgoing = edges.get(current.entity);
+    if (!outgoing) continue;
+    for (const hop of outgoing) {
+      if (visited.has(hop.toEntity)) continue;
+      const hops = [...current.hops, hop];
+      if (hop.toEntity === anchorEntity) return hops;
+      visited.add(hop.toEntity);
+      queue.push({ entity: hop.toEntity, hops });
+    }
+  }
+  return null;
+}
+
+function anchorEdges(
+  relationships: readonly Ns5AccessRelationshipView[],
+  links: Ns5AccessAnchorLinks,
+): Map<string, Ns5AccessAnchorHop[]> {
   const edges = new Map<string, Ns5AccessAnchorHop[]>();
-  const add = (fromEntity: string, toEntity: string, relationshipId: string) => {
+  const add = (fromEntity: string, toEntity: string, relationship: Ns5AccessRelationshipView) => {
     if (!fromEntity || !toEntity || fromEntity === toEntity) return;
+    if (links === 'mandatory' && !relationship.required && relationship.keyedFrom !== fromEntity) return;
+    const { relationshipId } = relationship;
     const hop: Ns5AccessAnchorHop = { fromEntity, toEntity, relationshipId };
     const listFor = edges.get(fromEntity) || [];
     if (listFor.some(item => item.toEntity === toEntity && item.relationshipId === relationshipId)) return;
@@ -407,9 +476,8 @@ function requiredEdges(relationships: readonly Ns5AccessRelationshipView[]): Map
     edges.set(fromEntity, listFor);
   };
   for (const relationship of relationships) {
-    if (!relationship.required) continue;
-    add(relationship.fromEntity, relationship.toEntity, relationship.relationshipId);
-    add(relationship.toEntity, relationship.fromEntity, relationship.relationshipId);
+    add(relationship.fromEntity, relationship.toEntity, relationship);
+    add(relationship.toEntity, relationship.fromEntity, relationship);
   }
   return edges;
 }
