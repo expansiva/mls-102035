@@ -8,6 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { NS5_STEP_HOOKS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
+import { beforeNs5FinalizePromptStep } from '/_102035_/l2/agentNewSolution5/steps/finalize80/agentNs5Finalize.js';
+import '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
+import '/_102035_/l2/agentNewSolution5/steps/journeys20/agentNs5Journeys.js';
+import {
+  readNs5ReviewLeftovers,
+  readNs5ReviewRepairState,
+  runNs5ReviewOwnerHook,
+} from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
 import {
   afterNs5ReviewPromptStep,
   beforeNs5ReviewPromptStep,
@@ -16,6 +24,7 @@ import {
 import {
   checkNs5Review,
   ns5ReviewRefIssue,
+  planNs5ReviewTasks,
   type Ns5ReviewDraft,
   type Ns5ReviewSources,
 } from '/_102035_/l2/agentNewSolution5/steps/review72/contracts.js';
@@ -23,6 +32,7 @@ import {
   accessFile,
   agentFile,
   draftFile,
+  finalizeReportFile,
   integrationFile,
   journeyFile,
   journeyIndexFile,
@@ -36,8 +46,14 @@ import {
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
 import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
+import {
+  NS5_FINALIZE_REVIEW_FINDING,
+  type Ns5FinalizeReport,
+} from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import type {
+  Ns5AccessArtifact,
   Ns5IntegrationArtifact,
+  Ns5JourneyArtifact,
   Ns5ModuleArtifact,
   Ns5PipelineState,
   Ns5PipelineStepState,
@@ -50,12 +66,14 @@ const PROJECT = 102047;
 const MODULE = 'tarefas';
 const AGENT = { agentName: 'agentNewSolution5' } as IAgentMeta;
 const JOURNEYS = ['criarTarefa', 'executarTarefa', 'revisarTarefa', 'manterTarefa', 'gerenciarTarefas', 'manterListas'];
+const REFUSED_BY_COMPILER = 'REFUSED_BY_COMPILER';
 const DETAILS = { openByList: { title: 'Open by list', description: 'Count of open records.' } };
 
 interface Host {
   read(info: Ns5FileInfo): string;
   write(info: Ns5FileInfo, content: string): void;
   remove(info: Ns5FileInfo): void;
+  alive(info: Ns5FileInfo): boolean;
   pipeline(): Ns5PipelineState;
 }
 
@@ -100,6 +118,7 @@ function installHost(): Host {
     entry(info);
     store[keyOf(info)] = content;
   };
+  const marked = (modelTs: { key: string }) => store[modelTs.key]?.includes(REFUSED_BY_COMPILER);
   (globalThis as any).mls = {
     actualProject: PROJECT,
     events: { addEventListener() { /* noop */ }, removeEventListener() { /* noop */ }, dispatch() { /* noop */ }, fireFileAction() { /* noop */ } },
@@ -119,8 +138,9 @@ function installHost(): Host {
     },
     l2: {
       typescript: {
-        compile: async (modelTs: { compilerResults: { prodDTS: string } }) => {
+        compile: async (modelTs: { key: string; compilerResults: { prodDTS: string; errors: unknown[] } }) => {
           modelTs.compilerResults.prodDTS = 'export {};';
+          modelTs.compilerResults.errors = marked(modelTs) ? [{ messageText: 'refused value' }] : [];
           return true;
         },
       },
@@ -143,8 +163,8 @@ function installHost(): Host {
   write(draftFile(MODULE, 'operation15'), JSON.stringify({ part1: 'Members pick a list first (assumption).', part2: 'Not this.' }));
   const done: Ns5PipelineStepState = { status: 'approved', updatedAt: '2026-12-22T00:00:00.000Z', compile: { status: 'clean', files: 1 } };
   const steps: Partial<Record<Ns5StepId, Ns5PipelineStepState>> = {
-    module10: done, operation15: done, journeys20: done, workflows50: done, ontology30: done,
-    judge35: done, rules40: done, access60: done, integration70: done,
+    module10: { ...done, actors: parsed<Ns5AccessArtifact>(fixture('access.defs.ts')).actors }, operation15: done, journeys20: done,
+    workflows50: done, ontology30: done, judge35: done, rules40: done, access60: done, integration70: done,
   };
   write(pipelineFile(MODULE), `${JSON.stringify({
     schemaVersion: '2026-09-10-ns5-pipeline-v1',
@@ -161,8 +181,15 @@ function installHost(): Host {
     read: info => store[keyOf(info)] || '',
     write,
     remove: info => { delete files[keyOf(info)]; delete store[keyOf(info)]; },
+    alive: info => !!files[keyOf(info)] && files[keyOf(info)].status !== 'deleted',
     pipeline: () => JSON.parse(store[keyOf(pipelineFile(MODULE))]) as Ns5PipelineState,
   };
+}
+
+function anchors(): mls.msg.AIPayload[] {
+  return ['journeys20', 'workflows50', 'ontology30', 'rules40', 'access60', 'integration70'].map((id, index) => ({
+    type: 'result', stepId: 100 + index, status: 'completed', planning: { planId: `${id}-done` },
+  } as unknown as mls.msg.AIPayload));
 }
 
 function taskOf(extra: Record<string, unknown> = {}, payload?: unknown) {
@@ -178,7 +205,7 @@ function taskOf(extra: Record<string, unknown> = {}, payload?: unknown) {
     rags: [],
     planning: { planId: 'review72', dependsOn: [], executionMode: 'sequential', executionHost: 'client' },
   } as unknown as mls.msg.AIAgentStep;
-  const root = { type: 'agent', stepId: 1, status: 'waiting_human_input', nextSteps: [step] } as unknown as mls.msg.AIAgentStep;
+  const root = { type: 'agent', stepId: 1, status: 'waiting_human_input', nextSteps: [step, ...anchors()] } as unknown as mls.msg.AIAgentStep;
   const context = {
     message: { orderAt: 'msg-1', threadId: 'thread-1', content: '' },
     task: { PK: 'task-1', iaCompressed: { nextSteps: [root], longMemory: { moduleName: MODULE } } },
@@ -298,7 +325,8 @@ void test('review72 writes the assumptions on the module, keeps its details, and
   const accessBefore = host.read(accessFile(MODULE));
   const moduleBefore = parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE)));
 
-  const intents = await after(answer());
+  const settled = { ...FINDING, refs: [FINDING.stays] };
+  const intents = await after(answer({ findings: [settled] }));
   assert.equal(statusOf(intents).status, 'completed');
   assert.match(String(statusOf(intents).traceMsg), /review72 approved: .*; assumptions: 1; findings: 1$/);
   assert.equal(addedSteps(intents)[0].planning?.planId, 'review72-done');
@@ -306,7 +334,7 @@ void test('review72 writes the assumptions on the module, keeps its details, and
   assert.deepEqual(parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE))), { ...moduleBefore, assumptions: [{ id: 'a1', ...ASSUMPTION }] });
   assert.equal(host.read(accessFile(MODULE)), accessBefore);
   const draft = JSON.parse(host.read(draftFile(MODULE, 'review72'))) as Ns5ReviewDraft;
-  assert.deepEqual(draft.findings, [FINDING]);
+  assert.deepEqual(draft.findings, [settled]);
   const state = host.pipeline().steps.review72;
   assert.equal(state?.status, 'approved');
   assert.equal(state?.compile?.status, 'clean');
@@ -360,4 +388,162 @@ void test('review72 fails, and does not skip, when a module file cannot be read'
   assert.equal(statusOf(intents).status, 'failed');
   assert.match(String(statusOf(intents).traceMsg), /review72 cannot read l4\/tarefas\/rules\.defs\.ts/);
   assert.equal(host.pipeline().steps.review72?.status, 'failed');
+});
+
+// --- the findings go back to the step that wrote each part ------------------
+
+const GRANT_FINDING = {
+  kind: 'contradiction', text: 'The grant says less than the journeys.', refs: ['access.membroTarefas'],
+  stays: 'request', change: 'The grant says the same as the journeys.',
+};
+
+/** Runs a scheduled step as the agent does, through the review wrapper. */
+function runScheduled(step: mls.msg.AIPayload, payload: unknown) {
+  const agentStep = step as mls.msg.AIAgentStep;
+  const stepId = String(agentStep.planning?.planId || '').split('-')[0] as Ns5StepId;
+  const hook = NS5_STEP_HOOKS[stepId]!.afterPromptStep!;
+  const running = { ...agentStep, stepId: 500, interaction: { input: [], payload: [payload] } } as unknown as mls.msg.AIAgentStep;
+  const root = { type: 'agent', stepId: 1, status: 'waiting_human_input', nextSteps: [running, ...anchors()] } as unknown as mls.msg.AIAgentStep;
+  const context = {
+    message: { orderAt: 'msg-1', threadId: 'thread-1', content: '' },
+    task: { PK: 'task-1', iaCompressed: { nextSteps: [root], longMemory: { moduleName: MODULE } } },
+  } as unknown as mls.msg.ExecutionContext;
+  return runNs5ReviewOwnerHook(hook, AGENT, context, root, running, 1);
+}
+
+const planIds = (intents: mls.msg.AgentIntent[]) => addedSteps(intents).map(step => step.planning?.planId);
+const promptOf = (step: mls.msg.AIPayload) => JSON.parse(String((step as mls.msg.AIAgentStep).prompt)) as Record<string, unknown>;
+
+function accessAnswer(host: Host, description: string): Record<string, unknown> {
+  const access = parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE)));
+  return { grants: access.grants.map((grant, index) => index ? grant : { ...grant, description }), actorPersons: [] };
+}
+
+void test('a finding about a grant goes back to access60, and review72 reads again when it ends', async () => {
+  const host = installHost();
+  const first = await after(answer({ findings: [GRANT_FINDING] }));
+  assert.deepEqual(planIds(first), ['access60-review1']);
+  assert.match(String(statusOf(first).traceMsg), /repair round 1: access60$/);
+  assert.equal(host.pipeline().steps.review72?.status, 'running');
+  const [owner] = addedSteps(first);
+  assert.equal(promptOf(owner).planId, 'access60');
+  assert.equal(promptOf(owner).gateFeedback, [
+    'A review of the finished design found the items below. Change only what each item asks; keep everything else as it is.',
+    '- The grant says less than the journeys.',
+    '  Stays: the client request',
+    '  Change (access.membroTarefas): The grant says the same as the journeys.',
+  ].join('\n'));
+
+  // access60 runs its statistics judge after the grants: the retry keeps the findings and the round.
+  const judged = await runScheduled(owner, accessAnswer(host, 'Says what the journeys say.'));
+  assert.deepEqual(planIds(judged), ['access60-stat-1-review1']);
+  assert.equal(promptOf(addedSteps(judged)[0]).reviewOwner, 'access60');
+  const ended = await runScheduled(addedSteps(judged)[0], 'no tool result');
+  assert.deepEqual(planIds(ended), ['review72-review1'], 'and no second access60-done');
+  assert.equal(parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE))).grants[0].description, 'Says what the journeys say.');
+
+  const again = await after({ assumptions: [], findings: [] }, { reviewRound: 1 });
+  assert.deepEqual(planIds(again), ['review72-done']);
+  assert.equal(host.pipeline().steps.review72?.status, 'approved');
+  assert.deepEqual(parsed<Ns5ModuleArtifact>(host.read(moduleFile(MODULE))).assumptions, [], 'the last reading is the one written');
+  assert.deepEqual(await readNs5ReviewLeftovers(MODULE), []);
+});
+
+void test('two owners run one after the other, in the order of NS5', async () => {
+  const host = installHost();
+  const both = { ...GRANT_FINDING, refs: ['access.membroTarefas', 'journeys.criarTarefa.criar'] };
+  const tasks = planNs5ReviewTasks((await readNs5ReviewSources(MODULE)).sources, [both as never]);
+  assert.deepEqual(tasks.map(task => task.owner), ['journeys20', 'access60']);
+  assert.match(tasks[0].feedback, /Change \(journeys\.criarTarefa\.criar\)/);
+  assert.equal(tasks[0].feedback.includes('access.membroTarefas'), false);
+
+  const first = await after(answer({ findings: [both] }));
+  assert.deepEqual(planIds(first), ['journeys20-review1']);
+  const state = await readNs5ReviewRepairState(MODULE);
+  assert.deepEqual(state?.tasks.map(task => task.owner), ['journeys20', 'access60']);
+  assert.ok(state?.snapshot.some(item => item.info.shortName === 'criarTarefa'));
+  assert.equal(host.pipeline().steps.review72?.status, 'running');
+});
+
+void test('a repair the owner gate refuses puts the previous file back and the item becomes a warning', async () => {
+  const host = installHost();
+  const accessBefore = host.read(accessFile(MODULE));
+  const moduleStatus = () => host.pipeline().steps.access60?.status;
+  const first = await after(answer({ findings: [GRANT_FINDING] }));
+  const refused = accessAnswer(host, REFUSED_BY_COMPILER);
+
+  let step = addedSteps(first)[0];
+  for (const attempt of [1, 2]) {
+    const retry = await runScheduled(step, refused);
+    assert.deepEqual(planIds(retry), [`access60-repair-${attempt}-review1`]);
+    step = addedSteps(retry)[0];
+    assert.match(String(promptOf(step).gateFeedback), /The grant says less than the journeys\.[\s\S]+Studio compiler rejected/);
+  }
+  assert.notEqual(host.read(accessFile(MODULE)), accessBefore, 'the refused file was written');
+  const last = await runScheduled(step, refused);
+
+  assert.equal(host.read(accessFile(MODULE)), accessBefore);
+  assert.deepEqual(planIds(last), ['review72-review1']);
+  assert.equal(last.filter(intent => intent.type === 'update-status').length, 1, 'no sibling is drained');
+  assert.equal(statusOf(last).status, 'completed');
+  assert.match(String(statusOf(last).traceMsg), /access60 repair rejected, previous files restored/);
+  assert.equal(moduleStatus(), 'approved');
+  assert.deepEqual((await readNs5ReviewLeftovers(MODULE)).map(item => item.text), [GRANT_FINDING.text]);
+});
+
+void test('a refused journeys repair takes the added file away, puts the others back, and the next owner runs', async () => {
+  const host = installHost();
+  const both = { ...GRANT_FINDING, refs: ['access.membroTarefas', 'journeys.criarTarefa.criar'] };
+  const first = await after(answer({ findings: [both] }));
+  const indexBefore = host.read(journeyIndexFile(MODULE));
+  const journeysBefore = JOURNEYS.map(id => host.read(journeyFile(MODULE, id)));
+  const journeys = JOURNEYS.map(id => parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, id))));
+  const added = { ...journeys[0], journeyId: 'addedByRepair', business: { ...journeys[0].business, goal: REFUSED_BY_COMPILER } };
+
+  let step = addedSteps(first)[0];
+  let last: mls.msg.AgentIntent[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    last = await runScheduled(step, { journeys: [...journeys, added] });
+    step = addedSteps(last)[0];
+  }
+
+  assert.deepEqual(planIds(last), ['access60-review1']);
+  assert.match(String(statusOf(last).traceMsg), /journeys20 repair rejected/);
+  assert.equal(host.read(journeyIndexFile(MODULE)), indexBefore);
+  assert.deepEqual(JOURNEYS.map(id => host.read(journeyFile(MODULE, id))), journeysBefore);
+  assert.equal(host.alive(journeyFile(MODULE, 'addedByRepair')), false);
+});
+
+void test('a third repair round does not happen: what is left goes to the finalize report', async () => {
+  const host = installHost();
+  await after(answer({ findings: [GRANT_FINDING] }));
+  const third = await after(answer({ findings: [GRANT_FINDING] }), { reviewRound: 2 });
+  assert.deepEqual(planIds(third), ['review72-done']);
+  assert.equal(host.pipeline().steps.review72?.status, 'approved');
+
+  const pipeline = host.pipeline();
+  pipeline.steps.onboarding75 = { status: 'approved', updatedAt: '2026-12-22T00:00:00.000Z', skipReason: 'not in this test' };
+  host.write(pipelineFile(MODULE), JSON.stringify(pipeline));
+  const { context, root, step } = taskOf();
+  await beforeNs5FinalizePromptStep(AGENT, context, root, step, 1);
+  const report = JSON.parse(host.read(finalizeReportFile(MODULE))) as Ns5FinalizeReport;
+  assert.equal(report.finalStatus, 'passed');
+  assert.deepEqual(report.warnings.filter(issue => issue.code === NS5_FINALIZE_REVIEW_FINDING).map(issue => [issue.path, issue.message]), [
+    ['access.membroTarefas', `contradiction: ${GRANT_FINDING.text} | ${GRANT_FINDING.change}`],
+  ]);
+});
+
+void test('a finding about an entity goes to that entity call of ontology30, from the file as it is now', async () => {
+  const host = installHost();
+  const finding = { ...GRANT_FINDING, refs: ['ontology.Tarefa.transitions.cancelar'] };
+  const plan = { moduleName: MODULE, entities: ['Tarefa', 'Lista'].map(entityId => ({ entityId })) };
+  host.write(draftFile(MODULE, 'ontology30-plan'), JSON.stringify(plan));
+  const first = await after(answer({ findings: [finding] }));
+  assert.deepEqual(planIds(first), ['ontology30-entities-20', 'ontology30-finalize-20']);
+  const [parallel, finalize] = addedSteps(first);
+  assert.deepEqual(Object.keys(promptOf(parallel).entityFeedback as object), ['Tarefa']);
+  assert.equal(promptOf(parallel).reviewOwner, undefined, 'the entity children are not the end of the owner');
+  assert.equal(promptOf(finalize).reviewOwner, 'ontology30');
+  const draft = JSON.parse(host.read(draftFile(MODULE, 'ontology30-entity-Tarefa'))) as { entity: { entityId: string } };
+  assert.equal(draft.entity.entityId, 'Tarefa');
 });

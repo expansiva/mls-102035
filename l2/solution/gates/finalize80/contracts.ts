@@ -8,6 +8,7 @@ import type {
   Ns5JourneyArtifact,
   Ns5JourneyIndexArtifact,
   Ns5ModuleArtifact,
+  Ns5ReviewFinding,
   Ns5RulesAny,
   Ns5WorkflowsArtifact,
 } from '/_102035_/l2/solution/types.js';
@@ -34,6 +35,8 @@ export const NS5_FINALIZE_INTEGRATION_FIT = 'NS5_FINALIZE_INTEGRATION_FIT' as co
 export const NS5_FINALIZE_OPERATION_SKIPPED = 'NS5_FINALIZE_OPERATION_SKIPPED' as const;
 /** l4_p4_402: onboarding75 was approved with `skipReason`. A warning, never an error. */
 export const NS5_FINALIZE_ONBOARDING_SKIPPED = 'NS5_FINALIZE_ONBOARDING_SKIPPED' as const;
+/** l4_p4_414: a finding of review72 that no repair closed. A warning, never an error. */
+export const NS5_FINALIZE_REVIEW_FINDING = 'NS5_FINALIZE_REVIEW_FINDING' as const;
 export type Ns5OracleIssueCode =
   | `NS5_FINALIZE_${Exclude<Ns5OracleCheckId, 'I7' | 'I11'>}`
   | typeof NS5_FINALIZE_I7_ORPHAN_FILE
@@ -44,6 +47,7 @@ export type Ns5OracleIssueCode =
   | typeof NS5_FINALIZE_INTEGRATION_FIT
   | typeof NS5_FINALIZE_OPERATION_SKIPPED
   | typeof NS5_FINALIZE_ONBOARDING_SKIPPED
+  | typeof NS5_FINALIZE_REVIEW_FINDING
   | 'ENTITY_WITHOUT_GRANT'
   | 'NS5_INITIAL_STATE'
   | 'WORKFLOW_RECEIVES';
@@ -154,6 +158,20 @@ export function buildNs5FinalizeReport(
  * Adds the skip warning of a step that may be skipped (operation15, onboarding75). No reason returns the same report.
  * The warning sits on I1 so the twelve checks stay. `finalStatus` follows errors only.
  */
+/** One warning for each finding of review72 that is left, with the places it names. */
+export function withReviewFindingWarnings(report: Ns5FinalizeReport, findings: readonly Ns5ReviewFinding[]): Ns5FinalizeReport {
+  if (!findings.length) return report;
+  return buildNs5FinalizeReport(report.moduleName, report.errors, [
+    ...report.warnings,
+    ...findings.map(finding => ({
+      checkId: 'I1' as const,
+      code: NS5_FINALIZE_REVIEW_FINDING,
+      path: finding.refs.join(', '),
+      message: `${finding.kind}: ${finding.text} | ${finding.change}`,
+    })),
+  ], report.counts);
+}
+
 export function withOperationSkipWarning(
   report: Ns5FinalizeReport,
   skipReason: string | undefined,

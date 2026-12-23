@@ -264,7 +264,7 @@ export async function afterNs5RulesPromptStep(
       throw new Error(feedback);
     }
     return [
-      doneAnchor(context, mutationParent, moduleName, [artifactPath]),
+      ...doneAnchor(context, mutationParent, moduleName, [artifactPath]),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `rules40 approved: ${artifactPath}`),
     ];
   } catch (error) {
@@ -509,8 +509,10 @@ function doneAnchor(
   parentStep: mls.msg.AIAgentStep,
   moduleName: string,
   artifactPaths: string[],
-): mls.msg.AgentIntentAddStep {
-  return addStep(context, parentStep, {
+): mls.msg.AgentIntentAddStep[] {
+  // A repair scheduled by review72 runs the step again, and plan ids are unique in the task.
+  if (hasPlanId(context, 'rules40-done')) return [];
+  return [addStep(context, parentStep, {
     type: 'result',
     stepId: 0,
     interaction: null,
@@ -519,7 +521,11 @@ function doneAnchor(
     nextSteps: [],
     result: JSON.stringify({ moduleName, artifactPaths, completedStep: 'rules40', nextStep: 'integration70' }),
     planning: { planId: 'rules40-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
-  } as mls.msg.AIResultStep);
+  } as mls.msg.AIResultStep)];
+}
+
+function hasPlanId(context: mls.msg.ExecutionContext, planId: string): boolean {
+  return getAllSteps(context.task?.iaCompressed?.nextSteps).some(step => step.planning?.planId === planId);
 }
 
 function addStep(

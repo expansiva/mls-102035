@@ -178,7 +178,8 @@ export async function beforeNs5WorkflowsPromptStep(
     const signals = collectNs5ProcessSignals(journeys, entities);
     const phrases = collectNs5TimeEventPhrases(sourcePrompt);
     const connectionHits = ns5ConnectionSignalHits(sourcePrompt, promptMentionsTerm);
-    if (!ns5WorkflowsNeedsLlm(signals, phrases, connectionHits)) {
+    // A repair asks for a change: the model is called even when the signals are gone.
+    if (!parsed.gateFeedback && !ns5WorkflowsNeedsLlm(signals, phrases, connectionHits)) {
       const pipeline = await requirePipeline(moduleName);
       const { artifactPath, compile } = await persistArtifacts(
         moduleName,
@@ -191,7 +192,7 @@ export async function beforeNs5WorkflowsPromptStep(
       // Deterministic artifact, no LLM to repair it: a compile error here is a generator defect.
       if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
       return [
-        doneAnchor(context, findMutableParent(context, parentStep), moduleName, [artifactPath]),
+        ...doneAnchor(context, findMutableParent(context, parentStep), moduleName, [artifactPath]),
         updateStatus(context, parentStep, step, hookSequential, 'completed', `workflows50 approved with noProcessSignal: ${artifactPath}`),
       ];
     }
@@ -312,7 +313,7 @@ export async function afterNs5WorkflowsPromptStep(
       throw new Error(feedback);
     }
     return [
-      doneAnchor(context, mutationParent, moduleName, [artifactPath]),
+      ...doneAnchor(context, mutationParent, moduleName, [artifactPath]),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `workflows50 approved: ${artifactPath}`),
     ];
   } catch (error) {
@@ -511,8 +512,10 @@ function doneAnchor(
   parentStep: mls.msg.AIAgentStep,
   moduleName: string,
   artifactPaths: string[],
-): mls.msg.AgentIntentAddStep {
-  return addStep(context, parentStep, {
+): mls.msg.AgentIntentAddStep[] {
+  // A repair scheduled by review72 runs the step again, and plan ids are unique in the task.
+  if (hasPlanId(context, 'workflows50-done')) return [];
+  return [addStep(context, parentStep, {
     type: 'result',
     stepId: 0,
     interaction: null,
@@ -521,7 +524,11 @@ function doneAnchor(
     nextSteps: [],
     result: JSON.stringify({ moduleName, artifactPaths, completedStep: 'workflows50', nextStep: 'ontology30' }),
     planning: { planId: 'workflows50-done', dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
-  } as mls.msg.AIResultStep);
+  } as mls.msg.AIResultStep)];
+}
+
+function hasPlanId(context: mls.msg.ExecutionContext, planId: string): boolean {
+  return getAllSteps(context.task?.iaCompressed?.nextSteps).some(step => step.planning?.planId === planId);
 }
 
 function addStep(

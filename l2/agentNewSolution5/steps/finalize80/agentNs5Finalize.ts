@@ -90,6 +90,7 @@ import {
   ensureConfigListsModule,
   formatNs5Oracle,
   withOperationSkipWarning,
+  withReviewFindingWarnings,
   type Ns5FinalizeReport,
   type Ns5OracleSources,
 } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
@@ -99,6 +100,7 @@ import {
   withIntegrationFitWarnings,
 } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
 import { readIntegrationFitSiblings, runIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
+import { readNs5ReviewLeftovers } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
 
 const REQUIRED_STEP = 'onboarding75' as const;
 
@@ -146,14 +148,14 @@ export async function beforeNs5FinalizePromptStep(
       previousFiles: [integrationFitFile(moduleName)],
     });
     const { steps } = await requirePipeline(moduleName);
-    const report = withOperationSkipWarning(
+    const report = withReviewFindingWarnings(withOperationSkipWarning(
       withOperationSkipWarning(
         fitRun ? withIntegrationFitWarnings(oracle, fitRun.fit) : oracle,
         steps.operation15?.skipReason,
       ),
       steps.onboarding75?.skipReason,
       'onboarding75',
-    );
+    ), await readNs5ReviewLeftovers(moduleName));
     reportPath = await writeJson(finalizeReportFile(moduleName), report);
     const artifactPaths = [reportPath];
     if (fitRun && shouldWriteIntegrationFit(fitRun.fit, fitRun.previous)) {

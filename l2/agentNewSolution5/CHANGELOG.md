@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_414 s5b)
+
+- The findings of `review72` go back to the step that wrote each part, one owner after the other, and `review72` reads again; at most two rounds. A repair that does not pass its owner gate puts the previous files back and does not fail the run; `finalize80` warns once for each item left, with its refs. The done anchors of `workflows50`, `rules40`, `access60` and `integration70` are emitted once.
+
 ## 2026-12-22 (l4_p4_414 s3)
 
 - In the platform starting point, a required field with a catalog `default` prints as `optional · the platform fills it when nobody sends it`, and `ontology30` keeps it only when the request or a journey asks a person to read or fill it. Prompt text only; the generated file and the gates are unchanged.

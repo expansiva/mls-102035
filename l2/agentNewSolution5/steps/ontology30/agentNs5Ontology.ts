@@ -1018,7 +1018,7 @@ async function readPlanDraft(moduleName: string): Promise<Ns5OntologyV3PlanDraft
  * failed the step with "ontology30 plan draft is missing". Lower-casing the id would make the
  * collision certain on every OS instead.
  */
-function entityDraftFile(moduleName: string, entityId: string) {
+export function entityDraftFile(moduleName: string, entityId: string) {
   return draftFile(moduleName, `ontology30-entity-${entityId}`);
 }
 

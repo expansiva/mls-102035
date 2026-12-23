@@ -32,6 +32,7 @@ import '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
 import '/_102035_/l2/agentNewSolution5/steps/integration70/agentNs5Integration.js';
 import '/_102035_/l2/agentNewSolution5/steps/onboarding75/agentNs5Onboarding.js';
 import '/_102035_/l2/agentNewSolution5/steps/finalize80/agentNs5Finalize.js';
+import { runNs5ReviewOwnerHook } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
 
 export function createAgent(): IAgentAsync {
   return {
@@ -103,7 +104,7 @@ async function beforePromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   const planId = planIdOf(step);
   const hooks = hooksFor(planId, args, step.prompt);
-  if (hooks?.beforePromptStep) return hooks.beforePromptStep(agent, context, parentStep, step, hookSequential, args);
+  if (hooks?.beforePromptStep) return runNs5ReviewOwnerHook(hooks.beforePromptStep, agent, context, parentStep, step, hookSequential, args);
   if (isNs5StepId(planId)) return notImplemented(context, parentStep, step, hookSequential, planId);
   return [updateStatus(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed (no model).')];
 }
@@ -118,7 +119,7 @@ async function afterPromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   const planId = planIdOf(step);
   const hooks = hooksFor(planId, args, step.prompt);
-  if (hooks?.afterPromptStep) return hooks.afterPromptStep(agent, context, parentStep, step, hookSequential, args);
+  if (hooks?.afterPromptStep) return runNs5ReviewOwnerHook(hooks.afterPromptStep, agent, context, parentStep, step, hookSequential, args);
   if (isNs5StepId(planId)) return notImplemented(context, parentStep, step, hookSequential, planId);
   return [updateStatus(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed (no model).')];
 }
