@@ -53,6 +53,7 @@ const MODULE = 'tarefas';
 const AGENT = { agentName: 'agentNewSolution5' } as IAgentMeta;
 const BUSINESS = ['criarTarefa', 'executarTarefa', 'revisarTarefa', 'manterTarefa', 'gerenciarTarefas', 'manterListas'];
 const ABOUT = 'aboutModule';
+const PEOPLE = 'gettingStartedPeople';
 const RECORD = 'gettingStartedLista';
 
 interface Host {
@@ -237,6 +238,10 @@ function answer(record: Record<string, unknown> = {}, leftOut: unknown[] = LEFT_
     },
     gettingStarted: {
       title: 'To get started',
+      people: {
+        goal: 'Know who gets in.', statement: 'The person knows who gives access.', evidence: 'Says who gives access',
+        explainTitle: 'People', explainText: 'The administrator puts the person in a team.',
+      },
       records: [{
         entityId: 'Lista',
         goal: 'Register a list.', statement: 'The list exists.', evidence: 'The list is shown.',
@@ -264,6 +269,8 @@ void test('onboarding75 is hooked and sends the finished module to the tool subm
   assert.match(String(ready.humanPrompt), /\n- Lista \(Lista\):[^\n]*\n {2}- registered in onboarding\n {2}- needed by: Tarefa\n/);
   assert.match(String(ready.humanPrompt), /- candidates: membro, gestor/);
   assert.equal(String(ready.humanPrompt).includes('## Not in this module'), false);
+  assert.match(String(ready.humanPrompt), /## People who use the module\nAccess is given outside this module,/);
+  assert.match(String(ready.systemPrompt), /- `people`: who gives each profile/);
 });
 
 void test('onboarding75 reads the request of the module when the pipeline still holds an older one', async () => {
@@ -290,7 +297,7 @@ void test('onboarding75 adds its journeys and leaves the business ones and their
   assert.ok(indexAfter.startsWith(`${indexBefore.slice(0, cut)},\n`), 'the business lines stay first and unchanged');
   assert.ok(indexAfter.endsWith(indexBefore.slice(cut)), 'what follows the list is unchanged');
   const index = parsed<Ns5JourneyIndexArtifact>(indexAfter);
-  assert.deepEqual(index.journeys.map(row => row.journeyId), [...BUSINESS, ABOUT, RECORD]);
+  assert.deepEqual(index.journeys.map(row => row.journeyId), [...BUSINESS, ABOUT, PEOPLE, RECORD]);
 
   const record = parsed<Ns5JourneyArtifact>(host.read(journeyFile(MODULE, RECORD)));
   assert.equal(record.business.actorRef, 'gestor');
@@ -300,7 +307,7 @@ void test('onboarding75 adds its journeys and leaves the business ones and their
   const state = host.pipeline().steps.onboarding75;
   assert.equal(state?.status, 'approved');
   assert.equal(state?.compile?.status, 'clean');
-  assert.equal(state?.compile?.files, 3);
+  assert.equal(state?.compile?.files, 4);
   assert.equal(state?.skipReason, undefined);
   assert.match(host.read(draftFile(MODULE, 'onboarding75')), /"response"/);
 
@@ -377,7 +384,7 @@ void test('onboarding75 does not call the model when the module already has onbo
 
   const intents = await before();
   assert.equal(intents.some(intent => intent.type === 'prompt_ready'), false);
-  assert.match(String(statusOf(intents).traceMsg), /onboarding75 skipped: the module already has the onboarding journeys aboutModule, gettingStartedLista/);
+  assert.match(String(statusOf(intents).traceMsg), /onboarding75 skipped: the module already has the onboarding journeys aboutModule, gettingStartedPeople, gettingStartedLista/);
   assert.match(String(host.pipeline().steps.onboarding75?.skipReason), /already has/);
   assert.equal(host.read(journeyIndexFile(MODULE)), indexBefore);
 });

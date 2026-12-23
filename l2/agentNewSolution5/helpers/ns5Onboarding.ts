@@ -148,9 +148,17 @@ export interface Ns5OnboardingOutside {
   secret: boolean;
 }
 
+/** The profile of an internal actor. A person gets it outside the module, in the organization. */
+export interface Ns5OnboardingProfile {
+  title: string;
+  description: string;
+}
+
 export interface Ns5OnboardingList {
   records: Ns5OnboardingRecord[];
   outside: Ns5OnboardingOutside[];
+  /** One per internal actor. Empty when only external people use the module. */
+  profiles: Ns5OnboardingProfile[];
 }
 
 export interface Ns5OnboardingPart {
@@ -168,6 +176,15 @@ export interface Ns5OnboardingRecordText {
   configuredBy?: string;
   createTitle?: string;
   createText?: string;
+}
+
+/** Who puts the people in the module. */
+export interface Ns5OnboardingPeopleText {
+  goal: string;
+  statement: string;
+  evidence: string;
+  explainTitle: string;
+  explainText: string;
 }
 
 export interface Ns5OnboardingLeftOut {
@@ -193,9 +210,11 @@ export interface Ns5OnboardingText {
   };
   gettingStarted?: {
     title: string;
-    /** The initial records, in the order of registering. */
-    records: Ns5OnboardingRecordText[];
-    leftOut: Ns5OnboardingLeftOut[];
+    /** Present when the module has an internal actor. */
+    people?: Ns5OnboardingPeopleText;
+    /** The initial records, in the order of registering. Absent, with `leftOut`, when the module lists no record. */
+    records?: Ns5OnboardingRecordText[];
+    leftOut?: Ns5OnboardingLeftOut[];
   };
   outside?: Record<string, Ns5OnboardingOutsideText>;
 }
@@ -247,7 +266,10 @@ export function buildOnboardingList(module: Ns5OnboardingModule): Ns5OnboardingL
       });
     }
   }
-  return { records, outside };
+  const profiles = module.actors
+    .filter(actor => actor.kind === 'internal')
+    .map(actor => ({ title: actor.title, description: actor.description }));
+  return { records, outside, profiles };
 }
 
 export function buildOnboardingInput(module: Ns5OnboardingModule, list: Ns5OnboardingList): string {
@@ -258,6 +280,12 @@ export function buildOnboardingInput(module: Ns5OnboardingModule, list: Ns5Onboa
   for (const actor of module.actors) lines.push(`- ${actor.actorId} (${actor.title}): ${actor.description}`);
   lines.push('', '## Access');
   for (const grant of module.grants) lines.push(`- ${grant.title} [${grant.actorRef}]: ${grant.description}`);
+  if (list.profiles.length) {
+    const profiles = list.profiles
+      .map(profile => `${profile.title} (${profile.description.trim().replace(/\.+$/, '')})`)
+      .join('; ');
+    lines.push('', '## People who use the module', `Access is given outside this module, in the organization: its administrator puts the person in a team that has the profile of this module, and takes the person out of the team to remove the access. The profiles are: ${profiles}.`);
+  }
   lines.push('', '## Business journeys');
   for (const journey of module.journeys) {
     lines.push(`- ${journey.title}: ${journey.goal}`);
@@ -326,25 +354,27 @@ export function buildOnboardingSchema(module: Ns5OnboardingModule, list: Ns5Onbo
     },
   };
   const required = ['about'];
-  if (list.records.length) {
-    const entityIds = list.records.map(record => record.entityId);
+  if (list.records.length || list.profiles.length) {
+    const startedProperties: Record<string, unknown> = { title: { type: 'string' } };
+    if (list.profiles.length) startedProperties.people = peopleSchema();
+    if (list.records.length) {
+      const entityIds = list.records.map(record => record.entityId);
+      startedProperties.records = { type: 'array', items: { anyOf: list.records.map(recordSchema) } };
+      startedProperties.leftOut = {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['entityId', 'why'],
+          properties: { entityId: { type: 'string', enum: entityIds }, why: { type: 'string' } },
+        },
+      };
+    }
     properties.gettingStarted = {
       type: 'object',
       additionalProperties: false,
-      required: ['title', 'records', 'leftOut'],
-      properties: {
-        title: { type: 'string' },
-        records: { type: 'array', items: { anyOf: list.records.map(recordSchema) } },
-        leftOut: {
-          type: 'array',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            required: ['entityId', 'why'],
-            properties: { entityId: { type: 'string', enum: entityIds }, why: { type: 'string' } },
-          },
-        },
-      },
+      required: Object.keys(startedProperties),
+      properties: startedProperties,
     };
     required.push('gettingStarted');
   }
@@ -366,6 +396,16 @@ export function buildOnboardingSchema(module: Ns5OnboardingModule, list: Ns5Onbo
     required.push('outside');
   }
   return { type: 'object', additionalProperties: false, required, properties };
+}
+
+function peopleSchema(): Record<string, unknown> {
+  const keys = ['goal', 'statement', 'evidence', 'explainTitle', 'explainText'];
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: keys,
+    properties: Object.fromEntries(keys.map(key => [key, { type: 'string' }])),
+  };
 }
 
 /** One alternative per record, told apart by `entityId`: only a record registered here asks who and how. */
@@ -409,6 +449,7 @@ export function onboardingCoverageIssues(list: Ns5OnboardingList, text: Ns5Onboa
 export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5OnboardingList, text: Ns5OnboardingText): Ns5OnboardingBuilt {
   const aboutParts = hasOnboardingLimits(module) ? ABOUT_PARTS : ABOUT_PARTS.filter(name => name !== 'limits');
   if (list.records.length && !text.gettingStarted) throw new Error('onboarding: gettingStarted text is missing');
+  if (list.profiles.length && !text.gettingStarted?.people) throw new Error('onboarding: gettingStarted.people text is missing');
   // The model chooses the initial records and their order.
   const chosen = (text.gettingStarted?.records || []).map(written => {
     const record = list.records.find(item => item.entityId === written.entityId);
@@ -440,6 +481,8 @@ export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5Onboard
       outcome: about.outcome,
     },
   }];
+  // Right after `about`: who puts the people in comes before any record.
+  if (list.profiles.length) journeys.push(peopleJourney(module, text.gettingStarted!.title, text.gettingStarted!.people!, aboutActorId));
   const placed = new Set<string>();
   if (!chosen.length) {
     for (const setting of list.outside) {
@@ -495,6 +538,34 @@ export function assembleOnboarding(module: Ns5OnboardingModule, list: Ns5Onboard
     });
   });
   return { journeys, indexEntries: journeys.map(indexEntry) };
+}
+
+/** One `explain` step: the module has no screen that gives access. Read by an internal actor. */
+function peopleJourney(
+  module: Ns5OnboardingModule,
+  startedTitle: string,
+  written: Ns5OnboardingPeopleText,
+  aboutActorId: string,
+): Ns5JourneyArtifact {
+  const internal = module.actors.some(actor => actor.actorId === aboutActorId && actor.kind === 'internal');
+  return {
+    schemaVersion: NS5_JOURNEY_SCHEMA_VERSION,
+    journeyId: 'gettingStartedPeople',
+    business: {
+      actorRef: internal ? aboutActorId : fallbackActor(module),
+      title: `${startedTitle}: ${written.explainTitle}`,
+      goal: written.goal,
+      entry: { mode: 'coldStart' },
+      steps: [{
+        stepId: 'explainPeople',
+        kind: 'explain',
+        entity: aboutEntity(module),
+        title: written.explainTitle,
+        description: written.explainText,
+      }],
+      outcome: { statement: written.statement, evidence: [written.evidence] },
+    },
+  };
 }
 
 function settingsFor(

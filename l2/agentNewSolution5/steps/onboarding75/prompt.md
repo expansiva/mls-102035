@@ -23,5 +23,6 @@ Use only what the input says. State everything as a fact, including what the des
 - `createText`: what to fill in to register it, said to the reader. Do not describe who fills it in the third person. Do not call that person by their role.
 - `configuredBy`: among the candidates, the one whose access says that this person maintains the record. When no access says it, the one closest to the management of the business.
 - An outside setting: which value is needed, and that it comes from the outside system. Describe the path inside that system only when the request describes it.
+- `people`: who gives each profile, how a person gets it and how it is taken away, as `## People who use the module` says, naming the profiles by their titles. Say nothing about a screen of this module for that. When a record of the module also keeps these people, say what that record is for and that it does not give access.
 
 `title` of `about`: the menu word "About" translated to the user language, and nothing else. `title` of `gettingStarted` says "to get started" in the user language, as the title of what the person does first, and not in the gerund. `about.outcome.evidence` is what the person can say or do after reading, in short texts. Each initial record and each outside setting has its own `evidence`, one short text.

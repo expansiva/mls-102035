@@ -11,6 +11,11 @@ registering, and `gettingStarted.leftOut` with the reason; every candidate is in
 or the answer goes back with the reason. The mode stays by code: an `act` of creating only when no journey
 registers the record, its `writer` is `crud` and an internal actor has access to it.
 
+With an internal actor, `gettingStarted.people` becomes `journeys/gettingStartedPeople.defs.ts`, the first after
+`aboutModule`, with one `explain` step: who gives each profile of the module (access is given in the
+organization, outside the module). The input carries `## People who use the module`. With only external
+actors there is no such journey.
+
 Writes `journeys/aboutModule.defs.ts`, one `journeys/gettingStarted<EntityId>.defs.ts` per initial record,
 the whole journey index (new lines at the end) and `pipeline/onboarding75-draft.json` (`response`,
 `leftOut`, `journeys`). Before writing: the `journeys20` gate and the access check over every journey.

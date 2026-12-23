@@ -80,7 +80,13 @@ function textFor(module: Ns5OnboardingModule, initial?: readonly string[]): Ns5O
       limits: { title: 'Limits', text: 'It stops there.' },
       outcome: { statement: 'The person knows the module.', evidence: ['Says what it does'] },
     },
-    gettingStarted: list.records.length ? { title: 'To get started', records, leftOut } : undefined,
+    gettingStarted: list.records.length || list.profiles.length ? {
+      title: 'To get started',
+      ...(list.profiles.length ? {
+        people: { goal: 'Goal people', statement: 'Done people', evidence: 'Evidence people', explainTitle: 'Explain people', explainText: 'Why people' },
+      } : {}),
+      ...(list.records.length ? { records, leftOut } : {}),
+    } : undefined,
     outside: list.outside.length ? outside : undefined,
   };
 }
@@ -183,7 +189,7 @@ void test('a person picked among the users, with only locate.users and edit.modu
   const list = buildOnboardingList(sample);
   assert.deepEqual(list.records.map(record => [record.entityId, record.mode]), [['Picked', 'create']]);
   const built = assembleOnboarding(sample, list, textFor(sample));
-  assert.deepEqual(built.journeys[1].business.steps.map(step => `${step.kind}:${step.effect || ''}`), ['explain:', 'act:create']);
+  assert.deepEqual(built.journeys[2].business.steps.map(step => `${step.kind}:${step.effect || ''}`), ['explain:', 'act:create']);
 });
 
 void test('each candidate is in exactly one of records and leftOut', () => {
@@ -195,13 +201,13 @@ void test('each candidate is in exactly one of records and leftOut', () => {
   assert.deepEqual(onboardingCoverageIssues(list, textFor(sample, ['Beta'])), []);
 
   const forgotten = textFor(sample, ['Beta']);
-  forgotten.gettingStarted!.leftOut = forgotten.gettingStarted!.leftOut.filter(item => item.entityId !== 'Gamma');
+  forgotten.gettingStarted!.leftOut = forgotten.gettingStarted!.leftOut!.filter(item => item.entityId !== 'Gamma');
   assert.deepEqual(onboardingCoverageIssues(list, forgotten), [
     'gettingStarted: Gamma is in neither records nor leftOut. Each record of the module goes in exactly one of them.',
   ]);
 
   const repeated = textFor(sample, ['Beta']);
-  repeated.gettingStarted!.leftOut.push({ entityId: 'Beta', why: 'Twice' }, { entityId: 'Other', why: 'Unknown' });
+  repeated.gettingStarted!.leftOut!.push({ entityId: 'Beta', why: 'Twice' }, { entityId: 'Other', why: 'Unknown' });
   assert.deepEqual(onboardingCoverageIssues(list, repeated), [
     'gettingStarted: Other is not a record of the module.',
     'gettingStarted: Beta appears 2 times in records and leftOut. Each record of the module goes in exactly one of them, once.',
@@ -215,15 +221,16 @@ void test('the journeys follow the order of the answer and only the initial reco
   });
   const list = buildOnboardingList(sample);
   const built = assembleOnboarding(sample, list, textFor(sample, ['Gamma', 'Beta']));
-  assert.deepEqual(built.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedGamma', 'gettingStartedBeta']);
-  assert.deepEqual(built.indexEntries.map(entry => entry.journeyId), ['aboutModule', 'gettingStartedGamma', 'gettingStartedBeta']);
+  const ids = ['aboutModule', 'gettingStartedPeople', 'gettingStartedGamma', 'gettingStartedBeta'];
+  assert.deepEqual(built.journeys.map(journey => journey.journeyId), ids);
+  assert.deepEqual(built.indexEntries.map(entry => entry.journeyId), ids);
   // `about` is read by whoever starts: the actor of the first initial record.
-  assert.equal(built.journeys[0].business.actorRef, built.journeys[1].business.actorRef);
-  assert.equal(built.journeys[2].business.actorRef, 'keeper');
-  assert.equal(built.journeys[2].business.title, 'To get started: Beta');
-  assert.equal(built.journeys[2].business.goal, 'Goal Beta');
-  assert.equal(built.journeys[2].business.outcome.statement, 'Done Beta');
-  for (const journey of built.journeys.slice(1)) {
+  assert.equal(built.journeys[0].business.actorRef, built.journeys[2].business.actorRef);
+  assert.equal(built.journeys[3].business.actorRef, 'keeper');
+  assert.equal(built.journeys[3].business.title, 'To get started: Beta');
+  assert.equal(built.journeys[3].business.goal, 'Goal Beta');
+  assert.equal(built.journeys[3].business.outcome.statement, 'Done Beta');
+  for (const journey of built.journeys.slice(2)) {
     const entity = journey.journeyId.slice('gettingStarted'.length);
     assert.ok(journey.business.steps.every(step => step.entity === entity));
   }
@@ -263,8 +270,8 @@ void test('an outside setting sits on the record that needs it, on the first rec
   });
   const onRecordList = buildOnboardingList(onRecord);
   const onRecordBuilt = assembleOnboarding(onRecord, onRecordList, textFor(onRecord));
-  assert.deepEqual(onRecordBuilt.journeys[1].business.steps.map(step => step.stepId), ['explainFarToken', 'explainBeta', 'createBeta']);
-  assert.ok(onRecordBuilt.journeys[1].business.steps.every(step => step.entity === 'Beta'));
+  assert.deepEqual(onRecordBuilt.journeys[2].business.steps.map(step => step.stepId), ['explainFarToken', 'explainBeta', 'createBeta']);
+  assert.ok(onRecordBuilt.journeys[2].business.steps.every(step => step.entity === 'Beta'));
   assert.equal(onRecordBuilt.journeys[0].business.steps.some(step => step.stepId === 'limits'), true);
   assert.equal((buildOnboardingSchema(onRecord, onRecordList).properties as { about: { required: string[] } }).about.required.includes('limits'), true);
 
@@ -277,8 +284,8 @@ void test('an outside setting sits on the record that needs it, on the first rec
     externalSystems: [{ id: 'far', title: 'Far system', description: 'Outside.', settings: [{ id: 'token', title: 'Token', description: 'A token.', secret: false }] }],
   });
   const onFirstBuilt = assembleOnboarding(onFirst, buildOnboardingList(onFirst), textFor(onFirst));
-  assert.equal(onFirstBuilt.journeys[1].business.steps[0].stepId, 'explainFarToken');
-  assert.equal(onFirstBuilt.journeys[1].business.steps[0].entity, 'Beta');
+  assert.equal(onFirstBuilt.journeys[2].business.steps[0].stepId, 'explainFarToken');
+  assert.equal(onFirstBuilt.journeys[2].business.steps[0].entity, 'Beta');
 
   const leftOutNeeds = moduleOf({
     entities: [
@@ -291,9 +298,9 @@ void test('an outside setting sits on the record that needs it, on the first rec
     externalSystems: [{ id: 'far', title: 'Far system', description: 'Outside.', settings: [{ id: 'token', title: 'Token', description: 'A token.', secret: false }] }],
   });
   const firstOnly = assembleOnboarding(leftOutNeeds, buildOnboardingList(leftOutNeeds), textFor(leftOutNeeds, ['Alpha']));
-  assert.deepEqual(firstOnly.journeys[1].business.steps.map(step => step.stepId), ['explainFarToken', 'explainAlpha']);
+  assert.deepEqual(firstOnly.journeys[2].business.steps.map(step => step.stepId), ['explainFarToken', 'explainAlpha']);
   const none = assembleOnboarding(leftOutNeeds, buildOnboardingList(leftOutNeeds), textFor(leftOutNeeds, []));
-  assert.deepEqual(none.journeys.map(journey => journey.journeyId), ['aboutModule']);
+  assert.deepEqual(none.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedPeople']);
   assert.equal(none.journeys[0].business.steps.at(-1)!.stepId, 'explainFarToken');
 
   const onAbout = moduleOf({
@@ -304,8 +311,63 @@ void test('an outside setting sits on the record that needs it, on the first rec
   const onAboutList = buildOnboardingList(onAbout);
   assert.equal(onAboutList.records.length, 0);
   const onAboutBuilt = assembleOnboarding(onAbout, onAboutList, textFor(onAbout));
-  assert.deepEqual(onAboutBuilt.journeys.map(journey => journey.journeyId), ['aboutModule']);
+  assert.deepEqual(onAboutBuilt.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedPeople']);
   assert.equal(onAboutBuilt.journeys[0].business.steps.at(-1)!.stepId, 'explainFarToken');
-  assert.equal((buildOnboardingSchema(onAbout, onAboutList).required as string[]).includes('gettingStarted'), false);
+  const started = (buildOnboardingSchema(onAbout, onAboutList).properties as { gettingStarted: { required: string[] } }).gettingStarted;
+  assert.deepEqual(started.required, ['title', 'people']);
   assert.equal((buildOnboardingSchema(onAbout, onAboutList).required as string[]).includes('outside'), true);
+});
+
+void test('p4_419 an internal actor adds gettingStartedPeople after about, one explain step, with the profiles in the input', () => {
+  const sample = moduleOf({
+    entities: [{ entityId: 'Beta', title: 'Beta', description: 'Kept.', writer: 'crud', capabilities: ['create'] }],
+    entityOrder: ['Beta'],
+  });
+  const list = buildOnboardingList(sample);
+  assert.ok(buildOnboardingInput(sample, list).includes('## People who use the module\nAccess is given outside this module, in the organization: its administrator puts the person in a team that has the profile of this module, and takes the person out of the team to remove the access. The profiles are: Keeper (Keeps records); Clerk (Works the day).\n'));
+  assert.deepEqual(schemaOptionalPaths(buildOnboardingSchema(sample, list)), []);
+  const built = assembleOnboarding(sample, list, textFor(sample));
+  assert.deepEqual(built.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedPeople', 'gettingStartedBeta']);
+  const people = built.journeys[1].business;
+  assert.deepEqual(people.steps.map(step => `${step.kind}:${step.entity}`), ['explain:Beta']);
+  assert.equal(people.actorRef, 'keeper');
+  assert.equal(people.title, 'To get started: Explain people');
+});
+
+void test('p4_419 an internal actor gets gettingStartedPeople even with no record to register, read by an internal actor', () => {
+  const sample = moduleOf({
+    journeys: [{
+      journeyId: 'openAlpha', title: 'Open alpha', goal: 'Open it', actorRef: 'guest',
+      steps: [{ title: 'Create alpha', entity: 'Alpha', kind: 'act', effect: 'create' }],
+    }],
+    actors: [
+      { actorId: 'guest', kind: 'external', title: 'Guest', description: 'Asks.' },
+      { actorId: 'clerk', kind: 'internal', title: 'Clerk', description: 'Works the day.' },
+    ],
+    entities: [{ entityId: 'Alpha', title: 'Alpha', description: 'Opened by a journey.', writer: 'journey' }],
+    entityOrder: ['Alpha'],
+  });
+  const list = buildOnboardingList(sample);
+  const built = assembleOnboarding(sample, list, textFor(sample));
+  assert.deepEqual(built.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedPeople', 'gettingStartedAlpha']);
+  assert.equal(built.journeys[0].business.actorRef, 'guest');
+  assert.equal(built.journeys[1].business.actorRef, 'clerk');
+  const none = assembleOnboarding(sample, list, textFor(sample, []));
+  assert.deepEqual(none.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedPeople']);
+});
+
+void test('p4_419 a module used only by external people has no gettingStartedPeople', () => {
+  const sample = moduleOf({
+    actors: [{ actorId: 'guest', kind: 'external', title: 'Guest', description: 'Asks.' }],
+    journeys: [],
+    entities: [{ entityId: 'Alpha', title: 'Alpha', description: 'Kept.', writer: 'journey' }],
+    entityOrder: ['Alpha'],
+  });
+  const list = buildOnboardingList(sample);
+  assert.deepEqual(list.profiles, []);
+  assert.equal(buildOnboardingInput(sample, list).includes('## People who use the module'), false);
+  const started = (buildOnboardingSchema(sample, list).properties as { gettingStarted: { required: string[] } }).gettingStarted;
+  assert.deepEqual(started.required, ['title', 'records', 'leftOut']);
+  const built = assembleOnboarding(sample, list, textFor(sample));
+  assert.deepEqual(built.journeys.map(journey => journey.journeyId), ['aboutModule', 'gettingStartedAlpha']);
 });

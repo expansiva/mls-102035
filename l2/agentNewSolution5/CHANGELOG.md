@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_419 s3)
+
+- onboarding75: a module with an internal actor gets `gettingStartedPeople` after `aboutModule`, saying who gives each profile and that access is given in the organization.
+
 ## 2026-12-22 (l4_p4_419 s2)
 
 - Prompts: journeys20 says who keeps a record that decides money or people and asks for the journey that goes on with an open record; ontology30 says a value changed by an act of a person is `"person"` and that ids, state codes and enum codes are always in English.
