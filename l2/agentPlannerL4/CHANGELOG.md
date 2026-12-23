@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-22 (l4_p4_416 s2)
+
+- `solution/plan/check.ts` holds the seven plan checks, offers included, and `capabilities.ts` the list of what only reads. Nothing calls them yet.
+
 ## 2026-12-22 (l4_p4_416 s1)
 
 - `solution/plan` holds the four L4 plan files (types, conversation messages, offers, marks, read and write, move to ready, blocked, `usesL4Files`). Nothing calls it yet.

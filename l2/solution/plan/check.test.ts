@@ -1,0 +1,394 @@
+/// <mls fileReference="_102035_/l2/solution/plan/check.test.ts" enhancement="_blank"/>
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+import { isReadOnlyCapability } from '/_102035_/l2/solution/plan/capabilities.js';
+import {
+  checkBackendPlan,
+  checkFrontendPlan,
+  L4_PLAN_WARN_AFTER_ONE_RETURN,
+  type L4PlanIssue,
+  type L4PlanSources,
+} from '/_102035_/l2/solution/plan/check.js';
+import type { FrontendPlanDraft, PlanAction, PlanAnswer, PlanPageDraft } from '/_102035_/l2/solution/plan/types.js';
+import type { Ns5AccessActor, Ns5JourneyStep, Ns5OntologyAnyEntity, Ns5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
+
+const MODULE = 'townLibrary';
+const SCHEMA = '2026-09-17-ns5-ontology-v3.1';
+
+const book: Ns5OntologyEntityV3 = {
+  schemaVersion: SCHEMA,
+  moduleName: MODULE,
+  entityId: 'Book',
+  kind: 'entity',
+  class: 'core',
+  title: 'Book',
+  description: 'A copy on the shelves.',
+  displayField: 'title',
+  storage: { target: 'moduleDatabase', table: 'book' },
+  record: {
+    fields: {
+      id: { type: 'uuid', required: true, derived: true, description: 'Identity.' },
+      version: { type: 'integer', required: true, derived: true, description: 'Version.' },
+      title: { type: 'string', required: true, description: 'Title.' },
+      status: { type: 'string', required: true, filledBy: 'module', description: 'Where it is.' },
+      details: {
+        type: 'object',
+        required: true,
+        description: 'The rest.',
+        fields: {
+          price: { type: 'money', description: 'What it cost.' },
+          timesLent: { type: 'integer', derived: true, description: 'Counted.' },
+        },
+      },
+    },
+  },
+  lifecycleStates: [{ state: 'available', reachedBy: 'command' }, { state: 'withdrawn', reachedBy: 'actor' }],
+  transitions: [
+    { transitionId: 'withdraw', from: ['available'], to: 'withdrawn', by: ['librarian'], description: 'Takes it off the shelves.' },
+    { transitionId: 'reshelve', from: ['withdrawn'], to: 'available', by: [], description: 'Owned by a process.' },
+  ],
+  relationships: {},
+  capabilities: {
+    'create': 'Adds a book.',
+    'update': 'Corrects a book.',
+    'delete': 'Removes a book.',
+    'transition': 'Moves a book.',
+    'read.byId': 'Reads one.',
+    'locate.byTitle': 'Finds by title.',
+    'count': 'Counts.',
+  },
+  rules: ['lentBookStays'],
+};
+
+const member: Ns5OntologyEntityV3 = {
+  schemaVersion: SCHEMA,
+  moduleName: MODULE,
+  entityId: 'Member',
+  kind: 'role',
+  subtype: 'Person',
+  roleTag: 'townLibrary.Member',
+  source: '/_102034_/l4/ontology/mdm.defs.ts',
+  title: 'Member',
+  description: 'Who borrows.',
+  displayField: 'details.identification.name',
+  record: {
+    fields: {
+      id: { type: 'uuid', required: true, filledBy: 'platform', description: 'Identity.' },
+      version: { type: 'integer', required: true, filledBy: 'platform', description: 'Version.' },
+      details: {
+        type: 'object',
+        required: true,
+        description: 'The document.',
+        fields: {
+          identification: {
+            type: 'object',
+            required: true,
+            description: 'Who.',
+            fields: { name: { type: 'string', required: true, description: 'Name.' } },
+          },
+        },
+      },
+    },
+  },
+  relationships: {},
+  capabilities: { 'register.createOrAttach': 'Registers.', 'locate.users': 'Finds people.' },
+  rules: [],
+};
+
+const actor = (actorId: string): Ns5AccessActor => ({ actorId, kind: 'internal', origin: 'named', title: actorId, description: actorId });
+const step = (stepId: string, kind: Ns5JourneyStep['kind'], entity: string, effect?: Ns5JourneyStep['effect']): Ns5JourneyStep =>
+  ({ stepId, kind, entity, title: stepId, description: stepId, ...(effect ? { effect } : {}) });
+
+function journey(journeyId: string, steps: Ns5JourneyStep[]): L4PlanSources['journeys'][number] {
+  return {
+    schemaVersion: '2026-09-10-ns5-journey-v1',
+    journeyId,
+    business: { actorRef: 'librarian', title: journeyId, goal: journeyId, entry: { mode: 'coldStart' }, steps, outcome: { statement: '', evidence: [] } },
+  };
+}
+
+function sources(entities: Ns5OntologyAnyEntity[] = [book, member]): L4PlanSources {
+  return {
+    access: {
+      schemaVersion: '2026-09-12-ns5-access-v3',
+      moduleName: MODULE,
+      actors: [actor('librarian'), actor('reader')],
+      grants: [
+        {
+          grantId: 'librarianKeeps', actorRef: 'librarian', title: 'Keeps', description: 'Keeps.', entityRefs: ['Book', 'Member'],
+          dataScope: { mode: 'organization', description: 'All.' }, disclosure: { mode: 'fullRecord', description: 'All.' },
+        },
+        {
+          grantId: 'readerConsults', actorRef: 'reader', title: 'Consults', description: 'Consults.', entityRefs: ['Book'],
+          dataScope: { mode: 'public', description: 'All.' },
+          disclosure: { mode: 'fieldsOnly', allowedFields: ['Book.title', 'Book.status'], deniedFields: ['Book.details.price'], description: 'Shelf.' },
+        },
+      ],
+    },
+    rules: { schemaVersion: '2026-09-16-ns5-rules-v2', moduleName: MODULE, rules: { lentBookStays: 'A lent book stays.' } },
+    journeys: [
+      journey('keepBooks', [
+        step('find', 'locate', 'Book'),
+        step('add', 'act', 'Book', 'create'),
+        step('withdraw', 'act', 'Book', 'transition'),
+        step('enrol', 'act', 'Member', 'create'),
+      ]),
+      journey('gettingStartedBooks', [step('learn', 'explain', 'Book'), step('first', 'act', 'Book', 'create')]),
+    ],
+    entities,
+    workflows: {
+      schemaVersion: '2026-09-17-ns5-workflows-v3',
+      moduleName: MODULE,
+      processes: [{
+        processId: 'returns', title: 'Returns', description: 'Returns.', trigger: { kind: 'scheduled', schedule: 'daily' },
+        tasks: [{ taskId: 'remind', kind: 'mechanical', entityRef: 'Book', effect: 'update', next: [], description: 'Remind.' }],
+      }],
+      journeyDecisions: [],
+    },
+    integration: {
+      schemaVersion: '2026-11-20-ns5-integration-v5',
+      moduleName: MODULE,
+      inbound: [{ id: 'donationArrived', kind: 'event', description: 'A donation.', entityRefs: ['Book'] }],
+      outbound: [{ id: 'bookAdded', kind: 'event', description: 'A new book.', entityRefs: ['Book'] }],
+      plugins: [],
+      connections: [
+        { connectionId: 'mail', operationId: 'receive', direction: 'serve', usedBy: [], description: 'Mail in.' },
+        { connectionId: 'mail', operationId: 'send', direction: 'call', usedBy: [], description: 'Mail out.' },
+      ],
+    },
+  };
+}
+
+function act(actionId: string, kind: PlanAction['kind'], actors: string[], from: string, steps: string[] = [], fields: string[] = []): PlanAction {
+  return {
+    actionId, kind, act: actionId, actors, from: [from], steps,
+    informs: fields.map(field => ({ what: field, field, required: true })),
+    expects: 'The list shows it.',
+  };
+}
+
+function good(): FrontendPlanDraft {
+  const books: PlanPageDraft = {
+    pageId: 'books', label: 'Books', description: 'The shelves.', icon: 'book', actors: ['librarian', 'reader'],
+    shows: [{ what: 'The books', entity: 'Book', fields: ['Book.title', 'Book.status'] }],
+    does: [
+      {
+        ...act('seeBooks', 'see', ['librarian', 'reader'], 'Book.locate.byTitle', ['keepBooks.find']),
+        informs: [{ what: 'Part of the title', field: null, required: false }],
+      },
+      act('addBook', 'do', ['librarian'], 'Book.create', ['keepBooks.add'], ['Book.title']),
+      act('fixBook', 'do', ['librarian'], 'Book.update', [], ['Book.id', 'Book.details.price']),
+      act('withdrawBook', 'do', ['librarian'], 'Book.withdraw', ['keepBooks.withdraw'], ['Book.id']),
+    ],
+  };
+  const members: PlanPageDraft = {
+    pageId: 'members', label: 'Members', description: 'Who borrows.', icon: 'users', actors: ['librarian'],
+    shows: [{ what: 'The members', entity: 'Member', fields: ['Member.details.identification.name'] }],
+    does: [
+      act('seeMembers', 'see', ['librarian'], 'Member.locate.users'),
+      act('enrol', 'do', ['librarian'], 'Member.register.createOrAttach', ['keepBooks.enrol'], ['Member.details.identification.name']),
+    ],
+  };
+  return { pages: [books, members], withoutScreen: [{ from: 'Book.delete', why: 'A lent book stays on record.' }] };
+}
+
+function broken(change: (plan: FrontendPlanDraft) => void): L4PlanIssue[] {
+  const plan = good();
+  change(plan);
+  return checkFrontendPlan(plan, sources());
+}
+
+const codes = (issues: L4PlanIssue[]): string[] => issues.map(item => item.code);
+const actionOf = (plan: FrontendPlanDraft, actionId: string): PlanAction =>
+  plan.pages.flatMap(page => page.does).find(item => item.actionId === actionId)!;
+
+const answerIds = [
+  'web.books.seeBooks', 'web.books.addBook', 'web.books.fixBook', 'web.books.withdrawBook',
+  'web.members.seeMembers', 'web.members.enrol',
+  'event.bookAdded', 'arrival.donationArrived', 'arrival.mail.receive', 'process.returns.remind',
+];
+
+function answer(answerId: string, basis: string[] = ['ontology.Book.capabilities.create']): PlanAnswer {
+  return { answerId, kind: 'do', answer: 'can', basis, does: 'Does it.', refuses: [], reads: [], writes: [] };
+}
+
+function backend(answers: PlanAnswer[]): L4PlanIssue[] {
+  return checkBackendPlan({ frontend: 'web', pages: good().pages, answers }, sources());
+}
+
+void test('check.ts reads no file', () => {
+  const source = readFileSync(new URL('./check.ts', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.equal(/from 'node:|solution\/fs\.js|plan\/files\.js|\bmls\./.test(source), false);
+});
+
+void test('a plan that fits the L4 has no issue, and the check changes nothing', () => {
+  const plan = good();
+  assert.deepEqual(checkFrontendPlan(plan, sources()), []);
+  assert.deepEqual(plan, good());
+  assert.deepEqual(backend(answerIds.map(id => answer(id))), []);
+});
+
+void test('1: what is cited exists in the L4, and the message says what would', () => {
+  const from = broken(plan => { actionOf(plan, 'seeBooks').from = ['Book.locate.byColor']; });
+  assert.deepEqual(codes(from), ['L4PLAN_UNKNOWN_FROM', 'L4PLAN_SHOWS_WITHOUT_SEE']);
+  assert.match(from[0].message, /'Book\.locate\.byColor'.*Book\.locate\.byTitle/);
+  assert.equal(from[0].where, 'pages[books].does[seeBooks]');
+
+  const field = broken(plan => { plan.pages[0].shows[0].fields.push('Book.colour'); });
+  assert.deepEqual(codes(field), ['L4PLAN_UNKNOWN_FIELD']);
+  assert.match(field[0].message, /Book\.title/);
+
+  assert.deepEqual(codes(broken(plan => { actionOf(plan, 'fixBook').steps = ['keepBooks.paint']; })), ['L4PLAN_UNKNOWN_STEP']);
+  assert.deepEqual(codes(broken(plan => { plan.pages[1].actors.push('visitor'); })), ['L4PLAN_UNKNOWN_ACTOR']);
+  assert.deepEqual(codes(broken(plan => { plan.pages[1].shows.push({ what: 'x', entity: 'Shelf', fields: [] }); })), ['L4PLAN_UNKNOWN_ENTITY']);
+  assert.deepEqual(codes(broken(plan => { plan.withoutScreen.push({ from: 'Book.burn', why: 'No.' }); })), ['L4PLAN_UNKNOWN_FROM']);
+
+  const generic = broken(plan => { actionOf(plan, 'withdrawBook').from = ['Book.transition']; });
+  assert.deepEqual(codes(generic), ['L4PLAN_UNKNOWN_FROM', 'L4PLAN_NO_PLACE']);
+  assert.match(generic[0].message, /Book\.withdraw/);
+});
+
+void test('1: basis of an answer and of an offer', () => {
+  const valid = [
+    'ontology.Book', 'ontology.Book.details.price', 'ontology.Book.capabilities.locate.byTitle', 'ontology.Book.transitions.withdraw',
+    'journeys.keepBooks.add', 'rules.lentBookStays', 'access.librarianKeeps', 'workflows.returns.remind',
+    'integration.outbound.bookAdded', 'integration.inbound.donationArrived', 'integration.connections.mail.receive',
+  ];
+  const offered = (id: string): PlanAnswer => ({ ...answer(id), offers: [{ text: 'Search by the start of the title.', basis: ['ontology.Book.title'] }] });
+  assert.deepEqual(backend(answerIds.map((id, index) => index ? offered(id) : answer(id, valid))), []);
+
+  const wrong = backend(answerIds.map((id, index) => answer(id, index ? undefined : ['rules.noNoise'])));
+  assert.deepEqual(codes(wrong), ['L4PLAN_UNKNOWN_BASIS']);
+  assert.match(wrong[0].message, /rules\.lentBookStays/);
+
+  for (const basis of ['ontology.Book.capabilities.sortByColour', 'platform.locate.byName']) {
+    const issues = backend(answerIds.map((id, index) => index ? answer(id) : { ...answer(id), offers: [{ text: 'Sort.', basis: [basis] }] }));
+    assert.deepEqual(codes(issues), ['L4PLAN_UNKNOWN_BASIS'], basis);
+    assert.equal(issues[0].where, 'answers[web.books.seeBooks].offers');
+  }
+});
+
+void test('a do action cites exactly one writing capability or transition', () => {
+  const two = broken(plan => { actionOf(plan, 'addBook').from = ['Book.create', 'Book.update']; });
+  assert.deepEqual(codes(two), ['L4PLAN_DO_FROM']);
+  assert.deepEqual(codes(broken(plan => { actionOf(plan, 'fixBook').from = []; })), ['L4PLAN_DO_FROM', 'L4PLAN_NO_PLACE']);
+  const reading = broken(plan => { actionOf(plan, 'fixBook').from = ['Book.count']; });
+  assert.deepEqual(codes(reading), ['L4PLAN_DO_FROM', 'L4PLAN_NO_PLACE']);
+  assert.match(reading[0].message, /Book\.update/);
+});
+
+void test('a repeated id is named', () => {
+  assert.deepEqual(codes(broken(plan => { plan.pages[1].does.push(actionOf(plan, 'seeMembers')); })), ['L4PLAN_DUPLICATE_ID']);
+  assert.deepEqual(codes(broken(plan => { plan.pages.push({ ...plan.pages[1], does: [...plan.pages[1].does] }); })), ['L4PLAN_DUPLICATE_ID']);
+});
+
+void test('2: access to the entities of the actions', () => {
+  const issues = broken(plan => {
+    const enrol = actionOf(plan, 'enrol');
+    enrol.actors = ['librarian', 'reader'];
+    enrol.informs = [];
+  });
+  assert.deepEqual(codes(issues), ['L4PLAN_ENTITY_NO_ACCESS']);
+  assert.match(issues[0].message, /'reader' has no access to 'Member'.*librarian/);
+});
+
+void test('2: no field shown or informed is denied to who uses it', () => {
+  const shown = broken(plan => { plan.pages[0].shows[0].fields.push('Book.details.price'); });
+  assert.deepEqual(codes(shown), ['L4PLAN_FIELD_DENIED']);
+  assert.match(shown[0].message, /'Book\.details\.price' to 'reader'.*Book\.title/);
+
+  // The whole branch carries the denied field with it.
+  assert.deepEqual(codes(broken(plan => { plan.pages[0].shows[0].fields.push('Book.details'); })), ['L4PLAN_FIELD_DENIED']);
+
+  const informed = broken(plan => { actionOf(plan, 'seeBooks').informs = [{ what: 'Price', field: 'Book.details.price', required: false }]; });
+  assert.deepEqual(codes(informed), ['L4PLAN_FIELD_DENIED']);
+});
+
+void test('2: an actor who only has aggregates is stopped by what is denied, not by the mode', () => {
+  const l4 = sources();
+  l4.access.grants[1].disclosure = { mode: 'aggregateOnly', deniedFields: ['Book.details.price'], description: 'Totals.' };
+  assert.deepEqual(checkFrontendPlan(good(), l4), []);
+  const plan = good();
+  plan.pages[0].shows[0].fields.push('Book.details.price');
+  assert.deepEqual(codes(checkFrontendPlan(plan, l4)), ['L4PLAN_FIELD_DENIED']);
+});
+
+void test('3: what the system calculates or fills is not informed', () => {
+  for (const field of ['Book.status', 'Book.details.timesLent', 'Book.version']) {
+    const issues = broken(plan => { actionOf(plan, 'fixBook').informs.push({ what: field, field, required: false }); });
+    assert.deepEqual(codes(issues), ['L4PLAN_INFORM_NOT_PERSON'], field);
+    assert.match(issues[0].message, /Book\.title/);
+  }
+  const platform = broken(plan => { actionOf(plan, 'enrol').informs.push({ what: 'v', field: 'Member.version', required: false }); });
+  assert.deepEqual(codes(platform), ['L4PLAN_INFORM_NOT_PERSON']);
+});
+
+void test('4: the by of the transition includes the actor of the action', () => {
+  const issues = broken(plan => {
+    const withdraw = actionOf(plan, 'withdrawBook');
+    withdraw.actors = ['librarian', 'reader'];
+    withdraw.informs = [];
+  });
+  assert.deepEqual(codes(issues), ['L4PLAN_TRANSITION_ACTOR']);
+  assert.match(issues[0].message, /'reader'.*librarian/);
+
+  // A transition owned by a process is nobody's act.
+  assert.deepEqual(codes(broken(plan => { actionOf(plan, 'withdrawBook').from = ['Book.reshelve']; })), ['L4PLAN_TRANSITION_ACTOR', 'L4PLAN_NO_PLACE']);
+});
+
+void test('5: a writing capability, a transition with by and a business act step need a place or a reason', () => {
+  const placesOf = (issues: L4PlanIssue[]): string[] => issues.filter(item => item.code === 'L4PLAN_NO_PLACE').map(item => item.where);
+
+  assert.deepEqual(placesOf(broken(plan => { plan.withoutScreen = []; })), ['Book.delete']);
+  assert.deepEqual(placesOf(broken(plan => { plan.withoutScreen[0].why = '  '; })), ['Book.delete']);
+  assert.deepEqual(
+    placesOf(broken(plan => { plan.pages[0].does = plan.pages[0].does.filter(item => item.actionId !== 'withdrawBook'); })),
+    ['Book.withdraw', 'keepBooks.withdraw'],
+  );
+  assert.deepEqual(placesOf(broken(plan => { actionOf(plan, 'addBook').steps = []; })), ['keepBooks.add']);
+  assert.deepEqual(broken(plan => {
+    actionOf(plan, 'addBook').steps = [];
+    plan.withoutScreen.push({ from: 'keepBooks.add', why: 'Arrives by donation.' });
+  }), []);
+
+  // A capability the list does not know needs a place: it does not vanish.
+  const known = { ...book, capabilities: { ...book.capabilities, 'townLibrary.printLabel': 'Prints a label.' } };
+  assert.deepEqual(placesOf(checkFrontendPlan(good(), sources([known, member]))), ['Book.townLibrary.printLabel']);
+  assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.has('L4PLAN_NO_PLACE'), true);
+  assert.equal(L4_PLAN_WARN_AFTER_ONE_RETURN.size, 1);
+});
+
+void test('5: the list of what only reads', () => {
+  const reading = ['read.byId', 'locate.users', 'aggregate.byMonth', 'count', 'listByForeignKey', 'listLinks', 'uniqueKey',
+    'transaction', 'sequence.next', 'audit', 'statusHistory.read', 'rebuild', 'config.kv', 'accessRequest.read'];
+  for (const id of reading) assert.equal(isReadOnlyCapability(id), true, id);
+  for (const id of ['create', 'edit.moduleNamespace', 'accessRequest.resolve', 'townLibrary.printLabel', 'counting']) {
+    assert.equal(isReadOnlyCapability(id), false, id);
+  }
+});
+
+void test('6: every action, event, arrival and process task has one answer, and no answer is left over', () => {
+  for (const missing of answerIds) {
+    const issues = backend(answerIds.filter(id => id !== missing).map(id => answer(id)));
+    assert.deepEqual(issues.map(item => [item.code, item.where]), [['L4PLAN_UNANSWERED', `answers[${missing}]`]], missing);
+  }
+  // A `call` connection is not an arrival: answering it is one answer too many.
+  const extra = backend([...answerIds, 'arrival.mail.send'].map(id => answer(id)));
+  assert.deepEqual(codes(extra), ['L4PLAN_ANSWER_SURPLUS']);
+  assert.match(extra[0].message, /arrival\.mail\.receive/);
+  assert.deepEqual(codes(backend([...answerIds, 'web.books.addBook'].map(id => answer(id)))), ['L4PLAN_ANSWER_SURPLUS']);
+});
+
+void test('7: what a page shows is brought by a see action of that page', () => {
+  const none = broken(plan => { plan.pages[1].does = plan.pages[1].does.filter(item => item.actionId !== 'seeMembers'); });
+  assert.deepEqual(codes(none), ['L4PLAN_SHOWS_WITHOUT_SEE']);
+  assert.equal(none[0].where, 'pages[members].shows');
+  assert.match(none[0].message, /'Member'.*Member\.locate\.users/);
+
+  // A see of another entity, or a see in another page, does not bring it.
+  const other = broken(plan => { plan.pages[1].shows.push({ what: 'Books lent', entity: 'Book', fields: ['Book.title'] }); });
+  assert.deepEqual(codes(other), ['L4PLAN_SHOWS_WITHOUT_SEE']);
+});
