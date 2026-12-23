@@ -1,5 +1,10 @@
 # l4files
 
+## 2026-12-23 (l4_p4_444 s6)
+
+- `finish.ts`: the `unanswered` row of the backend side reaches `writeClosedPlan` with `cause` and `codes`; an
+  action it did not speak of is `noAnswer`.
+
 ## 2026-12-23 (l4_p4_444 s3)
 
 - Nothing leaves `pool/` during the rounds: the screens and the answers are read from each side's

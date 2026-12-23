@@ -24,6 +24,7 @@ import {
   type FrontendPlanFile,
   type PlanAnswer,
   type PlanDoubt,
+  type PlanUnanswered,
   type PlanFrontendRound,
   type PlanNote,
   type PlanReply,
@@ -207,6 +208,8 @@ interface Script {
   l2?: Record<number, Screens>;
   /** The answer of an action in a round; `can` when left out, none at all when null. */
   l1?: (answerId: string, round: number) => PlanAnswer | null;
+  /** What the backend says of an action with no answer; `noAnswer` when left out. */
+  why?: Pick<PlanUnanswered, 'cause' | 'codes'>;
   /** Events the module publishes: answered by the backend, with no screen. */
   events?: string[];
   doubts?: Record<number, PlanDoubt[]>;
@@ -305,7 +308,7 @@ async function backendSide(args: PlanStepArgs, script: Script): Promise<void> {
   const answered = answers.map(answer => answer.answerId);
   put(`${POOL}/l1/answer20/round-${args.round}.json`, {
     round: args.round, answered, doubts: script.doubts?.[args.round] ?? [], warnings: [], answers, tables: [{ entity: 'Book' }],
-    unanswered: ids.filter(id => !answered.includes(id)).map(answerId => ({ answerId, reason: 'The model gave no answer.' })),
+    unanswered: ids.filter(id => !answered.includes(id)).map(answerId => ({ answerId, ...(script.why ?? { cause: 'noAnswer' }), reason: 'The model gave no answer.' })),
   });
 }
 
@@ -915,8 +918,19 @@ void test('an act left without an answer: the four are written with the reason, 
     assert.deepEqual(result(engine).unanswered, ['web.loans.lend']);
     assert.ok(removed.length > 0);
   });
-  assert.equal(failures(serverTasks())['operation:web.loans.lend'], 'The model gave no answer.');
+  assert.equal(failures(serverTasks())['operation:web.loans.lend'], 'no answer came for this action');
   assert.deepEqual(poolFiles(), []);
+});
+
+void test('the cause and the codes of the backend side reach failed whole', async () => {
+  reset();
+  await withRemoveDir([], async () => {
+    const why = { cause: 'refused' as const, codes: ['L4PLAN_UNKNOWN_FIELD', 'L4PLAN_FIELD_DENIED'] };
+    const engine = await talk({ why, l1: id => id === 'web.loans.lend' ? null : cannot(id) });
+    assert.equal(engine.failure, '');
+  });
+  assert.equal(failures(serverTasks())['operation:web.loans.lend'],
+    'the answer was refused in every attempt (L4PLAN_UNKNOWN_FIELD, L4PLAN_FIELD_DENIED)');
 });
 
 void test('a pool/ that cannot be removed leaves the plan standing, and the message says the file', async () => {

@@ -298,7 +298,7 @@ void test('what each answer becomes at the end: can, open canIf, cannot and no a
       can(IDS[0], { answer: 'canIf', condition: { owner: 'screen', text: 'Ask for the return date.' }, does: 'Lends.' } as Partial<PlanAnswer>),
       can(IDS[1], { answer: 'cannot', missing: { what: 'A search by text.', where: 'l4', nearest: '', whyNot: '' }, does: 'Other.' } as Partial<PlanAnswer>),
     ],
-    unanswered: [{ answerId: IDS[2], reason: 'the answer was cut' }],
+    unanswered: [{ answerId: IDS[2], cause: 'callFailed', reason: 'the answer was cut' }],
   }));
 
   const operations = (await plan.readBackendPlan(MODULE))!.operations;
@@ -307,7 +307,7 @@ void test('what each answer becomes at the end: can, open canIf, cannot and no a
   assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tasks, [
     { item: `operation:${IDS[0]}`, do: 'change', why: 'changed in the plan', failed: 'Ask for the return date.' },
     { item: `operation:${IDS[1]}`, do: 'change', why: 'not closed by the conversation', failed: 'A search by text.' },
-    { item: `operation:${IDS[2]}`, do: 'change', why: 'not closed by the conversation', failed: 'the answer was cut' },
+    { item: `operation:${IDS[2]}`, do: 'change', why: 'not closed by the conversation', failed: 'the call to the model failed' },
   ]);
 });
 
@@ -315,15 +315,15 @@ void test('a cannot or no answer with no operation before writes nothing in the 
   reset();
   await plan.writeClosedPlan(ending({
     answers: [can(IDS[0], { answer: 'cannot', missing: { what: 'A field.', where: 'l4', nearest: '', whyNot: '' } } as Partial<PlanAnswer>)],
-    unanswered: [{ answerId: IDS[1], reason: 'no reply' }],
+    unanswered: [{ answerId: IDS[1], cause: 'noAnswer', reason: 'no reply' }],
   }));
   assert.deepEqual((await plan.readBackendPlan(MODULE))?.operations, []);
   const operationTasks = (await plan.readTobeBackendPlan(MODULE))!.tasks.filter(task => task.item.startsWith('operation:'));
   assert.deepEqual(operationTasks.map(task => [task.do, task.item, task.failed]), [
     ['create', `operation:${IDS[0]}`, 'A field.'],
-    ['create', `operation:${IDS[1]}`, 'no reply'],
+    ['create', `operation:${IDS[1]}`, 'no answer came for this action'],
     // An action of a screen nobody spoke of is unanswered too.
-    ['create', `operation:${IDS[2]}`, 'no answer came for it'],
+    ['create', `operation:${IDS[2]}`, 'no answer came for this action'],
   ]);
 
   // Answered later: still to create, and the failure does not stay.
@@ -336,7 +336,7 @@ void test('a cannot or no answer with no operation before writes nothing in the 
 void test('the notes of an operation with no new answer stay; a new answer brings its own', async () => {
   reset();
   await plan.writeClosedPlan(ending({ answers: [can(IDS[0], { notes: [note('old')] }), can(IDS[1], { notes: [note('kept')] }), can(IDS[2])] }));
-  await plan.writeClosedPlan(ending({ answers: [can(IDS[0], { notes: [note('new')] }), can(IDS[2])], unanswered: [{ answerId: IDS[1], reason: 'no reply' }] }));
+  await plan.writeClosedPlan(ending({ answers: [can(IDS[0], { notes: [note('new')] }), can(IDS[2])], unanswered: [{ answerId: IDS[1], cause: 'noAnswer', reason: 'no reply' }] }));
   assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.notes, [
     { ...note('new'), item: `operation:${IDS[0]}` },
     { ...note('kept'), item: `operation:${IDS[1]}` },
@@ -349,7 +349,7 @@ void test('closing again gives the same four, byte for byte', async () => {
   const changed = ending({
     screens: { frontend: 'web', pages: [settings()], withoutScreen: [] },
     answers: [can(IDS[1], { does: 'Lists.' })],
-    unanswered: [{ answerId: IDS[2], reason: 'no reply' }],
+    unanswered: [{ answerId: IDS[2], cause: 'noAnswer', reason: 'no reply' }],
     tables: [{ entity: 'Tool' }, { entity: 'Member' }],
   });
   await plan.writeClosedPlan(changed);
@@ -395,7 +395,7 @@ void test('planning from scratch: with no definition, or with every item of it s
   await plan.writeClosedPlan(ending({ screens: { frontend: 'web', pages: [], withoutScreen: [] }, answers: [], tables: [] }));
   assert.equal(await plan.planFromScratchRefusal(MODULE), '');
 
-  await plan.writeClosedPlan(ending({ unanswered: [{ answerId: IDS[0], reason: 'no reply' }] }));
+  await plan.writeClosedPlan(ending({ unanswered: [{ answerId: IDS[0], cause: 'noAnswer', reason: 'no reply' }] }));
   assert.equal(await plan.planFromScratchRefusal(MODULE), '');
 
   const open = (await plan.readTobeBackendPlan(MODULE))!;
@@ -430,8 +430,8 @@ void test('the screens of a round come from its file, with contract and mark, ne
 void test('the texts code writes are in the userLanguage of module.defs.ts', async () => {
   reset();
   put(`${MODULE}/module.defs.ts`, `export const data = ${JSON.stringify({ moduleName: MODULE, userLanguage: 'pt-BR' })} as const;\n`);
-  await plan.writeClosedPlan(ending({ unanswered: [{ answerId: IDS[0], reason: '' }] }));
+  await plan.writeClosedPlan(ending({ unanswered: [{ answerId: IDS[0], cause: 'noAnswer', reason: '' }] }));
   assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.tasks.map(task => task.why), ['novo no plano', 'novo no plano']);
   const lend = (await plan.readTobeBackendPlan(MODULE))?.tasks.find(task => task.item === `operation:${IDS[0]}`);
-  assert.deepEqual(lend, { item: `operation:${IDS[0]}`, do: 'create', why: 'novo no plano', failed: 'não veio resposta' });
+  assert.deepEqual(lend, { item: `operation:${IDS[0]}`, do: 'create', why: 'novo no plano', failed: 'não veio resposta para esta ação' });
 });

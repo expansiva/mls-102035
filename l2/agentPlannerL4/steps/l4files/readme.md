@@ -21,7 +21,8 @@ A module in `l4/` without `pipeline/pipeline.json`, both planners in the project
 
 - `agentPlL4Files.ts`: the hooks; creates the planner steps and the wait steps.
 - `conversation.ts`: the pool files, the entry refusals, what is open and what changed.
-- `finish.ts`: reads the last round of each side, checks the plan and hands it to `writeClosedPlan`.
+- `finish.ts`: reads the last round of each side, checks the plan and hands it to `writeClosedPlan`. Each
+  `unanswered` row of L1 goes whole (`answerId`, `cause`, `codes`, `reason`); `failed` is written from `cause`.
 - The protocol is in `../../docs/flow.json` (`l4files`).
 
 ## Invariants and traps

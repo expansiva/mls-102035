@@ -8,7 +8,7 @@
 import { checkBackendPlan, checkFrontendPlan, L4_PLAN_WARN_AFTER_ONE_RETURN } from '/_102035_/l2/solution/plan/check.js';
 import { writeClosedPlan } from '/_102035_/l2/solution/plan/files.js';
 import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
-import type { PlanAnswer, PlanBackendRound, PlanFiles, PlanFrontendRound } from '/_102035_/l2/solution/plan/types.js';
+import type { PlanAnswer, PlanBackendRound, PlanFiles, PlanFrontendRound, PlanUnanswered } from '/_102035_/l2/solution/plan/types.js';
 import { readPlRound } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 
 export interface PlClosed {
@@ -38,11 +38,11 @@ export async function closePlConversation(moduleName: string, rounds: { screens:
   }
   // Everything that asks for an answer, events and processes included: `closePlan` only knows the screen actions.
   const expected = asked([]).filter(item => item.code === 'L4PLAN_UNANSWERED').map(item => item.where.slice('answers['.length, -1));
-  const reasons = new Map(served.unanswered.map(row => [row.answerId, row.reason]));
+  const left = new Map(served.unanswered.map(row => [row.answerId, row]));
   const answered = new Set(served.answers.map(answer => answer.answerId));
-  const unanswered = expected.filter(answerId => reasons.has(answerId) || !answered.has(answerId))
-    // With no reason from the backend side, `closePlan` writes its own text, in the language of the module.
-    .map(answerId => ({ answerId, reason: reasons.get(answerId) ?? '' }));
+  const unanswered = expected.filter(answerId => left.has(answerId) || !answered.has(answerId))
+    // The row goes whole, `cause` and `codes` included; an action the backend side did not speak of is `noAnswer`.
+    .map((answerId): PlanUnanswered => left.get(answerId) ?? { answerId, cause: 'noAnswer', reason: '' });
   const files = await writeClosedPlan({
     moduleName,
     screens: said.plan,

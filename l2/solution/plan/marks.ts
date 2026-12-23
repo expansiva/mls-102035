@@ -41,6 +41,7 @@ import {
   type PlanTable,
   type PlanTask,
   type PlanTaskDo,
+  type PlanUnanswered,
   type PlanWithoutScreen,
   type TobeAnswer,
   type TobePage,
@@ -82,7 +83,7 @@ export function planDefinitionPages(
   });
 }
 
-/** What code writes in `why` and `failed`: Portuguese for a module in Portuguese, English for every other. */
+/** What code writes in `why` and `failed`, by language. A language with no entry reads in English. */
 const PLAN_TEXTS = {
   en: {
     created: 'new in the plan',
@@ -90,8 +91,13 @@ const PLAN_TEXTS = {
     left: 'left the plan',
     back: 'back in the plan',
     open: 'not closed by the conversation',
-    noAnswer: 'no answer came for it',
     noReason: 'no reason was given',
+    unanswered: {
+      callFailed: 'the call to the model failed',
+      noAnswer: 'no answer came for this action',
+      repeated: 'this action was answered more than once',
+      refused: 'the answer was refused in every attempt',
+    },
   },
   pt: {
     created: 'novo no plano',
@@ -99,14 +105,29 @@ const PLAN_TEXTS = {
     left: 'saiu do plano',
     back: 'voltou ao plano',
     open: 'a conversa não fechou',
-    noAnswer: 'não veio resposta',
     noReason: 'nenhum motivo foi informado',
+    unanswered: {
+      callFailed: 'a chamada ao modelo falhou',
+      noAnswer: 'não veio resposta para esta ação',
+      repeated: 'esta ação foi respondida mais de uma vez',
+      refused: 'a resposta foi recusada em todas as tentativas',
+    },
   },
 } as const;
 
-/** `pt` and `pt-BR` are Portuguese; an empty language is English. */
-function planTexts(userLanguage: string): (typeof PLAN_TEXTS)[keyof typeof PLAN_TEXTS] {
-  return PLAN_TEXTS[/^pt(-|$)/i.test(userLanguage.trim()) ? 'pt' : 'en'];
+type PlanTexts = (typeof PLAN_TEXTS)[keyof typeof PLAN_TEXTS];
+
+/** `pt-BR` looks for `pt-br`, then `pt`; a language with no texts, or none, is English. */
+function planTexts(userLanguage: string): PlanTexts {
+  const tag = userLanguage.trim().toLowerCase();
+  const table: Readonly<Record<string, PlanTexts | undefined>> = PLAN_TEXTS;
+  return table[tag] ?? table[tag.split('-')[0]] ?? PLAN_TEXTS.en;
+}
+
+/** The `failed` of an action with no answer: the sentence of its cause, and the codes of the check if any. */
+function unansweredText(texts: PlanTexts, row: Partial<PlanUnanswered>): string {
+  const said = texts.unanswered[row.cause ?? 'noAnswer'] ?? texts.unanswered.noAnswer;
+  return row.codes?.length ? `${said} (${row.codes.join(', ')})` : said;
 }
 
 export interface PlanTaskInput {
@@ -239,12 +260,12 @@ export function closePlan(
 
   const previous = new Map((before.backend?.operations ?? []).map(row => [row.operationId, row]));
   const answerById = new Map(end.answers.map(answer => [answer.answerId, answer]));
-  const missing = new Map(end.unanswered.map(row => [row.answerId, row.reason.trim() || texts.noAnswer]));
+  const missing = new Map(end.unanswered.map(row => [row.answerId, unansweredText(texts, row)]));
   // A screen action nobody spoke of is unanswered, never a removal.
   for (const page of pages) {
     for (const action of page.does) {
       const id = planAnswerId(screens.frontend, page.pageId, action.actionId);
-      if (!answerById.has(id) && !missing.has(id)) missing.set(id, texts.noAnswer);
+      if (!answerById.has(id) && !missing.has(id)) missing.set(id, unansweredText(texts, {}));
     }
   }
   const operations: PlanOperation[] = [];
@@ -268,9 +289,9 @@ export function closePlan(
     operations.push(operationOf(answer));
     if (answer.answer === 'canIf') failed[item] = answer.condition.text.trim() || texts.noReason;
   }
-  for (const [id, reason] of missing) {
+  for (const [id, said] of missing) {
     const item = planOperationItem(id);
-    failed[item] = reason;
+    failed[item] = said;
     keep(id);
     // With no new answer, the notes of the one before stay.
     notes.push(...(before.tobeBackend?.notes ?? []).filter(note => note.item === item));

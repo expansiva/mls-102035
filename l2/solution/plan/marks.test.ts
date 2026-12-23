@@ -24,6 +24,7 @@ import {
   type PlanPage,
   type PlanPageDraft,
   type PlanTask,
+  type PlanUnanswered,
 } from '/_102035_/l2/solution/plan/types.js';
 
 const MODULE = 'townLibrary';
@@ -298,7 +299,7 @@ function everyFailed(userLanguage: string): (string | undefined)[] {
       { ...answer(ids[3]), answer: 'canIf', condition: { owner: 'screen', text: '' } },
     ],
     tables: [],
-    unanswered: [{ answerId: ids[1], reason: '' }],
+    unanswered: [{ answerId: ids[1], cause: 'noAnswer', reason: '' }],
   };
   const none = { frontend: null, backend: null, tobeFrontend: null, tobeBackend: null };
   const { tasks } = closePlan(end, none, [], {}, userLanguage).files.tobeBackend;
@@ -312,7 +313,7 @@ void test('a module in Portuguese has the texts of code in Portuguese', () => {
       'page:gone: saiu do plano', 'menu: mudou no plano',
     ], language);
     assert.deepEqual(everyFailed(language), [
-      'não veio resposta', 'não veio resposta', 'nenhum motivo foi informado', 'nenhum motivo foi informado',
+      'não veio resposta para esta ação', 'não veio resposta para esta ação', 'nenhum motivo foi informado', 'nenhum motivo foi informado',
     ], language);
   }
 });
@@ -324,9 +325,47 @@ void test('a module in any other language has them in English', () => {
       'page:open: not closed by the conversation', 'page:gone: left the plan', 'menu: changed in the plan',
     ], language);
     assert.deepEqual(everyFailed(language), [
-      'no answer came for it', 'no answer came for it', 'no reason was given', 'no reason was given',
+      'no answer came for this action', 'no answer came for this action', 'no reason was given', 'no reason was given',
     ], language);
   }
+});
+
+/** The `failed` of one action the backend side left as `row` says. */
+function failedOf(userLanguage: string, row: Omit<PlanUnanswered, 'answerId' | 'reason'>): string | undefined {
+  const end: PlanConversationEnd = {
+    moduleName: MODULE, screens: { frontend: 'web', pages: [], withoutScreen: [] }, notes: [], answers: [], tables: [],
+    unanswered: [{ answerId: 'event.lent', reason: 'the technical detail', ...row }],
+  };
+  const none = { frontend: null, backend: null, tobeFrontend: null, tobeBackend: null };
+  return closePlan(end, none, [], {}, userLanguage).files.tobeBackend.tasks[0].failed;
+}
+
+const codes = ['L4PLAN_UNKNOWN_FIELD', 'L4PLAN_FIELD_DENIED'];
+const CAUSES: [Omit<PlanUnanswered, 'answerId' | 'reason'>, string, string][] = [
+  [{ cause: 'callFailed' }, 'the call to the model failed', 'a chamada ao modelo falhou'],
+  [{ cause: 'noAnswer' }, 'no answer came for this action', 'não veio resposta para esta ação'],
+  [{ cause: 'repeated' }, 'this action was answered more than once', 'esta ação foi respondida mais de uma vez'],
+  [{ cause: 'refused' }, 'the answer was refused in every attempt', 'a resposta foi recusada em todas as tentativas'],
+  [{ cause: 'refused', codes },
+    'the answer was refused in every attempt (L4PLAN_UNKNOWN_FIELD, L4PLAN_FIELD_DENIED)',
+    'a resposta foi recusada em todas as tentativas (L4PLAN_UNKNOWN_FIELD, L4PLAN_FIELD_DENIED)'],
+];
+
+for (const [row, english, portuguese] of CAUSES) {
+  void test(`an action left as ${row.cause}${row.codes ? ' with codes' : ''} says so, without the technical detail`, () => {
+    assert.equal(failedOf('en', row), english);
+    assert.equal(failedOf('pt-BR', row), portuguese);
+  });
+}
+
+void test('the language is looked for whole, then by its first part; with no texts it is English', () => {
+  const row = { cause: 'callFailed' } as const;
+  for (const language of ['pt', 'pt-br', ' PT-BR ', 'pt-PT']) assert.equal(failedOf(language, row), 'a chamada ao modelo falhou', language);
+  for (const language of ['es-ES', 'fr', 'ptx', '']) assert.equal(failedOf(language, row), 'the call to the model failed', language);
+});
+
+void test('a row with no cause, as a round file may bring it, reads as noAnswer', () => {
+  assert.equal(failedOf('en', {} as never), 'no answer came for this action');
 });
 
 void test('a tobe_ written in English, read again in a module in Portuguese, is not different', () => {

@@ -1,5 +1,15 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_444 s6)
+
+- The `failed` of an action with no answer comes from the `cause` of the backend side, in the language of the
+  module, with the check `codes` in parentheses; the technical `reason` is no longer written. Needs L1 with
+  `d1_541 s5`.
+- `solution/plan/types.ts`: `PlanUnanswered` has `cause` and `codes`.
+- `solution/plan/marks.ts`: `PLAN_TEXTS` is picked by the module language (whole tag, then its first part,
+  else English).
+- `steps/l4files/finish.ts`: the row of L1 is no longer rebuilt with only `answerId` and `reason`.
+
 ## 2026-12-23 (l4_p4_444 s5, review)
 
 - `L4PLAN_SEARCH_TEXT` goes back once and then stays as a warning (`L4_PLAN_WARN_AFTER_ONE_RETURN`).

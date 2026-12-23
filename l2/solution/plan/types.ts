@@ -228,9 +228,14 @@ export function planTableItem(entity: string): string {
   return `table:${entity}`;
 }
 
-/** An answer the backend side could not give, with the reason. */
+/** An answer the backend side could not give, and the cause of its last attempt. */
 export interface PlanUnanswered {
   answerId: string;
+  /** What `failed` says of it, in the language of the module (`marks.ts`); absent reads as `noAnswer`. */
+  cause: 'callFailed' | 'noAnswer' | 'repeated' | 'refused';
+  /** Codes of the check, each once; only on `refused`. `failed` ends with them. */
+  codes?: string[];
+  /** The technical detail, in English. It does not go to `failed`. */
   reason: string;
 }
 

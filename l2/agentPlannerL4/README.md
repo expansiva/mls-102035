@@ -84,9 +84,12 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   (`page:<pageId>`, `menu`, `operation:<operationId>`, `table:<Entity>`, each `create`, `change` or `remove`,
   with `why` and, when it could not be done, `failed`) and `notes`, what the L4 does not say. An item of the
   definition with no task is ready. A `tobe_` always exists, also with nothing in it.
-- What code writes in `why` and `failed` is in Portuguese when the `userLanguage` of the module is Portuguese,
-  in English for every other (one table, `marks.ts`); what is already open stays as written. A `failed` that
-  brings the words of the model or of the backend side keeps them.
+- What code writes in `why` and `failed` is in the `userLanguage` of the module (one table, `PLAN_TEXTS` in
+  `marks.ts`: `pt-BR` looks for `pt-br`, then `pt`; a language with no texts is English); what is already open
+  stays as written. A `failed` that brings the words of the model (`cannot`, `canIf`) keeps them.
+- The `failed` of an action with no answer comes from the `cause` of the backend side (`callFailed`, `noAnswer`,
+  `repeated`, `refused`; `noAnswer` when it did not speak of the action), with the `codes` of the check at the
+  end, in parentheses. Its `reason` is technical detail and is not written.
 - `files.ts`: `writeClosedPlan` writes the four at the end of a conversation; `readPlanScreens` gives the
   screens of a round; `planFromScratchRefusal` says whether the module can be planned from scratch.
   `actors.ts`: `planActionActors`, who does an action, from its steps.
