@@ -6,11 +6,13 @@ import type { Ns5Invocation, Ns5StepId } from '/_102035_/l2/solution/types.js';
 import {
   NS5_AGENT_NAME,
   buildNs5PlannedSteps,
+  buildNs5ResumeSteps,
   existingModuleName,
   isNs5StepId,
   moduleTokenOk,
   ns5EntryRefusal,
   parseNs5Invocation,
+  resumeNs5Pipeline,
   startNs5Pipeline,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
@@ -59,6 +61,7 @@ async function beforePromptImplicit(
   const existing = invocation.module && moduleTokenOk(invocation.module) ? existingModuleName(invocation.module) : '';
   const refusal = ns5EntryRefusal(invocation, existing);
   if (refusal) return statusTask(agent, context, refusal);
+  if (invocation.resume) return resumeTask(agent, context, existing);
 
   const moduleName = existing || invocation.module;
   const flags: Ns5Invocation = { fast: invocation.fast, module: moduleName, rebuildAll: invocation.rebuildAll };
@@ -94,6 +97,40 @@ async function beforePromptImplicit(
 
   const steps = buildNs5PlannedSteps(moduleName).map(step => addStepIntent(context, step));
   return [addMessage, ...steps];
+}
+
+/** `/resume <module>` (l4_p4_426): the request, the flags and the kept steps come from the pipeline on disk. */
+async function resumeTask(
+  agent: IAgentMeta,
+  context: mls.msg.ExecutionContext,
+  moduleName: string,
+): Promise<mls.msg.AgentIntent[]> {
+  const resumed = await resumeNs5Pipeline(moduleName);
+  if (!resumed.pipeline) return statusTask(agent, context, resumed.refusal);
+  const { pipeline } = resumed;
+  const addMessage: mls.msg.AgentIntentAddMessageAI = {
+    type: 'add-message-ai',
+    skipRootLLM: true,
+    request: {
+      action: 'addMessageAI',
+      agentName: agent.agentName,
+      inputAI: [
+        { type: 'system', content: 'agentNewSolution5 deterministic bootstrap. The root LLM is skipped by AgentIntentAddMessageAI.skipRootLLM.' },
+        { type: 'human', content: `/resume ${moduleName}` },
+      ],
+      taskTitle: `resume ${moduleName}`,
+      threadId: context.message.threadId,
+      userMessage: context.message.content,
+      longTermMemory: {
+        taskName: 'newSolution5',
+        flowName: NS5_AGENT_NAME,
+        moduleName,
+        sourcePrompt: pipeline.sourcePrompt,
+        ...(pipeline.invocation.fast ? { fastMode: 'true' } : {}),
+      },
+    },
+  };
+  return [addMessage, ...buildNs5ResumeSteps(pipeline).map(step => addStepIntent(context, step))];
 }
 
 async function beforePromptStep(

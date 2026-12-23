@@ -26,7 +26,7 @@ import {
   beforeNs5AssumptionsPromptStep,
 } from '/_102035_/l2/agentNewSolution5/steps/assumptions74/agentNs5Assumptions.js';
 import type { Ns5AssumptionsDraft } from '/_102035_/l2/agentNewSolution5/steps/assumptions74/contracts.js';
-import { NS5_STEP_DEPENDS_ON } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { NS5_STEP_DEPENDS_ON, buildNs5ResumeSteps, resumeNs5Pipeline } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   planNs5ReviewTasks,
   type Ns5ReviewDraft,
@@ -418,12 +418,12 @@ const GRANT_FINDING = {
 };
 
 /** Runs a scheduled step as the agent does, through the review wrapper. */
-function runScheduled(step: mls.msg.AIPayload, payload: unknown) {
+function runScheduled(step: mls.msg.AIPayload, payload: unknown, done = anchors()) {
   const agentStep = step as mls.msg.AIAgentStep;
   const stepId = String(agentStep.planning?.planId || '').split('-')[0] as Ns5StepId;
   const hook = NS5_STEP_HOOKS[stepId]!.afterPromptStep!;
   const running = { ...agentStep, stepId: 500, interaction: { input: [], payload: [payload] } } as unknown as mls.msg.AIAgentStep;
-  const root = { type: 'agent', stepId: 1, status: 'waiting_human_input', nextSteps: [running, ...anchors()] } as unknown as mls.msg.AIAgentStep;
+  const root = { type: 'agent', stepId: 1, status: 'waiting_human_input', nextSteps: [running, ...done] } as unknown as mls.msg.AIAgentStep;
   const context = {
     message: { orderAt: 'msg-1', threadId: 'thread-1', content: '' },
     task: { PK: 'task-1', iaCompressed: { nextSteps: [root], longMemory: { moduleName: MODULE } } },
@@ -463,6 +463,18 @@ void test('a finding about a grant goes back to access60, and nothing reads the 
   assert.equal(host.pipeline().steps.review72?.status, 'approved');
   assert.equal(parsed<Ns5AccessArtifact>(host.read(accessFile(MODULE))).grants[0].description, 'Says what the journeys say.');
   assert.deepEqual(await readNs5ReviewLeftovers(MODULE), []);
+});
+
+void test('l4_p4_426: in a resumed task, the review repair of a kept step does not repeat its done-anchor', async () => {
+  const host = installHost();
+  const resumed = await resumeNs5Pipeline(MODULE);
+  assert.ok(resumed.pipeline);
+  const done = buildNs5ResumeSteps(resumed.pipeline).filter(step => step.type === 'result')
+    .map((step, index) => ({ ...step, stepId: 100 + index }));
+  const [owner] = addedSteps(await after(answer({ findings: [GRANT_FINDING] })));
+  const judged = await runScheduled(owner, accessAnswer(host, 'Says what the journeys say.'), done);
+  const ended = await runScheduled(addedSteps(judged)[0], 'no tool result', done);
+  assert.deepEqual(planIds(ended), ['review72-done']);
 });
 
 void test('the owner comes from changeIn, and the other refs go with their content as what stays', async () => {

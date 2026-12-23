@@ -1206,6 +1206,11 @@ export interface Ns5PipelineState {
   improveCreation?: { taskPk: string; finalizedBaseId?: string };
   /** Set when this pipeline was created by /rebuild all. */
   rebuildAll?: Ns5RebuildAllReport;
+  /**
+   * One entry per `/resume` (l4_p4_426): the first step it ran. A run that has one mixes what was written
+   * before and after the stop, maybe by two generators. finalize80 copies it into the run summary.
+   */
+  resumedFrom?: Array<{ step: Ns5StepId; at: string }>;
   /** Pool trace, appended by `tracePool`. Absent in pipelines written before the pool existed. */
   pool?: PoolTraceLine[];
   /**

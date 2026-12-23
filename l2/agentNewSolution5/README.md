@@ -19,6 +19,7 @@ modules of the final leva (`NS5_LEVA_MODULES` minus `financeiro`, which failed o
 @@newSolution5 <prompt> /fast /module <lowerCamel>
 @@newSolution5 <prompt> /fast
 @@newSolution5 /rebuild all <module>
+@@newSolution5 /resume <module>
 ```
 
 - `/module` fixes the folder name. Without it, `module10` proposes a lowerCamel name.
@@ -29,6 +30,14 @@ modules of the final leva (`NS5_LEVA_MODULES` minus `financeiro`, which failed o
   pipeline. Neighbouring modules, `l4/organization` (except the registry block), `l2/designSystem.ts`
   and `l2/project.ts` stay.
 - An existing module without `/rebuild all` is refused.
+- `/resume` (l4_p4_426) continues a run that stopped, on the L4 on disk. It takes no request text and no
+  `/rebuild all`; `/fast` follows `pipeline.json`. It refuses, writing nothing, a module that does not
+  exist, has no NS5 `pipeline.json`, is `complete` or has no approved `module10`. It runs every step not
+  approved and every step that depends on one of them; the task has a completed `<step>-done` anchor for
+  each step kept. The state of the steps that run leaves `pipeline.json`, with their drafts, except the
+  failed step's, which goes back to the model as the current draft. `resumedFrom` stays on
+  `pipeline.json` and on the run summary. A resumed run may mix two generators: a run that counts for the
+  bench is always a whole one.
 
 ## L4 table
 

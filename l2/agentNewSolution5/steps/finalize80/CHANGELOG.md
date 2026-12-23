@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-23 (l4_p4_426)
+
+- The run summary copies `resumedFrom` from a pipeline that was resumed.
+
 ## 2026-12-23 (l4_p4_425 s1)
 
 - I5 walks the same links as access60 (`anchorPath(…, 'any')`): an `own` grant through a link that may be empty passes. For an external actor it is an I5 warning naming the entity.
@@ -93,7 +97,6 @@
 - I8/I10 use `ns5ResolveEntityWriter`: derived `parent`/`attach` count (attach by the public create act is self-registration).
 - I2 structural signal: `requiresTransitions` is `effect: 'transition'`, not a second `act`.
   `create`/`update` still do not fail I2.
-
 
 - I13 (warning): remaining `custom` grants, one per grant; count is `checks.I13.warningCount`
   (backend does not apply `custom`).

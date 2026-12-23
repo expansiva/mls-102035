@@ -1,8 +1,11 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/helpers/ns5Core.ts" enhancement="_blank"/>
 
 import {
+  indexedFile,
   listModuleFolders,
+  listPipelineJsonShortNames,
   normalizeModuleName,
+  pipelineJsonFile,
   readPipeline,
   writePipeline,
 } from '/_102035_/l2/solution/fs.js';
@@ -28,6 +31,7 @@ export type { Ns5StepId };
 const REBUILD_ALL_RE = /(^|\s)\/rebuild\s+all(?:\s+([A-Za-z][A-Za-z0-9]*))?(?=\s|$)/i;
 const MODULE_RE = /(^|\s)\/module(?:\s+([A-Za-z][A-Za-z0-9]*))?(?=\s|$)/i;
 const FAST_RE = /(^|\s)\/fast(?=\s|$)/i;
+const RESUME_RE = /(^|\s)\/resume(?:\s+([A-Za-z][A-Za-z0-9]*))?(?=\s|$)/i;
 
 export const NS5_STEP_TITLES: Record<Ns5StepId, string> = {
   module10: 'Module',
@@ -64,6 +68,8 @@ export const NS5_STEP_DEPENDS_ON: Record<Ns5StepId, readonly string[]> = {
 export interface Ns5ParsedInvocation {
   fast: boolean;
   rebuildAll: boolean;
+  /** `/resume <module>`: continue a run that stopped. Not stored: the pipeline keeps the flags of the run. */
+  resume: boolean;
   module: string;
   prompt: string;
 }
@@ -100,14 +106,17 @@ export function parseNs5Invocation(value: string): Ns5ParsedInvocation {
   const moduleMatch = MODULE_RE.exec(raw);
   const moduleFromFlag = moduleMatch?.[2] || '';
   const moduleFromRebuild = rebuildMatch?.[2] || '';
-  const module = normalizeModuleName(moduleFromFlag || moduleFromRebuild, '');
+  const resumeMatch = RESUME_RE.exec(raw);
+  const resume = !!resumeMatch;
+  const module = normalizeModuleName(resumeMatch?.[2] || moduleFromFlag || moduleFromRebuild, '');
   const prompt = raw
     .replace(new RegExp(FAST_RE.source, 'gi'), '$1')
     .replace(new RegExp(MODULE_RE.source, 'gi'), '$1')
     .replace(new RegExp(REBUILD_ALL_RE.source, 'gi'), '$1')
+    .replace(new RegExp(RESUME_RE.source, 'gi'), '$1')
     .replace(/\s+/g, ' ')
     .trim();
-  return { fast, rebuildAll, module, prompt };
+  return { fast, rebuildAll, resume, module, prompt };
 }
 
 export { MESSAGE_THREAD_ID_RE, messageThreadIdOk };
@@ -189,6 +198,7 @@ export function buildNs5PlannedSteps(moduleName: string): mls.msg.AIAgentStep[] 
  * this block. `existing` is the module folder already on disk, '' when there is none.
  */
 export function ns5EntryRefusal(invocation: Ns5ParsedInvocation, existing: string): string {
+  if (invocation.resume) return resumeEntryRefusal(invocation, existing);
   if (!invocation.prompt) {
     // A bare `/rebuild all <module>` used to pass this gate: the pipeline then ran with the command
     // line as its only source and invented a module (ns5_52b, achado 3).
@@ -209,6 +219,107 @@ export function ns5EntryRefusal(invocation: Ns5ParsedInvocation, existing: strin
     return `Module "${invocation.module}" does not exist. /rebuild all refuses to create a module that is not there.`;
   }
   return '';
+}
+
+/** What `/resume` refuses before reading the pipeline; `ns5ResumeRefusal` answers for what is in it. */
+function resumeEntryRefusal(invocation: Ns5ParsedInvocation, existing: string): string {
+  if (invocation.rebuildAll) return '/resume and /rebuild all do not go together. Nothing was changed.';
+  if (invocation.prompt) {
+    return '/resume takes no request text: the run keeps the request it started with. Use "@@newSolution5 /resume <module>". Nothing was changed.';
+  }
+  if (!invocation.module) return 'Pass /resume <lowerCamel>. /resume needs the module name.';
+  if (!moduleTokenOk(invocation.module)) return 'Module name must be lowerCamel (example: stockControl).';
+  if (!existing) return `Module "${invocation.module}" does not exist. /resume continues a run that stopped. Nothing was changed.`;
+  return '';
+}
+
+/**
+ * l4_p4_426. The steps a resume runs, in order: every step not approved and every step that depends on
+ * one of them, directly or not. `NS5_STEP_IDS` is in dependency order, so one pass closes the set.
+ */
+export function ns5ResumeRunSteps(pipeline: Ns5PipelineState): Ns5StepId[] {
+  const run = new Set<string>();
+  for (const stepId of NS5_STEP_IDS) {
+    const approved = pipeline.steps[stepId]?.status === 'approved';
+    if (!approved || NS5_STEP_DEPENDS_ON[stepId].some(anchor => run.has(anchor.replace(/-done$/, '')))) run.add(stepId);
+  }
+  return NS5_STEP_IDS.filter(stepId => run.has(stepId));
+}
+
+export function ns5ResumeRefusal(moduleName: string, pipeline: Ns5PipelineState | null): string {
+  if (!pipeline || pipeline.flowId !== NS5_FLOW_ID || pipeline.schemaVersion !== NS5_PIPELINE_SCHEMA_VERSION) {
+    return `Module "${moduleName}" has no NS5 pipeline.json to resume. Nothing was changed.`;
+  }
+  if (pipeline.status === 'complete') return `Module "${moduleName}" is complete: there is nothing to resume. Nothing was changed.`;
+  if (pipeline.steps.module10?.status !== 'approved') {
+    return `Module "${moduleName}" stopped before module10 was approved. Use "@@newSolution5 <request> /rebuild all ${moduleName}". Nothing was changed.`;
+  }
+  if (!ns5ResumeRunSteps(pipeline).length) return `Every step of "${moduleName}" is approved: there is nothing to resume. Nothing was changed.`;
+  return '';
+}
+
+/**
+ * Prepares the disk for a resume, or refuses without writing. The steps that run lose their state (an
+ * approved one would ignore the new write) and their drafts, except a failed step, whose draft goes back
+ * to the model as the current one. The review repair round never goes on: its draft goes with review72.
+ */
+export async function resumeNs5Pipeline(
+  moduleName: string,
+  now = new Date().toISOString(),
+): Promise<{ refusal: string; pipeline?: undefined } | { refusal?: undefined; pipeline: Ns5PipelineState }> {
+  const current = await readPipeline(moduleName);
+  const refusal = ns5ResumeRefusal(moduleName, current);
+  if (refusal || !current) return { refusal };
+  const run = ns5ResumeRunSteps(current);
+  const failed = new Set(run.filter(stepId => current.steps[stepId]?.status === 'failed'));
+  // Drafts first: if this stops halfway, the pipeline still says which step failed.
+  for (const shortName of listPipelineJsonShortNames(moduleName)) {
+    if (!shortName.endsWith('-draft')) continue;
+    const owner = run.find(stepId => shortName.startsWith(`${stepId}-`));
+    if (!owner || (failed.has(owner) && shortName !== 'review72-repair-draft')) continue;
+    const file = indexedFile(pipelineJsonFile(moduleName, shortName));
+    if (!file) continue;
+    const { deleteFile } = await import('/_102027_/l2/libStor.js');
+    await deleteFile(file);
+  }
+  const steps = { ...current.steps };
+  for (const stepId of run) delete steps[stepId];
+  const pipeline: Ns5PipelineState = {
+    ...current,
+    status: 'inProgress',
+    awaitingStep: undefined,
+    steps,
+    resumedFrom: [...(current.resumedFrom || []), { step: run[0], at: now }],
+    updatedAt: now,
+  };
+  await writePipeline(pipeline);
+  return { pipeline };
+}
+
+/**
+ * The task of a resume: a step for each one with no state in the resumed pipeline, then the done-anchor,
+ * already completed, of each one kept. A step whose anchors are all there is born ready: nothing else
+ * would start it. The anchors come last because the host closes the root, and the task with it, as soon
+ * as every child it has is completed.
+ */
+export function buildNs5ResumeSteps(pipeline: Ns5PipelineState): mls.msg.AIPayload[] {
+  const kept = NS5_STEP_IDS.filter(stepId => pipeline.steps[stepId]);
+  const anchors = new Set(kept.map(stepId => `${stepId}-done`));
+  const agents = buildNs5PlannedSteps(pipeline.moduleName)
+    .filter((_step, index) => !pipeline.steps[NS5_STEP_IDS[index]])
+    .map(step => step.planning!.dependsOn.every(anchor => anchors.has(anchor))
+      ? { ...step, status: 'waiting_human_input' as const }
+      : step);
+  return [...agents, ...kept.map(stepId => ({
+    type: 'result',
+    stepId: 0,
+    interaction: null,
+    stepTitle: `${NS5_STEP_TITLES[stepId]} done`,
+    status: 'completed',
+    nextSteps: [],
+    result: JSON.stringify({ moduleName: pipeline.moduleName, artifactPaths: pipeline.steps[stepId]?.artifactPaths || [], completedStep: stepId }),
+    planning: { planId: `${stepId}-done`, dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
+  } as mls.msg.AIResultStep))];
 }
 
 export function existingModuleName(moduleName: string): string {

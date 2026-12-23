@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_426)
+
+- `/resume <module>` continues a run that stopped: only the steps not approved, and what depends on them, run again, on the L4 on disk. `pipeline.json` and the run summary keep `resumedFrom`.
+
 ## 2026-12-23 (l4_p4_425 s1)
 
 - access60 and finalize80 I5: `own` takes a link that may be empty (a title with no payer yet is not shown to the payer). An external actor's `own` through such a link is a warning in the finalize80 report, with the entity named.

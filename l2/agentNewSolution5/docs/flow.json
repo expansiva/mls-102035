@@ -27,8 +27,10 @@
     "new": "@@newSolution5 <prompt> [/module <lowerCamel>]",
     "fast": "@@newSolution5 <prompt> /fast [/module <lowerCamel>]",
     "rebuildAll": "@@newSolution5 /rebuild all <module>",
+    "resume": "@@newSolution5 /resume <module>",
     "moduleRule": "/module is optional. When given it is the folder name; otherwise module10 proposes lowerCamel. The name is a flag, never inferred from prose by the invocation parser.",
     "rebuildAllRule": "/rebuild all calls solution/removeModule: unlinks exact l4/l1/l2/l5/<module>/** (host: localStor.deleteFile; Studio: existing trash), strips that module from l5/config.json, l5/project.json (including nested routeKeys) and the organization registry, then recreates the pipeline from the current prompt. Other modules, l4/organization (except the registry block), l2/designSystem.ts and l2/project.ts stay. An existing module without /rebuild all is refused.",
+    "resumeRule": "/resume continues a run that stopped, on the L4 on disk; no request text, no /rebuild all, and fast follows pipeline.json. Refused, writing nothing: a module that does not exist, no NS5 pipeline.json, pipeline complete, module10 not approved, nothing left to run. Runs every step not approved and every step that depends on one of them; each step kept is a done-anchor already completed, added after the steps, and a step with all its anchors there is born ready. The state of the steps that run leaves pipeline.json with their drafts, except the failed step's draft, and review72-repair-draft goes with review72. resumedFrom lists the first step run by each resume, on pipeline.json and on the run summary.",
     "noHandoff": "This flow never dispatches CB or CF. There is no /nochain flag."
   },
   "artifacts": {

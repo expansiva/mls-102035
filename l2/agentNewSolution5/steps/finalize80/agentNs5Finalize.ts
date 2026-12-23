@@ -396,6 +396,7 @@ async function persistRunSummary(
       moduleName,
       agent: 'agentNewSolution5',
       command,
+      ...(pipeline?.resumedFrom?.length ? { resumedFrom: pipeline.resumedFrom } : {}),
       startedAt: pipeline?.updatedAt || null,
       finishedAt: new Date().toISOString(),
       verdict,

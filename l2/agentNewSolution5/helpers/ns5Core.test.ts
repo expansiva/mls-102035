@@ -45,7 +45,7 @@ void test('ns5EntryRefusal refuses an empty request, with or without /rebuild al
 void test('ns5EntryRefusal keeps the module gates it already had', () => {
   assert.match(ns5EntryRefusal(parseNs5Invocation('texto /rebuild all'), ''), /needs the module name/);
   // `parseNs5Invocation` already lowerCamels the token, so this gate answers a caller that did not.
-  assert.match(ns5EntryRefusal({ fast: false, rebuildAll: false, module: 'Teste5', prompt: 'texto' }, ''), /lowerCamel/);
+  assert.match(ns5EntryRefusal({ fast: false, rebuildAll: false, resume: false, module: 'Teste5', prompt: 'texto' }, ''), /lowerCamel/);
   assert.match(ns5EntryRefusal(parseNs5Invocation('texto /module teste5'), 'teste5'), /already exists/);
   assert.match(ns5EntryRefusal(parseNs5Invocation('texto /rebuild all teste5'), ''), /does not exist/);
 });

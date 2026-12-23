@@ -15,8 +15,11 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 | `@@newSolution5 <pedido> /module <nome>` | gera o módulo com esse nome de pasta; sem `/module`, o `module10` propõe o nome |
 | `/fast` | não para nas âncoras de esclarecimento (hoje nenhuma tem tela) e aprova cada passo |
 | `@@newSolution5 /rebuild all <módulo>` | apaga o módulo (`l4`, `l2`, `l1`, `l5`, o registro dele na organização) e gera de novo; os vizinhos ficam |
+| `@@newSolution5 /resume <módulo>` | continua uma rodada que parou, sobre o L4 que está no disco (`l4_p4_426`) |
 
 Um módulo que já existe é recusado sem `/rebuild all`, e nada muda.
+
+**Retomada (`/resume`).** Não leva texto de pedido nem `/rebuild all`; o `/fast` é o que está no `pipeline.json`. Recusa sem tocar em nada: módulo que não existe, sem `pipeline.json` do NS5, `complete`, sem o `module10` aprovado ou sem passo por rodar. Rodam os passos não aprovados e os que dependem deles (falha no `access60` com `rules40` aprovado: `access60`, `integration70` e o que vem depois; `rules40` fica). O rascunho de quem vai rodar é apagado, menos o do passo que falhou, que volta ao modelo como rascunho atual. `pipeline.json` e o relato da rodada guardam `resumedFrom`. A rodada retomada pode misturar dois geradores: **rodada que vale para a régua é sempre inteira.**
 
 **Escreve o L4 do módulo**, em `l4/<módulo>/`:
 
