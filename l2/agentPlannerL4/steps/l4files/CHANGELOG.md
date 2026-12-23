@@ -1,5 +1,16 @@
 # l4files
 
+## 2026-12-23 (l4_p4_444 s3)
+
+- Nothing leaves `pool/` during the rounds: the screens and the answers are read from each side's
+  `round-<n>.json`, and the four plan files are written once, at the end (`finish.ts`, `writeClosedPlan`).
+- The plan is checked once more before the write; a `cannot`, a `canIf` still open and an action without an
+  answer are tasks with `failed`. The task result lists the notes by subject.
+- `/answers` is gone. The entry refusal is `planFromScratchRefusal`.
+- Gone: `markedFiles.ts`, `before-<n>.json`, the removal of `tobe_` and of empty ready files before the first
+  round.
+- An L1 round with something `unanswered` is asked again when L2 comes back, even with nothing changed.
+
 ## 2026-12-23 (l4_p4_444 s1)
 
 - The plan files changed form in `solution/plan/`. This conversation behaves as before: its marked `tobe_` files are read and written by `markedFiles.ts` (temporary, step 3 removes it), and an operation of `backend.json` counts as a `can` answer. `condition.owner` of `canIf` is only `screen`.

@@ -104,7 +104,7 @@ export interface PlParsedInvocation {
   candidate: string;
   /** `/l4files`: the two planners talk over the four plan files of the module. */
   l4Files: boolean;
-  /** `/answers`, only with `/l4files`: only the backend side, over the screens on disk. */
+  /** `/answers` no longer exists: it is read only to say so. */
   answers: boolean;
 }
 
@@ -286,7 +286,8 @@ export function existingModuleName(moduleName: string): string {
 
 /** Options that do not go together with `/l4files`. Read before any command runs. */
 export function plL4FilesRefusal(invocation: PlParsedInvocation): string {
-  if (!invocation.l4Files) return invocation.answers ? '/answers goes only with /l4files.' : '';
+  if (invocation.answers) return `The /answers option no longer exists: run @@agentPlannerL4 ${invocation.module || '<module>'} /l4files.`;
+  if (!invocation.l4Files) return '';
   const other = [
     invocation.adopt && '/adopt',
     invocation.apply && '/apply',

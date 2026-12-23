@@ -5,22 +5,23 @@ not one of the four steps of the previous way.
 
 ## Input
 
-A module in `l4/` without `pipeline/pipeline.json` and both planners in the project. A full run goes over a missing or empty `frontend.json` (one with a screen is refused); `/answers` needs `tobe_frontend.json`.
+A module in `l4/` without `pipeline/pipeline.json`, both planners in the project, and nothing of the plan done
+(`planFromScratchRefusal`: no definition, or every item of it with an open `create` task).
 
 ## Output
 
-- `l4/<mod>/tobe_frontend.json` (written by L2) and `tobe_backend.json` (written by L1).
-- `frontend.json` and `backend.json`: written empty at the end when missing. An empty one is removed before the first round and written back; one with an item is never removed.
-- `pool/l1/answer20/input-<n>.json`, `pool/l2/frontend20/open-<n>.json` and `before-<n>.json`.
-- `l4files-done`, with the rounds run, the `answerId` still open and the ones `unanswered`.
-- With nothing unanswered the pool files above are gone at the end: `pool/` of the module is removed.
+- At the end only: `l4/<mod>/frontend.json`, `backend.json`, `tobe_frontend.json` and `tobe_backend.json`, written
+  by `writeClosedPlan` of `solution/plan/files.ts`. During the rounds nothing leaves `pool/`.
+- Between rounds, in `pool/`: `l2/frontend20/open-<n>.json` and `l1/answer20/input-<n>.json`.
+- `l4files-done`: the rounds run, the number of `tasks`, the ones with `failed`, the `unanswered` `answerId` and
+  the `notes` by subject.
+- With every action answered, `pool/` of the module is removed at the end; with one unanswered it stays.
 
 ## Files
 
 - `agentPlL4Files.ts`: the hooks; creates the planner steps and the wait steps.
 - `conversation.ts`: the pool files, the entry refusals, what is open and what changed.
-- `markedFiles.ts`: temporary (l4_p4_444 s1 to s3): the marked `tobe_` files this conversation still uses. The
-  plan files of form 4.0, with their tasks, are in `solution/plan/`.
+- `finish.ts`: reads the last round of each side, checks the plan and hands it to `writeClosedPlan`.
 - The protocol is in `../../docs/flow.json` (`l4files`).
 
 ## Invariants and traps
@@ -32,3 +33,9 @@ A module in `l4/` without `pipeline/pipeline.json` and both planners in the proj
 - Nothing of 102020 or 102021 is imported; the message types are in `solution/plan/types.ts`.
 - L2 compares its own rounds with the same function (`changedPlanActions` + `planBroughtEntities`): a copy that
   reads the entity from the `from` prefix lists less than this step computes, and the task fails.
+- A round that fails (step failed, no `round-<n>.json`, a file that is not whole) or a plan that does not pass
+  the check at the end writes nothing: the four stay as they were and `pool/` stays.
+- What has no answer opens no round by itself. When L2 comes back having changed nothing and the L1 round before
+  left something in `unanswered`, L1 is called anyway.
+- A wait step may run before its planner (the host may arm it at creation): it only waits again.
+- Plan files of the 3.7 form are not read: the entry fails naming the file.

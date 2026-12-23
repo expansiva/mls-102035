@@ -28,8 +28,7 @@
     "candidate": "@@agentPlannerL4 <lowerCamel> /candidate",
     "candidatePath": "@@agentPlannerL4 <lowerCamel> /candidate <relativeRoot>",
     "l4files": "@@agentPlannerL4 <lowerCamel> /l4files",
-    "l4filesAnswers": "@@agentPlannerL4 <lowerCamel> /l4files /answers",
-    "l4filesRule": "The module picks the path (usesL4Files of solution/plan/files), not the option: a module with any of the four plan files, or without pool/l2/web/menu.json, runs the l4files section with or without /l4files, and none of the steps below runs. Any other module runs the steps below and refuses /l4files. /candidate always runs the steps below. /l4files does not go with /adopt, /apply, /seal, /implemented, /languages or /candidate, and /answers goes only with it. The new path refuses, touching nothing: l4/<module>/pipeline/pipeline.json present (only its presence; pipeline/ without it is a complete module), a planner missing from the project, a full run over a module with frontend.json (a revision, not done yet) and /answers without tobe_frontend.json. It neither reads pipeline/ nor reads or writes l5/config.json.",
+    "l4filesRule": "The module picks the path (usesL4Files of solution/plan/files), not the option: a module with any of the four plan files, or without pool/l2/web/menu.json, runs the l4files section with or without /l4files, and none of the steps below runs. Any other module runs the steps below and refuses /l4files. /candidate always runs the steps below. /l4files does not go with /adopt, /apply, /seal, /implemented, /languages or /candidate; /answers no longer exists. The new path refuses, touching nothing: l4/<module>/pipeline/pipeline.json present (only its presence; pipeline/ without it is a complete module), a planner missing from the project, a module with a ready item (planFromScratchRefusal).json (a revision, not done yet). It neither reads pipeline/ nor reads or writes l5/config.json.",
     "moduleRule": "The module name is the first lowerCamel token. The module must already exist in l4/. On the previous path canonical and manual roots require pipeline.status complete. A sealed revision root is gated by the revision manifest, not pipeline.status.",
     "candidateRule": "/candidate alone points moduleFolder at <mod>/tobe/plan (manual root: revision is null; base is the sealed catalog, else canonical). /candidate pipeline/changes/<changeId>/revisions/<revisionId>/l4 is a sealed revision: entry requires readL4Revision, refuses a missing pipeline/releases/<baseId>/l4, and records revision on pipeline.json and both l4diff.json. The diff base is that release and never falls back to canonical. Without the flag the canonical l4 is unchanged.",
     "estimateRule": "/estimate as an invocation flag is refused ('not available yet') — there is nothing to opt into: dispatch20 and loop30 already tag every pool message mode: estimate, the only mode this planning loop reads or writes. mode: implement is written elsewhere, by the newRelease accept once a run is ready.",
@@ -45,32 +44,36 @@
     "l4diffL2": "l4/{module}/pool/l2/web/l4diff.json"
   },
   "l4files": {
-    "description": "The conversation of the two planners over the four plan files of the module. No LLM in L4. The pool only talks: the decision stays in tobe_frontend.json (written by L2) and tobe_backend.json (written by L1), through solution/plan.",
+    "description": "No LLM in L4. During the rounds only pool/ is written; the four plan files are written once, at the end (writeClosedPlan).",
     "steps": [
       {
         "id": "l4files",
         "kind": "deterministic",
         "planIds": "l4files, then l4files-wait-<n> (one each time it waits), and the done anchor l4files-done",
-        "goal": "Delete the two tobe_ files, the conversation files and the two drafts (with /answers only the backend side); create L2 round 1 (with /answers, L1 round 1). After each side: wait while any planner step is open; its round-<n>.json is what ends the round, and without it the task fails naming the side and the round. Decide who is asked next, up to 3 rounds."
+        "goal": "Delete the conversation files and drafts; create L2 round 1. Wait for each side; its round-<n>.json ends the round. Up to 3 rounds, then check and write the four."
       }
     ],
     "sides": {
-      "l2": "agentPlannerL2, planId frontend20 (frontend20-<n>), prompt { moduleName, l4Files: true, round, file }, file from the second round: l2/frontend20/open-<n>.json { round, items, offers }. Writes tobe_frontend.json and, last, l2/frontend20/round-<n>.json { round, changed, replies, warnings }.",
-      "l1": "agentPlannerL1, planId answer20 (answer20-<n>), the same prompt, file from the second round: l1/answer20/input-<n>.json { round, changed, replies }. Writes tobe_backend.json and, last, l1/answer20/round-<n>.json { round, answered, doubts, warnings }."
+      "l2": "agentPlannerL2, planId frontend20 (frontend20-<n>), prompt { moduleName, l4Files: true, round, file }. Writes only pool/: its round-<n>.json carries plan, notes, changed, replies and warnings.",
+      "l1": "agentPlannerL1, planId answer20 (answer20-<n>), the same prompt. Writes only pool/: its round-<n>.json carries answers, tables, answered, unanswered, doubts and warnings."
     },
     "rules": [
       "Paths of file are relative to l4/{module}/pool/, and <n> is the round of who reads.",
       "Only screen actions go back to L2: each cannot, each canIf of owner screen and each doubt, whole; the offers of every screen action go apart. An event, an arrival or a process answer opens no round.",
       "Offers alone send L2 back once, after the first round. If it changes and removes nothing, L1 is not called again.",
-      "After round 2 and 3 of L2, an action that changed (itself, who does it and, on a see, what its page shows of the entities it brings, the ones its record points to included; planBroughtEntities of solution/plan/check) and is not in changed fails the task. Label, description, icon, page order, help, withoutScreen and a removed action are not changes. l2/frontend20/before-<n>.json keeps the pages to compare.",
       "The conversation ends when nothing is open or after round 3; what is left stays in tobe_backend.json.",
-      "At that end, check 6 of solution/plan/check (L4PLAN_UNANSWERED) runs over backend.json plus tobe_backend.json. Something without an answer (cannot and canIf are answers): the message and the result of l4files-done (unanswered) name it, pool/ stays, no other round. Nothing missing: every file of pool/ of the module is removed, and the folder where the program can; a failed task keeps pool/."
+      "At that end, check 6 of solution/plan/check (L4PLAN_UNANSWERED) runs over backend.json plus tobe_backend.json. Something without an answer (cannot and canIf are answers): the message and the result of l4files-done (unanswered) name it, pool/ stays, no other round. Nothing missing: every file of pool/ of the module is removed, and the folder where the program can; a failed task keeps pool/.",
+      "With something unanswered, L1 is called again when L2 comes back, even with nothing changed.",
+      "A good end writes the four files together and removes pool/ unless an action stayed unanswered.",
+      "A failed step, round file or check leaves the four files as they were and keeps pool/."
     ],
     "artifacts": {
       "tobeFrontend": "l4/{module}/tobe_frontend.json",
       "tobeBackend": "l4/{module}/tobe_backend.json",
-      "l2Talk": "l4/{module}/pool/l2/frontend20/{open|round|before}-{n}.json",
-      "l1Talk": "l4/{module}/pool/l1/answer20/{input|round}-{n}.json"
+      "l2Talk": "l4/{module}/pool/l2/frontend20/{open|round}-{n}.json",
+      "l1Talk": "l4/{module}/pool/l1/answer20/{input|round}-{n}.json",
+      "frontend": "l4/{module}/frontend.json",
+      "backend": "l4/{module}/backend.json"
     }
   },
   "steps": [
@@ -85,7 +88,9 @@
     {
       "id": "diff20",
       "kind": "deterministic",
-      "dependsOn": ["entry10-done"],
+      "dependsOn": [
+        "entry10-done"
+      ],
       "doneAnchor": "diff20-done",
       "artifact": "l4/{module}/pool/l2/web/l4diff.json",
       "goal": "Diff the base l4 against the /candidate root by artifact and write pool/l1/web/l4diff.json and pool/l2/web/l4diff.json. On a sealed revision the base is pipeline/releases/<manifest.baseId>/l4 and never canonical. Otherwise the sealed catalog, then canonical, then empty. revision is the verified identity, or null off a sealed revision. No candidate ⇒ items: [] and revision: null."
@@ -93,7 +98,9 @@
     {
       "id": "dispatch20",
       "kind": "deterministic",
-      "dependsOn": ["diff20-done"],
+      "dependsOn": [
+        "diff20-done"
+      ],
       "doneAnchor": "dispatch20-done",
       "artifact": "l4/{module}/pool/l2/{stamp}_{thread}_{round}.json",
       "goal": "List l4 artifacts (excluding pipeline/, tobe/, pool/), cite pool/*/web/l4diff.json, write the pool/l2 message tagged mode: estimate, record delivered, create the L2 r1 type:agent step. Prompt is {moduleName, thread, file, candidate}. No message is written to pool/l1 — L1 r1 is created by loop30 when L2's own l2→l1 message exists."
@@ -101,7 +108,9 @@
     {
       "id": "loop30",
       "kind": "deterministic",
-      "dependsOn": ["dispatch20-done"],
+      "dependsOn": [
+        "dispatch20-done"
+      ],
       "doneAnchor": "loop30-done",
       "artifact": "l4/{module}/pipeline/pipeline.json",
       "goal": "After L2 r1, create L1 r1 with the real l2→l1 filename when that message is in the box, then L2 effort r1 with the real l1→l2 filename. A completed planner without output fails the task. Further rounds only when a new message with round>1 is in the box, up to 3 (disputed at 3). Also drains pool/l4 every tick: the l2→l4 effort-ready report is processed and deleted below round 3, disputed and kept at round 3. Write {round, l2, l1, effort} on the l4 pipeline and complete."

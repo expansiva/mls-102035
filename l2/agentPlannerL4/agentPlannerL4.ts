@@ -68,7 +68,7 @@ async function beforePromptImplicit(
   }
   // The new path reads no pipeline and no l5: `gatherPlEntryFacts` is of the previous one.
   const refusal = l4Files
-    ? plModuleRefusal(invocation, true) || await plL4FilesEntryRefusal(existing, invocation.answers)
+    ? plModuleRefusal(invocation, true) || await plL4FilesEntryRefusal(existing)
     : plEntryRefusal(invocation, await gatherPlEntryFacts(invocation.module));
   if (refusal) return statusTask(agent, context, refusal);
 
@@ -93,7 +93,6 @@ async function beforePromptImplicit(
         candidate: invocation.candidate,
         ...(invocation.fast ? { fastMode: 'true' } : {}),
         ...(l4Files ? { l4Files: 'true' } : {}),
-        ...(invocation.answers ? { l4FilesAnswers: 'true' } : {}),
       },
     },
   };

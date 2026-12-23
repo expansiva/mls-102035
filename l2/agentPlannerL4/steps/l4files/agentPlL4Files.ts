@@ -4,7 +4,7 @@
  * `@@agentPlannerL4 <module> /l4files`: the conversation of the two planners over the four plan files. The
  * frontend side plans the screens, the backend side answers each action, and what stays open goes back, up
  * to three rounds. Each side is a step of its own agent; this step waits for it, reads its `round-<n>.json`
- * and decides who is asked next. No model call here.
+ * and decides who is asked next. The four files are written once, at the end. No model call here.
  */
 
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
@@ -18,7 +18,6 @@ import {
 import { addPlStep, PL_STEP_HOOKS, updateStatus } from '/_102035_/l2/agentPlannerL4/helpers/plDispatch.js';
 import {
   clearPlConversation,
-  writeMissingReadyPlans,
   PL_TALK_MAX_ROUND,
   PL_TALK_SIDES,
   plBackendInput,
@@ -26,12 +25,12 @@ import {
   plTalkAskFile,
   plTalkFile,
   plTalkPlanId,
-  plUnanswered,
   readPlRound,
   removePlPool,
   writePlOpenRound,
   type PlTalkSide,
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
+import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
 import { displayPath, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import type { PlanBackendRound, PlanFrontendRound, PlanStepArgs } from '/_102035_/l2/solution/plan/types.js';
 
@@ -44,8 +43,6 @@ interface Talk {
   step: mls.msg.AIAgentStep;
   hookSequential: number;
   moduleName: string;
-  /** `/answers`: only the first round of the backend side. */
-  answersOnly: boolean;
 }
 
 /** The side and the round a wait step is waiting for. */
@@ -69,13 +66,10 @@ export async function beforePlL4FilesPromptStep(
     const moduleName = memoryString(context, 'moduleName');
     if (!moduleName) throw new Error('[l4files] the task has no moduleName.');
     setModuleRoot(moduleName, null);
-    const talk: Talk = {
-      context, parentStep, step, hookSequential, moduleName,
-      answersOnly: memoryString(context, 'l4FilesAnswers') === 'true',
-    };
+    const talk: Talk = { context, parentStep, step, hookSequential, moduleName };
     if (step.planning?.planId !== PL_L4FILES_STEP_ID) return await afterSide(talk);
-    await clearPlConversation(moduleName, talk.answersOnly);
-    return askSide(talk, { side: talk.answersOnly ? 'l1' : 'l2', round: 1 });
+    await clearPlConversation(moduleName);
+    return askSide(talk, { side: 'l2', round: 1 });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return [updateStatus(context, parentStep, step, hookSequential, 'failed', message)];
@@ -123,17 +117,15 @@ async function afterSide(talk: Talk): Promise<mls.msg.AgentIntent[]> {
 
   if (side === 'l2') {
     if (round > 1 && !await plBackendInput(moduleName, said as PlanFrontendRound)) {
-      return finish(talk, round, []);
+      return finish(talk, { screens: round, backend: round - 1 });
     }
     return askSide(talk, { side: 'l1', round });
   }
 
-  const acts = await plOpenActs(moduleName, (said as PlanBackendRound).doubts);
+  const acts = await plOpenActs(moduleName, said as PlanBackendRound);
   // Offers alone send the screen side back once, after the first round.
   const goesBack = acts.items.length > 0 || (round === 1 && acts.offers.length > 0);
-  if (talk.answersOnly || round >= PL_TALK_MAX_ROUND || !goesBack) {
-    return finish(talk, round, acts.items.map(item => item.answerId));
-  }
+  if (round >= PL_TALK_MAX_ROUND || !goesBack) return finish(talk, { screens: round, backend: round });
   await writePlOpenRound(moduleName, round + 1, acts);
   return askSide(talk, { side: 'l2', round: round + 1 });
 }
@@ -187,19 +179,27 @@ function ownStep(planId: string, dependsOn: string[], prompt: Record<string, unk
 }
 
 /**
- * The end of a conversation that did not fail. With everything answered `pool/` goes; with something missing
- * it did not end well: the plan stays as it is, `pool/` too, and no other round is asked.
+ * The end of a conversation that did not fail: the four files are written. What was not done stays as a task
+ * with `failed`. With every action answered `pool/` goes; with one without an answer it stays.
  */
-async function finish(talk: Talk, rounds: number, open: string[]): Promise<mls.msg.AgentIntent[]> {
+async function finish(talk: Talk, last: { screens: number; backend: number }): Promise<mls.msg.AgentIntent[]> {
   const { context, parentStep, step, hookSequential, moduleName } = talk;
-  await writeMissingReadyPlans(moduleName);
-  const unanswered = await plUnanswered(moduleName);
+  const { files, unanswered } = await closePlConversation(moduleName, last);
+  const tasks = [...files.tobeFrontend.tasks, ...files.tobeBackend.tasks];
   const stayed = unanswered.length ? [] : await removePlPool(moduleName);
-  const left = unanswered.length
-    ? `${unanswered.length} without an answer: ${unanswered.join(', ')}; pool/ kept`
-    : open.length ? `${open.length} act(s) still open in tobe_backend.json` : 'nothing open';
+  const rounds = last.screens;
+  const failed = tasks.filter(task => task.failed).map(task => ({ item: task.item, failed: task.failed }));
+  const listed = [...files.tobeFrontend.notes, ...files.tobeBackend.notes].sort((a, b) => a.subject.localeCompare(b.subject))
+    .map(({ subject, item }) => ({ subject, ...(item ? { item } : {}) }));
+  const subjects = [...new Set(listed.map(note => note.subject))];
+  const said = [
+    `${tasks.length} task(s) to do`,
+    failed.length ? `${failed.length} with a failure: ${failed.map(row => row.item).join(', ')}` : 'no failure',
+    ...unanswered.length ? [`${unanswered.length} without an answer: ${unanswered.join(', ')}; pool/ kept`] : [],
+    ...subjects.length ? [`notes: ${subjects.join('; ')}`] : [],
+  ].join('; ');
   const pool = stayed.length ? ` pool/ was not fully removed: ${stayed.join(', ')}.` : '';
-  const status = `l4files done after round ${rounds}: ${left}.${pool}`;
+  const status = `l4files done after round ${rounds}: ${said}.${pool}`;
   return [
     addPlStep(context, parentStep, {
       type: 'result',
@@ -208,7 +208,7 @@ async function finish(talk: Talk, rounds: number, open: string[]): Promise<mls.m
       stepTitle: `${TITLE} done`,
       status: 'completed',
       nextSteps: [],
-      result: JSON.stringify({ moduleName, rounds, open, unanswered, completedStep: PL_L4FILES_STEP_ID }),
+      result: JSON.stringify({ moduleName, rounds, tasks: tasks.length, failed, unanswered, notes: listed, completedStep: PL_L4FILES_STEP_ID }),
       planning: { planId: `${PL_L4FILES_STEP_ID}-done`, dependsOn: [], executionMode: 'manual_later', executionHost: 'client' },
     } as mls.msg.AIResultStep),
     updateStatus(context, parentStep, step, hookSequential, 'completed', status),

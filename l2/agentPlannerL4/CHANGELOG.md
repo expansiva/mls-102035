@@ -1,5 +1,12 @@
 # agentPlannerL4
 
+## 2026-12-23 (l4_p4_444 s3)
+
+- `/l4files`: nothing leaves `pool/` during the rounds; the four plan files are written once, at the end of a good conversation (`writeClosedPlan`). A failed side or a plan that fails the check writes nothing.
+- `cannot`, an open `canIf` and an action without an answer end as tasks with `failed`; the task result lists the notes by subject.
+- `/answers` is gone; the command says so. The entry refuses a module with a ready item (`planFromScratchRefusal`).
+- With something `unanswered`, L1 is called again when L2 comes back, even with nothing changed.
+
 ## 2026-12-23 (l4_p4_444 s2)
 
 - `solution/plan/check.ts`: who does an action is the actor of the journey of each step it cites (`planActionActors`). New codes: `L4PLAN_NO_STEP`, `L4PLAN_STEP_ACTOR`, `L4PLAN_PAGE_ACTORS`, `L4PLAN_SETTINGS_PAGE`, `L4PLAN_INFORM_WHAT`, `L4PLAN_EXPLAIN_EMPTY`. `order` is checked like the fields; check 5 also asks a place for the `act` steps of the settings journeys; `basis` accepts `ontology.<Entity>.uniqueKeys`. Check 8 and `help` are gone.
