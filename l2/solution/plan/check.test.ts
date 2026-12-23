@@ -422,3 +422,98 @@ void test('7: what a page shows is brought by a see action of that page', () => 
   const other = broken(plan => { plan.pages[1].shows.push({ what: 'Books lent', entity: 'Book', fields: ['Book.title'] }); });
   assert.deepEqual(codes(other), ['L4PLAN_SHOWS_WITHOUT_SEE']);
 });
+
+const supplier: Ns5OntologyEntityV3 = {
+  schemaVersion: SCHEMA,
+  moduleName: MODULE,
+  entityId: 'Supplier',
+  kind: 'external',
+  connectionId: 'vendor',
+  title: 'Supplier',
+  description: 'Who sells the books, in another system.',
+  displayField: 'name',
+  record: { fields: { name: { type: 'string', required: true, description: 'Name.' } } },
+  relationships: {},
+  capabilities: {},
+  rules: [],
+};
+
+/** The library with a supplier that lives in another system. */
+function outside(): L4PlanSources {
+  const l4 = sources([book, member, supplier]);
+  const call = { connectionId: 'vendor', direction: 'call' as const, description: 'x', entityRefs: ['Supplier'] };
+  return {
+    ...l4,
+    access: {
+      ...l4.access,
+      grants: [...l4.access.grants, {
+        grantId: 'librarianBuys', actorRef: 'librarian', title: 'Buys', description: 'Buys.', entityRefs: ['Supplier'],
+        dataScope: { mode: 'organization', description: 'All.' }, disclosure: { mode: 'fullRecord', description: 'All.' },
+      }],
+    },
+    journeys: [...l4.journeys, journey('buyBooks', [step('pick', 'locate', 'Supplier'), step('order', 'act', 'Supplier', 'create')])],
+    integration: {
+      ...l4.integration,
+      connections: [
+        { ...call, operationId: 'listSuppliers', usedBy: ['buyBooks.pick'], effect: 'list' },
+        { ...call, operationId: 'placeOrder', usedBy: ['buyBooks.order'], effect: 'create', entityRefs: ['Supplier', 'Loan'] },
+      ],
+    },
+  };
+}
+
+function buying(): FrontendPlanDraft {
+  const plan = good();
+  plan.pages.push({
+    pageId: 'orders', label: 'Orders', description: 'What to buy.', icon: 'truck', actors: ['librarian'],
+    shows: [{ what: 'The suppliers', entity: 'Supplier', fields: ['Supplier.name'] }],
+    does: [
+      act('seeSuppliers', 'see', ['librarian'], 'vendor.listSuppliers'),
+      act('order', 'do', ['librarian'], 'vendor.placeOrder'),
+    ],
+  });
+  return plan;
+}
+
+const buyingCheck = (change: (plan: FrontendPlanDraft) => void): L4PlanIssue[] => {
+  const plan = buying();
+  change(plan);
+  return checkFrontendPlan(plan, outside());
+};
+
+void test('an entity outside the module is read and written by the operation of its connection', () => {
+  // The page shows it (check 7), and the two journey steps of `usedBy` have their place.
+  assert.deepEqual(checkFrontendPlan(buying(), outside()), []);
+
+  const noRead = buyingCheck(plan => { plan.pages[2].does.shift(); });
+  assert.deepEqual(codes(noRead), ['L4PLAN_SHOWS_WITHOUT_SEE']);
+  assert.match(noRead[0].message, /vendor\.listSuppliers/);
+
+  const noOrder = buyingCheck(plan => { plan.pages[2].does.pop(); });
+  assert.deepEqual(noOrder.map(item => `${item.code} ${item.where}`), ['L4PLAN_NO_PLACE buyBooks.order']);
+
+  const doReads = buyingCheck(plan => { plan.pages[2].does[1].from = ['vendor.listSuppliers']; });
+  assert.ok(codes(doReads).includes('L4PLAN_DO_FROM'));
+  assert.match(doReads[0].message, /vendor\.placeOrder/);
+
+  const seeWrites = buyingCheck(plan => { plan.pages[2].does[0].from = ['vendor.placeOrder']; });
+  assert.deepEqual(codes(seeWrites), ['L4PLAN_UNKNOWN_FROM']);
+  assert.match(seeWrites[0].message, /lists or reads/);
+
+  const denied = buyingCheck(plan => {
+    plan.pages[2].actors = ['reader'];
+    plan.pages[2].shows = [];
+    for (const action of plan.pages[2].does) action.actors = ['reader'];
+  });
+  assert.deepEqual(codes(denied), ['L4PLAN_ENTITY_NO_ACCESS', 'L4PLAN_ENTITY_NO_ACCESS']);
+});
+
+void test('pageId and actionId are lowerCamel: they become an answerId and a file name', () => {
+  const issues = broken(plan => {
+    plan.pages[1].pageId = 'Members.list';
+    actionOf(plan, 'enrol').actionId = 'enrol-member';
+  });
+  assert.deepEqual(codes(issues), ['L4PLAN_ID_FORMAT', 'L4PLAN_ID_FORMAT']);
+  assert.match(issues[0].message, /pageId 'Members\.list'.*\^\[a-z\]\[A-Za-z0-9\]\*\$/);
+  assert.match(issues[1].message, /actionId 'enrol-member'/);
+});

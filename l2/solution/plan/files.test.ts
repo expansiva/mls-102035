@@ -144,8 +144,9 @@ void test('a file that is not there is null; one that cannot be read is an error
 
 void test('a tobe with no items is deleted, the ready file is not', async () => {
   reset();
-  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [] });
+  await plan.writeTobeBackendPlan({ ...tobeBackend(), answers: [], tables: [] });
   assert.deepEqual(Object.keys(files), []);
+  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [] });
   await plan.writeTobeFrontendPlan(tobeFrontend());
   await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [] });
   assert.equal(has(`${MODULE}/tobe_frontend.json`), false);
@@ -154,8 +155,45 @@ void test('a tobe with no items is deleted, the ready file is not', async () => 
   await plan.writeTobeBackendPlan({ ...tobeBackend(), answers: [], tables: [] });
   assert.equal(has(`${MODULE}/tobe_backend.json`), false);
   assert.deepEqual(deleted, [`${MODULE}/tobe_frontend.json`, `${MODULE}/tobe_backend.json`]);
-  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [] });
   assert.equal(has(`${MODULE}/frontend.json`), true);
+});
+
+const why = [{ from: 'Book.delete', why: 'Kept on record.' }];
+const onlyPlan = (order: string[], withoutScreen = why): TobeFrontendFile =>
+  ({ ...tobeFrontend(), pages: [], withoutScreen, order });
+
+void test('with no screen to generate, a new menu order or withoutScreen goes straight to the ready file', async () => {
+  reset();
+  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [page('loans'), page('books')], withoutScreen: why });
+  const ready = files[`${PROJECT}_4_${MODULE}/frontend.json`];
+  const before = ready.content;
+  await plan.writeTobeFrontendPlan(onlyPlan(['loans', 'books']));
+  assert.equal(ready.content, before);
+
+  await plan.writeTobeFrontendPlan(onlyPlan(['books', 'loans']));
+  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('books'), page('loans')]);
+
+  const other = [{ from: 'Book.delete', why: 'A new reason.' }];
+  await plan.writeTobeFrontendPlan(onlyPlan(['books', 'loans'], other));
+  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.withoutScreen, other);
+  assert.equal(has(`${MODULE}/tobe_frontend.json`), false);
+});
+
+void test('a plan with no screen and no ready file is an error, not a silent loss', async () => {
+  reset();
+  await assert.rejects(plan.writeTobeFrontendPlan(onlyPlan([])), /no screen and there is no l4\/townLibrary\/frontend\.json/);
+  assert.deepEqual(Object.keys(files), []);
+});
+
+void test('the planned menu order holds in the ready file, also for a new page', async () => {
+  reset();
+  await plan.writeFrontendPlan({ ...tobeFrontend(), pages: [page('books')] });
+  await plan.writeTobeFrontendPlan({ ...tobeFrontend(), pages: [{ ...page('loans'), mark: 'new' }], order: ['loans', 'books'] });
+  await plan.movePlanItemToReady(MODULE, { list: 'pages', id: 'loans' });
+  assert.deepEqual((await plan.readFrontendPlan(MODULE))?.pages, [page('loans'), page('books')]);
+
+  put('tobe_frontend', JSON.stringify({ ...tobeFrontend(), order: 'loans' }));
+  await assert.rejects(plan.readTobeFrontendPlan(MODULE), /'order' is not a list/);
 });
 
 void test('a /candidate root is respected', async () => {

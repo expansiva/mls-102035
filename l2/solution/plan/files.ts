@@ -16,7 +16,7 @@ import {
   writeJson,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
-import { applyTobeAnswer, applyTobePage, applyTobeTable } from '/_102035_/l2/solution/plan/marks.js';
+import { applyTobeAnswer, applyTobePage, applyTobeTable, canonicalPlanJson, orderPages } from '/_102035_/l2/solution/plan/marks.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
   FRONTEND_PLAN_SCHEMA_VERSION,
@@ -64,6 +64,7 @@ export async function writeFrontendPlan(plan: FrontendPlanFile): Promise<void> {
 }
 
 export async function writeTobeFrontendPlan(plan: TobeFrontendFile): Promise<void> {
+  if (!plan.pages.length) await applyUnmarkedFrontend(plan);
   await writeTobe(tobeFrontendPlanFile(plan.moduleName), plan, plan.pages.length);
 }
 
@@ -104,7 +105,7 @@ export async function movePlanItemToReady(moduleName: string, ref: PlanItemRef):
       schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION,
       moduleName: tobe.moduleName,
       frontend: tobe.frontend,
-      pages: applyTobePage(ready?.pages ?? [], item),
+      pages: orderPages(applyTobePage(ready?.pages ?? [], item), tobe.order),
       withoutScreen: tobe.withoutScreen,
     });
     await writeTobeFrontendPlan({ ...tobe, pages: tobe.pages.filter(page => page !== item) });
@@ -148,6 +149,19 @@ export async function blockPlanItem(moduleName: string, ref: PlanItemRef, reason
   await writeTobeBackendPlan(tobe);
 }
 
+/**
+ * With no screen to generate, what is left of the plan (the menu order and `withoutScreen`) goes straight to
+ * the ready file. With no ready file either, the plan would be lost: that is an error.
+ */
+async function applyUnmarkedFrontend(plan: TobeFrontendFile): Promise<void> {
+  const ready = await readFrontendPlan(plan.moduleName);
+  if (!ready) {
+    throw new Error(`[l4Plan] the plan of ${plan.moduleName} has no screen and there is no ${displayPath(frontendPlanFile(plan.moduleName))}: nothing would be left of it.`);
+  }
+  const next: FrontendPlanFile = { ...ready, pages: orderPages(ready.pages, plan.order), withoutScreen: plan.withoutScreen };
+  if (canonicalPlanJson(next) !== canonicalPlanJson(ready)) await writeFrontendPlan(next);
+}
+
 interface PlanShape {
   schemaVersion: string;
   strings: readonly string[];
@@ -189,6 +203,9 @@ async function readPlan<T>(info: Ns5FileInfo, shape: PlanShape, pending: boolean
 function shapeProblem(value: unknown, shape: PlanShape, pending: boolean): string {
   if (!isObject(value)) return 'it is not a JSON object';
   if (value.schemaVersion !== shape.schemaVersion) return `schemaVersion must be '${shape.schemaVersion}'`;
+  if (pending && value.order !== undefined && !(Array.isArray(value.order) && value.order.every(id => typeof id === 'string'))) {
+    return `'order' is not a list of pageId`;
+  }
   for (const key of shape.strings) {
     if (typeof value[key] !== 'string' || !value[key]) return `'${key}' is missing`;
   }

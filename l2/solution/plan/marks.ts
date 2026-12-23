@@ -53,6 +53,7 @@ export function markFrontend(
       ? { pageId: row.id, mark: 'remove', why: row.why }
       : { ...row.item, mark: row.mark }),
     withoutScreen: plan.withoutScreen.map(row => ({ ...row })),
+    order: planned.map(page => page.pageId),
   };
 }
 
@@ -74,6 +75,13 @@ export function markBackend(
       ? { entity: row.id, mark: 'remove', why: row.why }
       : { ...row.item, mark: row.mark }),
   };
+}
+
+/** The pages in the planned menu order; one the order does not list (a pending removal) goes last. */
+export function orderPages<T extends { pageId: string }>(pages: readonly T[], order: readonly string[] | undefined): T[] {
+  if (!order) return [...pages];
+  const at = new Map(order.map((pageId, index) => [pageId, index]));
+  return [...pages].sort((a, b) => (at.get(a.pageId) ?? order.length) - (at.get(b.pageId) ?? order.length));
 }
 
 /** One pending page on the ready list: `change` keeps its place, `new` goes last, `remove` takes it out. */
@@ -98,7 +106,7 @@ export function effectiveFrontend(
   tobe: TobeFrontendFile | null,
 ): { pages: PlanPage[]; withoutScreen: PlanWithoutScreen[] } {
   return {
-    pages: (tobe?.pages ?? []).reduce<PlanPage[]>(applyTobePage, [...(ready?.pages ?? [])]),
+    pages: orderPages((tobe?.pages ?? []).reduce<PlanPage[]>(applyTobePage, [...(ready?.pages ?? [])]), tobe?.order),
     withoutScreen: [...(tobe?.withoutScreen ?? ready?.withoutScreen ?? [])],
   };
 }
@@ -130,7 +138,7 @@ function markList<T>(
     plannedIds.add(id);
     const prior = readyById.get(id);
     if (prior === undefined) rows.push({ mark: 'new', id, item });
-    else if (canonical(prior) !== canonical(item)) rows.push({ mark: 'change', id, item });
+    else if (canonicalPlanJson(prior) !== canonicalPlanJson(item)) rows.push({ mark: 'change', id, item });
   }
   for (const item of ready) {
     const id = idOf(item);
@@ -165,7 +173,7 @@ function upsert<T>(list: readonly T[], item: T, idOf: (row: T) => string): T[] {
 }
 
 /** Key order is not a change; list order is. */
-function canonical(value: unknown): string {
+export function canonicalPlanJson(value: unknown): string {
   return JSON.stringify(value, (_key, node: unknown) => node && typeof node === 'object' && !Array.isArray(node)
     ? Object.fromEntries(Object.entries(node).sort(([a], [b]) => a.localeCompare(b)))
     : node);

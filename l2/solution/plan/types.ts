@@ -165,6 +165,8 @@ export interface TobeFrontendFile {
   frontend: string;
   pages: TobePage[];
   withoutScreen: PlanWithoutScreen[];
+  /** Every `pageId` of the plan, the ready ones included, in the planned menu order. Set by code. */
+  order?: string[];
 }
 
 export interface TobeBackendFile {

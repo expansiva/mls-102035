@@ -1,5 +1,12 @@
 # agentPlannerL4
 
+## 2026-12-22 (l4_p4_416, forma 3.3)
+
+- `markFrontend` writes `order` in `tobe_frontend.json`: every `pageId`, in the planned menu order. Moving a page to the ready file keeps that order.
+- A `tobe_frontend` with no screen to generate writes the new order and `withoutScreen` straight to `frontend.json`; with no `frontend.json` either, it is an error.
+- An entity outside the module is cited by `<connectionId>.<operationId>` of a `call` connection: `list` and `read` in a `see`, `create`, `update` and `remove` in a `do`. Citing it places the journey steps of its `usedBy`; access asks for one of its `entityRefs`.
+- `pageId` and `actionId` that are not lowerCamel come back as `L4PLAN_ID_FORMAT`.
+
 ## 2026-12-22 (l4_p4_417 s1)
 
 - In the L4 diff, a change of `laterRequests` in `module.defs.ts` generates no work.

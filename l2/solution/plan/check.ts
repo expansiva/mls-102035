@@ -53,6 +53,7 @@ export type L4PlanIssueCode =
   | 'L4PLAN_UNKNOWN_BASIS'
   | 'L4PLAN_DO_FROM'
   | 'L4PLAN_DUPLICATE_ID'
+  | 'L4PLAN_ID_FORMAT'
   // 2
   | 'L4PLAN_ENTITY_NO_ACCESS'
   | 'L4PLAN_FIELD_DENIED'
@@ -93,6 +94,7 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
       issues.push(issue('L4PLAN_DUPLICATE_ID', at, `pageId '${page.pageId}' is used twice. Give each page its own pageId.`));
     }
     pageIds.add(page.pageId);
+    checkId('pageId', page.pageId, at, issues);
     checkActors(page.actors, at, l4, issues);
 
     for (const shown of page.shows) {
@@ -112,8 +114,10 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
         issues.push(issue('L4PLAN_DUPLICATE_ID', where, `actionId '${action.actionId}' is used twice in page '${page.pageId}'. Give each action its own actionId.`));
       }
       actionIds.add(action.actionId);
+      checkId('actionId', action.actionId, where, issues);
       checkAction(action, action.actors.length ? action.actors : page.actors, where, l4, issues);
       for (const ref of [...action.from, ...action.steps]) placed.add(ref);
+      for (const ref of action.from) for (const step of l4.from.get(ref)?.usedBy ?? []) placed.add(step);
     }
 
     checkShownAreRead(page, at, l4, issues);
@@ -150,11 +154,17 @@ export function checkBackendPlan(input: BackendPlanCheckInput, sources: L4PlanSo
 }
 
 interface FromAddress {
-  entityId: string;
+  /** The entity of a capability or transition; the `entityRefs` of a connection operation. */
+  entityIds: readonly string[];
   writes: boolean;
   /** Present on a transition: who may move it. Empty when a process or the system owns it. */
   by?: readonly string[];
+  /** Present on a connection operation: citing it places the journey steps that use it. */
+  usedBy?: readonly string[];
 }
+
+/** `pageId` and `actionId` become part of an `answerId`, split by dots, and of a file name. */
+const PLAN_ID = /^[a-z][A-Za-z0-9]*$/;
 
 interface PlaceNeeded {
   ref: string;
@@ -184,7 +194,23 @@ function indexL4(sources: L4PlanSources): L4Index {
   for (const entity of sources.entities) indexEntity(ns5OntologyEntityView(entity), l4);
   for (const journey of sources.journeys) indexJourney(journey, l4);
   indexOtherBasis(sources, l4);
+  indexConnections(sources.integration, l4);
   return l4;
+}
+
+/**
+ * An entity that lives outside the module has no capability of its own: what reads or writes it is the
+ * operation the module calls, `<connectionId>.<operationId>`.
+ */
+function indexConnections(integration: Ns5IntegrationArtifact, l4: L4Index): void {
+  for (const row of integration.connections ?? []) {
+    if (row.direction !== 'call' || !row.effect || !row.entityRefs?.length) continue;
+    l4.from.set(`${row.connectionId}.${row.operationId}`, {
+      entityIds: row.entityRefs,
+      writes: row.effect !== 'list' && row.effect !== 'read',
+      usedBy: row.usedBy,
+    });
+  }
 }
 
 function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
@@ -198,7 +224,7 @@ function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
       l4.basis.add(`ontology.${id}.capabilities.${capability}`);
       if (capability === GENERIC_TRANSITION_CAPABILITY) continue;
       const writes = !isReadOnlyCapability(capability);
-      l4.from.set(`${id}.${capability}`, { entityId: id, writes });
+      l4.from.set(`${id}.${capability}`, { entityIds: [id], writes });
       if (writes) l4.needPlace.push({ ref: `${id}.${capability}`, kind: 'capability' });
     }
     for (const name of Object.keys(source.relationships ?? {})) l4.basis.add(`ontology.${id}.relationships.${name}`);
@@ -209,7 +235,7 @@ function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
     const ref = `${id}.${transition.transitionId}`;
     const by = Array.isArray(transition.by) ? transition.by : [];
     l4.basis.add(`ontology.${id}.transitions.${transition.transitionId}`);
-    l4.from.set(ref, { entityId: id, writes: true, by });
+    l4.from.set(ref, { entityIds: [id], writes: true, by });
     if (by.length) l4.needPlace.push({ ref, kind: 'transition' });
   }
 }
@@ -255,6 +281,11 @@ function indexOtherBasis(sources: L4PlanSources, l4: L4Index): void {
   for (const row of integration.externalSystems ?? []) l4.basis.add(`integration.externalSystems.${row.id}`);
 }
 
+function checkId(name: 'pageId' | 'actionId', id: string, where: string, issues: L4PlanIssue[]): void {
+  if (PLAN_ID.test(id)) return;
+  issues.push(issue('L4PLAN_ID_FORMAT', where, `${name} '${id}' is not a valid id. Use lowerCamel in English, ${PLAN_ID.source}: a lowercase letter, then letters and digits only.`));
+}
+
 function checkActors(actors: readonly string[], where: string, l4: L4Index, issues: L4PlanIssue[]): void {
   for (const actor of actors) {
     if (l4.actors.includes(actor)) continue;
@@ -274,16 +305,21 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
   const known = actors.filter(actor => l4.actors.includes(actor));
   const writing = (): string[] => [...l4.from].filter(([, address]) => address.writes).map(([ref]) => ref);
 
-  const entities = new Set<string>();
+  const readable = (): string[] => [...l4.from].filter(([, address]) => !(address.usedBy && address.writes)).map(([ref]) => ref);
+
+  const entities = new Map<string, readonly string[]>();
   for (const ref of action.from) {
     const address = l4.from.get(ref);
     if (!address) {
-      const all = action.kind === 'do' ? writing() : [...l4.from.keys()];
+      const all = action.kind === 'do' ? writing() : readable();
       const near = all.filter(item => item.startsWith(`${entityOf(ref)}.`));
       issues.push(issue('L4PLAN_UNKNOWN_FROM', where, `from '${ref}' is not a capability or transition of the L4. ${valid('Valid from', near.length ? near : all)}`));
       continue;
     }
-    entities.add(address.entityId);
+    if (action.kind === 'see' && address.usedBy && address.writes) {
+      issues.push(issue('L4PLAN_UNKNOWN_FROM', where, `from '${ref}' writes in another system: a 'see' action cites a connection operation that lists or reads. ${valid('Valid from', readable())}`));
+    }
+    entities.set(address.entityIds.join(', '), address.entityIds);
     for (const actor of known) {
       if (address.by && !address.by.includes(actor)) {
         issues.push(issue('L4PLAN_TRANSITION_ACTOR', where, `'${ref}' cannot be done by '${actor}'. ${valid('Its `by` is', address.by)} Take the actor out of the action or cite another transition.`));
@@ -291,11 +327,14 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
     }
   }
 
-  for (const entityId of entities) {
+  // A connection operation may name several entities: access to one of them opens it, and each field
+  // shown or informed is still checked on its own entity.
+  const opens = (actor: string, ids: readonly string[]): boolean => ids.some(id => grantsOn(l4, actor, id).length);
+  for (const [label, ids] of entities) {
     for (const actor of known) {
-      if (grantsOn(l4, actor, entityId).length) continue;
-      const allowed = l4.actors.filter(item => grantsOn(l4, item, entityId).length);
-      issues.push(issue('L4PLAN_ENTITY_NO_ACCESS', where, `'${actor}' has no access to '${entityId}'. ${valid('Actors with access to it', allowed)}`));
+      if (opens(actor, ids)) continue;
+      const allowed = l4.actors.filter(item => opens(item, ids));
+      issues.push(issue('L4PLAN_ENTITY_NO_ACCESS', where, `'${actor}' has no access to '${label}'. ${valid('Actors with access to it', allowed)}`));
     }
   }
 
@@ -332,13 +371,12 @@ function checkShownAreRead(page: PlanPageDraft, at: string, l4: L4Index, issues:
   for (const action of page.does) {
     if (action.kind !== 'see') continue;
     for (const ref of action.from) {
-      const address = l4.from.get(ref);
-      if (address) read.add(address.entityId);
+      for (const id of l4.from.get(ref)?.entityIds ?? []) read.add(id);
     }
   }
   for (const entity of new Set(page.shows.map(shown => shown.entity))) {
     if (!l4.views.has(entity) || read.has(entity)) continue;
-    const reading = [...l4.from].filter(([, address]) => address.entityId === entity && !address.writes).map(([ref]) => ref);
+    const reading = [...l4.from].filter(([, address]) => address.entityIds.includes(entity) && !address.writes).map(([ref]) => ref);
     issues.push(issue('L4PLAN_SHOWS_WITHOUT_SEE', `${at}.shows`, `the page shows '${entity}' and no 'see' action of it brings it. Add a 'see' action on '${entity}' or stop showing it. ${valid('Reading ones', reading)}`));
   }
 }
