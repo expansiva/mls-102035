@@ -1,5 +1,10 @@
 # agentNewSolution5
 
+## 2026-12-23 (l4_p4_421 s1)
+
+- `skills/mdm.md` and `skills/ontologyTable.md` say the same as the ontology plan about what is a master record (ns5_47); `inactivate` is promised no way back.
+- `assumptions74`: one item says whether a thing another module could also have belongs to the module or to the organization.
+
 ## 2026-12-22 (l4_p4_415, planner's second review)
 
 - `integration70` removes an empty `maps` row of an optional field; the maps guide shows optional fields even with no required one.

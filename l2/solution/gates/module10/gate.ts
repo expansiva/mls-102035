@@ -49,9 +49,6 @@ export function validateNs5ModuleArtifact(
     if (length > NS5_MODULE_TITLE_MAX) {
       error(issues, 'NS5_MODULE_TITLE_LONG', `title has ${length} characters and the limit is ${NS5_MODULE_TITLE_MAX}. Send the short name of the module as the person reads it in the menu.`, 'title');
     }
-    if (artifact.title.trim() && sameText(artifact.title, artifact.sourcePrompt)) {
-      error(issues, 'NS5_MODULE_TITLE_IS_REQUEST', 'title is the text of the request. Send the short name of the module as the person reads it in the menu.', 'title');
-    }
   }
   if (!artifact.userLanguage.trim()) {
     error(issues, 'NS5_MODULE_USER_LANGUAGE', 'userLanguage is required.', 'userLanguage');
@@ -126,11 +123,6 @@ export function validateNs5ModuleArtifact(
 
 export function formatNs5ModuleGate(issues: Ns5ModuleGateIssue[]): string {
   return issues.filter(issue => issue.severity === 'error').map(issue => `${issue.code}: ${issue.message}`).join('\n');
-}
-
-function sameText(a: string, b: string): boolean {
-  const fold = (value: string): string => value.trim().replace(/\s+/g, ' ').toLowerCase();
-  return fold(a) === fold(b);
 }
 
 function error(issues: Ns5ModuleGateIssue[], code: string, message: string, path?: string): void {

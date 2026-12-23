@@ -77,3 +77,7 @@
 
 - A title longer than 60 characters, or equal to the request (case and spaces aside), goes back to the model by the gate repair (`NS5_MODULE_TITLE_LONG`, `NS5_MODULE_TITLE_IS_REQUEST`). Asked only of the title module10 receives (`newTitle`); the flows that read a module from disk do not ask.
 - `prompt`: `title` is two to five words, never the text of the request (l4_p4_420 s2).
+
+## 2026-12-23 (l4_p4_421 s1)
+
+- A new title is sent back only when it has more than 60 characters: `NS5_MODULE_TITLE_IS_REQUEST` is gone.

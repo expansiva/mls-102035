@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-23 (l4_p4_421 s1)
+
+- `prompt` (plan): a person or a company is always a `role`; a product or a service is one when it exists outside the module; a place or an asset only when the request treats it as a register the organization shares; with neither the request nor a sibling showing another module needs the record, it is an `entity` (ns5_47).
+
 ## 2026-12-22 (l4_p4_420 s2)
 
 - `promptEntity`: a reference the person picks or is working on is `"person"`; a value a capability gives needs it in `capabilities`; being in use is one `boolean`, and a calculated value with a list of values says which applies in every case.

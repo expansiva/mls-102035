@@ -13,5 +13,6 @@ The request is the only source of facts. The description that follows it was wri
 - `origin` is `research` when the description says it, and `design` when only the design does.
 - Leave out what follows directly from the request, how things are named, and what the platform does for every module.
 - When the decision is who does something, the sentence also says why that person.
+- For each thing the module keeps that another module could also have, one item says whether it belongs only to this module or is shared by the organization, and why.
 
 **`stillOpen`**: the numbers of the items under `## Items that were sent back` that the design still does not solve. Empty when all were solved.
