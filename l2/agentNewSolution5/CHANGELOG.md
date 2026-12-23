@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-22 (l4_p4_415, planner's second review)
+
+- `integration70` removes an empty `maps` row of an optional field; the maps guide shows optional fields even with no required one.
+
 ## 2026-12-22 (l4_p4_415, planner's review)
 
 - `integration70`: the maps guide lists the optional fields too.

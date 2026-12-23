@@ -12,6 +12,9 @@ import { NRP_JSON_FENCE_NOTE, nrpJsonValueBlock } from '/_102035_/l2/agentNewRel
 import { promptHoldSummary, promptTwinSummary } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { NRP_EDIT_SCHEMA, NRP_EDIT_TOOL, NRP_JOURNEY_EVIDENCE, NRP_JOURNEY_RULES, nrpModuleLanguageLine, nrpOccupiedSignatureBlock } from '/_102035_/l2/agentNewReleasePrompt/steps/edit30/edit30.js';
+import { promptLanguage } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
+import { dropEmptyOptionalMaps, type Ns5IntegrationFormNormalization } from '/_102035_/l2/solution/gates/integration70/contracts.js';
+import { optionalFieldsOfEntities } from '/_102035_/l2/solution/integrationFit.js';
 import type { Ns5IntegrationExternalSystem, Ns5IntegrationItem } from '/_102035_/l2/solution/types.js';
 import { NS5_LIFECYCLE_ON_ENTITY } from '/_102035_/l2/solution/gates/finalize80/gate.js';
 import type { Ns5OracleIssue } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
@@ -80,7 +83,31 @@ export const NRP_REPAIR_ROUNDS = 2;
 export const NRP_REPAIR_KINDS = 2;
 
 export function overlayNrpEdits(base: NrpModuleArtifacts, applied: NrpAppliedEdit[]): NrpModuleArtifacts {
-  return assembleCandidateModule(base, applied);
+  return dropEmptyOptionalRows(base, assembleCandidateModule(base, applied)).artifacts;
+}
+
+/** One sentence, for the summary, per `maps` row the edit wrote and `overlayNrpEdits` removed. */
+export function nrpDroppedMapsNotes(base: NrpModuleArtifacts, applied: NrpAppliedEdit[], language: string | null | undefined): string[] {
+  const pt = promptLanguage(language) === 'pt';
+  return dropEmptyOptionalRows(base, assembleCandidateModule(base, applied)).dropped.map(row => (pt
+    ? `a linha de maps do campo ${row.field} na chegada ${row.inboundId} foi retirada (campo opcional sem origem)`
+    : `the maps row of ${row.field} in the arrival ${row.inboundId} was removed (optional field with no source)`));
+}
+
+/** The rule of integration70 on the edited module: a row of an optional field with `from` "" that `base` did not have. */
+function dropEmptyOptionalRows(
+  base: NrpModuleArtifacts,
+  candidate: NrpModuleArtifacts,
+): { artifacts: NrpModuleArtifacts; dropped: Ns5IntegrationFormNormalization[] } {
+  const dropped: Ns5IntegrationFormNormalization[] = [];
+  const inbound = candidate.integration?.inbound;
+  // The entities are read only when an arrival has a row with no source: a malformed edit stays for the gate to refuse.
+  if (!Array.isArray(inbound) || !inbound.some(item => Array.isArray(item?.maps) && item.maps.some(row => row?.from === ''))) {
+    return { artifacts: candidate, dropped };
+  }
+  const optional = new Set(optionalFieldsOfEntities(candidate.entities.map(entity => entity.entityId), candidate.entities).map(item => item.field));
+  const kept = dropEmptyOptionalMaps(inbound, optional, dropped, base.integration?.inbound || []);
+  return { artifacts: dropped.length ? { ...candidate, integration: { ...candidate.integration, inbound: kept } } : candidate, dropped };
 }
 
 /** Per-kind NS5 gate, then finalize80. Ontology v3 entity gates need platform catalogs this agent does not load. */

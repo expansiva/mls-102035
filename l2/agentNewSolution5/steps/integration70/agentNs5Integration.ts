@@ -45,6 +45,7 @@ import {
   integrationMapsGuide,
   type IntegrationMapsGuide,
 } from '/_102035_/l2/solution/integrationMapsGuide.js';
+import { optionalFieldsOfEntities } from '/_102035_/l2/solution/integrationFit.js';
 import {
   ns5OntologyEntityIds,
   ns5OntologyEntityViews,
@@ -71,6 +72,7 @@ import {
   buildNs5IntegrationArtifact,
   collectNs5IntegrationSignals,
   parseNs5InboundEventRef,
+  dropEmptyOptionalMaps,
   dropOwnEntityReadsFromUsedBy,
   normalizeNs5IntegrationPayload,
   promptMentionsTerm,
@@ -376,7 +378,12 @@ export async function afterNs5IntegrationPromptStep(
     ]);
     const entities = ns5OntologyEntityViews(rawEntities);
     const siblingSystems = (await readSiblingSystems(siblings)).flatMap(item => item.systems);
-    const { inbound, outbound, plugins, connections: normalizedConnections, externalSystems, normalizations } = normalizeNs5IntegrationPayload(payload, siblingSystems);
+    const { inbound: normalizedInbound, outbound, plugins, connections: normalizedConnections, externalSystems, normalizations } = normalizeNs5IntegrationPayload(payload, siblingSystems);
+    const inbound = dropEmptyOptionalMaps(
+      normalizedInbound,
+      new Set(optionalFieldsOfEntities(rawEntities.map(entity => entity.entityId), rawEntities).map(item => item.field)),
+      normalizations,
+    );
     const connections = dropOwnEntityReadsFromUsedBy(
       normalizedConnections,
       await readJourneyReadSteps(moduleName),

@@ -21,6 +21,7 @@ import {
   nrpStopSummary,
   type NrpRepairRound,
   NRP_REPAIR_SYSTEM_PROMPT,
+  nrpDroppedMapsNotes,
   overlayNrpEdits,
   type NrpAppliedEdit,
   type NrpGateIssue,
@@ -243,7 +244,8 @@ export async function beforeNrpGateStep(
       const edited = changedNrpPaths(baseArtifacts, artifacts).length > 0;
       if (reviewing && !edited) return keptRead(context, parentStep, step, hookSequential, reviewing, 'The repair took the edit back.');
       const integrationFit = await candidateIntegrationFit(cursor.moduleName, project, artifacts);
-      const notes = [...fix.notes, ...statNotes(cursor.stat)];
+      const dropped = nrpDroppedMapsNotes(kept?.payload.artifacts ?? baseArtifacts, cursor.applied, baseArtifacts.module.userLanguage);
+      const notes = [...fix.notes, ...statNotes(cursor.stat), ...dropped];
       const payload: NrpWritePayload = {
         moduleName: cursor.moduleName,
         project,

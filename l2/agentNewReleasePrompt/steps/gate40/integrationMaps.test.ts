@@ -357,3 +357,23 @@ void test('a row the release adds with an empty from and no whenMissing is refus
   assert.deepEqual(write.issues.filter(issue => !issue.baseline), []);
   assert.equal(write.issues.some(issue => issue.code === 'NS5_INTEGRATION_MAPS_WHEN_MISSING'), false, 'a warning is not an issue of the gate');
 });
+
+void test('a row the release adds on an optional field with an empty from is removed, noted, and costs no repair', async () => {
+  const { integration } = load('financeiro');
+  installDisk('financeiro', withoutMaps(integration));
+  const added = answered(integration);
+  const optionalRow = { field: 'Titulo.details.descricao', from: '' };
+  const edit: Ns5IntegrationArtifact = {
+    ...added,
+    inbound: added.inbound.map(item => (item.id === 'comandaFechada' ? { ...item, maps: [...(item.maps || []), optionalRow] } : item)),
+  };
+  const cursor = cursorOf('financeiro', ['integration']);
+  cursor.applied.push({ mode: 'model', kind: 'integration', artifact: { files: [{ id: 'integration', artifact: edit }] } });
+  const write = writeOf(await gate(cursor));
+  assert.deepEqual(write.issues.filter(issue => !issue.baseline), []);
+  const written = write.artifacts.integration.inbound.find(item => item.id === 'comandaFechada');
+  assert.equal(written?.maps?.some(row => row.field === optionalRow.field), false);
+  assert.equal(written?.maps?.length, added.inbound.find(item => item.id === 'comandaFechada')?.maps?.length);
+  assert.ok(write.notes?.some(note => note.includes('Titulo.details.descricao') && note.includes('comandaFechada')), String(write.notes));
+});
+

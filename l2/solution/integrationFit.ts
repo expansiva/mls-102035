@@ -208,6 +208,12 @@ export function fillableFieldsOfEntities(entityIds: readonly string[], entities:
   return fillableOfEntities(entityIds, entities, false);
 }
 
+/** The fields an arrival may fill and nothing requires. A role gives none. */
+export function optionalFieldsOfEntities(entityIds: readonly string[], entities: readonly Ns5OntologyAnyEntity[]): NeedSpec[] {
+  const required = new Set(requiredNeedsOfEntities(entityIds, entities).map(need => need.field));
+  return fillableFieldsOfEntities(entityIds, entities).filter(item => !required.has(item.field));
+}
+
 function fillableOfEntities(entityIds: readonly string[], entities: readonly Ns5OntologyAnyEntity[], requiredOnly: boolean): NeedSpec[] {
   const out: NeedSpec[] = [];
   const seen = new Set<string>();

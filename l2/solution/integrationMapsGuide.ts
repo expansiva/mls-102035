@@ -14,6 +14,7 @@ import { ns5ArrivalEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import {
   fillableFieldsOfEntities,
   integrationEventOf,
+  optionalFieldsOfEntities,
   publishedRecordOf,
   requiredNeedsOfEntities,
   type IntegrationFitModule,
@@ -41,7 +42,7 @@ function byText(a: string, b: string): number {
 }
 
 /**
- * The lists of the prompt, or null when there is nothing to show: no sibling of interest, or no required field to fill.
+ * The lists of the prompt, or null when there is nothing to show: no sibling of interest, or no field to fill.
  * `interest` are siblings the module is expected to receive from; `siblings` has the L4 of each one read (null: none yet).
  */
 export function integrationMapsGuide(input: {
@@ -63,7 +64,8 @@ export function integrationMapsGuide(input: {
     for (const entry of ns5ArrivalEffects(item, 'inbound')) if (entry.effects.includes('create')) created.push(entry.entityId);
   }
   const needs = requiredNeedsOfEntities(created, input.entities);
-  if (!needs.length) return null;
+  const optional = optionalFieldsOfEntities(created, input.entities);
+  if (!needs.length && !optional.length) return null;
   const records: IntegrationMapsGuide['records'] = [];
   for (const moduleName of names) {
     const module = input.siblings[moduleName];
@@ -76,8 +78,6 @@ export function integrationMapsGuide(input: {
       if (record) records.push({ moduleName, event, entityId: record.entityId, paths: record.paths });
     }
   }
-  const required = new Set(needs.map(need => need.field));
-  const optional = fillableFieldsOfEntities(created, input.entities).filter(item => !required.has(item.field));
   return { needs, optional, records };
 }
 
@@ -91,7 +91,7 @@ export function formatIntegrationMapsGuide(guide: IntegrationMapsGuide): string 
   return [
     '## Maps of sibling arrivals (each inbound event from a sibling carries `maps`: one { field, from } row for each required field below that its entities fill)',
     'Required fields of the entities an arrival creates (`field`, exactly as listed):',
-    ...guide.needs.map(fieldLine),
+    ...(guide.needs.length ? guide.needs.map(fieldLine) : ['(none)']),
     ...(guide.optional.length ? [OPTIONAL_LINE, ...guide.optional.map(fieldLine)] : []),
     'Records the siblings publish (`from` is a path of the record of that event, exactly as listed):',
     ...(guide.records.length
@@ -116,6 +116,8 @@ export interface IntegrationMapsGateContext {
    * of these lists. Which of them are required is the business of the fit.
    */
   fillable: Readonly<Record<string, readonly string[]>>;
+  /** Per entity of this module: the fillable ones nothing requires. A row of one with `from` "" says nothing. */
+  optional: Readonly<Record<string, readonly string[]>>;
 }
 
 export function integrationMapsGateContext(
@@ -124,9 +126,11 @@ export function integrationMapsGateContext(
 ): IntegrationMapsGateContext {
   const entityPaths: Record<string, string[]> = {};
   const fillable: Record<string, string[]> = {};
+  const optional: Record<string, string[]> = {};
   for (const entity of entities) {
     entityPaths[entity.entityId] = resolvableFieldPaths(entity).filter(ref => ref !== entity.entityId);
     fillable[entity.entityId] = fillableFieldsOfEntities([entity.entityId], entities).map(item => item.field);
+    optional[entity.entityId] = optionalFieldsOfEntities([entity.entityId], entities).map(item => item.field);
   }
   const offers: Record<string, Record<string, string[]>> = {};
   for (const [moduleName, module] of Object.entries(siblings)) {
@@ -140,5 +144,5 @@ export function integrationMapsGateContext(
     }
     offers[moduleName] = byEvent;
   }
-  return { entityPaths, offers, fillable };
+  return { entityPaths, offers, fillable, optional };
 }

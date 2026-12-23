@@ -62,16 +62,22 @@ export const NS5_INTEGRATION_UPGRADE_ARRIVAL_FORM = 'upgradeArrivalForm' as cons
 /** A step that reads a table of the module was in the `usedBy` of a `call` that lists or reads; the module reads its own table. */
 export const NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY = 'dropOwnReadFromUsedBy' as const;
 
+/** A `maps` row of an optional field with `from` "" says nothing; the row is not kept. */
+export const NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW = 'dropEmptyOptionalMapsRow' as const;
+
 export interface Ns5IntegrationFormNormalization {
   kind: typeof NS5_INTEGRATION_DROP_TRANSITION_REF
     | typeof NS5_INTEGRATION_INBOUND_MERGED_INTO_SERVE
     | typeof NS5_INTEGRATION_DROP_EFFECT_WITHOUT_WRITES
     | typeof NS5_INTEGRATION_DROP_ARRIVAL_LEGACY_FIELDS
     | typeof NS5_INTEGRATION_UPGRADE_ARRIVAL_FORM
-    | typeof NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY;
+    | typeof NS5_INTEGRATION_DROP_OWN_READ_FROM_USEDBY
+    | typeof NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW;
   /** The arrival id; for `dropOwnReadFromUsedBy`, the `connectionId.operationId` of the call row. */
   inboundId: string;
   detail: string;
+  /** `dropEmptyOptionalMapsRow`: the field of the removed row. */
+  field?: string;
 }
 
 export interface Ns5IntegrationNormalization {
@@ -161,6 +167,41 @@ export function normalizeNs5IntegrationPayload(
     externalSystems,
     normalizations,
   };
+}
+
+/**
+ * Removes each `maps` row of an arrival from a sibling whose `field` is optional and whose `from` is "": the record
+ * begins without an optional field anyway, so the row says nothing and nobody is asked about it. One normalization per
+ * row. `existing` is the `inbound` the module already had: its rows stay as they are. A `maps` left empty is removed.
+ * The same list comes back when nothing is removed.
+ */
+export function dropEmptyOptionalMaps(
+  inbound: Ns5IntegrationItem[],
+  optionalFields: ReadonlySet<string>,
+  normalizations: Ns5IntegrationFormNormalization[],
+  existing: readonly Ns5IntegrationItem[] = [],
+): Ns5IntegrationItem[] {
+  let changed = false;
+  const out = inbound.map((item): Ns5IntegrationItem => {
+    if (item?.kind !== 'event' || !item.from || item.from === 'organization' || !Array.isArray(item.maps)) return item;
+    const before = existing.find(row => row.id === item.id)?.maps || [];
+    const kept = item.maps.filter(row => {
+      if (!row || row.from !== '' || !optionalFields.has(row.field)) return true;
+      if (before.some(old => old.field === row.field && old.from === '')) return true;
+      normalizations.push({
+        kind: NS5_INTEGRATION_DROP_EMPTY_OPTIONAL_MAPS_ROW,
+        inboundId: item.id,
+        field: row.field,
+        detail: `maps row ${row.field} of ${item.id} has an empty from and the field is optional; removed.`,
+      });
+      return false;
+    });
+    if (kept.length === item.maps.length) return item;
+    changed = true;
+    const { maps: _maps, ...rest } = item;
+    return kept.length ? { ...item, maps: kept } : rest;
+  });
+  return changed ? out : inbound;
 }
 
 /**

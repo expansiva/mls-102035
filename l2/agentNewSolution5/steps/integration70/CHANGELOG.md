@@ -1,5 +1,9 @@
 # integration70
 
+## 2026-12-22 (l4_p4_415, planner's second review)
+
+- A `maps` row of an optional field with an empty `from` is removed by code and recorded, with no repair round. The guide also appears when the arrival's entities have only optional fields, with `(none)` as the required part.
+
 ## 2026-12-22 (l4_p4_415, planner's review)
 
 - The maps guide of the human prompt lists, after the required fields, the optional ones a person fills or reads, so the model does not guess their names.

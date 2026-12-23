@@ -17,7 +17,7 @@ import {
   buildNs5IntegrationTool,
   ns5IntegrationSiblingsOfInterest,
 } from '/_102035_/l2/agentNewSolution5/steps/integration70/agentNs5Integration.js';
-import { normalizeNs5IntegrationPayload } from '/_102035_/l2/solution/gates/integration70/contracts.js';
+import { dropEmptyOptionalMaps, normalizeNs5IntegrationPayload } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import { validateNs5Integration } from '/_102035_/l2/solution/gates/integration70/gate.js';
 import { createNs4FlexibleWorkerTool } from '/_102035_/l2/solution/helpers/ns4WorkerTools.js';
 import { checkIntegrationFit, requiredNeedsOfEntities, type IntegrationFitModule } from '/_102035_/l2/solution/integrationFit.js';
@@ -474,5 +474,48 @@ void test('the guide lists, after the required fields, the optional ones a perso
   assert.deepEqual(lines.slice(at + 1, at + 3), ['- Item.details.place', `- Item.note · ${`A note ${'x'.repeat(200)}`.slice(0, 160)}`]);
   assert.match(lines[at + 3], /^Records the siblings publish/);
   assert.equal(formatIntegrationMapsGuide({ ...guide, optional: [] }).includes('Optional fields'), false);
+});
+
+void test('the guide appears for an arrival whose entities have only optional fields, with (none) as the required part', () => {
+  const leaf = (title: string) => ({ type: 'string', title });
+  const entity = {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', moduleName: 'buyer', entityId: 'Item', kind: 'table', title: 'Item', description: '',
+    displayField: 'note', relationships: {}, capabilities: {}, rules: [], record: { fields: { id: leaf('Id'), note: leaf('Note') } },
+  } as unknown as Ns5OntologyAnyEntity;
+  const guide = integrationMapsGuide({ entities: [entity], inboundWriters: ['Item'], interest: ['seller'], siblings: { seller: null } });
+  assert.ok(guide);
+  assert.deepEqual(guide.needs, []);
+  const lines = formatIntegrationMapsGuide(guide).split('\n');
+  assert.deepEqual(lines.slice(1, 3), ['Required fields of the entities an arrival creates (`field`, exactly as listed):', '(none)']);
+  assert.match(lines[3], /^Optional fields of the same entities \(/);
+  assert.equal(lines[4], '- Item.note');
+});
+
+void test('a maps row of an optional field with an empty from is removed and recorded, and the gate does not complain', () => {
+  const module = load('financeiro');
+  const context = integrationMapsGateContext(module.entities, siblingsOf('financeiro'));
+  const [optional] = context.optional.Titulo;
+  assert.ok(optional);
+  const [found] = arrivalWith([
+    { field: optional, from: '' },
+    { field: 'Titulo.vencimento', from: '', whenMissing: HOW },
+    { field: 'Titulo.details.valor', from: 'Tab.details.total' },
+  ]);
+  const normalizations: Parameters<typeof dropEmptyOptionalMaps>[2] = [];
+  const [kept] = dropEmptyOptionalMaps([found], new Set(context.optional.Titulo), normalizations);
+  assert.deepEqual(kept.maps?.map(row => row.field), ['Titulo.vencimento', 'Titulo.details.valor']);
+  assert.deepEqual(normalizations.map(item => [item.kind, item.inboundId, item.field]), [['dropEmptyOptionalMapsRow', 'comandaFechada', optional]]);
+  // A required field stays, and so does a row the module already had; a maps left empty is no maps.
+  const required = arrivalWith([{ field: 'Titulo.vencimento', from: '' }]);
+  assert.equal(dropEmptyOptionalMaps(required, new Set(context.optional.Titulo), []), required);
+  const old = arrivalWith([{ field: optional, from: '' }]);
+  assert.equal(dropEmptyOptionalMaps(old, new Set(context.optional.Titulo), [], old), old);
+  assert.equal('maps' in dropEmptyOptionalMaps(old, new Set(context.optional.Titulo), [])[0], false);
+  // The gate says nothing about such a row, in generation too.
+  const result = validateNs5Integration(old, [], [], {
+    actors: [], entities: module.entities.map(entity => ({ entityId: entity.entityId })), registryModuleNames: Object.keys(siblingsOf('financeiro')),
+    sourcePrompt: '', maps: context, whenMissing: { existing: [] },
+  }, [], []);
+  assert.deepEqual(result.issues.filter(issue => issue.code.startsWith('NS5_INTEGRATION_MAPS')), []);
 });
 

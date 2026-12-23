@@ -367,9 +367,12 @@ function validateWhenMissing(
   inboundId: string,
   row: { field: string; from: string; whenMissing?: unknown },
   path: string,
-  ctx: { issues: Ns5IntegrationGateIssue[]; whenMissing?: Ns5IntegrationGateContext['whenMissing'] },
+  ctx: { issues: Ns5IntegrationGateIssue[]; maps?: IntegrationMapsGateContext; whenMissing?: Ns5IntegrationGateContext['whenMissing'] },
 ): void {
   const given = row.whenMissing;
+  // An optional field with an empty `from` says nothing: the code removes the row, and there is nothing to ask.
+  const entityId = row.field.slice(0, row.field.indexOf('.'));
+  if (!row.from && ctx.maps?.optional[entityId]?.includes(row.field)) return;
   const value = given && typeof given === 'object' ? given as { source?: unknown; how?: unknown } : null;
   const wellFormed = !!value
     && (WHEN_MISSING_SOURCES as readonly unknown[]).includes(value.source)
