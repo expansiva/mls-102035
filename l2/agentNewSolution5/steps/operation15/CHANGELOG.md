@@ -1,9 +1,5 @@
 # operation15
 
-## 2026-12-23 (l4_p4_439 s5)
-
-- `research.description` and `research.notRequested` are written one sentence per line (`researchLines`); an empty item ends a paragraph.
-
 ## 2026-12-23 (l4_p4_439 s3)
 
 - The approved research is written into `module.defs.ts` (`research`).
