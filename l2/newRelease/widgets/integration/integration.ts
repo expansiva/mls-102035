@@ -260,7 +260,13 @@ export class NewReleaseIntegration102035 extends StateLitElement implements NewR
     const arrival = lane === 'inbound' && Array.isArray(item.entityEffects);
     return html`<dl>${Object.entries(item).filter(([key]) => !arrival || !['writes', 'effect', 'entityRefs'].includes(key)).map(([key, value]) => key === 'entityEffects'
       ? (arrival ? this.renderArrivalDetail(ns5ArrivalEffects(item, 'inbound'), 'inbound') : nothing)
-      : html`<div><dt>${this.t(INTEGRATION_ITEM_LABELS[key as keyof Ns5IntegrationItem])}</dt><dd>${key === 'maps' && Array.isArray(value) ? (value as Array<{ field: string; from: string }>).map(entry => `${entry.field} ← ${entry.from || '—'}`).join(', ') : Array.isArray(value) ? value.join(', ') : value}</dd></div>`)}</dl>`;
+      : html`<div><dt>${this.t(INTEGRATION_ITEM_LABELS[key as keyof Ns5IntegrationItem])}</dt><dd>${key === 'maps' && Array.isArray(value)
+        ? html`<ul>${value.map((entry: NonNullable<Ns5IntegrationItem['maps']>[number]) => html`<li><code>${entry.field}</code> — ${entry.from
+          ? html`${this.t('integration.map.from')} <code>${entry.from}</code>`
+          : entry.whenMissing
+            ? html`${this.t(`integration.map.whenMissing.${entry.whenMissing.source}`)}: ${entry.whenMissing.how}`
+            : this.t('integration.notRecorded')}</li>`)}</ul>`
+        : Array.isArray(value) ? value.join(', ') : value}</dd></div>`)}</dl>`;
   }
 
   private transitionOptions() { return this.entities().flatMap(entity => ['create', ...ns5OntologyEntityView(entity).transitions.map(transition => transition.transitionId)].map(transition => `${entity.entityId}.${transition}`)); }
