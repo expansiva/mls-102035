@@ -272,13 +272,6 @@ export async function archiveAppliedVersions(project: number, moduleName: string
   });
 }
 
-/** The layer of the module holds a `.ts` outside `pipeline/`: something of it was materialized. */
-export function hasProductTs(project: number, level: 1 | 2, moduleName: string): boolean {
-  const pipeline = `${moduleName}/pipeline`;
-  return liveFilesOf(project, level, moduleName).some(file => file.extension === '.ts'
-    && file.folder !== pipeline && !file.folder.startsWith(`${pipeline}/`));
-}
-
 export interface CreationCheck {
   /** There is a task without `failed`, or a note. */
   open: boolean;
@@ -294,8 +287,10 @@ export async function checkCreationRelease(project: number, moduleName: string):
   const screen = (task: PlanTask): boolean => task.item === PLAN_MENU_ITEM || task.item.startsWith(planPageItem(''));
   const missing = ([2, 1] as const).flatMap(level => {
     if (!tasks.some(task => screen(task) === (level === 2))) return [];
+    const files = liveFilesOf(project, level, moduleName);
     const pipeline = `${moduleName}/pipeline`;
-    const lacks = hasProductTs(project, level, moduleName) ? [] : [`l${level}/${moduleName}/ has no .ts of the product`];
+    const lacks = files.some(file => file.extension === '.ts' && file.folder !== pipeline && !file.folder.startsWith(`${pipeline}/`))
+      ? [] : [`l${level}/${moduleName}/ has no .ts of the product`];
     for (const agent of [`agentDefsL${level}`, `agentMaterializeL${level}`]) {
       if (liveFilesOf(project, level, `${pipeline}/${agent}`).length) lacks.push(`l${level}/${pipeline}/${agent}/ is still there`);
     }
