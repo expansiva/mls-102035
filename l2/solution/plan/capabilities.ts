@@ -27,3 +27,12 @@ export const GENERIC_TRANSITION_CAPABILITY = 'transition';
 export function isReadOnlyCapability(capabilityId: string): boolean {
   return READ_ONLY_IDS.has(capabilityId) || READ_ONLY_PREFIXES.some(prefix => capabilityId.startsWith(prefix));
 }
+
+/**
+ * A reading that a plan always cites in the `from` of who does it. Only the change of the phrase of one of these
+ * may reach by the capability alone; any other one reaches by the entity.
+ */
+export function isCitedReadCapability(capabilityId: string): boolean {
+  return capabilityId.startsWith('read.') || capabilityId.startsWith('locate.')
+    || capabilityId === 'listByForeignKey' || capabilityId === 'listLinks';
+}

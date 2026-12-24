@@ -1509,3 +1509,19 @@ void test('something of pool/ or tobe/ that does not leave keeps pipeline/ whole
       [[], [], [], [`${PROJECT}_4_${MODULE}/releases/release-1.json`]]);
   }
 });
+
+void test('a grant of an actor that does none of the screens reaches no screen, answer or table', async () => {
+  await planned();
+  const { command, root } = await version(planRoot => defs(`${planRoot.slice(MODULE.length + 1)}/access`, {
+    actors: [{ actorId: 'librarian' }, { actorId: 'reader' }],
+    grants: [
+      { grantId: 'keep', actorRef: 'librarian', entityRefs: ['Book', 'Shelf'], disclosure: { mode: 'fullRecord' } },
+      { grantId: 'browse', actorRef: 'reader', entityRefs: ['Book', 'Shelf'], disclosure: { mode: 'fullRecord' } },
+    ],
+  }));
+  const engine = await talk({ l1: id => offered(id) }, command);
+  assert.equal(engine.failure, '');
+  const changes = engine.asked['l2/frontend20/changes-1.json'] as { items: { changeId: string }[] };
+  assert.deepEqual(changes.items.map(item => item.changeId), ['grant:browse']);
+  assert.deepEqual([tasksOf(root, 'frontend').tasks, tasksOf(root, 'backend').tasks], [[], []]);
+});

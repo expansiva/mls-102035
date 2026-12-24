@@ -1,5 +1,11 @@
 # agentPlannerL4
 
+## 2026-12-24 (l4_p4_450 s6)
+
+- `solution/plan/touched.ts` reaches less in two cases: a grant, only what its actor does (`PlanCites.actors`,
+  third argument of `planAnswerCites`; without it, as before; a table has none); an entity where only the phrase of
+  a reading changed, only who cites that reading (`isCitedReadCapability`, `solution/plan/capabilities.ts`).
+
 ## 2026-12-24 (l4_p4_450 s3, leftover)
 
 - Something of `pool/` or `tobe/` that could not be deleted stops the close before `pipeline/`; the answer lists it in

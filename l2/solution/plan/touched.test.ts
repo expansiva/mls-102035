@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import type { L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
-import { planAnswerCites, planPageCites, planTableCites, planTouchedBy, planWhy } from '/_102035_/l2/solution/plan/touched.js';
+import { planAnswerCites, planPageCites, planTableCites, planTouchedBy, planWhy, type PlanCites } from '/_102035_/l2/solution/plan/touched.js';
 import type { PlanAnswer, PlanPageDraft } from '/_102035_/l2/solution/plan/types.js';
 import type { L4DiffItem, L4DiffKind } from '/_102035_/l2/solution/poolPlan.js';
 
@@ -58,12 +58,13 @@ void test('title and icon alone reach nothing, at any depth; description does', 
   assert.deepEqual(reached([change('field', 'Loan.dueDate', { entity: 'Loan' })]), ['changed field:Loan.dueDate']);
 });
 
-void test('a grant not cited reaches the entities it had and the ones it has now', () => {
-  const moved = change('grant', 'deskWork', { before: { entityRefs: ['Loan'] }, after: { entityRefs: ['Book'] } });
+void test('a grant not cited reaches the entities it had and the ones it has now, and no table', () => {
+  const moved = change('grant', 'deskWork', { before: { actorRef: 'librarian', entityRefs: ['Loan'] }, after: { actorRef: 'librarian', entityRefs: ['Book'] } });
   for (const entity of ['Loan', 'Book']) {
-    assert.deepEqual(planTouchedBy(planTableCites({ entity }), [moved], SOURCES), ['changed grant:deskWork']);
+    assert.deepEqual(planTouchedBy({ entities: [entity], places: [] }, [moved], SOURCES), ['changed grant:deskWork']);
+    assert.deepEqual(planTouchedBy(planTableCites({ entity }), [moved], SOURCES), []);
   }
-  assert.deepEqual(planTouchedBy(planTableCites({ entity: 'Fine' }), [moved], SOURCES), []);
+  assert.deepEqual(planTouchedBy({ entities: ['Fine'], places: [] }, [moved], SOURCES), []);
 });
 
 void test('a cited journey step, and not another of the same journey', () => {
@@ -95,4 +96,127 @@ void test('a connection operation is a place, and an answer is reached by the fr
 
 void test('the why joins without repeating', () => {
   assert.equal(planWhy(['changed rule:a; added field:B.c', undefined, 'changed rule:a']), 'changed rule:a; added field:B.c');
+});
+
+// A tool library of two screens, two actors, an event and a table. `shelf` is used by both actors.
+// Every list below is the whole of who the change reaches.
+const CLUB = {
+  entities: [
+    { schemaVersion: '2026-09-15-ns5-ontology-v3', entityId: 'Tool', rules: [], transitions: [{ transitionId: 'retire', ruleRefs: ['notOut'] }] },
+    { schemaVersion: '2026-09-15-ns5-ontology-v3', entityId: 'Lending', rules: [], transitions: [] },
+  ],
+} as unknown as L4PlanSources;
+
+function clubAnswer(answerId: string, reads: string[], writes: string[], basis: string[] = []): PlanAnswer {
+  return { answerId, kind: 'do', answer: 'can', basis, does: 'It.', refuses: [], reads, writes };
+}
+
+function clubScreen(pageId: string, shows: string[], from: string[]): PlanPageDraft {
+  return {
+    ...PAGE, pageId, shows: shows.map(entity => ({ entity, fields: [`${entity}.code`] })),
+    does: from.map((ref, at) => ({ actionId: `a${at}`, kind: 'do' as const, from: [ref], steps: [], informs: [] })),
+  };
+}
+
+const CLUB_ITEMS = (): [string, PlanCites][] => [
+  ['page:lendings', { ...planPageCites(clubScreen('lendings', ['Lending', 'Tool'], ['Lending.create'])), actors: ['keeper'] }],
+  ['page:shelf', { ...planPageCites(clubScreen('shelf', ['Tool'], ['Tool.locate.byText', 'Tool.transition'])), actors: ['member', 'keeper'] }],
+  ['web.lendings.lend', planAnswerCites(clubAnswer('web.lendings.lend', ['Tool.code'], ['Lending.code']), ['Lending.create'], ['keeper'])],
+  ['web.shelf.look', planAnswerCites(clubAnswer('web.shelf.look', ['Tool.code'], []), ['Tool.locate.byText'], ['member'])],
+  ['web.shelf.retire', planAnswerCites(clubAnswer('web.shelf.retire', [], ['Tool.status'], ['ontology.Tool.transitions.retire']), ['Tool.transition'], ['keeper'])],
+  ['event.lendingLate', planAnswerCites(clubAnswer('event.lendingLate', ['Lending.code', 'Tool.code'], []))],
+  ['table:Tool', planTableCites({ entity: 'Tool' })],
+];
+
+function club(...changes: L4DiffItem[]): string[] {
+  return CLUB_ITEMS().flatMap(([item, cites]) => planTouchedBy(cites, changes, CLUB).length ? [item] : []);
+}
+
+const EVERY = ['page:lendings', 'page:shelf', 'web.lendings.lend', 'web.shelf.look', 'web.shelf.retire', 'event.lendingLate', 'table:Tool'];
+
+function grant(id: string, before: object, after: object): L4DiffItem {
+  return change('grant', id, { before, after });
+}
+
+const KEEPER = { actorRef: 'keeper', entityRefs: ['Lending', 'Tool'] };
+const MEMBER = { actorRef: 'member', entityRefs: ['Tool'] };
+
+const CAPABILITIES = {
+  uniqueKey: 'One code each.', 'locate.byText': 'Finds by text.', 'read.byId': 'Reads one.', update: 'Changes it.',
+};
+
+function tool(after: Record<string, string>, extra: object = {}): L4DiffItem {
+  return change('entity', 'Tool', {
+    entity: 'Tool', before: { entityId: 'Tool', capabilities: CAPABILITIES }, after: { entityId: 'Tool', capabilities: after, ...extra },
+  });
+}
+
+void test('1: a grant that takes a field out reaches what its actor does, and who has no actor', () => {
+  const less = grant('memberShelf', { ...MEMBER, disclosure: ['Tool.code', 'Tool.price'] }, { ...MEMBER, disclosure: ['Tool.code'] });
+  assert.deepEqual(club(less), ['page:shelf', 'web.shelf.look', 'event.lendingLate']);
+});
+
+void test('2: a grant that adds a field reaches the same way', () => {
+  const more = grant('deskWork', { ...KEEPER, disclosure: [] }, { ...KEEPER, disclosure: ['Tool.price'] });
+  assert.deepEqual(club(more), ['page:lendings', 'page:shelf', 'web.lendings.lend', 'web.shelf.retire', 'event.lendingLate']);
+});
+
+void test('3: a changed rule reaches every one that cites the entity', () => {
+  assert.deepEqual(club(change('rule', 'notOut')), EVERY);
+});
+
+void test('4: a changed field reaches every one that cites the entity, the table too', () => {
+  assert.deepEqual(club(change('field', 'Tool.code', { entity: 'Tool' })), EVERY);
+});
+
+void test('5: a changed transition reaches every one that cites the entity', () => {
+  assert.deepEqual(club(change('transition', 'retire', { entity: 'Tool' })), EVERY);
+});
+
+void test('6: the phrase of uniqueKey, that nobody cites, reaches by the entity', () => {
+  assert.deepEqual(club(tool({ ...CAPABILITIES, uniqueKey: 'One code in each branch.' })), EVERY);
+});
+
+void test('7: a capability added or removed reaches by the entity', () => {
+  assert.deepEqual(club(tool({ ...CAPABILITIES, 'locate.byName': 'Finds by name.' })), EVERY);
+  const { 'read.byId': _gone, ...rest } = CAPABILITIES;
+  assert.deepEqual(club(tool(rest)), EVERY);
+});
+
+void test('8: a grant that changes of actor reaches both', () => {
+  assert.deepEqual(club(grant('memberShelf', MEMBER, { ...MEMBER, actorRef: 'keeper' })), EVERY.slice(0, -1));
+});
+
+void test('9: a screen of two actors is reached by the grant of each one', () => {
+  const added = change('grant', 'memberAll', { op: 'added', before: undefined, after: { ...KEEPER, actorRef: 'member' } });
+  assert.deepEqual(club(added), ['page:shelf', 'web.shelf.look', 'event.lendingLate']);
+  const gone = change('grant', 'keeperTools', { op: 'removed', before: { actorRef: 'keeper', entityRefs: ['Tool'] }, after: undefined });
+  assert.deepEqual(club(gone), ['page:lendings', 'page:shelf', 'web.lendings.lend', 'web.shelf.retire', 'event.lendingLate']);
+});
+
+void test('the phrase of a reading alone reaches who cites it, by the from or by the basis', () => {
+  const phrase = tool({ ...CAPABILITIES, 'locate.byText': 'Finds by text and code.' });
+  assert.deepEqual(club(phrase), ['page:shelf', 'web.shelf.look']);
+  const bare = clubAnswer('event.seen', ['Tool.code'], [], ['ontology.Tool.capabilities.locate.byText']);
+  assert.deepEqual(planTouchedBy(planAnswerCites(bare), [phrase], CLUB), ['changed entity:Tool']);
+  // The other planner gives the `from` of an action with no screen as a place, as it is written.
+  assert.deepEqual(planTouchedBy({ entities: ['Tool'], places: ['Tool.locate.byText'] }, [phrase], CLUB), ['changed entity:Tool']);
+});
+
+void test('anything changed with the phrase of a reading keeps the reach by the entity', () => {
+  const phrase = 'Finds by text and code.';
+  assert.deepEqual(club(tool({ ...CAPABILITIES, 'locate.byText': phrase, update: 'Changes all of it.' })), EVERY);
+  assert.deepEqual(club(tool({ ...CAPABILITIES, 'locate.byText': phrase }, { retentionDays: 30 })), EVERY);
+  const phraseOnly = tool({ ...CAPABILITIES, 'locate.byText': phrase });
+  assert.deepEqual(club(phraseOnly, change('field', 'Tool.code', { entity: 'Tool' })), EVERY);
+});
+
+void test('with no actors on the item, a grant reaches as before: by the entity alone', () => {
+  assert.deepEqual(planTouchedBy(planAnswerCites(clubAnswer('web.x.y', ['Tool.code'], [])), [grant('deskWork', KEEPER, MEMBER)], CLUB),
+    ['changed grant:deskWork']);
+});
+
+void test('a grant with no actorRef before or now reaches by the entity, the table too', () => {
+  const nobody = grant('unnamed', { entityRefs: ['Tool'] }, { entityRefs: ['Tool'], disclosure: ['Tool.price'] });
+  assert.deepEqual(club(nobody), EVERY);
 });

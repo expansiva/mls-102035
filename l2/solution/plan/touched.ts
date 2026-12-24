@@ -4,8 +4,11 @@
  * Who of a plan a change of the L4 reaches, one rule for both planners. PURE: no `mls.*`, no I/O.
  * An item cites entities and places (in the form of a `basis`). A change of an entity reaches by the entity;
  * one of a journey, process or integration reaches only by the place. `title`, `icon` and `artifact` never do.
+ * Two changes reach less than the entity: a grant, only what its actor does; an entity where only the phrase of
+ * a reading changed, only who cites that reading. In doubt, the wider rule.
  */
 
+import { isCitedReadCapability } from '/_102035_/l2/solution/plan/capabilities.js';
 import type { L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
 import type { PlanAnswer, PlanPageDraft, PlanTable } from '/_102035_/l2/solution/plan/types.js';
 import { L4_TEXT_ATTRIBUTES, type L4DiffItem, type L4DiffKind } from '/_102035_/l2/solution/poolPlan.js';
@@ -15,6 +18,11 @@ export interface PlanCites {
   entities: string[];
   /** `journeys.`, `ontology.`, `rules.`, `access.`, `workflows.` or `integration.` plus the place. */
   places: string[];
+  /**
+   * Who does the item: a grant of another actor does not reach it by the entity. Empty is nobody (a table);
+   * absent is not known (an event, an arrival, a process), and then every grant of an entity it cites reaches it.
+   */
+  actors?: string[];
 }
 
 const PLACE_PREFIX: Partial<Record<L4DiffKind, string>> = {
@@ -53,9 +61,9 @@ export function planPageCites(page: PlanPageDraft): PlanCites {
 }
 
 /** `from` is the one of the action it answers: a `cannot` may read and write nothing. */
-export function planAnswerCites(answer: PlanAnswer, from: readonly string[] = []): PlanCites {
+export function planAnswerCites(answer: PlanAnswer, from: readonly string[] = [], actors?: readonly string[]): PlanCites {
   const action = fromCites(from);
-  return cites(
+  const cited = cites(
     [
       ...[...answer.reads, ...answer.writes].map(head),
       ...answer.basis.filter(ref => ref.startsWith('ontology.')).map(ref => ref.split('.')[1]),
@@ -63,10 +71,12 @@ export function planAnswerCites(answer: PlanAnswer, from: readonly string[] = []
     ],
     [...answer.basis, ...action.places],
   );
+  return actors ? { ...cited, actors: [...actors] } : cited;
 }
 
 export function planTableCites(table: PlanTable): PlanCites {
-  return cites([table.entity], []);
+  // No access changes a table.
+  return { ...cites([table.entity], []), actors: [] };
 }
 
 /** The reasons, one per change that reaches the item; empty when none does. `sources` is the NEW L4. */
@@ -81,6 +91,17 @@ export function planTouchedBy(item: PlanCites, changes: readonly L4DiffItem[], s
         // The comparison writes a step as `<journey>/<step>`.
         const place = prefix + (change.kind === 'step' ? id.replace('/', '.') : id);
         if (item.places.some(cited => overlaps(cited, place))) return true;
+      }
+      if (change.kind === 'grant' && item.actors) {
+        // A change that names no actor does not say who to leave out: the entity rule decides.
+        const actors = grantActors(change);
+        if (actors.length && !actors.some(actor => item.actors?.includes(actor))) return false;
+      }
+      const readings = changedReadings(change);
+      if (readings) {
+        // `ontology.` is how a `basis` writes it; the bare form is the `from` of the action.
+        return readings.some(id => item.places.includes(`ontology.${change.entity}.capabilities.${id}`)
+          || item.places.includes(`${change.entity}.${id}`));
       }
       return changedEntities(change, sources).some(entity => entities.has(entity));
     })
@@ -108,6 +129,27 @@ function changedEntities(change: L4DiffItem, sources: L4PlanSources): string[] {
     .map(entity => entity.entityId);
 }
 
+/** The actor of the grant before and now. */
+function grantActors(change: L4DiffItem): string[] {
+  return [change.before, change.after].flatMap(side => (side as { actorRef?: string } | undefined)?.actorRef ?? []);
+}
+
+/**
+ * The capabilities of a changed entity whose phrase is the whole change, all of them readings a plan cites.
+ * `undefined` for any other change: one added or removed, another kind of capability, or anything else of the entity.
+ */
+function changedReadings(change: L4DiffItem): string[] | undefined {
+  if (change.kind !== 'entity' || change.op !== 'changed') return undefined;
+  const sides = [change.before, change.after] as ({ capabilities?: Record<string, string> } | undefined)[];
+  const [before, after] = sides.map(side => side?.capabilities);
+  if (!before || !after) return undefined;
+  const [rest, restNow] = sides.map(side => withoutPresentation({ ...side, capabilities: undefined }));
+  if (rest !== restNow) return undefined;
+  const ids = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(id => before[id] !== after[id]);
+  const safe = ids.every(id => id in before && id in after && isCitedReadCapability(id));
+  return ids.length && safe ? ids : undefined;
+}
+
 function onlyPresentation(change: L4DiffItem): boolean {
   return change.op === 'changed' && withoutPresentation(change.before) === withoutPresentation(change.after);
 }
@@ -123,7 +165,7 @@ function withoutPresentation(value: unknown): string {
 
 /** `<Entity>.<capability>` or `<connectionId>.<operationId>`: the two never share a name, so both are cited. */
 function fromCites(from: readonly string[]): PlanCites {
-  return { entities: from.map(head), places: from.map(ref => `integration.connections.${ref}`) };
+  return { entities: from.map(head), places: from.flatMap(ref => [ref, `integration.connections.${ref}`]) };
 }
 
 function cites(entities: readonly string[], places: readonly string[]): PlanCites {

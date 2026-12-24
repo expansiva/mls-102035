@@ -41,6 +41,7 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
 - The planner step and its wait step are added before the current one completes, or the task closes.
 - `planId` of the planners is fixed by them: `frontend20`, `frontend20-2`, `answer20`, `answer20-2`.
 - Nothing of 102020 or 102021 is imported; the message types are in `solution/plan/types.ts`.
+- `finish.ts` leaves `actors` absent, never empty, when the steps bring nobody: empty means no grant reaches it.
 - L2 compares its own rounds with the same function (`changedPlanActions` + `planBroughtEntities`): a copy that
   reads the entity from the `from` prefix lists less than this step computes, and the task fails.
 - A round that fails (step failed, no `round-<n>.json`, a file that is not whole) or a plan that does not pass

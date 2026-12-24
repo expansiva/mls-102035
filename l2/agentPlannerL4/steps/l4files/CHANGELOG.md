@@ -1,5 +1,10 @@
 # l4files
 
+## 2026-12-24 (l4_p4_450 s6)
+
+- `finish.ts` gives the actors of the steps of each screen and action to the reach rule, so a changed grant marks
+  only what its actor does. An answer with no screen action keeps them absent.
+
 ## 2026-12-24 (l4_p4_450 s3)
 
 - `removePlPool` uses `removeL4Folder` of `solution/fs.ts`, shared with the close in `releases/`. Same behaviour.

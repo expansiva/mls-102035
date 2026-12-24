@@ -5,6 +5,7 @@
  * `writeClosedPlan`, the only write of the four plan files.
  */
 
+import { planActionActors } from '/_102035_/l2/solution/plan/actors.js';
 import { planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
 import { checkBackendPlan, checkFrontendPlan, L4_PLAN_WARN_AFTER_ONE_RETURN, type L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
 import { writeClosedPlan } from '/_102035_/l2/solution/plan/files.js';
@@ -85,10 +86,18 @@ function reachedItems(
 ): Record<string, string> {
   const { frontend, pages } = said.plan;
   const actions = planScreenActions(pages, frontend);
+  // An event, an arrival or a process has no step, so no actor: absent, and not the empty list of a table.
+  const actorsOf = (steps: readonly string[]): string[] | undefined => {
+    const actors = planActionActors(steps, sources.journeys);
+    return actors.length ? actors : undefined;
+  };
   const cited: [string, PlanCites][] = [
-    ...pages.map((page): [string, PlanCites] => [planPageItem(page.pageId), planPageCites(page)]),
-    ...served.answers.map((answer): [string, PlanCites] =>
-      [planOperationItem(answer.answerId), planAnswerCites(answer, actions.get(answer.answerId)?.action.from ?? [])]),
+    ...pages.map((page): [string, PlanCites] =>
+      [planPageItem(page.pageId), { ...planPageCites(page), actors: actorsOf(page.does.flatMap(action => action.steps)) }]),
+    ...served.answers.map((answer): [string, PlanCites] => {
+      const action = actions.get(answer.answerId)?.action;
+      return [planOperationItem(answer.answerId), planAnswerCites(answer, action?.from ?? [], actorsOf(action?.steps ?? []))];
+    }),
     ...served.tables.map((table): [string, PlanCites] => [planTableItem(table.entity), planTableCites(table)]),
   ];
   return Object.fromEntries(cited.flatMap(([item, cites]) => {

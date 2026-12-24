@@ -96,6 +96,12 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   fails leaves none of the four in the version. The module is not written before `/apply`.
   Before anything, the `pool/l4/changeEffort.json` of an earlier run is deleted, so a run that dies leaves none and
   `/apply` refuses. A layer with files and its `pipeline/agentDefsL2|L1` still there is half done: refused by name.
+- **Who a change reaches** (`solution/plan/touched.ts`, both planners): by the entity (entity, field, transition,
+  rule, grant) or by the place (rule, grant, journey, step, process, integration). Two cases reach less. A grant
+  reaches by the entity only what its actor does, the one before or the one now; an event, an arrival or a process
+  has no actor and is reached as before; a table is not reached. An entity where the whole change is the phrase of a
+  reading that already existed (`read.*`, `locate.*`, `listByForeignKey`, `listLinks`) reaches only who cites it, by
+  the `from` or the `basis`. Anything else reaches by the entity: in doubt, the wider rule.
 - **The effort of a version** (`solution/plan/effort.ts`, written at the end): the tasks of the two `tobe_` in the
   form of `validateChangeEffort`; screens (and the menu) under the `l2` master of `l5/project.json`, operations and
   tables under `l1`; `create`, `change` as `regenerateDefs`, `remove`; each task under the changes of the L4 that
