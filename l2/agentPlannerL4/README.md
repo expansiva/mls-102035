@@ -49,6 +49,17 @@ and l2 with no fresh work and `pool/l4` with no pendency. The l4 pipeline record
 
 - `/implemented` closes an applied change that left commands of L2/L1 pending (`pendingCommands > 0` at `/apply`), as the screen does when the agents finish (`helpers/plImplemented.ts`). Without `/confirm` it only lists the pending commands. With `/confirm` it records each one as a phase done. On a record with `commandList: 2` (the live list) it first reads the pipeline file of every pending command (`solution/candidate/implementationReadiness.ts`) and **refuses**, writing nothing, when one does not say done: `refused: l4.implemented_not_ready: runAgents:<i> <agent> <command> is <repeat|failed>: <why>`. The phases it records then say `verified by the pipeline file`; only the commands no file proves afterwards (the `merged.runAgents` ones, such as `agentAddLanguage`) are still a declaration by the operator. A phase of `agentDefsL2`, `agentDefsL1`, `agentMaterializeL2`, `agentMaterializeL1` or of the smoke whose agent has no live file under `l<layer>/<m>/pipeline/<agent>/` is done and **not verified**: the agent removes its folder when it finishes whole, and the code cannot tell that from a run that never happened (the smoke looks at the folder of `agentMaterializeL1`). With any file there, the receipt decides as before. The answer carries `changedDefs` (how many defs changed since the application) and `phasesWithoutReceipt` (phases recorded as a declaration); both are information and refuse nothing. An older record (no `commandList`) keeps the declaration (no task is observed; the report says so). It then compacts the application and completes the change, in the screen's order. Neither the screen nor this command removes `pool/l2/web/menu.json` any more (l4_p4_178): it is input of the next adjustment. It runs no agent: run the listed commands first. Until it completes, a new request is refused with `new-release.application_active` (the screen's message), by `entry10` and `write50`.
 
+- **The close in `releases/`** (`solution/candidate/releaseArchive.ts`, module with the four plan files only). Once a
+  version is confirmed and its Improve round closed (last act of `/implemented /confirm`, and of `/apply` with no
+  command left), `l4/<m>/releases/release-<n>.json` receives the base, change, revision, request, who applied and
+  confirmed, the items, the tasks and notes of the two `tobe_`, the suggestions that entered and the before (every L4
+  `.defs.ts` and the four plan files, by their text). It is read back and compared; only then are the `tobe_` emptied
+  and `pipeline/`, `pool/` and `tobe/` deleted (`tobe/integration/`, requests of other modules, stays). A failure, or a
+  round that did not close, cleans nothing more (`releaseNotClosed`), and `/implemented /confirm` tries again. A task
+  with `failed` stays in `tobe_` and the answer lists it.
+  With no open change, the same command closes the creation (`origin: "creation"`, no before): each layer with tasks
+  needs a product `.ts` and no `pipeline/agentDefsL*` or `agentMaterializeL*`; a task with `failed` stays in `tobe_`;
+  nothing is deleted. Without `/confirm` it only says what is missing or that it can close.
 - Module must already exist in `l4/`. Canonical and manual roots need `pipeline.status: complete`.
   A sealed revision root (`pipeline/changes/<changeId>/revisions/<revisionId>/l4`) is gated by
   the revision manifest instead, and refused when `pipeline/releases/<baseId>/l4` is missing.

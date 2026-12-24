@@ -4,6 +4,7 @@ import { effortMatchesCurrent } from '/_102035_/l2/solution/candidate/effortFres
 import { acceptL4Implementation, implementationCommands, readL4Implementation, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { compactModuleApplication, restoreModuleApplication, sealModuleApplication, sealModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
 import { L4_PLAN_FILES, l4PlanFileInfo, promoteL4Revision, readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { archiveAppliedVersions, hasL4Plan, type ClosedRelease } from '/_102035_/l2/solution/candidate/releaseArchive.js';
 import { completeL4Implementation } from '/_102035_/l2/solution/candidate/tobeCompletion.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import { fileExists, readSourceText } from '/_102035_/l2/solution/fs.js';
@@ -20,6 +21,10 @@ export interface ApplyL4Result {
   completed: boolean;
   /** The change is applied and completed, but its Improve round did not close; why. */
   improveRoundNotClosed?: string;
+  /** The files written in `releases/` when the version was closed. */
+  release?: ClosedRelease;
+  /** Why the applied version was not closed: nothing was cleaned, or the message says what stayed. */
+  releaseNotClosed?: string;
 }
 
 export interface ApplyL4Dependencies {
@@ -30,6 +35,8 @@ export interface ApplyL4Dependencies {
   promote?: typeof promoteL4Revision;
   accept?: typeof acceptL4Implementation;
   closeImprove?: typeof closeConfirmedImproveRound;
+  /** Closes the applied version of a module with the four plan files in `l4/<m>/releases/`. */
+  archive?: typeof archiveAppliedVersions;
 }
 
 async function sha256Text(text: string): Promise<string> {
@@ -96,6 +103,8 @@ export async function applyL4Revision(project: number, moduleName: string, accep
   }
   const pendingCommands = implementationCommands(record, project, moduleName).length;
   let improveRoundNotClosed = '';
+  let release: ClosedRelease | null = null;
+  let releaseNotClosed = '';
   if (!pendingCommands) {
     await compactModuleApplication(project, moduleName, changeId, revisionId);
     await completeL4Implementation(project, moduleName, changeId, revisionId, acceptedBy);
@@ -104,9 +113,22 @@ export async function applyL4Revision(project: number, moduleName: string, accep
       console.error('[moduleApply] the change is applied; the Improve round did not close', error);
       improveRoundNotClosed = error instanceof Error ? error.message : String(error);
     }
+    if (hasL4Plan(project, moduleName)) {
+      if (improveRoundNotClosed) {
+        releaseNotClosed = `the Improve round did not close: nothing was cleaned; run @@agentPlannerL4 ${moduleName} /implemented /confirm`;
+      } else {
+        try { release = await (dependencies.archive ?? archiveAppliedVersions)(project, moduleName); }
+        catch (error) {
+          console.error('[moduleApply] the change is applied; the version was not closed', error);
+          releaseNotClosed = error instanceof Error ? error.message : String(error);
+        }
+      }
+    }
   }
   return {
     changeId, revisionId, baseId, acceptedBy, pendingCommands, completed: !pendingCommands,
     ...(improveRoundNotClosed ? { improveRoundNotClosed } : {}),
+    ...(release ? { release } : {}),
+    ...(releaseNotClosed ? { releaseNotClosed } : {}),
   };
 }

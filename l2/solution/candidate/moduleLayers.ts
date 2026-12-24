@@ -300,6 +300,8 @@ async function legacyApplicationFiles(project: number, moduleName: string, inclu
     if (file.folder !== root && !file.folder.startsWith(`${root}/`)) continue;
     const path = `${root === moduleName ? '' : '_old/'}${file.folder === root ? '' : file.folder.slice(root.length + 1) + '/'}${file.shortName}${file.extension}`;
     if (level === 4 && path.startsWith('pipeline/application/')) continue;
+    // What was closed is history: an undo neither saves it nor takes it back.
+    if (level === 4 && path.startsWith('releases/')) continue;
     if (!includeHistory && level === 4
       && ['pipeline/changes/', 'pipeline/releases/'].some(prefix => path.startsWith(prefix))) continue;
     result.push({ level, path, content: await readSourceText(file) });

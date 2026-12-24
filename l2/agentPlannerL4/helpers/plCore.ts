@@ -54,7 +54,7 @@ export const PL_L4DIFF_REL = ['pool/l1/web/l4diff.json', 'pool/l2/web/l4diff.jso
 export const PL_PLANNER_PROJECTS = ['102020', '102021'] as const;
 export const PL_L2_AGENT = 'agentPlannerL2' as const;
 export const PL_L1_AGENT = 'agentPlannerL1' as const;
-export const PL_EXCLUDED_TOP = ['pipeline', 'tobe', 'pool'] as const;
+export const PL_EXCLUDED_TOP = ['pipeline', 'tobe', 'pool', 'releases'] as const;
 export const PL_DISPATCH_BODY =
   'Evaluate and dispatch. The recipient decides what to do with these artifacts.';
 

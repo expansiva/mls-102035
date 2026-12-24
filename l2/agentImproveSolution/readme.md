@@ -119,6 +119,11 @@ checks that each notebook still holds the notes of the receipt and deletes both.
 
 ### Files written (write40)
 
+With no Must, a module with the four plan files, no open change and no applied version still to close, closes the run here: the receipt is copied to
+`l4/<mod>/releases/improve-<n>.json`, read back and compared, and `pipeline/improve/` leaves (`pipeline/` too when
+empty). A copy that fails removes nothing and the trace line says it. A repeated step finds the receipt in `releases/`
+and writes nothing.
+
 The two run files go to `l4/<mod>/pipeline/improve/`, the canonical folder. Besides them, `write40`
 records the run's suggestions in `l4/<mod>/improve.defs.ts` through `writeImproveContribution` (and,
 for the reviews of `notes` mode, `writeImproveReviews`), from the receipt, so a replay gives the same

@@ -6,18 +6,7 @@
  * (`finish.ts`).
  */
 
-import {
-  displayPath,
-  fileExists,
-  hostRemoveDir,
-  indexedFile,
-  moduleFile,
-  moduleFolder,
-  pipelineFile,
-  readSourceText,
-  writeJson,
-  type Ns5FileInfo,
-} from '/_102035_/l2/solution/fs.js';
+import { displayPath, fileExists, indexedFile, moduleFile, moduleFolder, pipelineFile, readSourceText, removeL4Folder, type Ns5FileInfo, writeJson } from '/_102035_/l2/solution/fs.js';
 import { plannerAgentPresent } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { changedPlanActions, planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
 import { planBroughtEntities } from '/_102035_/l2/solution/plan/check.js';
@@ -114,28 +103,7 @@ export async function clearPlConversation(moduleName: string): Promise<void> {
  * remove one. Returns what could not be removed; empty when nothing stayed.
  */
 export async function removePlPool(moduleName: string): Promise<string[]> {
-  const project = moduleFile(moduleName).project;
-  const folder = `${moduleFolder(moduleName)}/pool`;
-  const files = Object.values(mls.stor.files as Record<string, mls.stor.IFileInfo | undefined>).filter(
-    (file): file is mls.stor.IFileInfo => !!file && file.project === project && Number(file.level) === 4
-      && file.status !== 'deleted' && (file.folder === folder || String(file.folder || '').startsWith(`${folder}/`)),
-  );
-  const stayed: string[] = [];
-  for (const file of files) {
-    try {
-      const { deleteFile } = await import('/_102027_/l2/libStor.js');
-      await deleteFile(file);
-    } catch {
-      stayed.push(displayPath({ project, level: 4, folder: String(file.folder), shortName: String(file.shortName), extension: String(file.extension) }));
-    }
-  }
-  const removeDir = hostRemoveDir();
-  if (stayed.length || !removeDir) return stayed;
-  try {
-    return await removeDir(project, 4, folder);
-  } catch (error) {
-    return [`${folder} (${error instanceof Error ? error.message : String(error)})`];
-  }
+  return removeL4Folder(moduleFile(moduleName).project, `${moduleFolder(moduleName)}/pool`);
 }
 
 /**

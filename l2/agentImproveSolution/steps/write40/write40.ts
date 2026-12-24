@@ -22,7 +22,8 @@ import {
   type ImproveRunNotes,
   type ImproveRunRecord,
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
-import { readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readActiveL4Change, readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { archiveImproveRun, findArchivedImproveRun, hasL4Plan, pendingConfirmedChanges } from '/_102035_/l2/solution/candidate/releaseArchive.js';
 import { isImproveAnalysisInputs, readImproveAnalysisInputs, sameImproveAnalysisInputs, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 import {
   improveRunFiles,
@@ -30,7 +31,7 @@ import {
   sameImproveAnalysisRunIdentity,
   type ImproveAnalysisRunIdentity,
 } from '/_102035_/l2/solution/improve/analysisRun.js';
-import { improveAutomaticEligibleIds } from '/_102035_/l2/solution/improve/model.js';
+import { improveAutomaticEligibleIds, improveIdeaSuggestionId } from '/_102035_/l2/solution/improve/model.js';
 import { normalizeProposedChange } from '/_102035_/l2/solution/improve/request.js';
 import { readImproveStore, writeImproveContribution, writeImproveReviews } from '/_102035_/l2/solution/improve/store.js';
 import { displayPath, fileExists, readJson, readSourceText, writeJson, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
@@ -191,6 +192,61 @@ function notebooksTrace(removal: ImproveNotebooksRemoval): string {
     + (removal.failed.length ? ` Recorded, but not deleted: ${removal.failed.join(', ')}.` : '');
 }
 
+interface ImproveCleanup {
+  /** `releases/improve-<n>.json`; empty when nothing was removed. */
+  archived: string;
+  /** What the message of the step adds. */
+  said: string;
+}
+
+/**
+ * With no Must the New Release is skipped and nothing else closes the run: its receipt goes to `releases/` and
+ * `pipeline/improve/` leaves. Not with an open change. A receipt that is not written and read back removes nothing.
+ */
+async function closeRunWithoutMust(project: number, moduleName: string, receipt: Ns5FileInfo): Promise<ImproveCleanup> {
+  try {
+    if (await readActiveL4Change(project, moduleName)) return { archived: '', said: ' pipeline/improve/ stays: a change is open.' };
+    // Its round still has to be closed from what is in pipeline/improve/.
+    if ((await pendingConfirmedChanges(project, moduleName)).length) {
+      return { archived: '', said: ' pipeline/improve/ stays: an applied version is not closed yet (/implemented /confirm).' };
+    }
+    const { path, stayed } = await archiveImproveRun(project, moduleName, receipt);
+    return { archived: path, said: ` Closed in ${path}.` + (stayed.length ? ` Not removed: ${stayed.join(', ')}.` : '') };
+  } catch (error) {
+    console.error('[agentImproveSolution] the run was not closed; nothing was removed', error);
+    return { archived: '', said: ` The run was not closed, nothing was removed: ${errorText(error)}` };
+  }
+}
+
+function closedRunIntents(
+  base: ReturnType<typeof intentBase>,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  moduleName: string,
+  runId: string,
+  files: ReturnType<typeof improveRunFiles>,
+  closed: { path: string; raw: Record<string, unknown> },
+): mls.msg.AgentIntent[] {
+  const raw = assertRunReceipt(closed.raw, moduleName, runId);
+  const suggestions = raw.notes ? raw.notes.subjects.filter(item => item.outcome === 'suggestion').length : raw.suggestions.length;
+  const analysisInputs = isImproveAnalysisInputs(raw.analysisInputs) ? raw.analysisInputs : undefined;
+  const savedIdentity = isImproveAnalysisRunIdentity(raw.runIdentity) ? raw.runIdentity : undefined;
+  return [
+    {
+      type: 'add-step', ...base, step: doneAnchorStep('write40-done', 'Suggestions written', {
+        moduleName, runId, files: { json: displayPath(files.json), request: displayPath(files.request) },
+        suggestions, musts: 0, archived: closed.path,
+        ...(analysisInputs ? { analysisInputs } : {}),
+        ...(savedIdentity ? { completedStep: 'write40' as const, runIdentity: savedIdentity } : {}),
+      }),
+    },
+    {
+      type: 'update-status', ...base, stepId: step.stepId, hookSequential, status: 'completed', cleaner: 'input_output',
+      traceMsg: `write40: this run is already closed in ${closed.path}; nothing was written.`,
+    },
+  ];
+}
+
 /** Save the run receipt, then merge its unmeasured observations through the common store. */
 export async function beforeImproveWriteStep(
   context: mls.msg.ExecutionContext,
@@ -246,6 +302,9 @@ export async function beforeImproveWriteStep(
     };
     const moduleName = invocation.moduleName;
     const files = improveRunFiles(project, moduleName, runId);
+    // A run already closed in releases/: the step was repeated, and there is nothing left to write.
+    const closed = fileExists(files.json) ? null : await findArchivedImproveRun(project, moduleName, runId);
+    if (closed) return closedRunIntents(base, step, hookSequential, moduleName, runId, files, closed);
     const saved = await withModuleWriter(project, moduleName, async () => {
       if (!fileExists(files.json)) {
         const baseRevision = await readCurrentL4ReleaseId(project, moduleName);
@@ -322,6 +381,16 @@ export async function beforeImproveWriteStep(
       : saved.raw.suggestions.length;
     const jsonPath = displayPath(files.json);
     const requestPath = displayPath(files.request);
+    let cleanup: ImproveCleanup = { archived: '', said: '' };
+    if (saved.consolidation && musts === 0 && hasL4Plan(project, moduleName)) {
+      const artifact = await readImproveStore(project, moduleName);
+      const listed = new Set(artifact.suggestions.map(item => item.id));
+      const missing = noteWrites ? [] : improveRunObservations(saved.raw, { ...saved.consolidation, receiptRef: jsonPath })
+        .map(item => improveIdeaSuggestionId(moduleName, item.ideaKey ?? '')).filter(id => !listed.has(id));
+      cleanup = missing.length
+        ? { archived: '', said: ` pipeline/improve/ stays: not in the list: ${missing.join(', ')}.` }
+        : await closeRunWithoutMust(project, moduleName, files.json);
+    }
     const analysisInputs = isImproveAnalysisInputs(saved.raw.analysisInputs) ? saved.raw.analysisInputs : undefined;
     const savedIdentity = isImproveAnalysisRunIdentity(saved.raw.runIdentity) ? saved.raw.runIdentity : undefined;
 
@@ -330,6 +399,7 @@ export async function beforeImproveWriteStep(
         type: 'add-step', ...base, step: doneAnchorStep('write40-done', 'Suggestions written', {
           moduleName: invocation.moduleName, runId, files: { json: jsonPath, request: requestPath },
           suggestions, musts,
+          ...(cleanup.archived ? { archived: cleanup.archived } : {}),
           ...(staleBase.count > 0 ? { staleBase } : {}),
           ...(analysisInputs ? { analysisInputs } : {}),
           ...(savedIdentity ? { completedStep: 'write40' as const, runIdentity: savedIdentity } : {}),
@@ -344,7 +414,7 @@ export async function beforeImproveWriteStep(
           + (staleBase.count > 0
             ? ` ${staleBase.count} eligible suggestion${staleBase.count === 1 ? '' : 's'} left out: recorded on ${staleBase.bases.join(', ')}, current is ${saved.consolidation!.baseRevision}.`
             : '')
-          + notebooksTrace(notebooks),
+          + notebooksTrace(notebooks) + cleanup.said,
       },
     ];
   } catch (error) {

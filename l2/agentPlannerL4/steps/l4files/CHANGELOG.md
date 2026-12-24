@@ -1,5 +1,9 @@
 # l4files
 
+## 2026-12-24 (l4_p4_450 s3)
+
+- `removePlPool` uses `removeL4Folder` of `solution/fs.ts`, shared with the close in `releases/`. Same behaviour.
+
 ## 2026-12-24 (l4_p4_450 s2)
 
 - `version.ts`: `writePlVersionEffort` writes the effort of the version at the end; `preparePlVersion` deletes the

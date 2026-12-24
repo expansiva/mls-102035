@@ -1,5 +1,16 @@
 # agentPlannerL4
 
+## 2026-12-24 (l4_p4_450 s3, fix)
+
+- Closing a version keeps in `tobe_` the tasks with `failed` (as the creation does) and lists them in `failed` of the
+  answer. A repeated close takes a `tobe_` already reduced to them as the same release.
+
+## 2026-12-24 (l4_p4_450 s3)
+
+- A module with the four plan files closes in `l4/<m>/releases/` (`solution/candidate/releaseArchive.ts`): a confirmed
+  version after `/implemented /confirm` or an `/apply` with no command, the creation by `/implemented /confirm` with no
+  open change. `releases/` is out of the artifacts of the planners and of the undo seal.
+
 ## 2026-12-24 (l4_p4_450 s2, fixes)
 
 - The effort of a version leaves out a task that already had `failed` before the conversation and that no change of

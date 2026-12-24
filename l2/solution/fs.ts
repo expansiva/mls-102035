@@ -293,6 +293,41 @@ export function hostRemoveDir(): HostRemoveDir | undefined {
   return typeof fn === 'function' ? fn as HostRemoveDir : undefined;
 }
 
+/**
+ * Deletes every live file under `l4/<folder>/`, `last` ones at the end, and the folder where the program can remove
+ * one. `keep` spares a file, and then no folder is removed. Returns what could not be removed; empty when nothing stayed.
+ */
+export async function removeL4Folder(
+  project: number,
+  folder: string,
+  options: { keep?: (file: mls.stor.IFileInfo) => boolean; last?: (file: mls.stor.IFileInfo) => boolean } = {},
+): Promise<string[]> {
+  const under = Object.values(mls.stor.files as Record<string, mls.stor.IFileInfo | undefined>).filter(
+    (file): file is mls.stor.IFileInfo => !!file && file.project === project && Number(file.level) === 4
+      && file.status !== 'deleted' && (file.folder === folder || String(file.folder || '').startsWith(`${folder}/`)),
+  );
+  const kept = under.filter(file => options.keep?.(file));
+  const files = under.filter(file => !options.keep?.(file))
+    .sort((a, b) => Number(!!options.last?.(a)) - Number(!!options.last?.(b)));
+  const stayed: string[] = [];
+  for (const file of files) {
+    try {
+      const { deleteFile } = await import('/_102027_/l2/libStor.js');
+      await deleteFile(file);
+    } catch (error) {
+      console.warn('[l4] could not delete a file of the folder', error);
+      stayed.push(displayPath({ project, level: 4, folder: String(file.folder), shortName: String(file.shortName), extension: String(file.extension) }));
+    }
+  }
+  const removeDir = hostRemoveDir();
+  if (stayed.length || kept.length || !removeDir) return stayed;
+  try {
+    return await removeDir(project, 4, folder);
+  } catch (error) {
+    return [`${folder} (${error instanceof Error ? error.message : String(error)})`];
+  }
+}
+
 export function isProtectedModuleFile(file: { level?: number; folder?: string; shortName?: string }): boolean {
   const first = String(file.folder || '').split('/').filter(Boolean)[0] || '';
   const folder = String(file.folder || '');

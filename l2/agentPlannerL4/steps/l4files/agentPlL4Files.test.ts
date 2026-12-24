@@ -9,10 +9,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAgent } from '/_102035_/l2/agentPlannerL4/agentPlannerL4.js';
-import { buildPlPlannedSteps, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
+import { buildPlPlannedSteps, listPlArtifacts, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
 import { markL4Result, prepareL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
+import { plImplementedText, type PlImplementedDependencies } from '/_102035_/l2/agentPlannerL4/helpers/plImplemented.js';
+import type { ReleaseArchiveFile } from '/_102035_/l2/solution/candidate/releaseArchive.js';
 import { effortMatchesCurrent } from '/_102035_/l2/solution/candidate/effortFreshness.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import type { ChangeEffortFile } from '/_102035_/l2/solution/poolPlan.js';
@@ -1260,4 +1262,223 @@ void test('a half done layer is refused by its name; a layer with no file at all
     assert.equal((await talk({}, command)).failure, '', `l${level}`);
     assert.equal(has(effortPath(root)), true);
   }
+});
+
+/* The close of a version and of the creation in `releases/`. */
+
+const implemented = (confirm: boolean, more: PlImplementedDependencies = {}): Promise<string> => {
+  setModuleRoot(MODULE, null);
+  return plImplementedText(MODULE, confirm, { ownerId: 'someone', readiness: async () => ({ state: 'done', verified: true }), ...more });
+};
+const under = (folder: string, level = 4): string[] => Object.keys(files).filter(key => key.startsWith(`${PROJECT}_${level}_${MODULE}/${folder}`)).sort();
+const releaseFile = (n: number): ReleaseArchiveFile => json(`${MODULE}/releases/release-${n}.json`);
+const l4Defs = (): Record<string, string> => Object.fromEntries(Object.entries(files)
+  .filter(([key]) => key.startsWith(`${PROJECT}_4_${MODULE}/`) && key.endsWith('.defs.ts') && !/\/(pipeline|tobe|pool)\//.test(key))
+  .map(([key, file]) => [key.slice(`${PROJECT}_4_${MODULE}/`.length), file.content]).sort());
+const planBytes = (): Record<string, string | null> => Object.fromEntries(NAMES.map(name => [`${name}.json`, raw(`${MODULE}/${name}.json`)]));
+const moduleTasks = (): unknown[] => (['frontend', 'backend'] as const).map(side => [tasksOf(MODULE, side).tasks, tasksOf(MODULE, side).notes]);
+const EMPTY = [[[], []], [[], []]];
+
+/** A version with the new rule, reviewed and applied: the eight commands are pending. */
+async function appliedVersion(edit: ((planRoot: string) => void) | undefined = newRule): Promise<void> {
+  const { command } = await version(edit);
+  assert.equal((await talk({}, command)).failure, '');
+  assert.equal((await apply()).pendingCommands, 8);
+}
+
+/** Every write of a release file goes wrong, by refusing or by keeping other bytes; returns the undo. */
+function brokenReleases(how: 'throw' | 'truncate'): () => void {
+  const stor = (globalThis as unknown as { mls: { stor: { localStor: { setContent: (file: StorFile, value: { content: string }) => Promise<void> } } } }).mls.stor.localStor;
+  const real = stor.setContent;
+  stor.setContent = async (file, value) => {
+    if (file.folder !== `${MODULE}/releases`) return real(file, value);
+    if (how === 'throw') throw new Error('disk full');
+    return real(file, { content: value.content.slice(0, 20) });
+  };
+  return () => { stor.setContent = real; };
+}
+
+void test('from the request to the close: the three folders go, release-1 gives the before back byte for byte and a second version opens', async () => {
+  await planned();
+  put(`${MODULE}/tobe/integration/shop--sold.defs.ts`, 'incoming request');
+  const defsBefore = l4Defs();
+  delete defsBefore['tobe/integration/shop--sold.defs.ts'];
+  const before = planBytes();
+  await appliedVersion();
+  assert.equal(under('releases/').length, 0);
+  const said = await implemented(true);
+  assert.ok(said.includes(`"release":{"files":["l4/${MODULE}/releases/release-1.json"]`), said);
+  assert.deepEqual([under('pipeline/'), under('pool/'), under('tobe/')], [[], [], [`${PROJECT}_4_${MODULE}/tobe/integration/shop--sold.defs.ts`]]);
+  const release = releaseFile(1);
+  assert.deepEqual([release.origin, release.confirmedBy, release.appliedBy, release.items.map(item => item.changeId)],
+    ['version', 'someone', 'someone', ['rule:shelfRule']]);
+  assert.deepEqual(release.before, { defs: release.before!.defs, plan: before });
+  assert.deepEqual(Object.entries(release.before!.defs).filter(([path, source]) => defsBefore[path] !== source), []);
+  assert.deepEqual(Object.keys(release.before!.defs).sort(), Object.keys(defsBefore));
+  assert.deepEqual(release.tobe.frontend.tasks, [{ item: 'page:shelves', do: 'change', why: 'changed rule:shelfRule' }]);
+  assert.deepEqual(moduleTasks(), EMPTY);
+  setModuleRoot(MODULE, null);
+  assert.equal(listPlArtifacts(MODULE).some(path => path.startsWith('releases/')), false);
+  // Repeating closes nothing and writes nothing.
+  const done = snapshot();
+  assert.match(await implemented(true), /^refused: l4\.implemented_nothing_to_close/);
+  assert.equal(snapshot(), done);
+  await appliedVersion(planRoot => put(`${planRoot}/rules.defs.ts`,
+    `export const data = ${JSON.stringify({ schemaVersion: '2026-09-16-ns5-rules-v2', rules: { shelfRule: 'A shelf has a number.' } })} as const;\n`));
+  // The seal an undo goes back to does not hold what was closed.
+  const sealed = under('pipeline/application/').map(key => files[key].content).join('');
+  assert.deepEqual([sealed.includes('frontend.json'), sealed.includes('releases/release-1')], [true, false]);
+});
+
+void test('a version with no command is closed by /apply', async () => {
+  await planned();
+  const { command } = await version();
+  assert.equal((await talk({}, command)).failure, '');
+  assert.deepEqual((await apply()).release?.files, [`l4/${MODULE}/releases/release-1.json`]);
+  assert.deepEqual([under('pipeline/'), under('pool/'), under('tobe/')], [[], [], []]);
+});
+
+void test('a release file that is not written, or not read back the same, deletes and empties nothing; the command again closes', async () => {
+  for (const how of ['throw', 'truncate'] as const) {
+    await planned();
+    await appliedVersion();
+    const mend = brokenReleases(how);
+    const tasks = moduleTasks();
+    assert.match(await implemented(true), how === 'throw' ? /"releaseNotClosed":"disk full/ : /"releaseNotClosed":"release\.write_not_verified/);
+    mend();
+    assert.deepEqual(moduleTasks(), tasks);
+    assert.equal(under('pipeline/changes/').some(key => key.endsWith('/confirmation.json')), true, how);
+    assert.equal(under('pool/l4/').length > 0, true, how);
+    assert.match(await implemented(false), /^pending: the applied version .* was not closed/);
+    assert.match(await implemented(true), /^implemented: .*"release":\{"files"/);
+    assert.deepEqual([under('pipeline/'), under('pool/'), under('tobe/'), moduleTasks()], [[], [], [], EMPTY]);
+    assert.equal(releaseFile(how === 'throw' ? 1 : 2).origin, 'version');
+  }
+});
+
+void test('an Improve round that did not close cleans nothing and the answer says so', async () => {
+  await planned();
+  await appliedVersion();
+  const said = await implemented(true, { closeImprove: async () => { throw new Error('round unreadable'); } });
+  assert.match(said, /^implemented: .*"releaseNotClosed":"round unreadable\. Nothing more was cleaned/);
+  assert.equal(under('releases/').length, 0);
+  assert.equal(under('pipeline/changes/').length > 0, true);
+});
+
+/** The creation of a module whose layers were materialized. */
+async function created(script: Script = {}): Promise<void> {
+  await planned([1, 2], script);
+  defs('module', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE, sourcePrompt: 'A town library.' });
+}
+
+void test('the creation of a materialized module closes: the tobe_ go to release-1, a failure stays, repeating writes nothing', async () => {
+  await created({ l1: id => id === 'web.books.fix' ? cannot(id) : can(id) });
+  put(`${MODULE}/pipeline/other/receipt.json`, {}, 4);
+  const tasks = moduleTasks();
+  const before = snapshot();
+  assert.match(await implemented(false), /^pending: the creation .* can be closed\. With a failure, they stay in tobe_: operation:web\.books\.fix/);
+  assert.equal(snapshot(), before);
+  const said = await implemented(true);
+  assert.match(said, /^implemented: .*"origin":"creation".*Files left in pipeline\//);
+  assert.ok(said.includes(`l4/${MODULE}/pipeline/other/receipt.json`), said);
+  const release = releaseFile(1);
+  assert.deepEqual([release.origin, release.request, release.before, release.confirmedBy], ['creation', 'A town library.', null, 'someone']);
+  assert.deepEqual([[release.tobe.frontend.tasks, release.tobe.frontend.notes], [release.tobe.backend.tasks, release.tobe.backend.notes]], tasks);
+  assert.deepEqual([tasksOf(MODULE, 'frontend').tasks, tasksOf(MODULE, 'backend').tasks.map(task => task.item)], [[], ['operation:web.books.fix']]);
+  assert.equal(under('pipeline/other/').length, 1);
+  const done = snapshot();
+  assert.match(await implemented(true), /^refused: l4\.implemented_nothing_to_close/);
+  assert.equal(snapshot(), done);
+});
+
+void test('the creation is refused with only defs, or with the folder of a layer agent, and nothing is written', async () => {
+  for (const level of [1, 2] as const) {
+    for (const [agent, expected] of [['agentDefs', /pipeline\/agentDefsL\d\/ is still there/], ['agentMaterialize', /pipeline\/agentMaterializeL\d\/ is still there/], ['', /has no \.ts of the product/]] as const) {
+      await created();
+      if (agent) put(`${MODULE}/pipeline/${agent}L${level}/pipeline.json`, {}, level);
+      else {
+        delete files[`${PROJECT}_${level}_${MODULE}/web/books.ts`];
+        put(`${MODULE}/web/books.defs.ts`, 'defs', level);
+        put(`${MODULE}/web/books.test.ts`, 'test', level);
+      }
+      const before = snapshot();
+      const said = await implemented(true);
+      assert.match(said, /^refused: l4\.implemented_not_finished/);
+      assert.match(said, expected);
+      assert.equal(snapshot(), before);
+    }
+  }
+});
+
+void test('a creation release that is not written empties nothing', async () => {
+  await created();
+  const tasks = moduleTasks();
+  const mend = brokenReleases('throw');
+  assert.equal(await implemented(true), 'refused: disk full');
+  mend();
+  assert.deepEqual(moduleTasks(), tasks);
+});
+
+void test('a module of the previous way answers /implemented as before and nothing is touched', async () => {
+  oldModule();
+  const before = snapshot();
+  assert.equal(await implemented(true), 'refused: l4.implemented_no_applied_change');
+  assert.equal(snapshot(), before);
+});
+
+void test('a change that is open and not applied is not closed', async () => {
+  await planned();
+  await version(newRule);
+  const before = snapshot();
+  setModuleRoot(MODULE, null);
+  assert.equal(await implemented(true), 'refused: l4.implemented_no_applied_change');
+  assert.equal(snapshot(), before);
+});
+
+const FAILING: Script = { l1: id => id === 'web.books.fix' ? cannot(id) : can(id) };
+const failedItems = (file: PlanTobeFile | ReleaseArchiveFile['tobe']['backend']): string[] => file.tasks.filter(task => task.failed).map(task => task.item);
+
+/** The old failure is in `tobe_`, alone, and in the release; no note is left. */
+function assertFailureKept(): void {
+  assert.deepEqual(tasksOf(MODULE, 'backend').tasks.map(task => [task.item, !!task.failed]), [['operation:web.books.fix', true]]);
+  assert.deepEqual([tasksOf(MODULE, 'frontend').tasks, tasksOf(MODULE, 'frontend').notes, tasksOf(MODULE, 'backend').notes], [[], [], []]);
+  assert.deepEqual(failedItems(releaseFile(1).tobe.backend), ['operation:web.books.fix']);
+}
+
+async function failingVersion(edit?: (planRoot: string) => void): Promise<void> {
+  await planned([1, 2], FAILING);
+  const { command } = await version(edit);
+  assert.equal((await talk(FAILING, command)).failure, '');
+}
+
+void test('closing a version keeps in tobe_ an old failure no change reaches, and the answer lists it', async () => {
+  await failingVersion(newRule);
+  assert.equal((await apply()).pendingCommands, 8);
+  assert.match(await implemented(true), /"failed":\["operation:web\.books\.fix"\]/);
+  assertFailureKept();
+});
+
+void test('the same with no command pending, closed by /apply', async () => {
+  await failingVersion();
+  const applied = await apply();
+  assert.deepEqual([applied.pendingCommands, applied.release?.failed], [0, ['operation:web.books.fix']]);
+  assertFailureKept();
+});
+
+void test('a close that stops after reducing the tobe_ and before deleting, repeated, writes no second release', async () => {
+  await failingVersion(newRule);
+  await apply();
+  const stor = (globalThis as unknown as { mls: { stor: { localStor: { deleteFile: (file: StorFile) => Promise<void> } } } }).mls.stor.localStor;
+  const real = stor.deleteFile;
+  // Nothing of what the close deletes leaves; the completion before it still deletes its own.
+  stor.deleteFile = async file => {
+    if (new RegExp(`^${MODULE}/(pool|pipeline/(changes|releases))(/|$)`, 'u').test(file.folder)) throw new Error('interrupted');
+    return real(file);
+  };
+  try { await implemented(true); } finally { stor.deleteFile = real; }
+  assertFailureKept();
+  assert.equal(under('pipeline/changes/').some(key => key.endsWith('/confirmation.json')), true);
+  assert.match(await implemented(true), /"files":\["l4\/.*\/releases\/release-1\.json"\]/);
+  assert.deepEqual([under('releases/'), under('pipeline/'), under('pool/')], [[`${PROJECT}_4_${MODULE}/releases/release-1.json`], [], []]);
+  assertFailureKept();
 });

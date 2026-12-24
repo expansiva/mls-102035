@@ -217,6 +217,11 @@ export async function readL4Implementation(project: number, moduleName: string):
   return change ? readJson<L4ImplementationRecord>(implementationInfo(project, moduleName, change.changeId)) : null;
 }
 
+/** The record of a change, open or not. */
+export async function readImplementationRecordOf(project: number, moduleName: string, changeId: string): Promise<L4ImplementationRecord | null> {
+  return readJson<L4ImplementationRecord>(implementationInfo(project, moduleName, changeId));
+}
+
 /** An accepted implementation owns the active change until its successful cleanup: no new edit starts, by screen or by command. */
 export async function assertNewReleaseEditable(project: number, moduleName: string): Promise<void> {
   if (await readL4Implementation(project, moduleName)) throw new Error('new-release.application_active');

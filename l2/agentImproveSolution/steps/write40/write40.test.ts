@@ -23,7 +23,7 @@ import { moduleFile, setModuleRoot, writeJson, writeSourceText } from '/_102035_
 import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
 import { mergeImproveContributions } from '/_102035_/l2/solution/improve/model.js';
 import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
-import { readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { prepareL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
 const DIRECTION = 'make the module complete';
 const INVOCATION = JSON.stringify({ moduleName: MODULE, direction: DIRECTION });
@@ -529,4 +529,90 @@ void test('ideas mode deletes no notebook', async () => {
   assert.ok(`${PROJECT}_1_${MODULE}/improve.defs.ts` in files);
   assert.ok(`${PROJECT}_2_${MODULE}/improve.defs.ts` in files);
   assert.equal(storWrites.some(line => line.startsWith('delete ')), false);
+});
+
+/** The host module with the four plan files: what a run with no Must closes. */
+function installPlannedHost(): ReturnType<typeof installImproveHost> {
+  const files = installImproveHost();
+  for (const name of ['frontend', 'backend', 'tobe_frontend', 'tobe_backend']) {
+    const info = { project: PROJECT, level: 4, folder: MODULE, shortName: name, extension: '.json' };
+    const file = {
+      ...info, status: 'changed', versionRef: '1', content: '{}',
+      getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content,
+    };
+    files[`${PROJECT}_4_${MODULE}/${name}.json`] = file;
+  }
+  return files;
+}
+
+const inFolder = (files: Record<string, unknown>, folder: string): string[] =>
+  Object.keys(files).filter(key => key.startsWith(`${PROJECT}_4_${MODULE}/${folder}`)).sort();
+const noMust = () => acceptedList().filter(item => item.priority !== 'must');
+const runWrite40 = (list: readonly unknown[]) =>
+  beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(list)]), parent(), write40Step(), 6);
+
+void test('no Must in a planned module: pipeline/ goes and the receipt is in releases/; repeating writes nothing', async () => {
+  const files = installPlannedHost();
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const first = await runWrite40(noMust());
+  assert.equal(lastStatus(first).status, 'completed');
+  assert.ok(String(lastStatus(first).traceMsg).includes(`Closed in l4/${MODULE}/releases/improve-1.json`));
+  assert.deepEqual(inFolder(files, 'pipeline/'), []);
+  assert.deepEqual(inFolder(files, 'releases/'), [`${PROJECT}_4_${MODULE}/releases/improve-1.json`]);
+  assert.equal(JSON.parse(files[`${PROJECT}_4_${MODULE}/releases/improve-1.json`].content).runId, runId);
+
+  storWrites.length = 0;
+  const again = await runWrite40(noMust());
+  assert.equal(lastStatus(again).status, 'completed');
+  assert.equal(JSON.parse((planted(again)[0] as mls.msg.AIResultStep).result).musts, 0);
+  assert.deepEqual(storWrites, []);
+});
+
+void test('with a Must, pipeline/improve/ stays whole for the New Release', async () => {
+  const files = installPlannedHost();
+  const runId = deriveImproveRunId(TASK_PK, '');
+  await runWrite40(acceptedList());
+  assert.deepEqual(inFolder(files, 'pipeline/'), [`${PROJECT}_4_${FOLDER}/${runId}.json`, `${PROJECT}_4_${FOLDER}/${runId}.request.txt`].sort());
+  assert.notEqual(storedText(files, requestInfo(runId)), '');
+  assert.deepEqual(inFolder(files, 'releases/'), []);
+});
+
+void test('with an open change nothing is cleaned', async () => {
+  const files = installPlannedHost();
+  await prepareL4Change(PROJECT, MODULE);
+  const intents = await runWrite40(noMust());
+  assert.equal(lastStatus(intents).status, 'completed');
+  assert.match(String(lastStatus(intents).traceMsg), /a change is open/u);
+  assert.equal(inFolder(files, 'pipeline/improve/').length, 2);
+  assert.deepEqual(inFolder(files, 'releases/'), []);
+});
+
+void test('with a confirmed version still not closed nothing is cleaned', async () => {
+  const files = installPlannedHost();
+  await writeJson({ project: PROJECT, level: 4, folder: `${MODULE}/pipeline/changes/c1`, shortName: 'confirmation', extension: '.json' },
+    { changeId: 'c1', revisionId: 'r1', confirmedAt: '2026-12-24T00:00:00.000Z', confirmedBy: 'someone' });
+  const intents = await runWrite40(noMust());
+  assert.match(String(lastStatus(intents).traceMsg), /is not closed yet/u);
+  assert.equal(inFolder(files, 'pipeline/improve/').length, 2);
+  assert.deepEqual(inFolder(files, 'releases/'), []);
+});
+
+void test('a receipt that is not written to releases/ removes nothing and the message says it', async () => {
+  const files = installPlannedHost();
+  const stor = (globalThis as unknown as { mls: { stor: { localStor: { setContent: (file: { folder: string }, value: { content: string }) => Promise<void> } } } }).mls.stor.localStor;
+  const real = stor.setContent;
+  stor.setContent = async (file, value) => real(file, file.folder === `${MODULE}/releases` ? { content: '{' } : value);
+  storWrites.length = 0;
+  const intents = await runWrite40(noMust());
+  assert.equal(lastStatus(intents).status, 'completed');
+  assert.match(String(lastStatus(intents).traceMsg), /nothing was removed: release\.write_not_verified/u);
+  assert.equal(inFolder(files, 'pipeline/improve/').length, 2);
+  assert.equal(storWrites.some(line => line.startsWith('delete ')), false);
+});
+
+void test('a module of the previous way keeps its pipeline/improve/', async () => {
+  const files = installImproveHost();
+  await runWrite40(noMust());
+  assert.equal(inFolder(files, 'pipeline/improve/').length, 2);
+  assert.deepEqual(inFolder(files, 'releases/'), []);
 });
