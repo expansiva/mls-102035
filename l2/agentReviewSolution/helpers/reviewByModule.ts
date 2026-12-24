@@ -34,7 +34,8 @@ export async function reviewInvocationForModule(
   if (!userId.trim()) throw new Error('review.user_unknown: it was not possible to know who asks the review.');
   const change = await (dependencies.activeChange ?? readActiveL4Change)(project, moduleName);
   if (!change || !change.activeRevisionId) throw new Error('review.no_active_change: the module has no active change to review.');
-  await (dependencies.sealImprove ?? sealOpenImproveRequest)(project, moduleName);
+  // Who asks is already known: the seal must not look the person up on the network.
+  await (dependencies.sealImprove ?? sealOpenImproveRequest)(project, moduleName, { userId: async () => userId });
   const sealed = await (dependencies.activeSealed ?? readActiveSealedL4Candidate)(project, moduleName);
   if (!sealed || sealed.manifest.revisionId !== change.activeRevisionId) throw new Error('review.no_sealed_revision: the active revision is not sealed.');
   if (!sealed.request.trim()) throw new Error('review.no_request_text: the active change has no text of the request.');

@@ -7,3 +7,4 @@
   publica somente pelo permit autoritativo.
 - 2026-09-21: resultado inválido corrigível passou a agendar `correction45`; revalidações retomam a cadeia privada sem zerar o contador.
 - 2026-12-04: the review context no longer reads or passes `connectionSources` to the candidate validation (no reader after the oracle dropped its catalog warning); validation output is unchanged.
+- 2026-12-24: test that a review by command refuses an ontology defect the generation gate refuses (l4_p4_450 s4); no code change in this step. The command form also seals an open Improve request with the user that asked, without looking it up on the network.

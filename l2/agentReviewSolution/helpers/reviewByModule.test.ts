@@ -143,3 +143,18 @@ void test('l4_p4_165: with no active change, no text of the request or no user, 
     fixture.contents.set(key, JSON.stringify({ request: '   ' }));
   }, /review\.no_request_text|Change request|request/);
 });
+
+void test('the seal of an open improve request is told who asks: the person is not looked up on the network', async () => {
+  const fixture = await install();
+  try {
+    let told: string | null = null;
+    await reviewInvocationForModule(project, moduleName, 'reader@example.test', {
+      sealImprove: async (_project, _moduleName, deps) => {
+        // `sealOpenImproveRequest` calls `ensureUserId` only when this is absent.
+        told = await deps!.userId!();
+        return 'none';
+      },
+    });
+    assert.equal(told, 'reader@example.test');
+  } finally { fixture.restore(); }
+});
