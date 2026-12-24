@@ -11,7 +11,9 @@ import test from 'node:test';
 import { createAgent } from '/_102035_/l2/agentPlannerL4/agentPlannerL4.js';
 import { buildPlPlannedSteps, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
-import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { prepareL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { moduleLayerFinished } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
+import { moduleFolder, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { readPlanScreens } from '/_102035_/l2/solution/plan/files.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
@@ -27,6 +29,7 @@ import {
   type PlanUnanswered,
   type PlanFrontendRound,
   type PlanNote,
+  type PlanRemoved,
   type PlanReply,
   type PlanStepArgs,
   type PlanTask,
@@ -197,6 +200,7 @@ interface Screens {
   plan?: FrontendPlanDraft;
   changed?: string[];
   replies?: PlanReply[];
+  removed?: PlanRemoved[];
 }
 
 type Side = 'l2' | 'l1';
@@ -214,6 +218,8 @@ interface Script {
   events?: string[];
   doubts?: Record<number, PlanDoubt[]>;
   screenNotes?: PlanNote[];
+  /** What the backend says it took out, with the reason. */
+  gone?: PlanRemoved[];
   /** Replaces what a side's step does. */
   run?: (side: Side, args: PlanStepArgs, step: mls.msg.AIAgentStep, engine: Engine) => Promise<Outcome>;
 }
@@ -282,16 +288,21 @@ async function begin(command: string): Promise<{ engine: Engine; context: mls.ms
   return { engine, context, intents };
 }
 
+/** The `pool/` of the root in use: the module, or the version under review. */
+const rootPool = (): string => `${moduleFolder(MODULE)}/pool`;
+
 function screensSide(args: PlanStepArgs, script: Script): void {
   const scripted = script.l2?.[args.round];
-  const before = args.round === 1 ? FIRST : json<PlanFrontendRound>(`${POOL}/l2/frontend20/round-${args.round - 1}.json`).plan;
+  const ready = (): FrontendPlanDraft => json<FrontendPlanFile>(`${args.candidate}/frontend.json`);
+  const before = args.round > 1 ? json<PlanFrontendRound>(`${rootPool()}/l2/frontend20/round-${args.round - 1}.json`).plan
+    : args.candidate ? ready() : FIRST;
   const next = scripted?.plan ?? before;
-  const open = args.file ? json<{ items: { answerId: string }[] }>(`${POOL}/${args.file}`).items : [];
-  put(`${POOL}/l2/frontend20/round-${args.round}.json`, {
+  const open = args.file && !(args.candidate && args.round === 1) ? json<{ items?: { answerId: string }[] }>(`${rootPool()}/${args.file}`).items ?? [] : [];
+  put(`${rootPool()}/l2/frontend20/round-${args.round}.json`, {
     round: args.round,
-    changed: scripted?.changed ?? (args.round === 1 ? next.pages.flatMap(row => row.does.map(each => planAnswerId('web', row.pageId, each.actionId))) : []),
+    changed: scripted?.changed ?? (args.round === 1 && !args.candidate ? next.pages.flatMap(row => row.does.map(each => planAnswerId('web', row.pageId, each.actionId))) : []),
     replies: scripted?.replies ?? open.map(item => ({ answerId: item.answerId, reply: 'It is on the screen.' })),
-    removed: [],
+    removed: scripted?.removed ?? [],
     warnings: [],
     plan: { frontend: 'web', pages: next.pages, withoutScreen: next.withoutScreen },
     notes: script.screenNotes ?? [],
@@ -306,8 +317,8 @@ async function backendSide(args: PlanStepArgs, script: Script): Promise<void> {
   ];
   const answers = ids.map(id => script.l1 ? script.l1(id, args.round) : can(id)).filter((answer): answer is PlanAnswer => !!answer);
   const answered = answers.map(answer => answer.answerId);
-  put(`${POOL}/l1/answer20/round-${args.round}.json`, {
-    round: args.round, answered, doubts: script.doubts?.[args.round] ?? [], warnings: [], answers, tables: [{ entity: 'Book' }],
+  put(`${rootPool()}/l1/answer20/round-${args.round}.json`, {
+    round: args.round, removed: script.gone ?? [], answered, doubts: script.doubts?.[args.round] ?? [], warnings: [], answers, tables: [{ entity: 'Book' }],
     unanswered: ids.filter(id => !answered.includes(id)).map(answerId => ({ answerId, ...(script.why ?? { cause: 'noAnswer' }), reason: 'The model gave no answer.' })),
   });
 }
@@ -335,7 +346,7 @@ async function talk(script: Script = {}, command = `@@agentPlannerL4 ${MODULE} /
     const side = step.agentName === 'agentPlannerL2' ? 'l2' : 'l1';
     const args = JSON.parse(String(step.prompt)) as PlanStepArgs;
     engine.calls.push({ side, planId, args });
-    if (args.file) engine.asked[args.file] = json(`${POOL}/${args.file}`);
+    if (args.file) engine.asked[args.file] = json(`${rootPool()}/${args.file}`);
     const outcome = await script.run?.(side, args, step, engine);
     if (!outcome) {
       if (side === 'l2') screensSide(args, script);
@@ -408,7 +419,7 @@ void test('a planner that is not in the project refuses the entry by name, with 
 });
 
 void test('/l4files does not go with the other commands, and /answers no longer exists', async () => {
-  for (const option of ['/adopt', '/apply', '/seal', '/implemented', '/languages en', '/candidate']) {
+  for (const option of ['/adopt', '/apply', '/seal', '/implemented', '/languages en']) {
     const invocation = parsePlInvocation(`${MODULE} /l4files ${option}`);
     assert.equal(invocation.module, MODULE, option);
     assert.match(plL4FilesRefusal(invocation), /\/l4files does not go with/, option);
@@ -945,4 +956,179 @@ void test('a pool/ that cannot be removed leaves the plan standing, and the mess
     assert.match(lastStatus(engine), /no failure\. pool\/ was not fully removed: townLibrary\/pool\/unknown\.bak\./);
     assert.deepEqual(operationIds(), ALL);
   });
+});
+
+/* The review of a version: `/candidate` of a module with the four files. */
+
+const SHELVING: Record<string, [string, string]> = { shelve: ['Shelf.create', 'lending.shelve'], seeShelf: ['Shelf.read.byId', 'lending.shelve'] };
+Object.assign(ACTIONS, SHELVING);
+const shelves = page('shelves', ['shelve', 'seeShelf']);
+shelves.does[1] = action('seeShelf', { kind: 'see' });
+const WHOLE = plan(page('books', ['add', 'fix']), page('loans', ['lend']), shelves);
+const SHELF_RULE = 'A shelf has a name.';
+
+const rules = (text: string): void => defs('rules', { schemaVersion: '2026-09-16-ns5-rules-v2', rules: { shelfRule: text } });
+
+/** A module planned by the conversation, with a note and an open offer of the past, and the layers asked for. */
+async function planned(layers: (1 | 2)[] = [1, 2], script: Script = {}): Promise<void> {
+  reset();
+  defs('module', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE });
+  journey('lending', [['addBook', 'create', 'Book'], ['fixBook', 'update', 'Book'], ['lendBook', 'update', 'Book'], ['shelve', 'create', 'Shelf']]);
+  defs('ontology/Shelf', {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', entityId: 'Shelf', kind: 'entity', title: 'Shelf', rules: ['shelfRule'],
+    record: { fields: { id: { type: 'uuid', derived: true }, name: { type: 'string' } } },
+    capabilities: { 'read.byId': 'Does it.', create: 'Does it.' }, relationships: {},
+  });
+  rules(SHELF_RULE);
+  // What the seal of a version asks of every fixed file.
+  for (const path of ['access', 'workflows', 'integration', 'journeys/index', 'journeys/lending']) {
+    const file = files[`${PROJECT}_4_${MODULE}/${path}.defs.ts`];
+    file.content = file.content.replace('{', '{ "schemaVersion": "fixture",');
+  }
+  const engine = await talk({ l2: { 1: { plan: WHOLE } }, screenNotes: [note('covers', 'page:books')], ...script });
+  assert.equal(engine.failure, '');
+  if (layers.includes(2)) put(`${MODULE}/web/books.ts`, 'done', 2);
+  if (layers.includes(1)) put(`${MODULE}/web/books.ts`, 'done', 1);
+}
+
+/** Seals a version of the module with `edit` applied to its copy; returns the command and the version root. */
+async function version(edit?: (planRoot: string) => void): Promise<{ command: string; root: string }> {
+  setModuleRoot(MODULE, null);
+  await prepareL4Change(PROJECT, MODULE);
+  edit?.(`${MODULE}/tobe/plan`);
+  const sealed = await sealL4Revision(PROJECT, MODULE, null);
+  const relative = `pipeline/changes/${sealed.changeId}/revisions/${sealed.revisionId}/l4`;
+  return { command: `@@agentPlannerL4 ${MODULE} /candidate ${relative}`, root: `${MODULE}/${relative}` };
+}
+
+const newRule = (planRoot: string): void => put(`${planRoot}/rules.defs.ts`,
+  `export const data = ${JSON.stringify({ schemaVersion: '2026-09-16-ns5-rules-v2', rules: { shelfRule: 'A shelf has a unique name.' } })} as const;\n`);
+
+const raw = (path: string): string | null => files[`${PROJECT}_4_${path}`]?.content ?? null;
+const planOf = (root: string): (string | null)[] => NAMES.map(name => raw(`${root}/${name}.json`));
+const tasksOf = (root: string, side: 'frontend' | 'backend'): PlanTobeFile => json(`${root}/tobe_${side}.json`);
+/** The module without its pipeline and its copy: what only `/apply` may change. */
+const moduleOnly = (): string => JSON.stringify(Object.entries(files)
+  .filter(([key]) => !key.includes(`_${MODULE}/pipeline/`) && !key.includes(`_${MODULE}/tobe/`)).map(([key, file]) => [key, file.content]).sort());
+
+void test('a changed rule reaches one screen and two answers: only they have a task, the plan is byte for byte the same', async () => {
+  await planned();
+  const before = four();
+  const { command, root } = await version(newRule);
+  const untouched = moduleOnly();
+  const engine = await talk({ l1: id => offered(id) }, command);
+  assert.equal(engine.failure, '');
+  assert.deepEqual(sequence(engine), ['frontend20', 'answer20']);
+  assert.deepEqual(engine.calls.map(call => [call.args.file, call.args.candidate]),
+    [['l2/frontend20/changes-1.json', root], ['l1/answer20/input-1.json', root]]);
+  const changes = engine.asked['l2/frontend20/changes-1.json'] as { round: number; items: { changeId: string }[] };
+  assert.deepEqual([changes.round, changes.items.map(item => item.changeId)], [1, ['rule:shelfRule']]);
+  assert.deepEqual(engine.asked['l1/answer20/input-1.json'], { round: 1, changed: [], replies: [], removed: [], items: changes.items });
+  const why = 'changed rule:shelfRule';
+  assert.deepEqual(tasksOf(root, 'frontend').tasks, [{ item: 'page:shelves', do: 'change', why }]);
+  assert.deepEqual(tasksOf(root, 'backend').tasks,
+    ['shelve', 'seeShelf'].map(id => ({ item: `operation:web.shelves.${id}`, do: 'change', why })));
+  assert.deepEqual([tasksOf(root, 'frontend').notes, tasksOf(root, 'backend').notes], [[], []]);
+  assert.deepEqual(planOf(root).slice(0, 2), before.slice(0, 2));
+  assert.equal(moduleOnly(), untouched);
+  assert.equal(has(`${root}/pool/l1/web/l4diff.json`) && has(`${root}/pool/l2/web/l4diff.json`), true);
+  assert.deepEqual(Object.keys(files).filter(key => key.includes(`${root}/pool/l2/frontend20/`) || key.includes(`${root}/pool/l1/answer20/`)), []);
+});
+
+void test('a screen and its action taken out are a remove with the reason each side gave', async () => {
+  await planned();
+  const { command, root } = await version(newRule);
+  const engine = await talk({
+    l2: { 1: { plan: plan(page('books', ['add', 'fix']), shelves), removed: [{ id: 'loans', why: 'No more lending.' }] } },
+    gone: [{ id: 'web.loans.lend', why: 'Its screen is gone.' }],
+  }, command);
+  assert.equal(engine.failure, '');
+  assert.deepEqual(tasksOf(root, 'frontend').tasks.filter(task => task.do === 'remove'), [{ item: 'page:loans', do: 'remove', why: 'No more lending.' }]);
+  assert.deepEqual(tasksOf(root, 'backend').tasks.filter(task => task.do === 'remove'),
+    [{ item: 'operation:web.loans.lend', do: 'remove', why: 'Its screen is gone.' }]);
+});
+
+void test('nothing changed in the L4: no task', async () => {
+  await planned();
+  const before = four();
+  const { command, root } = await version();
+  const engine = await talk({}, command);
+  assert.equal(engine.failure, '');
+  assert.deepEqual([tasksOf(root, 'frontend').tasks, tasksOf(root, 'backend').tasks], [[], []]);
+  assert.deepEqual(planOf(root).slice(0, 2), before.slice(0, 2));
+});
+
+void test('a layer that is not finished keeps its create; a task with a failure stays in a finished one', async () => {
+  await planned([2], { l1: id => id === 'web.books.fix' ? cannot(id) : can(id) });
+  put(`${MODULE}/web/books.ts`, 'partial', 1);
+  put(`${MODULE}/pipeline/agentDefsL1/stage4.json`, {}, 1);
+  const open = serverTasks().tasks;
+  const { command, root } = await version();
+  const engine = await talk({ l1: id => id === 'web.books.fix' ? cannot(id) : can(id) }, command);
+  assert.equal(engine.failure, '');
+  assert.deepEqual(tasksOf(root, 'frontend').tasks, []);
+  assert.deepEqual(tasksOf(root, 'backend').tasks, open);
+
+  await planned([1, 2], { l1: id => id === 'web.books.fix' ? cannot(id) : can(id) });
+  const second = await version();
+  assert.equal((await talk({ l1: id => id === 'web.books.fix' ? cannot(id) : can(id) }, second.command)).failure, '');
+  assert.deepEqual(tasksOf(second.root, 'backend').tasks.map(task => [task.item, !!task.failed]), [['operation:web.books.fix', true]]);
+});
+
+void test('a layer is finished with a product file outside pipeline/ and no folder of the defs agent', () => {
+  for (const level of [1, 2] as const) {
+    reset();
+    const finished = (): boolean => moduleLayerFinished(PROJECT, level, MODULE);
+    assert.equal(finished(), false);
+    put(`${MODULE}/improve.defs.ts`, 'note', level);
+    put(`${MODULE}/pipeline/other/receipt.json`, {}, level);
+    assert.equal(finished(), false);
+    put(`${MODULE}/web/books.ts`, 'done', level);
+    assert.equal(finished(), true);
+    put(`${MODULE}/pipeline/agentDefsL${level}/pipeline.json`, {}, level);
+    assert.equal(finished(), false);
+  }
+});
+
+void test('a side that fails leaves no plan in the version and the module as it was', async () => {
+  for (const [planId, outcome] of [['frontend20', 'skip'], ['frontend20', 'fail'], ['answer20', 'skip'], ['answer20', 'fail']] as const) {
+    await planned();
+    const { command, root } = await version(newRule);
+    const untouched = moduleOnly();
+    const engine = await talk({ run: async (_side, _args, step) => step.planning!.planId === planId ? outcome : false }, command);
+    assert.notEqual(engine.failure, '', `${planId} ${outcome}`);
+    assert.deepEqual(planOf(root), [null, null, null, null], `${planId} ${outcome}`);
+    assert.equal(moduleOnly(), untouched);
+  }
+});
+
+void test('in a version an action changed out of `changed` is an error, against the frontend.json of the root', async () => {
+  await planned();
+  const { command, root } = await version(newRule);
+  const next = structuredClone(WHOLE);
+  next.pages[1].does[0] = action('lend', { detail: 'Only the ones on the shelf.' });
+  const engine = await talk({ l2: { 1: { plan: next } } }, command);
+  assert.match(engine.failure, /did not list in 'changed': web\.loans\.lend/);
+  assert.deepEqual(planOf(root), [null, null, null, null]);
+});
+
+void test('only a sealed version with its base is reviewed; a module of the previous way goes as before with /candidate', async () => {
+  await planned();
+  for (const command of [`${MODULE} /candidate`, `${MODULE} /l4files /candidate`]) {
+    await refused(`@@agentPlannerL4 ${command}`, /takes the root of a sealed revision .*"townLibrary\/tobe\/plan" is not one/);
+  }
+  const { command, root } = await version(newRule);
+  setModuleRoot(MODULE, null);
+  const base = JSON.parse(files[`${PROJECT}_4_${root.replace(/\/l4$/, '')}/manifest.json`].content) as { baseId: string };
+  delete files[`${PROJECT}_4_${MODULE}/pipeline/releases/${base.baseId}/l4/module.defs.ts`];
+  await refused(command, new RegExp(`Release ${base.baseId} of "${MODULE}" is missing`));
+
+  oldModule();
+  put(`${MODULE}/tobe/plan/pipeline/pipeline.json`, { flowId: 'agentNewSolution5', moduleName: MODULE, status: 'complete', steps: {} });
+  const before = snapshot();
+  const { intents } = await begin(`@@agentPlannerL4 ${MODULE} /candidate`);
+  const [message, ...steps] = intents as [mls.msg.AgentIntentAddMessageAI, ...mls.msg.AgentIntentAddStep[]];
+  assert.deepEqual(message.request.longTermMemory, { taskName: 'plannerL4', flowName: 'agentPlannerL4', moduleName: MODULE, candidate: `${MODULE}/tobe/plan` });
+  assert.deepEqual(steps.map(intent => intent.step), buildPlPlannedSteps(MODULE));
+  assert.equal(snapshot(), before);
 });

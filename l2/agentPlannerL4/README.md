@@ -65,13 +65,23 @@ and l2 with no fresh work and `pool/l4` with no pendency. The l4 pipeline record
 
 The module picks the path, not the option (`usesL4Files`): a module with any of the four plan files, or with
 no `pool/l2/web/menu.json`, takes this conversation with or without `/l4files`. A module of the previous way
-runs the four steps above and refuses `/l4files`; `/candidate` is always the previous way. What the text
+runs the four steps above and refuses `/l4files`, `/candidate` included. What the text
 above says of `entry10`, `pipeline.json` and `l5/config.json` is of the previous way only: the new one reads
 nothing of `pipeline/` (it refuses while `pipeline/pipeline.json` exists), neither reads nor writes
 `l5/config.json`, and refuses at the entry when one of the two planners is not in the project.
 
 On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One step (`steps/l4files/`) creates the planner steps and counts the rounds, up to three: each side delivers its whole plan in `pool/…/round-<n>.json`, and nothing is written outside `pool/` until the end. Then the plan is checked and the four files are written together. What was not done is a task with `failed`.
-- Refused: with `/adopt`, `/apply`, `/seal`, `/implemented`, `/languages` or `/candidate`; `/answers` (gone); a module with a ready item.
+- Refused: with `/adopt`, `/apply`, `/seal`, `/implemented` or `/languages`; `/answers` (gone); a module with a ready item (without `/candidate`).
+- **A version** (`/candidate <revision root>` of a module with the four files, `steps/l4files/version.ts`): only a
+  sealed revision with its base release and a module with the whole plan; neither the `pipeline.json` nor the
+  from-scratch refusal applies. The version root receives the four files of the module, the `tobe_` without notes
+  and without the tasks of a finished layer (a live file of `l2/<mod>/` or `l1/<mod>/` outside `pipeline/`, not
+  `improve.defs.ts`, and no `pipeline/agentDefsL2|L1`; a task with `failed` stays), the `l4diff.json` of both boxes
+  and `pool/l2/frontend20/changes-1.json`. L1 gets `pool/l1/answer20/input-1.json`
+  (`{ round, changed, replies, removed, items }`), also with nothing changed. `candidate` is in the prompt of every
+  planner step; offers open no round. At the end each item a change of the L4 reaches is a `change` with that reason,
+  and a removal carries the `why` of the side that took it out. Only the conversation leaves `pool/`. A run that
+  fails leaves none of the four in the version. The module is not written before `/apply`.
 - A round ends when its `round-<n>.json` exists. A failed step, a missing or broken round file or a failed check leaves the four files as they were and keeps `pool/`.
 - After a good end `pool/` is removed, also with an action left unanswered (it is a task with `failed`). Only a failed side keeps it.
 - The messages and the rules are in `docs/flow.json` (`l4files`).

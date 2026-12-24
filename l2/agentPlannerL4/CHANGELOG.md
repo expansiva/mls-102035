@@ -1,5 +1,17 @@
 # agentPlannerL4
 
+## 2026-12-24 (l4_p4_450 s1)
+
+- A module with the four plan files takes the conversation also with `/candidate <revision root>`, with or without
+  `/l4files` (`usesL4Files` is asked with the module root). `tobe/plan` is refused: it has no base.
+- New `steps/l4files/version.ts`: before the first round the version root receives the four files of the module,
+  without the notes and the tasks already done (`moduleLayerFinished` of `solution/candidate/implementationReadiness.ts`,
+  a task with `failed` stays), the `l4diff.json` and `changes-1.json`; L1 receives `input-1.json`, always. Offers
+  open no round. A run that fails leaves no plan in the version.
+- `candidate` goes in the prompt of every planner step.
+- `writeClosedPlan` takes the reasons of the removals; in a version the tasks come with the changes of the L4 that
+  reach each item (`planTouchedBy`) and with the `why` each side gave for what it took out.
+
 ## 2026-12-24 (l4_p4_448)
 
 - `solution/candidate/implementationReadiness.ts`: a phase of the L2 or L1 agents, or of the smoke, whose agent folder in `pipeline/` has no live file is done and not verified. With any file there, the receipt decides as before.

@@ -12,6 +12,7 @@ import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import {
   PL_AGENT_NAME,
   PL_L4FILES_STEP_ID,
+  candidateRootOf,
   plannerAgentPresent,
   plRoundTitle,
 } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
@@ -31,6 +32,7 @@ import {
   type PlTalkSide,
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
+import { dropPlVersionPlan, preparePlVersion, readPlVersionItems } from '/_102035_/l2/agentPlannerL4/steps/l4files/version.js';
 import { displayPath, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import type { PlanBackendRound, PlanFrontendRound, PlanStepArgs } from '/_102035_/l2/solution/plan/types.js';
 
@@ -43,6 +45,8 @@ interface Talk {
   step: mls.msg.AIAgentStep;
   hookSequential: number;
   moduleName: string;
+  /** The task reviews the plan in the root of a version (`/candidate`), not in the module. */
+  version: boolean;
 }
 
 /** The side and the round a wait step is waiting for. */
@@ -62,16 +66,26 @@ export async function beforePlL4FilesPromptStep(
   step: mls.msg.AIAgentStep,
   hookSequential: number,
 ): Promise<mls.msg.AgentIntent[]> {
+  const moduleName = memoryString(context, 'moduleName');
+  const candidate = memoryString(context, 'candidate');
   try {
-    const moduleName = memoryString(context, 'moduleName');
     if (!moduleName) throw new Error('[l4files] the task has no moduleName.');
-    setModuleRoot(moduleName, null);
-    const talk: Talk = { context, parentStep, step, hookSequential, moduleName };
+    setModuleRoot(moduleName, candidate || null);
+    const talk: Talk = { context, parentStep, step, hookSequential, moduleName, version: !!candidate };
     if (step.planning?.planId !== PL_L4FILES_STEP_ID) return await afterSide(talk);
-    await clearPlConversation(moduleName);
+    if (talk.version) await preparePlVersion(moduleName);
+    else await clearPlConversation(moduleName);
     return askSide(talk, { side: 'l2', round: 1 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    let message = error instanceof Error ? error.message : String(error);
+    if (moduleName && candidate) {
+      // A version left with the copies would pass for a reviewed plan at `/apply`.
+      try {
+        await dropPlVersionPlan(moduleName);
+      } catch (cleanup) {
+        message += ` The plan copied to the version was not removed: ${cleanup instanceof Error ? cleanup.message : String(cleanup)}`;
+      }
+    }
     return [updateStatus(context, parentStep, step, hookSequential, 'failed', message)];
   }
 }
@@ -116,15 +130,16 @@ async function afterSide(talk: Talk): Promise<mls.msg.AgentIntent[]> {
   }
 
   if (side === 'l2') {
-    if (round > 1 && !await plBackendInput(moduleName, said as PlanFrontendRound)) {
+    const items = talk.version && round === 1 ? await readPlVersionItems(moduleName) : undefined;
+    if ((round > 1 || talk.version) && !await plBackendInput(moduleName, said as PlanFrontendRound, items)) {
       return finish(talk, { screens: round, backend: round - 1 });
     }
     return askSide(talk, { side: 'l1', round });
   }
 
   const acts = await plOpenActs(moduleName, said as PlanBackendRound);
-  // Offers alone send the screen side back once, after the first round.
-  const goesBack = acts.items.length > 0 || (round === 1 && acts.offers.length > 0);
+  // Offers alone send the screen side back once, after the first round; in a version they open no round.
+  const goesBack = acts.items.length > 0 || (!talk.version && round === 1 && acts.offers.length > 0);
   if (round >= PL_TALK_MAX_ROUND || !goesBack) return finish(talk, { screens: round, backend: round });
   await writePlOpenRound(moduleName, round + 1, acts);
   return askSide(talk, { side: 'l2', round: round + 1 });
@@ -138,8 +153,9 @@ function askSide(talk: Talk, awaited: Awaited): mls.msg.AgentIntent[] {
     throw new Error(`[l4files] ${agentName} is not available in this project: /l4files needs it.`);
   }
   const planId = plTalkPlanId(side, round);
-  const file = plTalkAskFile(side, round);
-  const asked: PlanStepArgs = { moduleName, l4Files: true, round, ...(file ? { file } : {}) };
+  const file = plTalkAskFile(side, round, talk.version);
+  const candidate = candidateRootOf(moduleName);
+  const asked: PlanStepArgs = { moduleName, l4Files: true, round, ...(file ? { file } : {}), ...(candidate ? { candidate } : {}) };
   return [
     addPlStep(context, parentStep, {
       type: 'agent',
@@ -180,13 +196,17 @@ function ownStep(planId: string, dependsOn: string[], prompt: Record<string, unk
 
 /**
  * The end of a conversation that did not fail: the four files are written. What was not done stays as a task
- * with `failed`, one without an answer too. `pool/` goes; only a side that failed leaves it.
+ * with `failed`, one without an answer too. `pool/` goes; only a side that failed leaves it. In a version only
+ * the conversation goes: the `l4diff.json` of `pool/` stays for `/apply`.
  */
 async function finish(talk: Talk, last: { screens: number; backend: number }): Promise<mls.msg.AgentIntent[]> {
   const { context, parentStep, step, hookSequential, moduleName } = talk;
-  const { files, unanswered } = await closePlConversation(moduleName, last);
+  const items = talk.version ? await readPlVersionItems(moduleName) : undefined;
+  const { files, unanswered } = await closePlConversation(moduleName, last, items);
+  // The effort of a version (`pool/l4/changeEffort.json`) is to be written here, from `files.tobe*` and `items`.
   const tasks = [...files.tobeFrontend.tasks, ...files.tobeBackend.tasks];
-  const stayed = await removePlPool(moduleName);
+  if (talk.version) await clearPlConversation(moduleName);
+  const stayed = talk.version ? [] : await removePlPool(moduleName);
   const rounds = last.screens;
   const failed = tasks.filter(task => task.failed).map(task => ({ item: task.item, failed: task.failed }));
   const listed = [...files.tobeFrontend.notes, ...files.tobeBackend.notes].sort((a, b) => a.subject.localeCompare(b.subject))

@@ -294,7 +294,6 @@ export function plL4FilesRefusal(invocation: PlParsedInvocation): string {
     invocation.seal && '/seal',
     invocation.implemented && '/implemented',
     invocation.languages && '/languages',
-    invocation.candidate && '/candidate',
   ].filter(Boolean);
   return other.length ? `/l4files does not go with ${other.join(', ')}.` : '';
 }

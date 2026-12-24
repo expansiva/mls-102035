@@ -1,12 +1,14 @@
 # l4files — the conversation of the two planners over the four plan files
 
-Deterministic. No LLM call. Runs for a module of the new way (`usesL4Files`), with or without `/l4files`; it is
-not one of the four steps of the previous way.
+Deterministic. No LLM call. Runs for a module of the new way (`usesL4Files`), with or without `/l4files`, over the
+module or over a sealed version (`/candidate`); it is not one of the four steps of the previous way.
 
 ## Input
 
 A module in `l4/` without `pipeline/pipeline.json`, both planners in the project, and nothing of the plan done
 (`planFromScratchRefusal`: no definition, or every item of it with an open `create` task).
+
+With `/candidate`: a sealed revision root with its base release, and a module with the four files (`version.ts`).
 
 ## Output
 
@@ -21,12 +23,16 @@ A module in `l4/` without `pipeline/pipeline.json`, both planners in the project
 
 - `agentPlL4Files.ts`: the hooks; creates the planner steps and the wait steps.
 - `conversation.ts`: the pool files, the entry refusals, what is open and what changed.
+- `version.ts`: the review of a version: entry refusal, what the root receives before round 1, cleanup on failure.
 - `finish.ts`: reads the last round of each side, checks the plan and hands it to `writeClosedPlan`. Each
   `unanswered` row of L1 goes whole (`answerId`, `cause`, `codes`, `reason`); `failed` is written from `cause`.
 - The protocol is in `../../docs/flow.json` (`l4files`).
 
 ## Invariants and traps
 
+- In a version the root is set from the task memory (`candidate`) in every hook, and the four copies are removed
+  when a hook fails: `/apply` would take them as a reviewed plan.
+- In a version `l4diff.json` of `pool/` stays after a good end.
 - `round-<n>.json` ends a round, never the planner step: it may schedule corrections and complete first.
   Wait while any step of `agentPlannerL2` or `agentPlannerL1` is open.
 - The planner step and its wait step are added before the current one completes, or the task closes.

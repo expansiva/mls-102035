@@ -35,6 +35,19 @@ function hasLiveFiles(project: number, level: 1 | 2, folder: string): boolean {
     && file.status !== 'deleted' && (file.folder === folder || file.folder.startsWith(`${folder}/`)));
 }
 
+/**
+ * A layer of a module is finished: `l<level>/<module>/` holds a live file outside `pipeline/`, the Improve notebook
+ * aside, and the defs agent of that layer left no folder. It is what says that the layer's tasks were done.
+ */
+export function moduleLayerFinished(project: number, level: 1 | 2, moduleName: string): boolean {
+  if (hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`)) return false;
+  const pipeline = `${moduleName}/pipeline`;
+  return Object.values(mls.stor.files).some(file => !!file && file.project === project && file.level === level
+    && file.status !== 'deleted' && (file.folder === moduleName || file.folder.startsWith(`${moduleName}/`))
+    && file.folder !== pipeline && !file.folder.startsWith(`${pipeline}/`)
+    && !(file.folder === moduleName && file.shortName === 'improve' && file.extension === '.defs.ts'));
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

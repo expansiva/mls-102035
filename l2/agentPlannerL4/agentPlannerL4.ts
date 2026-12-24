@@ -32,6 +32,7 @@ import '/_102035_/l2/agentPlannerL4/steps/dispatch20/agentPlDispatch.js';
 import '/_102035_/l2/agentPlannerL4/steps/loop30/agentPlLoop.js';
 import { createPlL4FilesStep } from '/_102035_/l2/agentPlannerL4/steps/l4files/agentPlL4Files.js';
 import { plL4FilesEntryRefusal } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
+import { plL4FilesVersionRefusal } from '/_102035_/l2/agentPlannerL4/steps/l4files/version.js';
 
 export function createAgent(): IAgentAsync {
   return {
@@ -59,16 +60,19 @@ async function beforePromptImplicit(
   if (invocation.seal) return statusTask(agent, context, await plSealText(invocation.module));
   if (invocation.languages) return statusTask(agent, context, await plLanguagesText(invocation.module, invocation.languages.codes, invocation.languages.defaultLanguage));
   if (invocation.implemented) return statusTask(agent, context, await plImplementedText(invocation.module, invocation.confirm, { ownerId: context.message?.senderId || context.task?.owner || '' }));
-  setModuleRoot(invocation.module, invocation.candidate || null);
+  // One rule picks the path: the module, not the option and not the version, so the module root is asked first.
+  setModuleRoot(invocation.module, null);
   const existing = invocation.module ? existingModuleName(invocation.module) : '';
-  // One rule picks the path: the module, not the option. `/candidate` is always the previous path.
-  const l4Files = !invocation.candidate && !!existing && usesL4Files(existing);
+  const l4Files = !!existing && usesL4Files(existing);
+  setModuleRoot(invocation.module, invocation.candidate || null);
   if (invocation.l4Files && existing && !l4Files) {
     return statusTask(agent, context, `Module "${existing}" is still of the previous way (pool/l2/web/menu.json and none of the four plan files): run @@agentPlannerL4 ${existing} without /l4files.`);
   }
   // The new path reads no pipeline and no l5: `gatherPlEntryFacts` is of the previous one.
   const refusal = l4Files
-    ? plModuleRefusal(invocation, true) || await plL4FilesEntryRefusal(existing)
+    ? plModuleRefusal(invocation, true) || await (invocation.candidate
+      ? plL4FilesVersionRefusal(existing, invocation.candidate)
+      : plL4FilesEntryRefusal(existing))
     : plEntryRefusal(invocation, await gatherPlEntryFacts(invocation.module));
   if (refusal) return statusTask(agent, context, refusal);
 

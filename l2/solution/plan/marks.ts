@@ -140,6 +140,8 @@ export interface PlanTaskInput {
   touched?: Readonly<Record<string, string>>;
   /** Item to why it could not be done now: it has a task with `failed`, in the definition or not. */
   failed?: Readonly<Record<string, string>>;
+  /** Item to the reason it left, when a side gave one; without it the `remove` says only that it left. */
+  removed?: Readonly<Record<string, string>>;
   /** Items judged now: an earlier `failed` of theirs does not stay. */
   judged?: ReadonlySet<string>;
   /** Of the module: the language of the `why` written now. What is already open stays as written. */
@@ -160,7 +162,7 @@ export interface PlanTaskInput {
  * | equal                                  | any            | stays                          |
  */
 export function planTasks(input: PlanTaskInput): PlanTask[] {
-  const { before, after, open, touched = {}, failed = {}, judged = new Set<string>() } = input;
+  const { before, after, open, touched = {}, failed = {}, removed = {}, judged = new Set<string>() } = input;
   const texts = planTexts(input.userLanguage ?? '');
   const openBy = new Map(open.map(task => [task.item, task]));
   const items = new Set([...after.keys(), ...Object.keys(failed), ...before.keys(), ...openBy.keys()]);
@@ -173,7 +175,7 @@ export function planTasks(input: PlanTaskInput): PlanTask[] {
     const now = after.get(item);
     if (now === undefined && failure === undefined) {
       if (prior?.do === 'create') continue;
-      tasks.push(prior?.do === 'remove' ? { ...prior } : planTask(item, 'remove', texts.left));
+      tasks.push(prior?.do === 'remove' ? { ...prior } : planTask(item, 'remove', removed[item]?.trim() || texts.left));
       continue;
     }
     if (prior?.do === 'remove') {
@@ -242,6 +244,7 @@ export function closePlan(
   journeys: readonly Ns5JourneyArtifact[],
   touched: Readonly<Record<string, string>> = {},
   userLanguage = '',
+  removed: Readonly<Record<string, string>> = {},
 ): PlanClosed {
   const { moduleName, screens } = end;
   const texts = planTexts(userLanguage);
@@ -253,6 +256,7 @@ export function closePlan(
     after: itemTexts(pages, page => planPageItem(page.pageId), pageText),
     open: openScreens,
     touched,
+    removed,
     userLanguage,
   });
   const menu = planMenuTask(pagesBefore, pages, openScreens, userLanguage);
@@ -305,6 +309,7 @@ export function closePlan(
     touched,
     failed,
     judged,
+    removed,
     userLanguage,
   });
 

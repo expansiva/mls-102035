@@ -21,7 +21,12 @@ import {
 import { plannerAgentPresent } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { changedPlanActions, planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
 import { planBroughtEntities } from '/_102035_/l2/solution/plan/check.js';
-import { planFromScratchRefusal, readPlanScreens } from '/_102035_/l2/solution/plan/files.js';
+import {
+  frontendPlanFile,
+  planFromScratchRefusal,
+  readFrontendPlan,
+  readPlanScreens,
+} from '/_102035_/l2/solution/plan/files.js';
 import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
 import {
   type PlanBackendInput,
@@ -30,7 +35,9 @@ import {
   PlanDoubt,
   PlanFrontendRound,
   PlanOpenFile,
+  PlanPage,
 } from '/_102035_/l2/solution/plan/types.js';
+import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
 export type PlTalkSide = 'l2' | 'l1';
 
@@ -46,9 +53,13 @@ export function plTalkPlanId(side: PlTalkSide, round: number): string {
   return round > 1 ? `${planId}-${round}` : planId;
 }
 
-/** The `file` a side receives, relative to `pool/`. The first round has none. */
-export function plTalkAskFile(side: PlTalkSide, round: number): string {
+/**
+ * The `file` a side receives, relative to `pool/`. The first round has none, except in the review of a version:
+ * the screen side receives the changes of the L4 and the backend side what the screen side did with them.
+ */
+export function plTalkAskFile(side: PlTalkSide, round: number, version = false): string {
   const { folder, askFile } = PL_TALK_SIDES[side];
+  if (round === 1 && version) return `${folder}/${side === 'l2' ? 'changes' : askFile}-1.json`;
   return round > 1 ? `${folder}/${askFile}-${round}.json` : '';
 }
 
@@ -72,9 +83,12 @@ export async function plL4FilesEntryRefusal(moduleName: string): Promise<string>
   if (fileExists(pipelineFile(moduleName))) {
     return `Module "${moduleName}" still has ${displayPath(pipelineFile(moduleName))}: the NS5 did not end well on it.`;
   }
+  return plMissingPlannersRefusal() || planFromScratchRefusal(moduleName);
+}
+
+export function plMissingPlannersRefusal(): string {
   const missing = [PL_TALK_SIDES.l2.agentName, PL_TALK_SIDES.l1.agentName].filter(name => !plannerAgentPresent(name));
-  if (missing.length) return `${missing.join(' and ')} not available in this project: the plan needs both planners.`;
-  return planFromScratchRefusal(moduleName);
+  return missing.length ? `${missing.join(' and ')} not available in this project: the plan needs both planners.` : '';
 }
 
 /**
@@ -160,17 +174,24 @@ function roundProblem(value: Record<string, unknown>, side: PlTalkSide): string 
 }
 
 /**
- * After the second or third round of the screen side: what the backend is asked, or null when the
+ * After a round of the screen side that the backend did not get yet: what the backend is asked, or null when the
  * conversation is over because only offers went, nothing was done with them and the backend left no action
- * without an answer. An action that changed and is not in `changed` is an error of the screen side.
+ * without an answer. An action that changed and is not in `changed` is an error of the screen side. `items` is
+ * given in the review of a version, whose first round compares with the `frontend.json` of the version root and
+ * is always asked.
  */
-export async function plBackendInput(moduleName: string, said: PlanFrontendRound): Promise<PlanBackendInput | null> {
+export async function plBackendInput(
+  moduleName: string,
+  said: PlanFrontendRound,
+  items?: L4DiffItem[],
+): Promise<PlanBackendInput | null> {
   const { round } = said;
-  const [{ pages: before }, screens, open, served, sources] = await Promise.all([
-    readPlanScreens(moduleName, round - 1),
+  const first = round === 1;
+  const [before, screens, open, served, sources] = await Promise.all([
+    first ? readReadyScreens(moduleName) : readPlanScreens(moduleName, round - 1).then(plan => plan.pages),
     readPlanScreens(moduleName, round),
-    readTalkJson<PlanOpenFile>(plTalkFile(moduleName, `l2/frontend20/open-${round}.json`)),
-    readPlRound<PlanBackendRound>(moduleName, 'l1', round - 1),
+    first ? null : readTalkJson<PlanOpenFile>(plTalkFile(moduleName, `l2/frontend20/open-${round}.json`)),
+    first ? null : readPlRound<PlanBackendRound>(moduleName, 'l1', round - 1),
     readL4PlanSources(moduleName),
   ]);
   const unlisted = changedPlanActions(before, screens.pages, screens.frontend, planBroughtEntities(sources))
@@ -182,10 +203,18 @@ export async function plBackendInput(moduleName: string, said: PlanFrontendRound
   const now = planScreenActions(screens.pages, screens.frontend);
   const gone = [...planScreenActions(before, screens.frontend).keys()].some(answerId => !now.has(answerId));
   // What has no answer opens no round by itself; with the screens back anyway, it is asked again.
-  if (!open.items.length && !changed.length && !gone && !served?.unanswered.length) return null;
-  const input: PlanBackendInput = { round, changed, replies: said.replies };
-  await writeJson(plTalkFile(moduleName, plTalkAskFile('l1', round)), input);
+  if (!first && !open?.items.length && !changed.length && !gone && !served?.unanswered.length) return null;
+  const input: PlanBackendInput = first
+    ? { round, changed, replies: said.replies, removed: said.removed, items: items ?? [] }
+    : { round, changed, replies: said.replies };
+  await writeJson(plTalkFile(moduleName, plTalkAskFile('l1', round, first)), input);
   return input;
+}
+
+async function readReadyScreens(moduleName: string): Promise<PlanPage[]> {
+  const plan = await readFrontendPlan(moduleName);
+  if (!plan) throw new Error(`[l4files] ${displayPath(frontendPlanFile(moduleName))} is missing: there is no plan to review.`);
+  return plan.pages;
 }
 
 /**

@@ -93,6 +93,7 @@ export async function writeTobeBackendPlan(plan: TobeBackendFile): Promise<void>
 export async function writeClosedPlan(
   end: PlanConversationEnd,
   touched: Readonly<Record<string, string>> = {},
+  removed: Readonly<Record<string, string>> = {},
 ): Promise<PlanFiles> {
   const { moduleName } = end;
   const [frontend, backend, tobeFrontend, tobeBackend, journeys, module] = await Promise.all([
@@ -104,7 +105,7 @@ export async function writeClosedPlan(
     readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName)),
   ]);
   const before = { frontend, backend, tobeFrontend, tobeBackend };
-  const { files, interim } = closePlan(end, before, journeys, touched, module?.userLanguage ?? '');
+  const { files, interim } = closePlan(end, before, journeys, touched, module?.userLanguage ?? '', removed);
   await writeTobeFrontendPlan(interim.tobeFrontend);
   await writeTobeBackendPlan(interim.tobeBackend);
   await writeFrontendPlan(files.frontend);
