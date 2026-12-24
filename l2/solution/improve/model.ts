@@ -17,6 +17,7 @@ import {
   type ImproveHistoryEntry,
   type ImproveMergeResult,
   type ImproveOccurrenceKey,
+  type ImproveOrigin,
   type ImprovePriority,
   type ImproveReport,
   type ImproveSource,
@@ -173,7 +174,22 @@ function readSuggestion(value: unknown, reasons: string[], index: number): Impro
   };
   const basis = optionalOneOf(record.basis, IMPROVE_BASES);
   if (basis) suggestion.basis = basis;
+  const origins = readOrigins(record.origins);
+  if (origins) suggestion.origins = origins;
   return suggestion;
+}
+
+/** A malformed item is left out; no good item gives no field. */
+function readOrigins(value: unknown): ImproveOrigin[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const origins: ImproveOrigin[] = [];
+  for (const item of value) {
+    const record = asRecord(item);
+    if (record && (record.layer === 1 || record.layer === 2) && typeof record.where === 'string') {
+      origins.push({ layer: record.layer, where: record.where });
+    }
+  }
+  return origins.length ? origins : undefined;
 }
 
 function readHistory(value: unknown, reasons: string[], index: number): ImproveHistoryEntry | undefined {
@@ -430,6 +446,8 @@ function upsertIdea(artifact: ImproveArtifact, contribution: ImproveContribution
   };
   const basis = optionalOneOf(contribution.basis, IMPROVE_BASES);
   if (basis) suggestion.basis = basis;
+  const origins = readOrigins(contribution.origins);
+  if (origins) suggestion.origins = origins;
   upsertSuggestion(artifact, suggestion, replace);
 }
 
@@ -449,6 +467,8 @@ function upsertSuggestion(artifact: ImproveArtifact, incoming: ImproveSuggestion
   const basis = incoming.basis ?? current.basis;
   if (basis) next.basis = basis;
   else delete next.basis;
+  const origins = incoming.origins ?? current.origins;
+  if (origins) next.origins = origins;
   artifact.suggestions[index] = next;
 }
 

@@ -641,6 +641,33 @@ test('a generator defect or an unproven report stays routable and is not an L4 s
   assert.equal(idea.reports.length, 0);
 });
 
+test('p4_449: origins arrive, survive a contribution without them and drop what is malformed on reading', () => {
+  const idea = (seenAt: string, origins?: ImproveContribution['origins']): ImproveContribution => ({
+    moduleName: MODULE, ideaKey: 'keepWindow', seenAt, baseRevision: 'B0', title: 'Keep', motivation: 'Asked.',
+    ...(origins ? { origins } : {}),
+  });
+  const first = mergeImproveContributions(undefined, [idea('2026-12-10T12:00:00.000Z', [{ layer: 1, where: 'a' }])]).artifact;
+  assert.deepEqual(first.suggestions[0].origins, [{ layer: 1, where: 'a' }]);
+  const without = mergeImproveContributions(first, [idea('2026-12-11T12:00:00.000Z')]).artifact;
+  assert.deepEqual(without.suggestions[0].origins, [{ layer: 1, where: 'a' }]);
+  const newer = mergeImproveContributions(without, [idea('2026-12-12T12:00:00.000Z', [{ layer: 2, where: 'b' }])]).artifact;
+  assert.deepEqual(newer.suggestions[0].origins, [{ layer: 2, where: 'b' }]);
+
+  const read = (origins: unknown) => readImproveArtifact({ ...newer, suggestions: [{ ...newer.suggestions[0], origins }] }, MODULE);
+  const mixed = read([{ layer: 3, where: 'x' }, null, { layer: 1 }, { layer: 2, where: 'b', extra: 1 }]);
+  assert.deepEqual([mixed.reasons, mixed.artifact.suggestions[0].origins], [[], [{ layer: 2, where: 'b' }]]);
+  for (const bad of ['b', [], [{ layer: '1', where: 'a' }]]) {
+    assert.equal('origins' in read(bad).artifact.suggestions[0], false);
+  }
+});
+
+test('p4_449: an idea with no note has no origins field', () => {
+  const merged = mergeImproveContributions(undefined, [{
+    moduleName: MODULE, ideaKey: 'market', seenAt: '2026-12-10T12:00:00.000Z', baseRevision: 'B0', title: 't', motivation: 'm',
+  }]).artifact;
+  assert.equal('origins' in merged.suggestions[0], false);
+});
+
 function decision(partial: Pick<ImproveHistoryEntry, 'id' | 'suggestionId' | 'action' | 'occurredAt'> & Partial<ImproveHistoryEntry>): ImproveHistoryEntry {
   return {
     actorId: 'person',

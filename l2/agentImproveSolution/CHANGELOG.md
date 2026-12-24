@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-24 (l4_p4_449)
+
+- A suggestion born from notes keeps `origins` (layer and `where` of each note, without repetition) in the L4 list, for the L1 New Release. Ideas mode has none; a list without the field reads and writes as before. No prompt and no format version changed.
+
 ## 2026-12-24 (l4_p4_447)
 
 - The layer notebook is `l<layer>/<module>/improve.defs.ts` (before: a JSON under the layer's `pipeline/`). A data file with no import and no `.ts` next to it, written by each layer and read by this agent. The old file is not read or migrated.

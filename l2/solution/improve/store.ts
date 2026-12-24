@@ -564,6 +564,7 @@ function canonicalSuggestion(suggestion: ImproveSuggestion): ImproveSuggestion {
     baseRevision: suggestion.baseRevision,
   };
   if (suggestion.basis) next.basis = suggestion.basis;
+  if (suggestion.origins) next.origins = suggestion.origins.map(origin => ({ layer: origin.layer, where: origin.where }));
   return next;
 }
 

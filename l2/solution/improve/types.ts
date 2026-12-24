@@ -27,6 +27,12 @@ export type ImprovePriority = (typeof IMPROVE_PRIORITIES)[number];
 export const IMPROVE_BASES = ['request', 'essential', 'idea'] as const;
 export type ImproveBasis = (typeof IMPROVE_BASES)[number];
 
+/** A layer and the `where` it wrote a note about. */
+export interface ImproveOrigin {
+  layer: 1 | 2;
+  where: string;
+}
+
 export const IMPROVE_HISTORY_ACTIONS = ['selected', 'deselected', 'dismissed', 'reopened', 'calculated', 'implemented'] as const;
 export type ImproveHistoryAction = (typeof IMPROVE_HISTORY_ACTIONS)[number];
 
@@ -94,6 +100,8 @@ export interface ImproveSuggestion {
   baseRevision: string;
   /** Absent on a file written before this field, and on a contribution that did not state one. */
   basis?: ImproveBasis;
+  /** The layer notes this suggestion came from. Reader: the L1 New Release, to redo the use cases behind it. */
+  origins?: ImproveOrigin[];
 }
 
 export interface ImproveHistoryEntry {
@@ -134,6 +142,8 @@ export interface ImproveContribution {
   motivation: string;
   priority?: ImprovePriority;
   basis?: ImproveBasis;
+  /** The layer notes this suggestion came from. Reader: the L1 New Release, to redo the use cases behind it. */
+  origins?: ImproveOrigin[];
   proposedChange?: string;
   verificationStatus?: ImproveVerificationStatus;
   classification?: ImproveClassification;

@@ -35,6 +35,8 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 
 **Sugestão.** Uma proposta de mudança no L4, com prioridade `must`, `should`, `could` ou `wont`. Só nasce de um relato `moduleGap` + `verified`, ou de uma ideia sem relato. *Não é* decisão: a decisão fica no histórico.
 
+**Origem (`origins`).** A sugestão nascida de anotações guarda, na lista do L4, a camada (1 ou 2) e o `where` de cada anotação do assunto, sem repetição e na ordem das anotações. Quem lê é o New Release do L1, para refazer os casos por trás dela: o caderno já foi apagado. Sugestão do modo ideias não tem o campo; uma contribuição sem ele não apaga o que havia; a tela não mostra.
+
 **Obrigatória (`must`).** Uma definição só, nos dois modos: algo que a pessoa pediu no pedido não funciona, ou sai errado, sem a mudança. No modo ideias um `must` vem com `basis: request`, e `essential` é no máximo `should`. A importância de uma anotação é a opinião de uma camada, não a resposta. A regra está no prompt e no esquema; o código não a confere.
 
 **Item da análise.** O que a análise do próprio agente escreve: uma sugestão por item da lista do modelo (modo ideias) ou por assunto que virou sugestão (modo cadernos), com `key` (o tema em lowerCamel), `priority`, `basis` quando há, a mudança proposta e a referência do recibo, pelo caminho de ideia (`upsertIdea`). Não cria relato `unclassified` (l4_p4_371). A mesma `key` em duas rodadas dá uma sugestão só, e uma sugestão `dismissed` ou `implemented` não volta a `proposed`. O contexto mostra uma linha por sugestão já gravada (`key`, título, prioridade, situação). Ela não tem relato, então uma `must` dessas **é elegível automática** (l4_p4_408).

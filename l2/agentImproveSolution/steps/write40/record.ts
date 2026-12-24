@@ -8,6 +8,7 @@ import { improveIdeaSuggestionId, type ImproveReview } from '/_102035_/l2/soluti
 import type {
   ImproveArtifact,
   ImproveContribution,
+  ImproveOrigin,
   ImproveSuggestion as ImproveStoredSuggestion,
 } from '/_102035_/l2/solution/improve/types.js';
 
@@ -119,6 +120,18 @@ export interface ImproveNotesWrites {
   decidedKeys: string[];
 }
 
+/** The layer and `where` of each note behind a subject, without repetition, in the order of the notes. */
+function originsOf(notes: readonly ImproveListedNote[], noteIds: readonly string[]): ImproveOrigin[] {
+  const wanted = new Set(noteIds);
+  const origins = new Map<string, ImproveOrigin>();
+  for (const note of notes) {
+    if (!wanted.has(note.noteId)) continue;
+    const layer = note.noteId.startsWith('L1:') ? 1 : 2;
+    origins.set(`${layer}:${note.where}`, { layer, where: note.where });
+  }
+  return [...origins.values()];
+}
+
 /**
  * What a `notes` run writes, from its receipt: one idea per suggested subject, then the reviews that change something.
  * A suggestion with any history entry was touched by someone and is left alone. When a subject and a review aim at
@@ -144,8 +157,10 @@ export function improveNotesWrites(
       decidedKeys.add(subject.key);
       continue;
     }
+    const origins = originsOf(notes.notes, subject.noteIds);
     contributions.push({
       ...run,
+      ...(origins.length ? { origins } : {}),
       ideaKey: subject.key,
       title: subject.title,
       motivation: subject.motivation,

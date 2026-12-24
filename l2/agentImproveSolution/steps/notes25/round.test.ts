@@ -520,3 +520,54 @@ void test('one notebook that cannot be deleted is named, and the list stands', a
   assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [false, true]);
   assert.ok((await stored()).has(ideaId('a')));
 });
+
+void test('p4_449: a subject with notes of both layers keeps where each came from, once, in the order of the notes', async () => {
+  const host = installImproveHost();
+  await replaceImproveNotes(PROJECT, MODULE, 1, { producer: 'planner', units: [
+    { where: 'route.a', notes: [draft('a'), draft('b')] }, { where: 'route.c', notes: [draft('c')] },
+  ] });
+  await replaceImproveNotes(PROJECT, MODULE, 2, { producer: 'planner', units: [{ where: 'page.b', notes: [draft('d')] }] });
+  const run = new Run();
+  await run.context10();
+  await run.before('notes25');
+  await run.after('notes25', { subjects: [subject(['L2:n1', 'L1:n2', 'L1:n1'], 'both'), subject(['L1:n3'], 'one')], reviewed: [] });
+  await run.before('write40');
+  assert.equal(run.status?.status, 'completed');
+  const both = [{ layer: 1, where: 'route.a' }, { layer: 2, where: 'page.b' }];
+  const after = await stored();
+  assert.deepEqual(after.get(ideaId('both'))?.origins, both);
+  assert.deepEqual(after.get(ideaId('one'))?.origins, [{ layer: 1, where: 'route.c' }]);
+
+  // Selecting, calculating and implementing keep the field.
+  for (const action of ['selected', 'calculated', 'implemented'] as const) {
+    await decide(ideaId('both'), action);
+    assert.deepEqual((await stored()).get(ideaId('both'))?.origins, both, action);
+  }
+  assert.ok(storedText(host, improveArtifactInfo(PROJECT, MODULE)).includes('"origins": ['));
+});
+
+void test('p4_449: a list written before origins is read and written byte for byte', async () => {
+  const host = installImproveHost();
+  await writeImproveContribution(PROJECT, MODULE, [idea('old')]);
+  const info = improveArtifactInfo(PROJECT, MODULE);
+  const old = `/// <mls fileReference="_${PROJECT}_/l4/${MODULE}/improve.defs.ts" enhancement="_blank"/>
+
+import type { ImproveArtifact } from '/_102035_/l2/solution/improve/types.js';
+import type { Ns5Readonly } from '/_102035_/l2/solution/types.js';
+
+export const improve = ${JSON.stringify({
+    schemaVersion: (await readImproveStore(PROJECT, MODULE)).schemaVersion, moduleName: MODULE, reports: [],
+    suggestions: [{
+      id: ideaId('old'), reportIds: [], priority: 'must', title: 'old old', motivation: 'old gain old',
+      proposedChange: 'old change old', status: 'proposed', baseRevision: 'old-rev', basis: 'request',
+    }],
+    history: [],
+  }, null, 2)} as const satisfies Ns5Readonly<ImproveArtifact>;
+`;
+  const written = storedText(host, info);
+  assert.ok(written.startsWith(old), written);
+  host[keyOf(info)].content = written;
+  await writeImproveContribution(PROJECT, MODULE, [idea('old')]);
+  assert.equal(storedText(host, info), written);
+  assert.equal(written.includes('origins'), false);
+});
