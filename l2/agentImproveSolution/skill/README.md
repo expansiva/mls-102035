@@ -1,29 +1,38 @@
 # agentImproveSolution: o que o agente é, para quem não leu o código
 
-Conferido contra `mls-102035@3065ce90` (14/12/2026); os dois modos, o caderno, o `must` e o elegível automático conferidos em 22/12/2026 (l4_p4_407 e l4_p4_408). Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.**
+É o agente da **Evolução Contínua do Módulo**. Ao construir um módulo, cada camada decide o que o L4 deixou vago e anota. O Improve junta as anotações, mede contra o L4 e monta a lista. Só o obrigatório pode entrar sem ninguém escolher, e uma vez só; o resto espera a pessoa. Esse é o modo cadernos. Há também o modo ideias, em que uma pessoa pede sugestões.
+
+Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.** O contrato de quem mexe no código (comando, passos, contexto, modelos, esquemas, conferências, arquivos e falhas) está em [`../readme.md`](../readme.md), em inglês.
+
+Conferido contra `mls-102035@b4b51298` (24/12/2026).
 
 Regra de manutenção: o commit que muda um passo, um prompt, uma conferência ou um tipo deste agente muda também este arquivo, ou diz na mensagem "skill sem mudança" e por quê.
 
 ## 1. O que recebe e o que escreve
 
-**Recebe**, em um de dois modos. O modo é dito no comando, e não adivinhado pela falta de direção.
+**Recebe** um comando em um de dois modos. O modo é dito no comando, e não adivinhado pela falta de direção.
 
 | modo | comando | o que faz |
 |---|---|---|
-| **ideias** (uma pessoa pede) | `{"moduleName": "...", "direction": "..."}` | pesquisa o que sistemas desse tipo têm e sugere. A direção é opcional (até 2000 caracteres); sem ela vale "deixar o módulo completo". Não lê os cadernos. |
-| **cadernos** (a rodada automática) | `{"moduleName": "...", "mode": "notes"}` | junta as anotações do L1 e do L2 por assunto e mede contra o L4. Sem pesquisa e sem sugestão própria. Com `direction` é recusado. |
-
-`mode` só aceita `notes`, e qualquer chave desconhecida é recusada. Nos dois modos ele lê o L4 vigente do módulo, nunca a versão em edição, e o arquivo `improve.defs.ts` que já existir.
+| **cadernos** (a rodada automática) | `{"moduleName": "...", "mode": "notes"}` | junta as anotações do L1 e do L2 por assunto, mede contra o L4 e reavalia as sugestões abertas. Sem pesquisa e sem assunto próprio. |
+| **ideias** (uma pessoa pede) | `{"moduleName": "...", "direction": "..."}` | pesquisa o que sistemas desse tipo têm e sugere. A direção é opcional; sem ela vale "deixar o módulo completo". Não lê os cadernos. |
 
 **Escreve:**
 
 | arquivo | o que guarda | quem lê depois |
 |---|---|---|
-| `l4/<módulo>/pipeline/improve/<rodada>.json` | a análise como saiu do modelo, e qual modelo respondeu; no modo cadernos, as anotações, os assuntos e as reavaliações (**é onde fica a origem de cada sugestão**) | diagnóstico e a própria gravação |
-| `l4/<módulo>/pipeline/improve/<rodada>.request.txt` | o pedido para o New Release, uma linha por sugestão obrigatória elegível; **vazio (0 byte) quando não há nenhuma** | quem envia ao `agentNewReleasePrompt` |
 | `l4/<módulo>/improve.defs.ts` | relatos, sugestões e histórico de decisões do módulo | este agente, a aba Improve do New Release, outros produtores, o `agentNewReleasePrompt` |
+| `l4/<módulo>/pipeline/improve/<rodada>.json` | o recibo: a análise como saiu do modelo e qual modelo respondeu; no modo cadernos, as anotações, os assuntos e as reavaliações (**é onde fica a origem de cada sugestão**) | diagnóstico e a própria gravação |
+| `l4/<módulo>/pipeline/improve/<rodada>.request.txt` | o pedido para o New Release, uma linha por sugestão obrigatória elegível; **vazio (0 byte) quando não há nenhuma** | quem envia ao `agentNewReleasePrompt` |
 
-O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro envio, feito por quem opera.
+**Sem obrigatório no pedido**, o próprio agente fecha a rodada: guarda o recibo em `l4/<módulo>/releases/improve-<n>.json` e apaga `pipeline/improve/`. Não fecha se faltar um dos quatro arquivos do plano do módulo, se houver mudança aberta ou versão aplicada por fechar, ou se a cópia falhar. Com obrigatório, `pipeline/improve/` fica.
+
+**Enviar o obrigatório.** O agente **não muda a definição do módulo e não chama o New Release**. Enviar é outro envio, feito por quem opera, de um destes dois jeitos (cada um é uma task):
+
+- mandar o texto de `<rodada>.request.txt` como pedido: `@@agentNewReleasePrompt {"moduleName":"...","request":"..."}`;
+- mandar `@@agentNewReleasePrompt {"moduleName":"...","improve":"must"}`, que pega todas as obrigatórias elegíveis da base vigente e vale **uma vez por módulo**.
+
+Arquivo vazio quer dizer que não há o que enviar.
 
 ## 2. Os conceitos
 
@@ -31,9 +40,7 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 
 **As duas marcas do relato.** Classe: `moduleGap` (falta na definição do módulo), `generatorDefect` (defeito de gerador, exige dono) ou `unclassified`. Medida: `verified`, `blocked`, `notMeasured` ou `contradicted`. As marcas são a palavra de quem escreve: **o agente não reconfere se a falta existe.**
 
-**Rodada sem obrigatório** (módulo com os quatro arquivos, sem mudança aberta nem versão aplicada por fechar): o `write40` copia o recibo para `l4/<módulo>/releases/improve-<n>.json`, relê e compara, e apaga `pipeline/improve/` (e `pipeline/`, se ficou vazia). Se a cópia falhar, nada é apagado e a mensagem diz. Com obrigatório, `pipeline/improve/` fica para o New Release.
-
-**Caderno (`l<camada>/<módulo>/improve.defs.ts`).** Onde uma camada anota o que o L4 deixou vago e o que ela decidiu. **Quem escreve** é a própria camada (L1 e L2), cada uma o seu, por `replaceImproveNotes` (`solution/improve/notes.ts`). É um arquivo de dado, sem import e sem `.ts` ao lado. **Quem lê** é só este agente, no modo cadernos; ele não grava no caderno. **Quem apaga** é o `write40`, depois de conferir que a lista do L4 tem cada sugestão e cada reavaliação da rodada e que o caderno ainda tem as anotações lidas. Se a gravação ou a conferência falhar, os dois ficam e o passo falha; se um caderno mudou no meio, nenhum é apagado; se só o apagar de um falhar, a mensagem diz qual ficou. Anotação que não virou sugestão também sai, porque está no recibo da rodada. Uma anotação de importância `none` serve à camada e não vai ao modelo. Caderno que existe e não se lê derruba a rodada, com o caminho na mensagem.
+**Caderno (`l<camada>/<módulo>/improve.defs.ts`).** Onde uma camada (L1 ou L2) anota o que o L4 deixou vago e o que ela decidiu. Cada uma escreve o seu. O Improve, no modo cadernos, lê os dois e **apaga** depois de conferir que a lista do L4 tem o que a rodada trouxe; anotação que não virou sugestão também sai, porque está no recibo. Se a gravação falhar, os cadernos ficam. Uma anotação de importância `none` serve à camada e não vai ao modelo.
 
 **Sugestão.** Uma proposta de mudança no L4, com prioridade `must`, `should`, `could` ou `wont`. Só nasce de um relato `moduleGap` + `verified`, ou de uma ideia sem relato. *Não é* decisão: a decisão fica no histórico.
 
@@ -51,22 +58,20 @@ O agente **não muda o L4 e não chama o New Release**. Enviar o pedido é outro
 
 ## 3. Os passos
 
-Modo ideias: `entry10 → context10 → research20 → moscow30 → write40`. Modo cadernos: `entry10 → context10 → notes25 → write40`.
+Modo cadernos: `entry10 → context10 → notes25 → write40`. Modo ideias: `entry10 → context10 → research20 → moscow30 → write40`.
 
 | passo | o que faz | código ou modelo |
 |---|---|---|
 | `entry10` | confere o comando e que o módulo existe | código |
-| `context10` | monta o contexto: pedido original, os pedidos seguintes do módulo (`laterRequests`, logo depois dele; vale o mais novo), L4 inteiro (jornadas com o texto dos passos e do resultado), relatos, decisões e uma linha por sugestão já gravada; no modo cadernos, guarda os números das anotações vistas | código |
-| `research20` | (ideias) lê o pedido original, os seguintes do módulo (`laterRequests`; vale o mais novo) e a direção; notas curtas, em inglês e sem nome de produto, sobre o que sistemas desse tipo costumam ter; pede busca na web (o pedido não prova que houve busca: a plataforma só liga a busca se o modelo da vez a aceita) | modelo |
+| `context10` | monta o que o modelo vai ler: o pedido original, os pedidos seguintes (vale o mais novo), o L4 e o que a lista já tem | código |
+| `notes25` | (cadernos) junta as anotações por assunto, diz o que o L4 já diz, o que não é do L4 e o que vira sugestão, e reavalia as sugestões abertas. Sem anotação e sem sugestão a reavaliar, conclui sem modelo. Quando dois trechos do L4 se contradizem, fica o mais próximo do pedido | modelo |
+| `research20` | (ideias) notas curtas sobre o que sistemas desse tipo costumam ter; pede busca na web, o que não prova que houve busca | modelo |
 | `moscow30` | (ideias) compara pedido, notas e módulo; devolve até 10 sugestões com prioridade | modelo |
-| `notes25` | (cadernos) junta as anotações por assunto, mede cada um contra o L4 e o pedido (`alreadyInL4`, `notL4` ou `suggestion`) e reavalia as sugestões abertas; não grava nada. Sem anotação e sem sugestão a reavaliar, conclui sem modelo. Quando dois trechos do L4 se contradizem, fica o mais próximo do pedido (l4_p4_412) | modelo |
-| `write40` | grava a análise, grava as sugestões no `improve.defs.ts` e escreve o pedido a partir das elegíveis | código |
+| `write40` | grava a análise e as sugestões, escreve o pedido; apaga os cadernos (modo cadernos) e fecha a rodada sem obrigatório | código |
 
-**Conferência no modo ideias:** nenhuma sobre o conteúdo da lista, nem reparo: o limite de 10 é só o esquema, a citação do pedido (`requestQuote`) é só um campo que ninguém compara com o pedido, e a regra de prioridade é uma frase do prompt. O que existe é a leitura do formato (`moscow30/gate.ts`): resposta que não é uma lista de sugestões legível reprova a tarefa e nada é gravado; lista vazia vale.
+**O quanto se confere.** No modo ideias, só o formato da lista: o conteúdo não é conferido. No modo cadernos o código garante que nenhuma anotação se perde, e o que não passa depois de um reparo vira `could`, nunca `must`.
 
-**Conferência no modo cadernos** (`notes25/subjects.ts`): toda anotação sai em algum assunto; o trecho citado como já dito existe no L4 enviado; a sugestão tem `key`, título, mudança e prioridade; assunto sem anotação de origem é descartado. Há um reparo só; o que ainda falhar vira uma sugestão `could` com o texto da anotação, nunca `must`.
-
-**O que o modo cadernos muda numa sugestão que já existe:** só mexe em sugestão que ninguém tocou (sem entrada no histórico). A reavaliada que não se sustenta vira `wont` com o motivo; a que se sustenta passa à base vigente. A reavaliação muda **só a sugestão**: o relato é o que a camada viu e não é reescrito. Assunto que cai numa sugestão já decidida não é gravado, e o traço do `write40` diz quantos foram e as chaves.
+**O que o modo cadernos muda numa sugestão que já existe:** só mexe em sugestão que ninguém tocou (sem entrada no histórico). A reavaliada que não se sustenta vira `wont` com o motivo; a que se sustenta passa à base vigente. O relato é o que a camada viu e não é reescrito.
 
 ## 4. O que o agente não faz, e de quem é
 

@@ -1,16 +1,24 @@
 # agentImproveSolution
 
-Reads a generated module and suggests improvements to the module's L4 with a MoSCoW priority. It looks
-for ideas (market research) or, in `notes` mode, brings together what the L1 and L2 layers wrote down.
-It only writes the analysis, the suggestions and the text of a New Release request that carries the
-Must items. It never changes the L4 and never calls the New Release: sending the request is a separate
-`send`, which makes its own task.
+The agent of **Module Continuous Evolution**. While a module is built, each layer decides what the L4
+left vague and writes it down. Improve brings those notes together, measures them against the L4 and
+builds the list. Only what is mandatory (`must`) may go in without a person choosing it, once per
+module; the rest waits for the person. That is `notes` mode. The ideas mode, where a person asks for
+suggestions (market research), is the other way in.
+
+This file is the contract for whoever changes the code. What the agent is, its concepts (`must`,
+automatic-eligible, notebook, history) and how the Must items are sent are in
+[`skill/README.md`](skill/README.md) (Portuguese).
+
+The agent never changes the module definition and never calls the New Release. It writes under
+`l4/<mod>/` (the run files, the list in `improve.defs.ts` and, with no Must, the receipt in
+`releases/`), and it deletes the layer notebooks and, with no Must, `pipeline/improve/`.
 
 ## Command
 
 ```
-@@agentImproveSolution {"moduleName":"<mod>","direction":"<optional text>"}
 @@agentImproveSolution {"moduleName":"<mod>","mode":"notes"}
+@@agentImproveSolution {"moduleName":"<mod>","direction":"<optional text>"}
 ```
 
 - The project comes from `mls.actualProject`.
@@ -31,7 +39,7 @@ Must items. It never changes the L4 and never calls the New Release: sending the
 | `research20` | ideas | `reasoning_max`, web search asked | Short working notes (English, no product, brand or company name) on what market systems of this kind have that matters for the request. It reads the original request, the later ones of the module (`laterRequests`, the latest wins) and the direction. |
 | `moscow30` | ideas | `reasoning_max`, tool `submitImproveSuggestions`, strict | Compares request, market notes and module; returns at most 10 suggestions. |
 | `notes25` | notes | `reasoning_max`, tool `submitImproveNotes`, strict | Brings the layer notes together by subject, measures them against the L4 and the request, and reviews the open suggestions. |
-| `write40` | both | none | Writes the two files of the run and the run's suggestions in `improve.defs.ts`; plants nothing else. |
+| `write40` | both | none | Writes the two files of the run and the run's suggestions in `improve.defs.ts`; in `notes` mode deletes the notebooks; with no Must may close the run. Plants no further step. |
 
 ### Context (context10)
 
@@ -63,8 +71,8 @@ with the same function (`buildImproveContext`) from the same canonical files.
 
 ### Must
 
-One definition in both modes: something the person asked for in the request does not work, or comes
-out wrong, without the change. It is in the prompts and in the schema descriptions; no code checks it.
+One definition in both modes, stated in [`skill/README.md`](skill/README.md). It is in the prompts and
+in the schema descriptions; no code checks it.
 
 ### Suggestions (moscow30)
 
@@ -91,7 +99,7 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
 ### Layer notes (notes25)
 
 - Each layer writes its own `l<layer>/<mod>/improve.defs.ts` (`solution/improve/notes.ts`): a data
-  file with no import and no `.ts` next to it. Only this agent reads them, and it deletes them in
+  file with no import and no `.ts` next to it. This agent brings them together and deletes them in
   `write40`. Notes with `importance: none` are not sent. A notebook that exists and
   cannot be read fails the run, with its path.
 - The model is called only when there is a note to bring or an open suggestion to review (proposed,
@@ -153,7 +161,8 @@ result.
 `runId` is the id of the task (`task/#<id>` without the prefix, only `[A-Za-z0-9]`, prefixed by `r`,
 at most 64 characters); without a task it uses `message.orderAt` cleaned the same way; without both
 the step fails (no random id). A send is a task, so the id is unique per run; running the same task
-again writes over only these two files. The `write40-done` anchor and the trace line repeat the runId
+again keeps a receipt already on disk and a non-empty request, and writes nothing when the run is
+already in `releases/`. The `write40-done` anchor and the trace line repeat the runId
 and the two paths.
 
 ### Trace
@@ -161,14 +170,6 @@ and the two paths.
 The cleaner `input_output` removes the model trace of a completed step, so `research20-done`,
 `moscow30-done` and `notes25-done` keep the trace lines (provider, model, alias, fallback, without the
 user id) in `calls`.
-
-## Sending the Must items
-
-The agent does not send anything. To implement the Must items, either read `<runId>.request.txt` and
-send it as the `request` of `@@agentNewReleasePrompt {"moduleName":"<mod>","request":"..."}`, or send
-`@@agentNewReleasePrompt {"moduleName":"<mod>","improve":"must"}`, which takes every eligible Must of
-the current base and works once per module. Each is its own task. An empty file means there is nothing
-to send.
 
 ## Known risks (for the proof with a model, s5)
 

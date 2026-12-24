@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-24 (l4_p4_451 s3)
+
+- Texts only: `readme.md` (code contract) and `skill/README.md` (what the agent is) start with Module Continuous Evolution ; detail that was in both stays in one and the other points to it. No code, prompt or schema changed.
+
 ## 2026-12-24 (l4_p4_450 s3)
 
 - With no Must, `write40` of a module with the four plan files copies the receipt to `releases/improve-<n>.json` and
