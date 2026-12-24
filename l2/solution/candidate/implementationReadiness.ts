@@ -20,12 +20,19 @@ export interface ReadinessInput {
 export interface ReadinessDeps {
   readJson?: (info: Ns5FileInfo) => Promise<unknown | null>;
   readSealed?: typeof readSealedL4Candidate;
+  /** Whether the index holds any live file under `l<level>/<folder>/`. */
+  hasFiles?: (project: number, level: 1 | 2, folder: string) => boolean;
 }
 
 type Reader = (info: Ns5FileInfo) => Promise<unknown | null>;
 
 function fileOf(project: number, level: 1 | 2 | 4, folder: string, shortName: string): Ns5FileInfo {
   return { project, level, folder, shortName, extension: '.json' };
+}
+
+function hasLiveFiles(project: number, level: 1 | 2, folder: string): boolean {
+  return Object.values(mls.stor.files).some(file => !!file && file.project === project && file.level === level
+    && file.status !== 'deleted' && (file.folder === folder || file.folder.startsWith(`${folder}/`)));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -84,14 +91,18 @@ export async function implementationReadiness(input: ReadinessInput, deps?: Read
   const readSealed = deps?.readSealed ?? readSealedL4Candidate;
   const { agent, command: line } = command;
   const acceptedAt = record.acceptedAt;
-  if (agent === 'agentDefsL2' && line === `@@agentDefsL2 ${moduleName}`) return defsL2(project, moduleName, record, read, readSealed, acceptedAt);
-  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage newRelease`) return stageNewRelease(project, moduleName, record, read, acceptedAt);
-  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 5`) return stageN(project, moduleName, 5, read, acceptedAt);
-  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 6`) return stageN(project, moduleName, 6, read, acceptedAt);
-  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`) return materializeL1(project, moduleName, read, true, acceptedAt);
-  if (agent === 'agentMaterializeL2' && line === `@@agentMaterializeL2 ${moduleName}`) return materializeL2(project, moduleName, read, acceptedAt);
-  if (agent === 'cli' && line === l1SmokeCommand(project, moduleName)) return smokeFile(project, moduleName, read, acceptedAt);
-  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ report: true, scope: moduleName })}`) return materializeL1(project, moduleName, read, false, acceptedAt);
+  const hasFiles = deps?.hasFiles ?? hasLiveFiles;
+  // An agent removes its folder in `pipeline/` only when it finished whole. Nothing there proves it ran: not verified.
+  const unlessCleaned = (level: 1 | 2, owner: string, judge: () => Promise<ReadinessVerdict>): Promise<ReadinessVerdict> =>
+    hasFiles(project, level, `${moduleName}/pipeline/${owner}`) ? judge() : Promise.resolve({ state: 'done', verified: false });
+  if (agent === 'agentDefsL2' && line === `@@agentDefsL2 ${moduleName}`) return unlessCleaned(2, 'agentDefsL2', () => defsL2(project, moduleName, record, read, readSealed, acceptedAt));
+  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage newRelease`) return unlessCleaned(1, 'agentDefsL1', () => stageNewRelease(project, moduleName, record, read, acceptedAt));
+  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 5`) return unlessCleaned(1, 'agentDefsL1', () => stageN(project, moduleName, 5, read, acceptedAt));
+  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 6`) return unlessCleaned(1, 'agentDefsL1', () => stageN(project, moduleName, 6, read, acceptedAt));
+  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`) return unlessCleaned(1, 'agentMaterializeL1', () => materializeL1(project, moduleName, read, true, acceptedAt));
+  if (agent === 'agentMaterializeL2' && line === `@@agentMaterializeL2 ${moduleName}`) return unlessCleaned(2, 'agentMaterializeL2', () => materializeL2(project, moduleName, read, acceptedAt));
+  if (agent === 'cli' && line === l1SmokeCommand(project, moduleName)) return unlessCleaned(1, 'agentMaterializeL1', () => smokeFile(project, moduleName, read, acceptedAt));
+  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ report: true, scope: moduleName })}`) return unlessCleaned(1, 'agentMaterializeL1', () => materializeL1(project, moduleName, read, false, acceptedAt));
   return mergedAgent(project, moduleName, record, line, deps);
 }
 

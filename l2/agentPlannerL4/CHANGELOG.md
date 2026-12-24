@@ -1,5 +1,10 @@
 # agentPlannerL4
 
+## 2026-12-24 (l4_p4_448)
+
+- `solution/candidate/implementationReadiness.ts`: a phase of the L2 or L1 agents, or of the smoke, whose agent folder in `pipeline/` has no live file is done and not verified. With any file there, the receipt decides as before.
+- `/implemented /confirm` answers also `changedDefs` (count) and `phasesWithoutReceipt`.
+
 ## 2026-12-23 (l4_p4_444 s7)
 
 - `solution/plan/check.ts`: new code `L4PLAN_READS_SHORT` in `checkBackendPlan`, blocking: a `see` answered `can` or

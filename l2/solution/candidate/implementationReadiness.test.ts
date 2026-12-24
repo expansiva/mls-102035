@@ -5,7 +5,7 @@ import { L4_IMPLEMENTATION_SCHEMA, type L4ImplementationPhase, type L4Implementa
 import type { L4SealedCandidateSnapshot } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import type { Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import type { EffortAnswer, L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
-import { effortCommandsOfL2Master, implementationReadiness, type ReadinessDeps } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
+import { effortCommandsOfL2Master, implementationReadiness, type ReadinessDeps, type ReadinessVerdict } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
 
 const project = 102035;
 const moduleName = 'fixture';
@@ -47,7 +47,14 @@ function deps(files: Record<string, unknown>, sealed?: L4SealedCandidateSnapshot
   return {
     readJson: async info => (keyOf(info) in files ? files[keyOf(info)]! : null),
     readSealed: async () => sealed ?? null,
+    // The index of the fixture holds what `files` holds.
+    hasFiles: (_project, level, folder) => Object.keys(files).some(key => key.startsWith(`${level}:${folder}/`)),
   };
+}
+
+/** A file in the folder of an agent that is not the receipt the phase reads: the run did not finish. */
+function unfinished(level: 1 | 2, agent: string): Record<string, unknown> {
+  return { [`${level}:${moduleName}/pipeline/${agent}/trace.json`]: {} };
 }
 
 function effort(rows: Array<{ kind: 'l1' | 'l2'; command: string }>) {
@@ -126,7 +133,7 @@ test('p4_375 s3a stage newRelease done, repeat of another change, and a differen
   };
   assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps(files)), { state: 'done', verified: true });
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps({})),
+    await implementationReadiness({ project, moduleName, record: record(), index: 1 }, deps(unfinished(1, 'agentDefsL1'))),
     { state: 'repeat', reason: 'newRelease.state is missing' },
   );
   // A pass that died in the middle: the new stage row exists, but `newRelease.state` is still `repeat` (it is written `done` only at the end of the pass).
@@ -174,7 +181,7 @@ test('p4_375 s3a materialize L1 done, repeat and partial', async () => {
     { state: 'done', verified: true },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({})),
+    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps(unfinished(1, 'agentMaterializeL1'))),
     { state: 'repeat', reason: 'agentMaterializeL1 report is missing' },
   );
   assert.deepEqual(
@@ -264,7 +271,7 @@ test('p4_377 s2 phase 7 reads smoke.json and phase 8 requires a complete report'
     { state: 'failed', reason: `smoke: ${JSON.stringify(block)}` },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({})),
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps(unfinished(1, 'agentMaterializeL1'))),
     { state: 'failed', reason: 'smoke: missing' },
   );
   assert.deepEqual(
@@ -389,4 +396,57 @@ test('p4_375 s3a old and initial records are declared done', async () => {
     await implementationReadiness({ project, moduleName, record: record(), index: 9 }, deps({})),
     { state: 'failed', reason: 'implementation.invalid_phase' },
   );
+});
+
+test('p4_448 an agent folder that is gone is done and not verified; with any file the receipt decides', async () => {
+  const written = (file: string) => `stale: ${file} written ${old} before the application ${fresh}; the phase did not run or failed before writing`;
+  const l1 = `1:${moduleName}/pipeline/agentDefsL1`;
+  const report = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
+  const reduced = [{ changeId: item.changeId, kind: item.kind, op: item.op, entity: item.entity, source: item.source }];
+  const release = {
+    [`${l1}/stage4.json`]: { newRelease: { state: 'done', diff: reduced } },
+    [`4:${moduleName}/pool/l1/web/l4diff.json`]: { revision: { changeId, revisionId }, items: [item] },
+    [`${l1}/stages.json`]: { module: moduleName, stages: [{ n: 1, finishedAt: old }] },
+  };
+  const stages = (n: number, finishedAt: string) => ({ [`${l1}/stages.json`]: { module: moduleName, stages: [{ n, finishedAt }] } });
+  const reportFile = (createdAt: string, status = 'complete') => ({ [report]: { project, moduleName, status, createdAt } });
+  const phases: Array<{ index: number; level: 1 | 2; agent: string; incomplete: ReadinessVerdict; stale: Record<string, unknown>; file: string }> = [
+    { index: 0, level: 2, agent: 'agentDefsL2', incomplete: { state: 'repeat', reason: 'agentDefsL2 pipeline is missing' },
+      stale: { [`2:${moduleName}/pipeline/agentDefsL2/pipeline.json`]: { updatedAt: old } }, file: 'pipeline.json' },
+    { index: 1, level: 1, agent: 'agentDefsL1', incomplete: { state: 'repeat', reason: 'newRelease.state is missing' }, stale: release, file: 'stages.json' },
+    { index: 2, level: 1, agent: 'agentDefsL1', incomplete: { state: 'repeat', reason: 'stages.json is missing' }, stale: stages(5, old), file: 'stages.json' },
+    { index: 3, level: 1, agent: 'agentDefsL1', incomplete: { state: 'repeat', reason: 'stages.json is missing' }, stale: stages(6, old), file: 'stages.json' },
+    { index: 4, level: 1, agent: 'agentMaterializeL1', incomplete: { state: 'repeat', reason: 'agentMaterializeL1 report is missing' }, stale: reportFile(old), file: 'report.json' },
+    { index: 5, level: 2, agent: 'agentMaterializeL2', incomplete: { state: 'repeat', reason: 'agentMaterializeL2 is not complete' },
+      stale: { [`2:${moduleName}/pipeline/agentMaterializeL2/pipeline.json`]: { updatedAt: old } }, file: 'pipeline.json' },
+    { index: 6, level: 1, agent: 'agentMaterializeL1', incomplete: { state: 'failed', reason: 'smoke: missing' },
+      stale: { [`1:${moduleName}/pipeline/agentMaterializeL1/smoke.json`]: { blocks: [], createdAt: old } }, file: 'smoke.json' },
+    { index: 7, level: 1, agent: 'agentMaterializeL1', incomplete: { state: 'repeat', reason: 'agentMaterializeL1 is not complete' },
+      stale: reportFile(old), file: 'report.json' },
+  ];
+  for (const phaseCase of phases) {
+    const { index, level, agent } = phaseCase;
+    const judge = (files: Record<string, unknown>) => implementationReadiness({ project, moduleName, record: record(), index }, deps(files));
+    // Another agent's folder does not count, and neither does the folder of a module or of a level beside this one.
+    const elsewhere = { [`${level}:${moduleName}/pipeline/${agent}Other/trace.json`]: {}, [`${level === 1 ? 2 : 1}:${moduleName}/pipeline/${agent}/trace.json`]: {} };
+    assert.deepEqual(await judge({}), { state: 'done', verified: false }, `absent ${index}`);
+    assert.deepEqual(await judge(elsewhere), { state: 'done', verified: false }, `elsewhere ${index}`);
+    const partial = index === 7 ? { ...unfinished(level, agent), ...reportFile(fresh, 'inProgress') } : unfinished(level, agent);
+    assert.deepEqual(await judge(partial), phaseCase.incomplete, `incomplete ${index}`);
+    assert.deepEqual(await judge(phaseCase.stale), { state: 'failed', reason: written(phaseCase.file) }, `stale ${index}`);
+  }
+});
+
+test('p4_448 the default reading of the index: a live file anywhere under the folder, not a deleted one', async () => {
+  const previous = (globalThis as { mls?: unknown }).mls;
+  const file = { project, level: 2, folder: `${moduleName}/pipeline/agentDefsL2/pages`, shortName: 'a', extension: '.json', status: 'unchanged' };
+  (globalThis as { mls?: unknown }).mls = { stor: { files: { a: file } } };
+  try {
+    const judge = () => implementationReadiness({ project, moduleName, record: record(), index: 0 }, { readJson: async () => null });
+    assert.deepEqual(await judge(), { state: 'repeat', reason: 'agentDefsL2 pipeline is missing' });
+    file.status = 'deleted';
+    assert.deepEqual(await judge(), { state: 'done', verified: false });
+  } finally {
+    (globalThis as { mls?: unknown }).mls = previous;
+  }
 });

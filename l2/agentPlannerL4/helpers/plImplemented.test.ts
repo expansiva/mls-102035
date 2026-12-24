@@ -159,11 +159,13 @@ void test('p4_377 s2: /confirm refuses when phase 8 is not done, including a smo
     const key = `${info.level}:${info.folder}/${info.shortName}${info.extension}`;
     return key in files ? files[key]! : null;
   };
+  // Both materializers left something in their folders: neither cleaned up.
+  const hasFiles = (_project: number, _level: number, folder: string) => folder.includes('/agentMaterialize');
   const earlier = [0, 1, 2, 3].map(done);
   const calls: string[] = [];
   const stale = await plImplementedText('telegram', true, {
     ...deps(live(earlier), calls),
-    readiness: input => implementationReadiness(input, { readJson }),
+    readiness: input => implementationReadiness(input, { readJson, hasFiles }),
   });
   assert.match(stale, /^refused: l4\.implemented_not_ready: runAgents:5 agentMaterializeL2/);
   assert.deepEqual(calls.filter(call => call.startsWith('save:')), []);
@@ -171,7 +173,18 @@ void test('p4_377 s2: /confirm refuses when phase 8 is not done, including a smo
   files[`1:${moduleName}/pipeline/agentMaterializeL1/report.json`] = { ...report, smoke: { code: 'SMOKE_BLOCKED' } };
   const blocked = await plImplementedText('telegram', true, {
     ...deps(live(earlier), []),
-    readiness: input => implementationReadiness(input, { readJson }),
+    readiness: input => implementationReadiness(input, { readJson, hasFiles }),
   });
   assert.match(blocked, /^refused: l4\.implemented_not_ready: runAgents:4 agentMaterializeL1 @@agentMaterializeL1 \{"scope":"telegram"\} is failed: partial: 0 open unit\(s\): SMOKE_BLOCKED$/);
+}));
+
+void test('p4_448: with every agent folder gone, /confirm completes and says how many phases had no receipt', () => withModule(async () => {
+  const calls: string[] = [];
+  const current = live();
+  const text = await plImplementedText('telegram', true, { ...deps(current, calls), readiness: implementationReadiness });
+  assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true,"changedDefs":1,"phasesWithoutReceipt":8\}$/u);
+  const saves = calls.filter(call => call.startsWith('save:'));
+  assert.equal(saves.length, 8);
+  assert.ok(saves.every(save => save.endsWith(':recorded by command (dono): the operator declared this command run')));
+  assert.deepEqual(calls.filter(call => !call.startsWith('save:')), ['compact', 'complete:dono', 'closeImprove']);
 }));

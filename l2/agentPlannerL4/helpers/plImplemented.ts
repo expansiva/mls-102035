@@ -102,7 +102,10 @@ export async function plImplementedText(moduleToken: string, confirm: boolean, d
     await (dependencies.compact ?? compactModuleApplication)(project, moduleName, record.changeId, record.revisionId);
     await (dependencies.complete ?? completeL4Implementation)(project, moduleName, record.changeId, record.revisionId, by);
     await (dependencies.closeImprove ?? closeConfirmedImproveRound)(project, moduleName, record.changeId, record.revisionId);
-    return `implemented: ${JSON.stringify({ moduleName, changeId: record.changeId, revisionId: record.revisionId, confirmedBy: by, recorded: pending, completed: true })}`;
+    // Information, not a refusal: a phase with no receipt may be an agent that cleaned its folder or one that never ran.
+    const withoutReceipt = verdicts.filter(verdict => !verdict.verified).length;
+    return `implemented: ${JSON.stringify({ moduleName, changeId: record.changeId, revisionId: record.revisionId, confirmedBy: by, recorded: pending, completed: true,
+      ...(changedDefs ? { changedDefs: changedDefs.length } : {}), phasesWithoutReceipt: withoutReceipt })}`;
   } catch (error) {
     console.error('[agentPlannerL4] implemented refused', error);
     return `refused: ${error instanceof Error ? error.message : String(error)}`;
