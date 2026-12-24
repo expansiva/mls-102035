@@ -11,7 +11,7 @@ import type { ImproveArtifact } from '/_102035_/l2/solution/improve/types.js';
  * The Musts of the one automatic command: every eligible one on the current base. A module has one
  * such turn, marked by any `selected` entry of origin `automatic`.
  */
-function automaticMustIds(artifact: ImproveArtifact, base: string): { ok: true; ids: string[] } | { ok: false; reason: string } {
+export function automaticMustIds(artifact: ImproveArtifact, base: string): { ok: true; ids: string[] } | { ok: false; reason: string } {
   const used = artifact.history.find(entry => entry.action === 'selected' && entry.origin === 'automatic');
   if (used) {
     return { ok: false, reason: `improve.must_already_used: the automatic turn of this module was used on ${used.occurredAt}; to repeat, ask by id` };
