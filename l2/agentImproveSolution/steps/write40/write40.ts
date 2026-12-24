@@ -2,15 +2,22 @@
 
 import { IMPROVE_AGENT_NAME, parseImproveInvocation } from '/_102035_/l2/agentImproveSolution/helpers/invocation.js';
 import { doneAnchorStep, errorText, intentBase, isRecord, readAnchorResult } from '/_102035_/l2/agentImproveSolution/helpers/intents.js';
-import { assertImproveNoteIds, loadImproveNotes } from '/_102035_/l2/agentImproveSolution/helpers/notebooks.js';
+import {
+  assertImproveNoteIds,
+  loadImproveNotes,
+  removeReadImproveNotebooks,
+  type ImproveNotebooksRemoval,
+} from '/_102035_/l2/agentImproveSolution/helpers/notebooks.js';
 import { readImproveSuggestions } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
 import { readImproveNotesAnswer } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
 import type { ImproveNotesResult } from '/_102035_/l2/agentImproveSolution/steps/notes25/notes25.js';
 import {
   IMPROVE_RUN_SCHEMA_VERSION,
   deriveImproveRunId,
+  improveNotesNotRecorded,
   improveNotesWrites,
   improveRunObservations,
+  type ImproveNotesWrites,
   type ImproveReviewedBefore,
   type ImproveRunNotes,
   type ImproveRunRecord,
@@ -178,6 +185,12 @@ async function runNotes(
   return { notes, subjects, reviewed, fallback, dropped, ignoredIds, calls };
 }
 
+function notebooksTrace(removal: ImproveNotebooksRemoval): string {
+  return (removal.deleted.length ? ` Notebooks deleted: ${removal.deleted.join(', ')}.` : '')
+    + (removal.changed.length ? ` No notebook deleted: ${removal.changed.join(', ')} changed during the run.` : '')
+    + (removal.failed.length ? ` Recorded, but not deleted: ${removal.failed.join(', ')}.` : '');
+}
+
 /** Save the run receipt, then merge its unmeasured observations through the common store. */
 export async function beforeImproveWriteStep(
   context: mls.msg.ExecutionContext,
@@ -275,9 +288,10 @@ export async function beforeImproveWriteStep(
       return { raw, consolidation };
     });
     let decidedKeys: string[] = [];
+    let noteWrites: ImproveNotesWrites | undefined;
     if (saved.consolidation) {
       const input = { ...saved.consolidation, receiptRef: displayPath(files.json) };
-      const noteWrites = saved.raw.notes
+      noteWrites = saved.raw.notes
         ? improveNotesWrites(moduleName, saved.raw.notes, await readImproveStore(project, moduleName), input)
         : undefined;
       const contributions = noteWrites ? noteWrites.contributions : improveRunObservations(saved.raw, input);
@@ -293,6 +307,15 @@ export async function beforeImproveWriteStep(
       ));
       musts = written.musts;
       staleBase = written.staleBase;
+    }
+    let notebooks: ImproveNotebooksRemoval = { deleted: [], changed: [], failed: [] };
+    // The notebooks leave only after what they brought is in the artifact and in the request.
+    if (noteWrites && saved.raw.notes && saved.consolidation) {
+      const missing = improveNotesNotRecorded(noteWrites, await readImproveStore(project, moduleName));
+      if (missing.length) {
+        throw new Error(`write40 kept the notebooks: not recorded in the artifact: ${missing.join(', ')}.`);
+      }
+      notebooks = await removeReadImproveNotebooks(project, moduleName, saved.consolidation.baseRevision, saved.raw.notes.notes);
     }
     const suggestions = saved.raw.notes
       ? saved.raw.notes.subjects.filter(item => item.outcome === 'suggestion').length
@@ -320,7 +343,8 @@ export async function beforeImproveWriteStep(
             : '')
           + (staleBase.count > 0
             ? ` ${staleBase.count} eligible suggestion${staleBase.count === 1 ? '' : 's'} left out: recorded on ${staleBase.bases.join(', ')}, current is ${saved.consolidation!.baseRevision}.`
-            : ''),
+            : '')
+          + notebooksTrace(notebooks),
       },
     ];
   } catch (error) {

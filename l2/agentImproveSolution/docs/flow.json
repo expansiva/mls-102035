@@ -3,13 +3,13 @@
   "schemaVersion": "2026-12-22-improve-flow-v5",
   "status": "ideas: entry10-context10-research20-moscow30-write40; notes: entry10-context10-notes25-write40",
   "visibility": "private",
-  "description": "Read a generated module and suggest prioritized improvements (MoSCoW). Ideas mode researches what market systems of its kind have; notes mode brings together the notes the L1 and L2 layers wrote and measures them against the L4. Writes the analysis, the suggestions and the text of a New Release request with the Must items. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
+  "description": "Read a generated module and suggest prioritized improvements (MoSCoW). Ideas mode researches what market systems of its kind have; notes mode brings together the notes the L1 and L2 layers wrote and measures them against the L4. Writes the analysis, the suggestions and the text of a New Release request with the Must items. In notes mode it deletes the two notebooks after recording what they brought. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
   "invocation": {
     "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"} or @@agentImproveSolution {\"moduleName\":\"...\",\"mode\":\"notes\"}",
     "project": "Required from mls.actualProject",
     "mode": "Optional. Only \"notes\". Without it the analysis looks for ideas. The mode is said in the command, never guessed from a missing direction.",
     "direction": "Optional text, ideas mode only. Missing or blank means: make the module complete. Refused together with mode.",
-    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan. Notes mode also reads l1/<module>/pipeline/improveNotes.json and l2/<module>/pipeline/improveNotes.json. The only files it writes are the ones of write40."
+    "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan. Notes mode also reads l1/<module>/improve.defs.ts and l2/<module>/improve.defs.ts, and write40 deletes them. The only files it writes are the ones of write40."
   },
   "modes": {
     "ideas": ["entry10", "context10", "research20", "moscow30", "write40"],
@@ -155,7 +155,8 @@
         "l4/<module>/pipeline/improve/<runId>.json",
         "l4/<module>/improve.defs.ts (the suggestions of the run)",
         "l4/<module>/pipeline/improve/<runId>.request.txt",
-        "the write40-done anchor: runId, the two paths, the counts"
+        "the write40-done anchor: runId, the two paths, the counts",
+        "notes mode: deletes l1/<module>/improve.defs.ts and l2/<module>/improve.defs.ts, after checking the list and the receipt"
       ],
       "goal": "Write the analysis, record its suggestions and write the text of the New Release request with the eligible Musts. No model, no other file."
     }
@@ -198,7 +199,7 @@
     "notAList": "An answer that is not a list of typed suggestions fails the step with a plain message. There is no repair step."
   },
   "notesRule": {
-    "notebooks": "Each layer writes its own l<layer>/<module>/pipeline/improveNotes.json (solution/improve/notes.ts, replaceImproveNotes); only notes mode reads them. A notebook that exists and cannot be read fails the run, with its path. Notes with importance none are not sent.",
+    "notebooks": "Each layer writes its own l<layer>/<module>/improve.defs.ts (solution/improve/notes.ts, replaceImproveNotes), a data file with no import and no .ts next to it; only notes mode reads them, and write40 deletes them (see writeRule.notebooks). A notebook that exists and cannot be read fails the run, with its path. Notes with importance none are not sent.",
     "modelCall": "Only when there is a note to bring or an open suggestion to review.",
     "review": "Open suggestions to review: status proposed, priority not wont and no history entry. The others are seen in the context and not decided.",
     "tool": "submitImproveNotes",
@@ -237,6 +238,7 @@
       "noMust": "No eligible line gives an empty file. The text is sent as the `request` of the New Release; a sentence saying there is no Must would be sent as a change.",
       "language": "The proposed change comes in the userLanguage of the module. The only fixed text is the `- ` bullet."
     },
+    "notebooks": "Notes mode only, after the list and the request are written. l4/<module>/improve.defs.ts is reread and must hold each suggestion of the run with the same proposed change and each review (a review of a suggestion with history is not expected). Then, under the module writer, each notebook must still hold the notes of the receipt, and both are deleted with deleteFile. Not recorded or write failed: both stay and the step fails. A notebook changed during the run: none is deleted and the message says which. One deletion failed: the message says which stayed. A repeat finds no notebook and ends well.",
     "newRelease": "Not called by this agent. The Musts go with a separate `send` (@@agentNewReleasePrompt, with this text or with \"improve\":\"must\"), which makes its own task."
   }
 }

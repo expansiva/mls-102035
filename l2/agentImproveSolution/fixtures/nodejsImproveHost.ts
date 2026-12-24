@@ -90,6 +90,10 @@ export function installImproveHost(): Record<string, Stored> {
         file.content = value.content;
         files[keyOf(file)] = file;
       },
+      deleteFile: async (file: Stored): Promise<void> => {
+        storWrites.push(`delete ${keyOf(file)}`);
+        delete files[keyOf(file)];
+      },
     },
   };
   (globalThis as unknown as { mls: unknown }).mls = { actualProject: PROJECT, stor };

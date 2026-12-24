@@ -278,3 +278,19 @@ test('mr_58 s2: missing checkpoint part refuses before touching module files', a
   await assert.rejects(restoreModuleApplication(102047, 'sample', 'change-1', 'revision-1'), /module-seal.missing_part/);
   assert.equal(fixture.contents.get('102047:1:sample:code.ts'), 'after');
 });
+
+test('p4_447: a module with the Improve notebooks seals the same as one without them', async () => {
+  const seal = async (notebooks: boolean) => {
+    const fixture = installStorFixture();
+    fixture.add(1, 'sample/usecases/item.defs.ts', 'def L1');
+    fixture.add(2, 'sample/web/item.defs.ts', 'def L2');
+    if (notebooks) for (const level of [1, 2]) fixture.add(level, 'sample/improve.defs.ts', 'notes');
+    const sealed = await sealModuleLayers(102047, 'sample', 'base-1');
+    if (!notebooks) for (const level of [1, 2]) fixture.add(level, 'sample/improve.defs.ts', 'notes');
+    assert.deepEqual(await diffModuleLayers(102047, 'sample', 'base-1'), []);
+    return { files: sealed.files, sha256: sealed.sha256 };
+  };
+  const without = await seal(false);
+  assert.deepEqual(await seal(true), without);
+  assert.deepEqual(without.files.map(file => file.path), ['usecases/item.defs.ts', 'web/item.defs.ts']);
+});

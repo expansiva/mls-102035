@@ -177,3 +177,24 @@ export function improveNotesWrites(
   }
   return { contributions, reviews, decidedKeys: [...decidedKeys] };
 }
+
+/**
+ * Ids of the suggestions of this run that the artifact does not hold as written. A review of a suggestion with history
+ * is not applied by design, so it is not expected.
+ */
+export function improveNotesNotRecorded(writes: ImproveNotesWrites, artifact: ImproveArtifact): string[] {
+  const stored = new Map(artifact.suggestions.map(item => [item.id, item]));
+  const touched = new Set(artifact.history.map(entry => entry.suggestionId));
+  // Two subjects with one key are one suggestion, and the last one is what stays.
+  const ideas = new Map(writes.contributions.map(item => [
+    improveIdeaSuggestionId(item.moduleName, item.ideaKey ?? ''), item.proposedChange,
+  ]));
+  const missing = [...ideas].filter(([id, change]) => stored.get(id)?.proposedChange !== change).map(([id]) => id);
+  for (const review of writes.reviews) {
+    if (touched.has(review.id)) continue;
+    const item = stored.get(review.id);
+    if (!item || item.priority !== review.priority || item.baseRevision !== review.baseRevision
+      || (review.motivation !== undefined && item.motivation !== review.motivation)) missing.push(review.id);
+  }
+  return missing;
+}

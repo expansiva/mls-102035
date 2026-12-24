@@ -90,8 +90,9 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
 
 ### Layer notes (notes25)
 
-- Each layer writes its own `l<layer>/<mod>/pipeline/improveNotes.json` (`solution/improve/notes.ts`).
-  Only this step reads them. Notes with `importance: none` are not sent. A notebook that exists and
+- Each layer writes its own `l<layer>/<mod>/improve.defs.ts` (`solution/improve/notes.ts`): a data
+  file with no import and no `.ts` next to it. Only this agent reads them, and it deletes them in
+  `write40`. Notes with `importance: none` are not sent. A notebook that exists and
   cannot be read fails the run, with its path.
 - The model is called only when there is a note to bring or an open suggestion to review (proposed,
   not `wont`, no history entry). Otherwise the run ends with an empty result.
@@ -102,6 +103,19 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
   quote is a passage of the L4 sent; a suggestion is complete; no suggestion without a note behind it.
   One repair turn; what still fails becomes a `could` with the text of the note, never a `must`.
 - The step writes no file: the result stays in the `notes25-done` anchor.
+
+### Notebooks deleted (write40, `notes` mode only)
+
+After the list and the request are written, `write40` rereads `l4/<mod>/improve.defs.ts` and checks
+that it holds each suggestion of the run, with the same proposed change, and each review (a review of
+a suggestion with history is not applied, so it is not expected). Then, under the module writer, it
+checks that each notebook still holds the notes of the receipt and deletes both.
+
+- Not recorded, or the write failed: the notebooks stay and the step fails.
+- A notebook changed during the run: none is deleted, and the step message says which.
+- One deletion failed: the list stands, and the message says which notebook stayed.
+- Notes that brought no suggestion are deleted too: they were read and are in the receipt.
+- A repeat of the step finds no notebook and ends well. Ideas mode deletes nothing.
 
 ### Files written (write40)
 

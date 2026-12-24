@@ -1,5 +1,11 @@
 # agentImproveSolution
 
+## 2026-12-24 (l4_p4_447)
+
+- The layer notebook is `l<layer>/<module>/improve.defs.ts` (before: a JSON under the layer's `pipeline/`). A data file with no import and no `.ts` next to it, written by each layer and read by this agent. The old file is not read or migrated.
+- `write40` in `notes` mode deletes the two notebooks, after checking that the L4 list holds what the run recorded and that they still hold the notes of the receipt.
+- The module layers seal (`solution/candidate/moduleLayers.ts`) leaves the notebooks out.
+
 ## 2026-12-22 (l4_p4_417, planner's review)
 
 - `research20` reads the module's later requests right after the original one, under `## Later requests`. A module without them sends the same prompt.

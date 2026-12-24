@@ -1,10 +1,11 @@
 /// <mls fileReference="_102035_/l2/solution/improve/notes.ts" enhancement="_blank"/>
 
 /**
- * The Improve notebook of one layer: `l<layer>/<module>/pipeline/improveNotes.json`.
+ * The Improve notebook of one layer: `l<layer>/<module>/improve.defs.ts`.
  *
  * Each layer writes down what the L4 left vague and what it decided; only the Improve agent brings
- * the layers together. No content check, no limit and no merging by subject happens here.
+ * the layers together, and it deletes the notebooks after recording them. No `.ts` sits next to the file,
+ * which has no import and no type. No content check, no limit and no merging by subject happens here.
  * `readImproveNotes` returns null for a missing file. A file that is unreadable or has another
  * schemaVersion or moduleName throws and is not rewritten.
  * `replaceImproveNotes` takes `withModuleWriter`, rereads under that lock and writes once.
@@ -13,6 +14,7 @@
 
 import { readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { displayPath, fileExists, readSourceText, writeSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import { extractNs4ClassicJsonObject, ns4ClassicDefsSource } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 
 export const IMPROVE_NOTES_SCHEMA_VERSION = '2026-12-22-improve-notes-v1';
 export type ImproveNotesLayer = 1 | 2;
@@ -90,7 +92,7 @@ export interface ImproveNotesReplaceResult {
 }
 
 export function improveNotesInfo(project: number, moduleName: string, layer: ImproveNotesLayer): Ns5FileInfo {
-  return { project, level: layer, folder: `${moduleName}/pipeline`, shortName: 'improveNotes', extension: '.json' };
+  return { project, level: layer, folder: moduleName, shortName: 'improve', extension: '.defs.ts' };
 }
 
 export async function readImproveNotes(
@@ -103,7 +105,7 @@ export async function readImproveNotes(
   const source = await readSourceText(info);
   let value: unknown;
   try {
-    value = JSON.parse(source);
+    value = JSON.parse(extractNs4ClassicJsonObject(source) || source);
   } catch (error) {
     throw new Error(`[improve] notes file is unreadable: ${displayPath(info)}`, { cause: error });
   }
@@ -155,7 +157,7 @@ export async function replaceImproveNotes(
     }
     const file: ImproveNotesFile = { schemaVersion: IMPROVE_NOTES_SCHEMA_VERSION, moduleName, lastId, notes };
     const info = improveNotesInfo(project, moduleName, layer);
-    const source = `${JSON.stringify(file, null, 2)}\n`;
+    const source = ns4ClassicDefsSource({ ...info, folder: info.folder || '' }, 'improve', file);
     await writeSourceText(info, source);
     if (await readSourceText(info) !== source) throw new Error(`[improve] notes write could not be verified: ${displayPath(info)}`);
     return { path: displayPath(info), added: accepted.length, removed, refused };

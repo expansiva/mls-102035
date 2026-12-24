@@ -17,6 +17,7 @@ import {
   type ImproveRunRecord,
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
 import { createWrite40Step, improveRunFiles } from '/_102035_/l2/agentImproveSolution/steps/write40/write40.js';
+import { replaceImproveNotes } from '/_102035_/l2/solution/improve/notes.js';
 import { moduleFile, setModuleRoot, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 
 import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
@@ -513,4 +514,19 @@ void test('a replay of the same task keeps a non-empty request', async () => {
   assert.equal(storedText(files, requestInfo(runId)), '- Keep this line.\n');
   assert.equal(JSON.parse((planted(first)[0] as mls.msg.AIResultStep).result).musts, 1);
   assert.equal(JSON.parse((planted(second)[0] as mls.msg.AIResultStep).result).musts, 1);
+});
+
+void test('ideas mode deletes no notebook', async () => {
+  const files = installImproveHost();
+  for (const layer of [1, 2] as const) {
+    await replaceImproveNotes(PROJECT, MODULE, layer, {
+      producer: 'planner',
+      units: [{ where: 'unit', notes: [{ subject: 'a', l4Names: [], l4Says: '', decided: 'd', ifWrong: '', l4ShouldSay: '', importance: 'must' }] }],
+    });
+  }
+  const intents = await beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(acceptedList())]), parent(), write40Step(), 6);
+  assert.equal(lastStatus(intents).status, 'completed');
+  assert.ok(`${PROJECT}_1_${MODULE}/improve.defs.ts` in files);
+  assert.ok(`${PROJECT}_2_${MODULE}/improve.defs.ts` in files);
+  assert.equal(storWrites.some(line => line.startsWith('delete ')), false);
 });

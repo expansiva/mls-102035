@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { afterPromptStep, beforePromptStep } from '/_102035_/l2/agentImproveSolution/agentImproveSolution.js';
-import { MODULE, PROJECT, installImproveHost, storWrites, storedText } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
+import { MODULE, PROJECT, installImproveHost, keyOf, storWrites, storedText } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
 import { createContext10Step } from '/_102035_/l2/agentImproveSolution/steps/entry10/entry10.js';
 import type { ImproveNoteSubject, ImproveReviewedSuggestion } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
 import { deriveImproveRunId, type ImproveRunRecord } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
@@ -169,6 +169,7 @@ void test('notes mode plants notes25 only, with no direction; with nothing to re
   assert.deepEqual(record.notes, { notes: [], subjects: [], reviewed: [], fallback: [], dropped: [], ignoredIds: [], calls: [] });
   assert.equal(storedText(host, files().request), '');
   assert.equal(storWrites.some(line => line.endsWith('improve.defs.ts')), false);
+  assert.doesNotMatch(String(run.status?.traceMsg), /otebook/u);
 });
 
 void test('without a mode the run goes to research20 as before', async () => {
@@ -368,7 +369,7 @@ void test('a notebook that cannot be read fails the step with its path', async (
   const run = new Run();
   await run.context10();
   assert.equal(run.status?.status, 'failed');
-  assert.match(String(run.status?.traceMsg), new RegExp(`l2/${MODULE}/pipeline/improveNotes\\.json`, 'u'));
+  assert.match(String(run.status?.traceMsg), new RegExp(`l2/${MODULE}/improve\\.defs\\.ts`, 'u'));
 });
 
 void test('a notebook rewritten during the run stops it', async () => {
@@ -388,4 +389,134 @@ void test('a notebook rewritten during the run stops it', async () => {
   await second.before('write40');
   assert.equal(second.status?.status, 'failed');
   assert.equal(Object.keys(host).some(key => key.endsWith('.request.txt')), false);
+});
+
+const notebookKey = (layer: 1 | 2): string => `${PROJECT}_${layer}_${MODULE}/improve.defs.ts`;
+const hasNotebook = (host: ReturnType<typeof installImproveHost>, layer: 1 | 2): boolean => notebookKey(layer) in host;
+
+/** context10 and notes25 done, with one subject `a` for the notes listed; write40 is the next step. */
+async function readyToWrite(noteIds: string[], over: Partial<ImproveNoteSubject> = {}): Promise<Run> {
+  const run = new Run();
+  await run.context10();
+  await run.before('notes25');
+  await run.after('notes25', { subjects: [subject(noteIds, 'a', over)], reviewed: [] });
+  return run;
+}
+
+/** Runs `act` in the place of a write of a file whose key ends in `suffix`; `write` is the real one. */
+function onWrite(suffix: string, act: (write: () => Promise<void>) => Promise<void>): () => void {
+  const { localStor } = (globalThis as unknown as { mls: { stor: { localStor: {
+    setContent: (file: Parameters<typeof keyOf>[0], value: { content: string }) => Promise<void>;
+  } } } }).mls.stor;
+  const real = localStor.setContent;
+  localStor.setContent = async (file, value) => {
+    if (!keyOf(file).endsWith(suffix)) return real(file, value);
+    await act(() => real(file, value));
+  };
+  return () => { localStor.setContent = real; };
+}
+
+for (const [name, layers, noteIds] of [
+  ['both layers', [1, 2], ['L1:n1', 'L2:n1']],
+  ['L1 only', [1], ['L1:n1']],
+  ['L2 only', [2], ['L2:n1']],
+] as Array<[string, Array<1 | 2>, string[]]>) {
+  void test(`the notebooks leave after the suggestions are recorded: ${name}; a repeat ends well`, async () => {
+    const host = installImproveHost();
+    for (const layer of layers) {
+      await replaceImproveNotes(PROJECT, MODULE, layer, { producer: 'planner', units: [{ where: 'unit', notes: [draft('a')] }] });
+    }
+    const run = await readyToWrite(noteIds);
+    await run.before('write40');
+    assert.equal(run.status?.status, 'completed');
+    assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [false, false]);
+    const paths = layers.map(layer => `l${layer}/${MODULE}/improve.defs.ts`).join(', ');
+    assert.ok(String(run.status?.traceMsg).endsWith(` Notebooks deleted: ${paths}.`));
+    assert.equal((await stored()).get(ideaId('a'))?.proposedChange, 'change a');
+
+    const writes = storWrites.length;
+    await run.before('write40');
+    assert.equal(run.status?.status, 'completed');
+    assert.doesNotMatch(String(run.status?.traceMsg), /otebook/u);
+    assert.equal(storWrites.slice(writes).some(line => line.startsWith('delete ')), false);
+  });
+}
+
+void test('notes that bring no suggestion are deleted too: they are in the receipt', async () => {
+  const host = installImproveHost();
+  await notebooks([draft('a')], [draft('b')]);
+  const run = await readyToWrite(['L1:n1', 'L2:n1'], { outcome: 'notL4' });
+  await run.before('write40');
+  assert.equal(run.status?.status, 'completed');
+  assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [false, false]);
+});
+
+void test('the list that cannot be written keeps both notebooks', async () => {
+  const host = installImproveHost();
+  await notebooks([draft('a')], [draft('b')]);
+  const run = await readyToWrite(['L1:n1', 'L2:n1']);
+  const restore = onWrite(`4_${MODULE}/improve.defs.ts`, async () => { throw new Error('disk refused'); });
+  await run.before('write40');
+  restore();
+  assert.equal(run.status?.status, 'failed');
+  assert.match(String(run.status?.traceMsg), /disk refused/u);
+  assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [true, true]);
+});
+
+void test('a list that lost a suggestion of the run keeps both notebooks', async () => {
+  const host = installImproveHost();
+  await notebooks([draft('a')], [draft('b')]);
+  const run = await readyToWrite(['L1:n1', 'L2:n1']);
+  // The request is written after the list: the list is changed at that moment.
+  const restore = onWrite('.request.txt', async write => {
+    await write();
+    const list = host[keyOf(improveArtifactInfo(PROJECT, MODULE))];
+    list.content = list.content.replace('change a', 'another text');
+  });
+  await run.before('write40');
+  restore();
+  assert.equal(run.status?.status, 'failed');
+  assert.ok(String(run.status?.traceMsg).includes(`not recorded in the artifact: ${ideaId('a')}`));
+  assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [true, true]);
+});
+
+void test('a notebook rewritten after the receipt keeps both, with the same ids or not', async () => {
+  for (const sameIds of [false, true]) {
+    const host = installImproveHost();
+    await notebooks([draft('a')], [draft('b')]);
+    const run = await readyToWrite(['L1:n1', 'L2:n1']);
+    const restore = onWrite('.request.txt', async write => {
+      await write();
+      // The step holds the module writer here: the file is changed by hand, not through `replaceImproveNotes`.
+      const notebook = host[notebookKey(1)];
+      notebook.content = notebook.content.replace('decided a', 'decided otherwise');
+      if (!sameIds) notebook.content = notebook.content.replace('"id": "n1"', '"id": "n2"');
+    });
+    await run.before('write40');
+    restore();
+    assert.equal(run.status?.status, 'completed');
+    assert.ok(String(run.status?.traceMsg).endsWith(` No notebook deleted: l1/${MODULE}/improve.defs.ts changed during the run.`));
+    assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [true, true]);
+  }
+});
+
+void test('one notebook that cannot be deleted is named, and the list stands', async () => {
+  const host = installImproveHost();
+  await notebooks([draft('a')], [draft('b')]);
+  const run = await readyToWrite(['L1:n1', 'L2:n1']);
+  const { localStor } = (globalThis as unknown as { mls: { stor: { localStor: {
+    deleteFile: (file: Parameters<typeof keyOf>[0]) => Promise<void>;
+  } } } }).mls.stor;
+  const real = localStor.deleteFile;
+  localStor.deleteFile = async file => {
+    if (keyOf(file) === notebookKey(2)) throw new Error('busy');
+    await real(file);
+  };
+  await run.before('write40');
+  localStor.deleteFile = real;
+  assert.equal(run.status?.status, 'completed');
+  assert.ok(String(run.status?.traceMsg).endsWith(
+    ` Notebooks deleted: l1/${MODULE}/improve.defs.ts. Recorded, but not deleted: l2/${MODULE}/improve.defs.ts.`));
+  assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [false, true]);
+  assert.ok((await stored()).has(ideaId('a')));
 });

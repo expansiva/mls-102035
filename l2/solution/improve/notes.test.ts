@@ -94,7 +94,7 @@ test('a missing file reads null and the first write fills what the code adds', a
         { where: 'unitTwo', origin: 'code', notes: [draft('second')] },
       ],
     });
-    assert.deepEqual(result, { path: 'l1/sample/pipeline/improveNotes.json', added: 2, removed: 0, refused: [] });
+    assert.deepEqual(result, { path: 'l1/sample/improve.defs.ts', added: 2, removed: 0, refused: [] });
     const file = await readImproveNotes(project, moduleName, 1);
     assert.equal(file?.schemaVersion, IMPROVE_NOTES_SCHEMA_VERSION);
     assert.equal(file?.moduleName, moduleName);
@@ -275,11 +275,45 @@ test('L1 and L2 each write in their own place', async () => {
       const result = await replaceImproveNotes(project, moduleName, layer, {
         producer: 'producerA', units: [{ where: 'unitOne', notes: [draft(`layer ${layer}`)] }],
       });
-      assert.equal(result.path, `l${layer}/sample/pipeline/improveNotes.json`);
+      assert.equal(result.path, `l${layer}/sample/improve.defs.ts`);
     }
     for (const layer of [1, 2] as const) {
       assert.deepEqual((await stored(layer)).map(note => [note.id, note.subject]), [['n1', `layer ${layer}`]]);
     }
+  } finally {
+    stor.restore();
+  }
+});
+
+test('the notebook is a defs file with no import, and odd text comes back as it was', async () => {
+  const stor = installStor();
+  try {
+    const odd = 'a ` crase, "aspas", \'simples\', */ fim, ${x} \\ e\nlinha export const y = {';
+    for (const layer of [1, 2] as const) {
+      await replaceImproveNotes(project, moduleName, layer, {
+        producer: 'producerA', units: [{ where: odd, notes: [draft(odd, { l4Names: [odd], l4Says: odd })] }],
+      });
+      const source = stor.text(layer)!;
+      assert.ok(source.startsWith(`/// <mls fileReference="_${project}_/l${layer}/sample/improve.defs.ts" enhancement="_blank"/>\n\nexport const improve = {`));
+      assert.ok(source.endsWith('} as const;\n\nexport default improve;\n'));
+      assert.doesNotMatch(source, /^import /mu);
+      const [note] = await stored(layer);
+      assert.deepEqual([note!.where, note!.subject, note!.decided, note!.l4Names, note!.l4Says],
+        [odd, odd, `decided about ${odd}`, [odd], odd]);
+    }
+  } finally {
+    stor.restore();
+  }
+});
+
+test('a bare object is read too, and a cut defs file is unreadable', async () => {
+  const stor = installStor();
+  try {
+    const bare = { schemaVersion: IMPROVE_NOTES_SCHEMA_VERSION, moduleName, lastId: 0, notes: [] };
+    stor.put(1, JSON.stringify(bare));
+    assert.deepEqual(await readImproveNotes(project, moduleName, 1), bare);
+    stor.put(1, 'export const improve = {"schemaVersion": ');
+    await assert.rejects(readImproveNotes(project, moduleName, 1), /unreadable: l1\/sample\/improve\.defs\.ts/u);
   } finally {
     stor.restore();
   }

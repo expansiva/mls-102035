@@ -5,6 +5,7 @@ import {
   L4_PLAN_FILES, l4PlanBeforeInfo, l4PlanFileInfo, listCurrentL4BusinessArtifactPaths, originalL4FileInfo, readL4Release,
   resolveL4Folders, withModuleWriter,
 } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { improveNotesInfo, type ImproveNotesLayer } from '/_102035_/l2/solution/improve/notes.js';
 
 export const MODULE_LAYERS_SCHEMA = '2026-11-06-module-layers-v2' as const;
 const LEGACY_LAYERS_SCHEMA = '2026-10-08-module-layers-v1' as const;
@@ -412,6 +413,12 @@ async function verifyLayerFiles(files: ModuleLayerFile[]): Promise<void> {
   }
 }
 
+/** The Improve notebook of a layer is a `.defs.ts` of the module, but not a product def. `path` is relative to the module. */
+function isImproveNotebook(project: number, moduleName: string, level: ImproveNotesLayer, path: string): boolean {
+  const notebook = improveNotesInfo(project, moduleName, level);
+  return path === `${notebook.shortName}${notebook.extension}`;
+}
+
 export async function enumerateModuleLayers(project: number, moduleName: string): Promise<ModuleLayerFile[]> {
   resolveL4Folders(project, moduleName, 'inventory');
   const files: ModuleLayerFile[] = [];
@@ -422,6 +429,7 @@ export async function enumerateModuleLayers(project: number, moduleName: string)
     if (file.folder !== moduleName && !file.folder.startsWith(`${moduleName}/`)) continue;
     const path = `${file.folder === moduleName ? '' : file.folder.slice(moduleName.length + 1) + '/'}${file.shortName}${file.extension}`;
     if (level === 1 && path.startsWith('materialization/')) continue;
+    if (isImproveNotebook(project, moduleName, level, path)) continue;
     if (path.endsWith('.ts') && !path.endsWith('.defs.ts')) continue;
     const receipt = path.startsWith(`pipeline/agentDefsL${level}/`);
     const def = path.endsWith('.defs.ts') && (level === 1 || path.startsWith('web/'));
@@ -494,6 +502,7 @@ export async function restoreModuleFromSeals(project: number, moduleName: string
       const path = file.path;
       if ((file.level !== 1 && file.level !== 2) || path.split('/').some(part => !part || part === '.' || part === '..')
         || (file.level === 1 && path.startsWith('materialization/'))
+        || isImproveNotebook(project, moduleName, file.level, path)
         || (path.endsWith('.ts') && !path.endsWith('.defs.ts'))
         || !(path.startsWith(`pipeline/agentDefsL${file.level}/`)
           || (path.endsWith('.defs.ts') && (file.level === 1 || path.startsWith('web/'))))) {
