@@ -753,23 +753,29 @@ function kept(): L4PlanSources {
   return l4;
 }
 
-const settingsPage = (): PlanPageDraft => ({
-  pageId: 'settings', label: 'Settings', explain, icon: 'settings', actors: ['librarian', 'clerk'],
-  shows: [
-    { entity: 'Book', fields: ['Book.title', 'Book.details.price'], maintenance: 'CRUD' },
-    { entity: 'Member', fields: ['Member.details.identification.name'], maintenance: 'CRUD' },
-  ],
-  does: [
-    act('listBooks', 'see', 'Book.locate.byTitle', ['settingsLibrarian.seeBooks']),
-    act('registerBook', 'do', 'Book.create', ['settingsLibrarian.addBook'], ['Book.title']),
-    act('listMembers', 'see', 'Member.locate.users', ['settingsClerk.seeMembers']),
-    act('registerMember', 'do', 'Member.register.createOrAttach', ['settingsClerk.addMember'], ['Member.details.identification.name']),
-  ],
-});
+/** One screen of Settings for each of the two. */
+const settingsPages = (): PlanPageDraft[] => [
+  {
+    pageId: 'settingsLibrarian', label: 'Settings', explain, icon: 'settings', actors: ['librarian'],
+    shows: [{ entity: 'Book', fields: ['Book.title', 'Book.details.price'], maintenance: 'CRUD' }],
+    does: [
+      act('listBooks', 'see', 'Book.locate.byTitle', ['settingsLibrarian.seeBooks']),
+      act('registerBook', 'do', 'Book.create', ['settingsLibrarian.addBook'], ['Book.title']),
+    ],
+  },
+  {
+    pageId: 'settingsClerk', label: 'Settings', explain, icon: 'settings', actors: ['clerk'],
+    shows: [{ entity: 'Member', fields: ['Member.details.identification.name'], maintenance: 'CRUD' }],
+    does: [
+      act('listMembers', 'see', 'Member.locate.users', ['settingsClerk.seeMembers']),
+      act('registerMember', 'do', 'Member.register.createOrAttach', ['settingsClerk.addMember'], ['Member.details.identification.name']),
+    ],
+  },
+];
 
 const keptCheck = (change: (plan: FrontendPlanDraft) => void, l4: L4PlanSources = kept()): L4PlanIssue[] => {
   const plan = good();
-  plan.pages.push(settingsPage());
+  plan.pages.push(...settingsPages());
   change(plan);
   return checkFrontendPlan(plan, l4);
 };
@@ -781,8 +787,8 @@ void test('access and denied fields are of who does the action that brings the r
   const issues = keptCheck(() => {}, l4);
   // Of the clerk only, on the row and on the form: the librarian does not bring a member here.
   assert.deepEqual(issues.map(item => [item.code, item.where]), [
-    ['L4PLAN_FIELD_DENIED', 'pages[settings].shows'],
-    ['L4PLAN_FIELD_DENIED', 'pages[settings].does[registerMember].informs'],
+    ['L4PLAN_FIELD_DENIED', 'pages[settingsClerk].shows'],
+    ['L4PLAN_FIELD_DENIED', 'pages[settingsClerk].does[registerMember].informs'],
   ]);
   for (const item of issues) assert.match(item.message, /to 'clerk'/);
 });
@@ -809,18 +815,19 @@ void test('a denied field of a record that is only pointed to is returned', () =
 void test('a record a see brings is read by who does that see, not by who only reads a record that points to it', () => {
   const l4 = { ...kept(), entities: [held, member] };
   l4.access.grants[0].entityRefs = ['Book'];
-  const issues = checkFrontendPlan({ pages: [settingsPage()], withoutScreen: [] }, l4).filter(item => item.code !== 'L4PLAN_NO_PLACE');
+  const issues = checkFrontendPlan({ pages: settingsPages(), withoutScreen: [] }, l4).filter(item => item.code !== 'L4PLAN_NO_PLACE');
   assert.deepEqual(issues, []);
 });
 
-void test('on a work page who reaches a record by a pointer counts too; on the settings page its keeper does', () => {
+void test('with one actor in a settings page, the readers of a record are the same as on any other page', () => {
   const l4 = { ...kept(), entities: [held, member] };
   l4.access.grants[0].disclosure = { mode: 'fullRecord', deniedFields: ['Member.details.identification.name'], description: 'No name.' };
-  const denied = (pageId: string) => checkFrontendPlan({ pages: [{ ...settingsPage(), pageId }], withoutScreen: [] }, l4)
-    .filter(item => item.code === 'L4PLAN_FIELD_DENIED');
-  assert.deepEqual(denied('settings'), []);
-  const work = denied('desk');
-  assert.ok(work.some(item => item.where === 'pages[desk].shows' && /to 'librarian'/.test(item.message)), JSON.stringify(work));
+  const [books] = settingsPages();
+  books.shows.push({ entity: 'Member', fields: ['Member.details.identification.name'] });
+  const denied = (pageId: string) => checkFrontendPlan({ pages: [{ ...books, pageId }], withoutScreen: [] }, l4)
+    .filter(item => item.code === 'L4PLAN_FIELD_DENIED').map(item => [item.where.replace(pageId, '*'), item.message]);
+  assert.deepEqual(denied('settingsLibrarian'), denied('desk'));
+  assert.equal(denied('settingsLibrarian').length, 1);
 });
 
 void test('5: the act steps of the settings journeys need a place; the ones of the About do not', () => {
@@ -828,21 +835,22 @@ void test('5: the act steps of the settings journeys need a place; the ones of t
   l4.journeys.find(row => row.journeyId === 'aboutModule')!.business.steps.push(step('try', 'act', 'Book', 'create'));
   assert.deepEqual(keptCheck(() => {}, l4), []);
   assert.deepEqual(
-    keptCheck(plan => { plan.pages.pop(); }, l4).filter(item => item.code === 'L4PLAN_NO_PLACE').map(item => item.where),
+    keptCheck(plan => { plan.pages.splice(-2); }, l4).filter(item => item.code === 'L4PLAN_NO_PLACE').map(item => item.where),
     ['settingsLibrarian.addBook', 'settingsClerk.addMember'],
   );
 });
 
-void test('with a settings journey there is the settings page, and the settings are only there', () => {
-  const at = (issues: L4PlanIssue[]): [string, string][] =>
-    issues.filter(item => item.code === 'L4PLAN_SETTINGS_PAGE').map(item => [item.code, item.where]);
+const settingsIssues = (issues: L4PlanIssue[]): L4PlanIssue[] => issues.filter(item => item.code === 'L4PLAN_SETTINGS_PAGE');
+const wheres = (issues: L4PlanIssue[]): string[] => settingsIssues(issues).map(item => item.where);
 
-  const none = keptCheck(plan => { plan.pages.pop(); });
-  assert.deepEqual(at(none), [['L4PLAN_SETTINGS_PAGE', 'pages']]);
-  assert.match(none[none.length - 1].message, /no page with pageId 'settings'.*settingsLibrarian\.seeBooks/);
+void test('each actor with a settings journey has a settings page, and the settings are only there', () => {
+  const none = keptCheck(plan => { plan.pages.splice(-2); });
+  assert.deepEqual(wheres(none), ['pages', 'pages']);
+  assert.match(settingsIssues(none)[0].message, /'librarian' has.*no page with pageId 'settingsLibrarian'.*settingsLibrarian\.seeBooks/);
+  assert.match(settingsIssues(none)[1].message, /'clerk' has.*no page with pageId 'settingsClerk'.*settingsClerk\.seeMembers/);
   // Another pageId is not it.
-  assert.deepEqual(at(keptCheck(plan => { pageOf(plan, 'settings').pageId = 'setup'; })).map(([, where]) => where), [
-    'pages[setup].does[listBooks]', 'pages[setup].does[registerBook]', 'pages[setup].does[listMembers]', 'pages[setup].does[registerMember]', 'pages',
+  assert.deepEqual(wheres(keptCheck(plan => { pageOf(plan, 'settingsClerk').pageId = 'setup'; })), [
+    'pages[setup].does[listMembers]', 'pages[setup].does[registerMember]', 'pages',
   ]);
 
   const outsideIt = keptCheck(plan => { actionOf(plan, 'seeBooks').steps.push('settingsLibrarian.seeBooks'); });
@@ -852,15 +860,89 @@ void test('with a settings journey there is the settings page, and the settings 
 
   const business = keptCheck(plan => { actionOf(plan, 'listBooks').steps.push('keepBooks.find'); });
   assert.deepEqual(codes(business), ['L4PLAN_SETTINGS_PAGE']);
-  assert.equal(business[0].where, 'pages[settings].does[listBooks]');
+  assert.equal(business[0].where, 'pages[settingsLibrarian].does[listBooks]');
   assert.match(business[0].message, /keepBooks\.find is not a settings step/);
 
-  const noRow = keptCheck(plan => { pageOf(plan, 'settings').shows.pop(); });
-  assert.deepEqual(at(noRow), [['L4PLAN_SETTINGS_PAGE', 'pages[settings].shows']]);
-  assert.match(noRow[0].message, /keep 'Member'/);
+  const noRow = keptCheck(plan => { pageOf(plan, 'settingsClerk').shows.pop(); });
+  assert.deepEqual(wheres(noRow), ['pages[settingsClerk].shows']);
+  assert.match(settingsIssues(noRow)[0].message, /'clerk' keep 'Member'/);
 
   // A module with no settings journey asks for no such page.
   assert.deepEqual(checkFrontendPlan(good(), sources()), []);
+});
+
+void test('two actors in one settings page are refused, and the message says what to do', () => {
+  const together = keptCheck(plan => {
+    const clerk = plan.pages.pop()!;
+    const page = pageOf(plan, 'settingsLibrarian');
+    Object.assign(page, { pageId: 'settings', actors: ['librarian', 'clerk'], shows: [...page.shows, ...clerk.shows], does: [...page.does, ...clerk.does] });
+  });
+  assert.deepEqual(wheres(together), ['pages[settings]']);
+  assert.match(settingsIssues(together)[0].message, /Make one page for each, 'settingsLibrarian' for 'librarian', 'settingsClerk' for 'clerk'/);
+});
+
+void test('a settings page is named for its actor, and each actor has one only', () => {
+  const swapped = keptCheck(plan => {
+    const [books, members] = plan.pages.slice(-2);
+    [books.pageId, members.pageId] = [members.pageId, books.pageId];
+  });
+  assert.deepEqual(wheres(swapped), ['pages[settingsClerk]', 'pages[settingsLibrarian]']);
+  assert.match(settingsIssues(swapped)[0].message, /Use 'settingsLibrarian'/);
+
+  const twice = keptCheck(plan => { plan.pages.push({ ...settingsPages()[1], pageId: 'settings' }); });
+  assert.deepEqual(wheres(twice), ['pages']);
+  assert.match(settingsIssues(twice)[0].message, /'clerk' are in 2 pages, settingsClerk, settings/);
+
+  const empty = keptCheck(plan => { plan.pages.push({ ...settingsPages()[1], pageId: 'settings', actors: [], shows: [], does: [] }); });
+  assert.deepEqual(wheres(empty), ['pages[settings]']);
+});
+
+void test('the check takes both ids: the one kept from before and the composed one', () => {
+  assert.deepEqual(keptCheck(plan => { pageOf(plan, 'settingsLibrarian').pageId = 'settings'; }), []);
+  const l4 = kept();
+  l4.journeys = l4.journeys.filter(row => row.journeyId !== 'settingsClerk');
+  for (const pageId of ['settings', 'settingsLibrarian']) {
+    const alone = keptCheck(plan => { plan.pages.pop(); pageOf(plan, 'settingsLibrarian').pageId = pageId; }, l4);
+    assert.deepEqual(settingsIssues(alone), [], pageId);
+  }
+});
+
+/** As `kept`, and the clerk keeps the books too. */
+function shared(): L4PlanSources {
+  const l4 = kept();
+  l4.access.grants[2].entityRefs = ['Member', 'Book'];
+  l4.journeys.find(row => row.journeyId === 'settingsClerk')!.tables!.push(table('Book'));
+  l4.journeys.find(row => row.journeyId === 'settingsClerk')!.business.steps.push(step('seeBooks', 'locate', 'Book'));
+  return l4;
+}
+
+/** The clerk lists the books with the same `actionId` as the librarian. */
+function withBooks(plan: FrontendPlanDraft): void {
+  const page = pageOf(plan, 'settingsClerk');
+  page.shows.push({ entity: 'Book', fields: ['Book.title', 'Book.details.price'], maintenance: 'CRUD' });
+  page.does.push(act('listBooks', 'see', 'Book.locate.byTitle', ['settingsClerk.seeBooks']));
+}
+
+void test('a table two actors keep has its row in the two screens', () => {
+  assert.deepEqual(wheres(keptCheck(() => {}, shared())), ['pages[settingsClerk].shows']);
+  assert.deepEqual(keptCheck(withBooks, shared()), []);
+});
+
+void test('the same actionId in two settings screens asks for two answers, with two ids', () => {
+  const plan = good();
+  plan.pages.push(...settingsPages());
+  withBooks(plan);
+  const unanswered = checkBackendPlan({ frontend: 'web', pages: plan.pages, answers: [] }, shared())
+    .filter(item => item.code === 'L4PLAN_UNANSWERED' && item.where.includes('.listBooks]') && item.where.includes('settings'));
+  assert.deepEqual(unanswered.map(item => item.where), ['answers[web.settingsLibrarian.listBooks]', 'answers[web.settingsClerk.listBooks]']);
+});
+
+void test('a field denied to an actor is refused in their screen and does not reach the other one', () => {
+  const l4 = shared();
+  l4.access.grants[2].disclosure = { mode: 'fullRecord', deniedFields: ['Book.details.price'], description: 'No price.' };
+  const issues = keptCheck(withBooks, l4);
+  assert.deepEqual(issues.map(item => [item.code, item.where]), [['L4PLAN_FIELD_DENIED', 'pages[settingsClerk].shows']]);
+  assert.match(issues[0].message, /to 'clerk'/);
 });
 
 void test('the refusal of a repeated value rests on the uniqueKeys of an entity that has one', () => {

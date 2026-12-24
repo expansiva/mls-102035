@@ -127,7 +127,7 @@ function screen(pageId: string, actors: string[], does: PlanAction[], shows: Pla
 }
 
 /** As the screen side writes a page: every field of the strict tool, the empty ones included. */
-const settings = (): PlanPageDraft => screen('settings', ['coordinator', 'clerk'], [
+const toolSettings = (): PlanPageDraft => screen('settingsCoordinator', ['coordinator'], [
   action('listTools', 'settingsCoordinator.seeTools', {
     kind: 'see', from: ['Tool.locate.byText'], order: [], detail: '',
     informs: [{ what: '', field: 'Tool.name', required: false }, { what: 'A period', field: null, required: false }],
@@ -135,9 +135,18 @@ const settings = (): PlanPageDraft => screen('settings', ['coordinator', 'clerk'
   action('retireTool', 'settingsCoordinator.retireTool', { detail: 'Also the ones out of use.', order: ['Tool.name'] }),
 ], [
   { entity: 'Tool', fields: ['Tool.name'] },
-  { entity: 'Member', fields: ['Member.name'] },
   { entity: 'Loan', fields: ['Loan.dueDate'] },
 ]);
+
+const memberSettings = (): PlanPageDraft => screen('settingsClerk', ['clerk'], [
+  action('listMembers', 'settingsClerk.seeMembers', { kind: 'see', from: ['Member.locate.users'] }),
+], [
+  { entity: 'Member', fields: ['Member.name'] },
+  // Kept by the coordinator, not by the clerk: no mark here.
+  { entity: 'Tool', fields: ['Tool.name'] },
+]);
+
+const settings = (): PlanPageDraft[] => [toolSettings(), memberSettings()];
 
 const loans = (): PlanPageDraft => screen('loans', ['clerk'], [action('lend', 'lendTool.lend', { from: ['Loan.create'] })],
   [{ entity: 'Tool', maintenance: 'CRUD', fields: ['Tool.name'] }]);
@@ -146,12 +155,12 @@ function can(answerId: string, more: Partial<PlanAnswer> = {}): PlanAnswer {
   return { answerId, kind: 'do', answer: 'can', basis: [], does: '', refuses: [], reads: [], writes: ['Tool'], ...more } as PlanAnswer;
 }
 
-const IDS = ['web.loans.lend', 'web.settings.listTools', 'web.settings.retireTool'];
+const IDS = ['web.loans.lend', 'web.settingsCoordinator.listTools', 'web.settingsCoordinator.retireTool', 'web.settingsClerk.listMembers'];
 
 function ending(more: Partial<PlanConversationEnd> = {}): PlanConversationEnd {
   return {
     moduleName: MODULE,
-    screens: { frontend: 'web', pages: [loans(), settings()], withoutScreen: [{ from: 'Loan.delete', why: 'Kept.' }] },
+    screens: { frontend: 'web', pages: [loans(), ...settings()], withoutScreen: [{ from: 'Loan.delete', why: 'Kept.' }] },
     notes: [],
     answers: IDS.map(id => can(id)),
     tables: [{ entity: 'Loan' }, { entity: 'Tool' }],
@@ -248,21 +257,25 @@ void test('a /candidate root is respected, and usesL4Files sees any of the four 
 
 void test('closing writes the two tobe_ first, then the two definitions, and every item is to create', async () => {
   reset();
-  await plan.writeClosedPlan(ending({ notes: [note('screens')], answers: [can(IDS[0], { notes: [note('one')] }), can(IDS[1]), can(IDS[2])] }));
+  await plan.writeClosedPlan(ending({ notes: [note('screens')], answers: [can(IDS[0], { notes: [note('one')] }), can(IDS[1]), can(IDS[2]), can(IDS[3])] }));
   // The host writes a new file twice: once to create it.
   assert.deepEqual(written.filter((name, index) => name !== written[index - 1]), ['tobe_frontend', 'tobe_backend', 'frontend', 'backend']);
 
   const frontend = (await plan.readFrontendPlan(MODULE))!;
   assert.deepEqual(frontend.pages.map(page => [page.pageId, page.contract]), [
     ['loans', 'l2/toolClub/web/contracts/loans.defs.ts'],
-    ['settings', 'l2/toolClub/web/contracts/settings.defs.ts'],
+    ['settingsCoordinator', 'l2/toolClub/web/contracts/settingsCoordinator.defs.ts'],
+    ['settingsClerk', 'l2/toolClub/web/contracts/settingsClerk.defs.ts'],
   ]);
-  // The mark is of the settings page only, whatever a draft said, and the empties are gone.
+  // The mark is of the settings pages only, whatever a draft said, and the empties are gone.
   assert.deepEqual(frontend.pages[0].shows, [{ entity: 'Tool', fields: ['Tool.name'] }]);
   assert.deepEqual(frontend.pages[1].shows, [
     { entity: 'Tool', maintenance: 'CRUD', fields: ['Tool.name'] },
-    { entity: 'Member', maintenance: 'CRUD', fields: ['Member.name'] },
     { entity: 'Loan', fields: ['Loan.dueDate'] },
+  ]);
+  assert.deepEqual(frontend.pages[2].shows, [
+    { entity: 'Member', maintenance: 'CRUD', fields: ['Member.name'] },
+    { entity: 'Tool', fields: ['Tool.name'] },
   ]);
   assert.deepEqual(frontend.pages[1].does[0], {
     actionId: 'listTools', kind: 'see', steps: ['settingsCoordinator.seeTools'], from: ['Tool.locate.byText'],
@@ -275,7 +288,7 @@ void test('closing writes the two tobe_ first, then the two definitions, and eve
   assert.deepEqual(backend.operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: '', refuses: [], reads: [], writes: ['Tool'] });
   const tobeFrontend = await plan.readTobeFrontendPlan(MODULE);
   const tobeBackend = await plan.readTobeBackendPlan(MODULE);
-  assert.deepEqual(tasksOf(tobeFrontend), ['create page:loans', 'create page:settings']);
+  assert.deepEqual(tasksOf(tobeFrontend), ['create page:loans', 'create page:settingsCoordinator', 'create page:settingsClerk']);
   assert.deepEqual(tasksOf(tobeBackend), [...IDS.map(id => `create operation:${id}`), 'create table:Loan', 'create table:Tool']);
   assert.deepEqual(tobeFrontend?.notes, [note('screens')]);
   assert.deepEqual(tobeBackend?.notes, [{ ...note('one'), item: `operation:${IDS[0]}` }]);
@@ -297,13 +310,14 @@ void test('what each answer becomes at the end: can, open canIf, cannot and no a
     answers: [
       can(IDS[0], { answer: 'canIf', condition: { owner: 'screen', text: 'Ask for the return date.' }, does: 'Lends.' } as Partial<PlanAnswer>),
       can(IDS[1], { answer: 'cannot', missing: { what: 'A search by text.', where: 'l4', nearest: '', whyNot: '' }, does: 'Other.' } as Partial<PlanAnswer>),
+      can(IDS[3]),
     ],
     unanswered: [{ answerId: IDS[2], cause: 'callFailed', reason: 'the answer was cut' }],
   }));
 
   const operations = (await plan.readBackendPlan(MODULE))!.operations;
   assert.deepEqual(operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: 'Lends.', refuses: [], reads: [], writes: ['Tool'] });
-  assert.deepEqual(operations.slice(1), before.slice(1));
+  assert.deepEqual(operations.filter(row => row.operationId !== IDS[3]).slice(1), before.slice(1, 3));
   assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tasks, [
     { item: `operation:${IDS[0]}`, do: 'change', why: 'changed in the plan', failed: 'Ask for the return date.' },
     { item: `operation:${IDS[1]}`, do: 'change', why: 'not closed by the conversation', failed: 'A search by text.' },
@@ -324,6 +338,7 @@ void test('a cannot or no answer with no operation before writes nothing in the 
     ['create', `operation:${IDS[1]}`, 'no answer came for this action'],
     // An action of a screen nobody spoke of is unanswered too.
     ['create', `operation:${IDS[2]}`, 'no answer came for this action'],
+    ['create', `operation:${IDS[3]}`, 'no answer came for this action'],
   ]);
 
   // Answered later: still to create, and the failure does not stay.
@@ -347,8 +362,8 @@ void test('closing again gives the same four, byte for byte', async () => {
   reset();
   await done();
   const changed = ending({
-    screens: { frontend: 'web', pages: [settings()], withoutScreen: [] },
-    answers: [can(IDS[1], { does: 'Lists.' })],
+    screens: { frontend: 'web', pages: settings(), withoutScreen: [] },
+    answers: [can(IDS[1], { does: 'Lists.' }), can(IDS[3])],
     unanswered: [{ answerId: IDS[2], cause: 'noAnswer', reason: 'no reply' }],
     tables: [{ entity: 'Tool' }, { entity: 'Member' }],
   });
@@ -363,12 +378,12 @@ void test('closing again gives the same four, byte for byte', async () => {
 });
 
 void test('a closing that stops in the middle and runs again ends the same, also when a create goes away', async () => {
-  const second = ending({ screens: { frontend: 'web', pages: [settings()], withoutScreen: [] }, answers: [can(IDS[1]), can(IDS[2])], tables: [{ entity: 'Tool' }] });
+  const second = ending({ screens: { frontend: 'web', pages: settings(), withoutScreen: [] }, answers: [can(IDS[1]), can(IDS[2]), can(IDS[3])], tables: [{ entity: 'Tool' }] });
   reset();
   await plan.writeClosedPlan(ending());
   await plan.writeClosedPlan(second);
   const whole = four();
-  assert.deepEqual(tasksOf(await plan.readTobeFrontendPlan(MODULE)), ['create page:settings']);
+  assert.deepEqual(tasksOf(await plan.readTobeFrontendPlan(MODULE)), ['create page:settingsCoordinator', 'create page:settingsClerk']);
   for (const at of ['tobe_backend', 'frontend', 'backend']) {
     reset();
     await plan.writeClosedPlan(ending());
@@ -406,7 +421,7 @@ void test('planning from scratch: with no definition, or with every item of it s
   assert.match(await plan.planFromScratchRefusal(MODULE), /table:Tool/);
 
   await done();
-  assert.match(await plan.planFromScratchRefusal(MODULE), /^l4\/toolClub\/frontend\.json has ready screens.*: page:loans, page:settings, operation:web\.loans\.lend, .* and 2 more\.$/);
+  assert.match(await plan.planFromScratchRefusal(MODULE), /^l4\/toolClub\/frontend\.json has ready screens.*: page:loans, page:settingsCoordinator, page:settingsClerk, operation:web\.loans\.lend, .* and 4 more\.$/);
 });
 
 const roundPath = `${MODULE}/pool/l2/frontend20/round-2.json`;
@@ -419,11 +434,14 @@ void test('the screens of a round come from its file, with contract and mark, ne
     put(roundPath, text);
     await assert.rejects(plan.readPlanScreens(MODULE, 2), /cannot read l4\/toolClub\/pool\/l2\/frontend20\/round-2\.json/, text);
   }
-  put(roundPath, { round: 2, plan: { frontend: 'web', pages: [settings()], withoutScreen: [] }, notes: [] });
+  put(roundPath, { round: 2, plan: { frontend: 'web', pages: settings(), withoutScreen: [] }, notes: [] });
   const screens = await plan.readPlanScreens(MODULE, 2);
   assert.equal(screens.frontend, 'web');
-  assert.deepEqual(screens.pages.map(page => [page.pageId, page.contract]), [['settings', 'l2/toolClub/web/contracts/settings.defs.ts']]);
-  assert.deepEqual(screens.pages[0].shows.map(row => row.maintenance), ['CRUD', 'CRUD', undefined]);
+  assert.deepEqual(screens.pages.map(page => [page.pageId, page.contract]), [
+    ['settingsCoordinator', 'l2/toolClub/web/contracts/settingsCoordinator.defs.ts'],
+    ['settingsClerk', 'l2/toolClub/web/contracts/settingsClerk.defs.ts'],
+  ]);
+  assert.deepEqual(screens.pages.map(page => page.shows.map(row => row.maintenance)), [['CRUD', undefined], ['CRUD', undefined]]);
   assert.equal('detail' in screens.pages[0].does[0], false);
 });
 
@@ -431,7 +449,7 @@ void test('the texts code writes are in the userLanguage of module.defs.ts', asy
   reset();
   put(`${MODULE}/module.defs.ts`, `export const data = ${JSON.stringify({ moduleName: MODULE, userLanguage: 'pt-BR' })} as const;\n`);
   await plan.writeClosedPlan(ending({ unanswered: [{ answerId: IDS[0], cause: 'noAnswer', reason: '' }] }));
-  assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.tasks.map(task => task.why), ['novo no plano', 'novo no plano']);
+  assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.tasks.map(task => task.why), ['novo no plano', 'novo no plano', 'novo no plano']);
   const lend = (await plan.readTobeBackendPlan(MODULE))?.tasks.find(task => task.item === `operation:${IDS[0]}`);
   assert.deepEqual(lend, { item: `operation:${IDS[0]}`, do: 'create', why: 'novo no plano', failed: 'não veio resposta para esta ação' });
 });

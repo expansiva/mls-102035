@@ -15,7 +15,6 @@ import {
   BACKEND_PLAN_SCHEMA_VERSION,
   FRONTEND_PLAN_SCHEMA_VERSION,
   PLAN_MENU_ITEM,
-  PLAN_SETTINGS_PAGE_ID,
   TOBE_PLAN_SCHEMA_VERSION,
   planAnswerId,
   planContractPath,
@@ -47,6 +46,7 @@ import {
   type TobePage,
   type TobeTable,
 } from '/_102035_/l2/solution/plan/types.js';
+import { planSettingsActor } from '/_102035_/l2/solution/plan/actors.js';
 import { planWhy } from '/_102035_/l2/solution/plan/touched.js';
 import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
 
@@ -69,13 +69,15 @@ export function planDefinitionPages(
   drafts: readonly PlanPageDraft[],
   journeys: readonly Ns5JourneyArtifact[],
 ): PlanPage[] {
-  const maintained = planMaintainedTables(journeys);
   return drafts.map(draft => {
     const page = planPage(moduleName, frontend, draft);
+    // Only on a screen of Settings, and only what the journeys of its actor keep.
+    const actorRef = planSettingsActor(page, journeys);
+    const maintained = planMaintainedTables(journeys.filter(journey => journey.business.actorRef === actorRef));
     return {
       ...page,
       shows: page.shows.map(({ entity, maintenance: _drafted, fields }) =>
-        page.pageId === PLAN_SETTINGS_PAGE_ID && maintained.has(entity)
+        maintained.has(entity)
           ? { entity, maintenance: 'CRUD' as const, fields }
           : { entity, fields }),
       does: page.does.map(withoutEmpty),

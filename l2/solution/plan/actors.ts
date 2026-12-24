@@ -1,8 +1,9 @@
 /// <mls fileReference="_102035_/l2/solution/plan/actors.ts" enhancement="_blank"/>
 
-/** Who does an action of the plan. PURE: the journeys come in as objects. */
+/** Who does an action of the plan, and whose is each screen of Settings. PURE: the journeys come in as objects. */
 
-import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
+import { PLAN_SETTINGS_PAGE_ID, type PlanPageDraft } from '/_102035_/l2/solution/plan/types.js';
+import type { Ns5AccessActor, Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
 
 /**
  * The actors of the journeys whose steps are cited as `<journeyId>.<stepId>`, in the order of the steps,
@@ -12,4 +13,61 @@ export function planActionActors(steps: readonly string[], journeys: readonly Ns
   const actorOf = new Map(journeys.flatMap(journey => journey.business.steps
     .map((step): [string, string] => [`${journey.journeyId}.${step.stepId}`, journey.business.actorRef])));
   return [...new Set(steps.flatMap(step => actorOf.get(step) ?? []))];
+}
+
+/** A screen of Settings the plan has to have: one for each actor who has a settings journey. */
+export interface PlanSettingsPage {
+  pageId: string;
+  actorRef: string;
+  /** The tables of the settings journeys of the actor, each one once. */
+  tables: string[];
+}
+
+/** `settings<Actor>`, the name the settings journey of an actor has too: the id when two or more have Settings. */
+export function planSettingsPageId(actorRef: string): string {
+  return `${PLAN_SETTINGS_PAGE_ID}${actorRef.charAt(0).toUpperCase()}${actorRef.slice(1)}`;
+}
+
+/**
+ * The actor of a screen of Settings, told by what its actions cite and not by its id: the one of the settings
+ * journeys of those steps. Nothing when it cites none, or steps of more than one actor.
+ */
+export function planSettingsActor(
+  page: { does: readonly Pick<PlanPageDraft['does'][number], 'steps'>[] },
+  journeys: readonly Ns5JourneyArtifact[],
+): string | undefined {
+  const actors = planActionActors(page.does.flatMap(action => action.steps),
+    journeys.filter(journey => journey.group === 'settings'));
+  return actors.length === 1 ? actors[0] : undefined;
+}
+
+/**
+ * The screens of Settings, in the order of the actors of the access. With one actor the id is `settings`; with
+ * more, `settings<Actor>`. An actor who already has a screen in `ready` keeps its id.
+ */
+export function planSettingsPages(
+  journeys: readonly Ns5JourneyArtifact[],
+  actors: readonly Pick<Ns5AccessActor, 'actorId'>[],
+  ready: readonly Pick<PlanPageDraft, 'pageId' | 'does'>[] = [],
+): PlanSettingsPage[] {
+  const tables = new Map<string, Set<string>>();
+  for (const journey of journeys) {
+    if (journey.group !== 'settings') continue;
+    const kept = tables.get(journey.business.actorRef) ?? new Set<string>();
+    for (const table of journey.tables ?? []) kept.add(table.entity);
+    tables.set(journey.business.actorRef, kept);
+  }
+  // An actor the access does not have still asks for its screen, after the others.
+  const order = actors.map(actor => actor.actorId);
+  const at = (actorRef: string): number => order.includes(actorRef) ? order.indexOf(actorRef) : order.length;
+  const kept = new Map<string, string>();
+  for (const page of ready) {
+    const actorRef = planSettingsActor(page, journeys);
+    if (actorRef && !kept.has(actorRef)) kept.set(actorRef, page.pageId);
+  }
+  return [...tables.keys()].sort((a, b) => at(a) - at(b)).map(actorRef => ({
+    pageId: kept.get(actorRef) ?? (tables.size > 1 ? planSettingsPageId(actorRef) : PLAN_SETTINGS_PAGE_ID),
+    actorRef,
+    tables: [...tables.get(actorRef)!],
+  }));
 }

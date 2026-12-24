@@ -7,7 +7,12 @@
  * Who does an action is not written in it: it is the actor of the journey of each step it cites.
  */
 
-import { planActionActors } from '/_102035_/l2/solution/plan/actors.js';
+import {
+  planActionActors,
+  planSettingsPageId,
+  planSettingsPages,
+  type PlanSettingsPage,
+} from '/_102035_/l2/solution/plan/actors.js';
 import {
   GENERIC_TRANSITION_CAPABILITY,
   isReadOnlyCapability,
@@ -238,9 +243,8 @@ interface L4Index {
   /** By `<journeyId>.<stepId>`: the group of its journey (absent on a business one) and its entity. */
   steps: Map<string, { group?: Ns5JourneyGroup; entity: string }>;
   needPlace: PlaceNeeded[];
-  /** The tables the settings journeys keep; `settings` says whether the module has any of those journeys. */
-  settings: boolean;
-  tables: Set<string>;
+  /** The screens of Settings the journeys ask for, with what each actor keeps. */
+  settings: PlanSettingsPage[];
   basis: Set<string>;
 }
 
@@ -254,8 +258,7 @@ function indexL4(sources: L4PlanSources): L4Index {
     journeys: sources.journeys,
     steps: new Map(),
     needPlace: [],
-    settings: false,
-    tables: new Set(),
+    settings: planSettingsPages(sources.journeys, sources.access.actors),
     basis: new Set(),
   };
   for (const entity of sources.entities) indexEntity(ns5OntologyEntityView(entity), l4);
@@ -319,10 +322,6 @@ function indexEntity(view: Ns5OntologyEntityViewItem, l4: L4Index): void {
 /** An `about` journey only explains: it asks for no place. Business and settings ones do. */
 function indexJourney(journey: Ns5JourneyArtifact, l4: L4Index): void {
   l4.basis.add(`journeys.${journey.journeyId}`);
-  if (journey.group === 'settings') {
-    l4.settings = true;
-    for (const table of journey.tables ?? []) l4.tables.add(table.entity);
-  }
   for (const step of journey.business.steps) {
     const ref = `${journey.journeyId}.${step.stepId}`;
     l4.steps.set(ref, { group: journey.group, entity: step.entity });
@@ -373,15 +372,11 @@ function actorsOf(action: PlanAction, l4: L4Index): string[] {
 
 /**
  * Who has a record of `entity` on the page: the actors of every `see` action that brings it, directly or through
- * a record that points to it. The settings page is the exception, because each table there has its keeper: the
- * ones that bring the record directly count, and the pointing ones only when there is none.
+ * a record that points to it.
  */
 function readersOf(page: PlanPageDraft, entity: string, l4: L4Index): string[] {
-  const seeing = page.does.filter(action => action.kind === 'see');
-  const bringing = (brought: (from: string) => readonly string[]): PlanAction[] =>
-    seeing.filter(action => action.from.some(ref => brought(ref).includes(entity)));
-  const own = page.pageId === PLAN_SETTINGS_PAGE_ID ? bringing(ref => l4.from.get(ref)?.entityIds ?? []) : [];
-  const readers = own.length ? own : bringing(ref => broughtBy(l4, ref));
+  const readers = page.does.filter(action => action.kind === 'see'
+    && action.from.some(ref => broughtBy(l4, ref).includes(entity)));
   return [...new Set(readers.flatMap(action => actorsOf(action, l4)))];
 }
 
@@ -506,33 +501,64 @@ function checkPageActors(page: PlanPageDraft, at: string, l4: L4Index, issues: L
 }
 
 /**
- * With a settings journey there is the `settings` page: the settings steps are in its actions and in no
- * other, no other step is in them, and each table the journeys keep has its row in `shows`.
+ * Each actor with a settings journey has one screen of Settings, `settings` or `settings<Actor>`: the settings
+ * steps are in the actions of those screens and in no other, no other step is in them, each one has the steps of
+ * one actor (the one of its name), and each table that actor keeps has its row in `shows`. Which of the two ids
+ * a screen takes is not checked here: it depends on what was ready (`planSettingsPages`).
  */
 function checkSettingsPage(pages: readonly PlanPageDraft[], l4: L4Index, issues: L4PlanIssue[]): void {
-  if (!l4.settings) return;
-  const settingsSteps = [...l4.steps].filter(([, step]) => step.group === 'settings').map(([ref]) => ref);
+  if (!l4.settings.length) return;
+  const report = (where: string, message: string): void => {
+    issues.push(issue('L4PLAN_SETTINGS_PAGE', where, message));
+  };
+  const ids = new Set([PLAN_SETTINGS_PAGE_ID, ...l4.settings.map(row => planSettingsPageId(row.actorRef))]);
+  const expected = l4.settings.map(row => `'${row.pageId}' of '${row.actorRef}'`).join(', ');
+  const settingsSteps = (actorRef: string): string[] => [...l4.steps]
+    .filter(([ref, step]) => step.group === 'settings' && planActionActors([ref], l4.journeys).includes(actorRef))
+    .map(([ref]) => ref);
+  const screens = new Map<string, string[]>();
   for (const page of pages) {
-    const inside = page.pageId === PLAN_SETTINGS_PAGE_ID;
+    const inside = ids.has(page.pageId);
     for (const action of page.does) {
       const wrong = action.steps.filter(ref => {
         const step = l4.steps.get(ref);
         return step && (step.group === 'settings') !== inside;
       });
       if (!wrong.length) continue;
-      issues.push(issue('L4PLAN_SETTINGS_PAGE', `pages[${page.pageId}].does[${action.actionId}]`, inside
-        ? `the \`${PLAN_SETTINGS_PAGE_ID}\` page only has the actions of the settings, and ${wrong.join(', ')} is not a settings step. Take the step out, or move the action to the page of that work.`
-        : `${wrong.join(', ')} is a settings step: only an action of the page with pageId '${PLAN_SETTINGS_PAGE_ID}' cites it. Move the action there, or take the step out of this one.`));
+      report(`pages[${page.pageId}].does[${action.actionId}]`, inside
+        ? `the \`${page.pageId}\` page only has the actions of the settings, and ${wrong.join(', ')} is not a settings step. Take the step out, or move the action to the page of that work.`
+        : `${wrong.join(', ')} is a settings step: only an action of a settings page cites it, the one of its actor (${expected}). Move the action there, or take the step out of this one.`);
+    }
+    if (!inside) continue;
+
+    const at = `pages[${page.pageId}]`;
+    const cited = page.does.flatMap(action => action.steps).filter(ref => l4.steps.get(ref)?.group === 'settings');
+    const actors = planActionActors(cited, l4.journeys);
+    for (const actorRef of actors) screens.set(actorRef, [...(screens.get(actorRef) ?? []), page.pageId]);
+    const split = l4.settings.filter(row => actors.includes(row.actorRef))
+      .map(row => `'${planSettingsPageId(row.actorRef)}' for '${row.actorRef}'`);
+    if (!actors.length) {
+      report(at, `'${page.pageId}' is a settings page and no action of it cites a settings step. Put there the actions of one actor, or take the page out. ${valid('Settings pages', l4.settings.map(row => row.pageId))}`);
+    } else if (actors.length > 1) {
+      report(at, `'${page.pageId}' has settings of ${actors.join(', ')}: a settings page is of one actor. Make one page for each, ${split.join(', ')}, and move each action to the page of who does it.`);
+    } else if (page.pageId !== PLAN_SETTINGS_PAGE_ID && page.pageId !== planSettingsPageId(actors[0])) {
+      report(at, `'${page.pageId}' has the settings of '${actors[0]}', and its pageId names another actor. Use '${planSettingsPageId(actors[0])}'.`);
+    }
+    for (const row of l4.settings) {
+      if (!actors.includes(row.actorRef)) continue;
+      for (const entity of row.tables) {
+        if (page.shows.some(shown => shown.entity === entity)) continue;
+        report(`${at}.shows`, `the settings of '${row.actorRef}' keep '${entity}' and \`shows\` of the page '${page.pageId}' has no row for it. Add one, with the fields the person sees.`);
+      }
     }
   }
-  const page = pages.find(item => item.pageId === PLAN_SETTINGS_PAGE_ID);
-  if (!page) {
-    issues.push(issue('L4PLAN_SETTINGS_PAGE', 'pages', `the module has settings journeys and no page with pageId '${PLAN_SETTINGS_PAGE_ID}'. Add that one page, with the actions of the settings. ${valid('Settings steps', settingsSteps)}`));
-    return;
-  }
-  for (const entity of l4.tables) {
-    if (page.shows.some(shown => shown.entity === entity)) continue;
-    issues.push(issue('L4PLAN_SETTINGS_PAGE', `pages[${PLAN_SETTINGS_PAGE_ID}].shows`, `the settings keep '${entity}' and \`shows\` of the page has no row for it. Add one, with the fields the person sees.`));
+  for (const { actorRef, pageId } of l4.settings) {
+    const has = screens.get(actorRef) ?? [];
+    if (!has.length) {
+      report('pages', `'${actorRef}' has settings journeys and no settings page of their own: there is no page with pageId '${pageId}' with their actions. Add that one page. ${valid('Settings steps', settingsSteps(actorRef))}`);
+    } else if (has.length > 1) {
+      report('pages', `the settings of '${actorRef}' are in ${has.length} pages, ${has.join(', ')}: each actor has one. Keep '${pageId}' and move the actions there.`);
+    }
   }
 }
 

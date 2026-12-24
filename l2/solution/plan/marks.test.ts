@@ -12,6 +12,7 @@ import {
   effectiveFrontend,
   markBackend,
   markFrontend,
+  planDefinitionPages,
   planMenuTask,
   planTasks,
 } from '/_102035_/l2/solution/plan/marks.js';
@@ -26,6 +27,7 @@ import {
   type PlanTask,
   type PlanUnanswered,
 } from '/_102035_/l2/solution/plan/types.js';
+import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
 
 const MODULE = 'townLibrary';
 
@@ -381,4 +383,19 @@ void test('a tobe_ written in English, read again in a module in Portuguese, is 
   assert.deepEqual(planTasks({ before: same, after, open, userLanguage: 'pt-BR' }), open);
   const menu = [task('menu', 'change', 'changed in the plan')];
   assert.deepEqual(planMenuTask([], [], menu, 'pt-BR'), menu[0]);
+});
+
+void test('a table two actors keep is marked in the two screens, and each mark is only of its actor', () => {
+  const journey = (actorRef: string, entities: string[]): Ns5JourneyArtifact => ({
+    journeyId: `settings_${actorRef}`, group: 'settings', tables: entities.map(entity => ({ entity, maintenance: 'CRUD' as const })),
+    business: { actorRef, steps: [{ stepId: 'see' }] },
+  }) as unknown as Ns5JourneyArtifact;
+  const screen = (actorRef: string): PlanPageDraft => ({
+    ...draft(`settings_${actorRef}`),
+    shows: ['Book', 'Shelf'].map(entity => ({ entity, fields: [] })),
+    does: [{ actionId: 'list', kind: 'see', steps: [`settings_${actorRef}.see`], from: [], informs: [] }],
+  });
+  const pages = planDefinitionPages(MODULE, 'web', [screen('librarian'), screen('clerk')],
+    [journey('librarian', ['Book', 'Shelf']), journey('clerk', ['Book'])]);
+  assert.deepEqual(pages.map(item => item.shows.map(row => row.maintenance)), [['CRUD', 'CRUD'], ['CRUD', undefined]]);
 });

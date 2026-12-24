@@ -16,7 +16,7 @@ export const FRONTEND_PLAN_SCHEMA_VERSION = '2026-12-23-frontend-v2' as const;
 export const BACKEND_PLAN_SCHEMA_VERSION = '2026-12-23-backend-v2' as const;
 export const TOBE_PLAN_SCHEMA_VERSION = '2026-12-23-tobe-v1' as const;
 
-/** The one screen of the base tables, the last of the menu. */
+/** The screen of the base tables when one actor has Settings; with more, see `planSettingsPages`. */
 export const PLAN_SETTINGS_PAGE_ID = 'settings';
 
 /** Of an item of the comparison (`markFrontend` / `markBackend`). A model never writes it. */
@@ -27,7 +27,7 @@ export type PlanActionKind = 'see' | 'do';
 
 export interface PlanShows {
   entity: string;
-  /** Set by code on a table of the `settings` page that the settings journeys mark. */
+  /** Set by code on a table of a Settings page that the settings journeys of its actor mark. */
   maintenance?: 'CRUD';
   /** `<Entity>.<path>`. */
   fields: string[];

@@ -115,7 +115,7 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
 ## The plan files (form 4.0, `solution/plan/`)
 
 - `frontend.json` and `backend.json` are the definition: the screens (the order of `pages` is the menu, the
-  `settings` screen last) and one operation for each screen action, event, arrival or process task.
+  Settings screens last: `settings`, or one `settings<Actor>` for each actor with Settings) and one operation for each screen action, event, arrival or process task.
 - `tobe_frontend.json` and `tobe_backend.json` are what is still to be done: `tasks`
   (`page:<pageId>`, `menu`, `operation:<operationId>`, `table:<Entity>`, each `create`, `change` or `remove`,
   with `why` and, when it could not be done, `failed`) and `notes`, what the L4 does not say. An item of the
