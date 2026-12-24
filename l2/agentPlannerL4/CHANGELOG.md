@@ -1,5 +1,19 @@
 # agentPlannerL4
 
+## 2026-12-24 (l4_p4_450 s2, fixes)
+
+- The effort of a version leaves out a task that already had `failed` before the conversation and that no change of
+  the L4 reaches (it stays in `tobe_`), so an old failure no longer blocks `/apply`.
+- An operation and a table in the effort point to `l4/<m>/backend.json`.
+
+## 2026-12-24 (l4_p4_450 s2)
+
+- New `solution/plan/effort.ts`: in the review of a version the code writes `pool/l4/changeEffort.json` from the
+  tasks of the two `tobe_` (masters of `l5/project.json`); a task with `failed` is an `abend`. With no change of the
+  L4 the effort is empty.
+- The conversation over a version deletes the earlier `changeEffort.json` before anything, and refuses a half done
+  layer (product files with `pipeline/agentDefsL2|L1` still there).
+
 ## 2026-12-24 (l4_p4_450 s1)
 
 - A module with the four plan files takes the conversation also with `/candidate <revision root>`, with or without

@@ -40,7 +40,15 @@ function hasLiveFiles(project: number, level: 1 | 2, folder: string): boolean {
  * aside, and the defs agent of that layer left no folder. It is what says that the layer's tasks were done.
  */
 export function moduleLayerFinished(project: number, level: 1 | 2, moduleName: string): boolean {
-  if (hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`)) return false;
+  return !hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`) && hasProductFiles(project, level, moduleName);
+}
+
+/** The layer has product files and the folder of its defs agent is still there: what was done of it cannot be told. */
+export function moduleLayerHalfDone(project: number, level: 1 | 2, moduleName: string): boolean {
+  return hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`) && hasProductFiles(project, level, moduleName);
+}
+
+function hasProductFiles(project: number, level: 1 | 2, moduleName: string): boolean {
   const pipeline = `${moduleName}/pipeline`;
   return Object.values(mls.stor.files).some(file => !!file && file.project === project && file.level === level
     && file.status !== 'deleted' && (file.folder === moduleName || file.folder.startsWith(`${moduleName}/`))

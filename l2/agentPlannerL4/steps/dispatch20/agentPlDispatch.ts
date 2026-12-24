@@ -434,7 +434,7 @@ function parseEffortWork(prompt: string): { work?: EffortWork; error?: string } 
 }
 
 /** Module layer files no answer cites. Hash is the review seal digest of `{level, path, sha256}`. */
-async function untouchedOf(
+export async function untouchedOf(
   moduleName: string,
   answers: readonly EffortAnswer[],
 ): Promise<ChangeEffortFile['untouched']> {

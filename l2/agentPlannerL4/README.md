@@ -82,6 +82,14 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   planner step; offers open no round. At the end each item a change of the L4 reaches is a `change` with that reason,
   and a removal carries the `why` of the side that took it out. Only the conversation leaves `pool/`. A run that
   fails leaves none of the four in the version. The module is not written before `/apply`.
+  Before anything, the `pool/l4/changeEffort.json` of an earlier run is deleted, so a run that dies leaves none and
+  `/apply` refuses. A layer with files and its `pipeline/agentDefsL2|L1` still there is half done: refused by name.
+- **The effort of a version** (`solution/plan/effort.ts`, written at the end): the tasks of the two `tobe_` in the
+  form of `validateChangeEffort`; screens (and the menu) under the `l2` master of `l5/project.json`, operations and
+  tables under `l1`; `create`, `change` as `regenerateDefs`, `remove`; each task under the changes of the L4 that
+  reach it, or under the first. A task with `failed` makes its answer `abend` with the reason, and `/apply` refuses;
+  one that already had `failed` before the conversation and that no change reaches stays out of the effort.
+  With no change of the L4 the effort is empty, `/apply` completes at once and the open tasks stay in `tobe_`.
 - A round ends when its `round-<n>.json` exists. A failed step, a missing or broken round file or a failed check leaves the four files as they were and keeps `pool/`.
 - After a good end `pool/` is removed, also with an action left unanswered (it is a task with `failed`). Only a failed side keeps it.
 - The messages and the rules are in `docs/flow.json` (`l4files`).

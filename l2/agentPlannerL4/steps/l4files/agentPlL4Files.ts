@@ -32,7 +32,7 @@ import {
   type PlTalkSide,
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
-import { dropPlVersionPlan, preparePlVersion, readPlVersionItems } from '/_102035_/l2/agentPlannerL4/steps/l4files/version.js';
+import { dropPlVersionPlan, preparePlVersion, readPlVersionItems, writePlVersionEffort } from '/_102035_/l2/agentPlannerL4/steps/l4files/version.js';
 import { displayPath, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import type { PlanBackendRound, PlanFrontendRound, PlanStepArgs } from '/_102035_/l2/solution/plan/types.js';
 
@@ -202,8 +202,8 @@ function ownStep(planId: string, dependsOn: string[], prompt: Record<string, unk
 async function finish(talk: Talk, last: { screens: number; backend: number }): Promise<mls.msg.AgentIntent[]> {
   const { context, parentStep, step, hookSequential, moduleName } = talk;
   const items = talk.version ? await readPlVersionItems(moduleName) : undefined;
-  const { files, unanswered } = await closePlConversation(moduleName, last, items);
-  // The effort of a version (`pool/l4/changeEffort.json`) is to be written here, from `files.tobe*` and `items`.
+  const { files, unanswered, touched } = await closePlConversation(moduleName, last, items);
+  if (items) await writePlVersionEffort(moduleName, files, items, touched);
   const tasks = [...files.tobeFrontend.tasks, ...files.tobeBackend.tasks];
   if (talk.version) await clearPlConversation(moduleName);
   const stayed = talk.version ? [] : await removePlPool(moduleName);

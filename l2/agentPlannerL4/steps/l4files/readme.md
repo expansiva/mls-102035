@@ -17,6 +17,7 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
 - Between rounds, in `pool/`: `l2/frontend20/open-<n>.json` and `l1/answer20/input-<n>.json`.
 - `l4files-done`: the rounds run, the number of `tasks`, the ones with `failed`, the `unanswered` `answerId` and
   the `notes` by subject.
+- In a version, `pool/l4/changeEffort.json` from the tasks (`writePlVersionEffort`, `solution/plan/effort.ts`).
 - `pool/` of the module is removed at every good end, also with an action left unanswered (a task with `failed`). Only a failed side keeps it.
 
 ## Files
@@ -32,6 +33,8 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
 
 - In a version the root is set from the task memory (`candidate`) in every hook, and the four copies are removed
   when a hook fails: `/apply` would take them as a reviewed plan.
+- In a version the earlier `changeEffort.json` is deleted first: it is what holds `/apply` after a run that died.
+- A version is refused with a half done layer (`moduleLayerHalfDone`).
 - In a version `l4diff.json` of `pool/` stays after a good end.
 - `round-<n>.json` ends a round, never the planner step: it may schedule corrections and complete first.
   Wait while any step of `agentPlannerL2` or `agentPlannerL1` is open.

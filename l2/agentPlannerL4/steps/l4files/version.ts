@@ -6,7 +6,9 @@
  * The callers set the version root first (`setModuleRoot`), so every path of the plan follows it.
  */
 
+import { changeEffortFile, effortMasters, writeChangeEffort } from '/_102035_/l2/agentPlannerL4/helpers/plEffort.js';
 import {
+  candidateRootOf,
   declaredRevisionBaseId,
   loadPlRevision,
   parseRevisionRoot,
@@ -21,11 +23,14 @@ import {
   plTalkAskFile,
   plTalkFile,
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
-import { moduleLayerFinished } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
-import { L4_PLAN_FILES, l4PlanFileInfo } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { untouchedOf } from '/_102035_/l2/agentPlannerL4/steps/dispatch20/agentPlDispatch.js';
+import { moduleLayerFinished, moduleLayerHalfDone } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
+import { L4_PLAN_FILES, l4PlanFileInfo, readChangeRequest } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { displayPath, fileExists, indexedFile, moduleFile, moduleFolder, readJson, readSourceText, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
+import { readL5Project } from '/_102035_/l2/solution/lib.js';
+import { planChangeEffort } from '/_102035_/l2/solution/plan/effort.js';
 import { readTobeBackendPlan, readTobeFrontendPlan, writeTobeBackendPlan, writeTobeFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
-import { PLAN_MENU_ITEM, planPageItem, type PlanChangesFile, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { PLAN_MENU_ITEM, planPageItem, type PlanChangesFile, type PlanFiles, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 import type { L4Diff, L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
 /** Why the plan of this version cannot be reviewed; '' when it can. Nothing is touched before this. */
@@ -41,15 +46,24 @@ export async function plL4FilesVersionRefusal(moduleName: string, candidate: str
   if (!await loadPlRevision(moduleName)) return revisionMissingRefusal(moduleName, revision.changeId, revision.revisionId);
   const project = moduleFile(moduleName).project;
   const absent = L4_PLAN_FILES.map(name => l4PlanFileInfo(project, moduleName, name)).filter(info => !fileExists(info));
-  return absent.length ? `Module "${moduleName}" has no whole plan to review: ${absent.map(displayPath).join(', ')} is missing.` : '';
+  if (absent.length) return `Module "${moduleName}" has no whole plan to review: ${absent.map(displayPath).join(', ')} is missing.`;
+  const half = ([2, 1] as const).filter(level => moduleLayerHalfDone(project, level, moduleName))
+    .map(level => `l${level}/${moduleName}/ has files and still has pipeline/agentDefsL${level}`);
+  return half.length ? `A layer of "${moduleName}" is half done: ${half.join('; ')}. Finish it before reviewing a version.` : '';
 }
 
 /**
- * Before the first round, in the version root: no earlier conversation, the four files of the module, the
+ * Before the first round, in the version root: no effort and no conversation of before, the four files of the module, the
  * `tobe_` without the notes and without the tasks already done, the `l4diff.json` of both boxes and the changes
  * the screen side receives. The module is only read.
  */
 export async function preparePlVersion(moduleName: string): Promise<void> {
+  // First: an earlier effort would let `/apply` take a run that dies here as reviewed.
+  const effort = indexedFile(changeEffortFile(moduleName));
+  if (effort && effort.status !== 'deleted') {
+    const { deleteFile } = await import('/_102027_/l2/libStor.js');
+    await deleteFile(effort);
+  }
   await clearPlConversation(moduleName);
   const project = moduleFile(moduleName).project;
   for (const name of L4_PLAN_FILES) {
@@ -74,6 +88,40 @@ export async function readPlVersionItems(moduleName: string): Promise<L4DiffItem
   const diff = await readJson<L4Diff>(info);
   if (!diff || !Array.isArray(diff.items)) throw new Error(`[l4files] cannot read ${displayPath(info)}: it has no 'items'.`);
   return diff.items;
+}
+
+/** `pool/l4/changeEffort.json` of the version, from the tasks the conversation left: what `/apply` reads. */
+export async function writePlVersionEffort(
+  moduleName: string,
+  files: PlanFiles,
+  items: L4DiffItem[],
+  touched: Readonly<Record<string, string>>,
+): Promise<void> {
+  const revision = await loadPlRevision(moduleName);
+  if (!revision) throw new Error(`[l4files] ${displayPath(moduleFile(moduleName))} is of no sealed revision: the effort was not written.`);
+  const request = await readChangeRequest(moduleFile(moduleName).project, moduleName);
+  const file = planChangeEffort({
+    moduleName,
+    frontend: files.frontend.frontend,
+    base: { baseId: revision.baseId, revisionId: revision.revisionId, candidateRoot: candidateRootOf(moduleName) },
+    requestText: request?.text ?? '',
+    masters: effortMasters(await readL5Project(), 'l5/project.json'),
+    items,
+    screenTasks: files.tobeFrontend.tasks,
+    serverTasks: files.tobeBackend.tasks,
+    touched,
+    openFailed: await openFailedItems(moduleName),
+  });
+  const untouched = await untouchedOf(moduleName, file.perItem.flatMap(row => row.answers));
+  await writeChangeEffort(moduleName, { ...file, untouched });
+}
+
+/** The items of the module's two `tobe_` with `failed`: what was open before this conversation. */
+async function openFailedItems(moduleName: string): Promise<Set<string>> {
+  const project = moduleFile(moduleName).project;
+  const sides = await Promise.all((['tobe_frontend.json', 'tobe_backend.json'] as const)
+    .map(name => readJson<PlanTobeFile>(l4PlanFileInfo(project, moduleName, name))));
+  return new Set(sides.flatMap(side => side?.tasks ?? []).filter(task => !!task.failed).map(task => task.item));
 }
 
 /** A run that did not end leaves no plan in the version: `/apply` refuses it as not reviewed. */

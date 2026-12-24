@@ -44,7 +44,7 @@
     "l4diffL2": "l4/{module}/pool/l2/web/l4diff.json"
   },
   "l4files": {
-    "description": "No LLM in L4. During the rounds only pool/ is written; the four plan files are written once, at the end (writeClosedPlan).",
+    "description": "No LLM in L4. During the rounds only pool/ is written; the four plan files are written once, at the end (writeClosedPlan); over a version, the end also writes pool/l4/changeEffort.json from the tasks (solution/plan/effort).",
     "steps": [
       {
         "id": "l4files",

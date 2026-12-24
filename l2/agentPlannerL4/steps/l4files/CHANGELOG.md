@@ -1,5 +1,10 @@
 # l4files
 
+## 2026-12-24 (l4_p4_450 s2)
+
+- `version.ts`: `writePlVersionEffort` writes the effort of the version at the end; `preparePlVersion` deletes the
+  earlier one first; a half done layer is refused.
+
 ## 2026-12-23 (l4_p4_444 s6)
 
 - `finish.ts`: the `unanswered` row of the backend side reaches `writeClosedPlan` with `cause` and `codes`; an

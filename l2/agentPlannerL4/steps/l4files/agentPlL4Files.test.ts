@@ -11,7 +11,11 @@ import test from 'node:test';
 import { createAgent } from '/_102035_/l2/agentPlannerL4/agentPlannerL4.js';
 import { buildPlPlannedSteps, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
-import { prepareL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { markL4Result, prepareL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
+import { effortMatchesCurrent } from '/_102035_/l2/solution/candidate/effortFreshness.js';
+import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
+import type { ChangeEffortFile } from '/_102035_/l2/solution/poolPlan.js';
 import { moduleLayerFinished } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
 import { moduleFolder, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { readPlanScreens } from '/_102035_/l2/solution/plan/files.js';
@@ -138,6 +142,7 @@ function reset(planners = ['agentPlannerL2', 'agentPlannerL1']): void {
   putL4();
   put('config.json', { workspaceDependencies: ['102020', '102021'], projects: { '102020': {}, '102021': {} } }, 5);
   for (const name of planners) put(`${name}/${name}.ts`, '', 2);
+  put('project.json', { masters: { frontend: { masterProject: 102020 }, backend: { masterProject: 102021 } } }, 5);
 }
 
 /** A module of the previous way: the menu of the pool, none of the four files, its pipeline complete. */
@@ -997,6 +1002,8 @@ async function version(edit?: (planRoot: string) => void): Promise<{ command: st
   await prepareL4Change(PROJECT, MODULE);
   edit?.(`${MODULE}/tobe/plan`);
   const sealed = await sealL4Revision(PROJECT, MODULE, null);
+  // What the review does before `/apply`: the sealed revision is the result of the change.
+  await markL4Result(PROJECT, MODULE, sealed.revisionId);
   const relative = `pipeline/changes/${sealed.changeId}/revisions/${sealed.revisionId}/l4`;
   return { command: `@@agentPlannerL4 ${MODULE} /candidate ${relative}`, root: `${MODULE}/${relative}` };
 }
@@ -1060,7 +1067,6 @@ void test('nothing changed in the L4: no task', async () => {
 
 void test('a layer that is not finished keeps its create; a task with a failure stays in a finished one', async () => {
   await planned([2], { l1: id => id === 'web.books.fix' ? cannot(id) : can(id) });
-  put(`${MODULE}/web/books.ts`, 'partial', 1);
   put(`${MODULE}/pipeline/agentDefsL1/stage4.json`, {}, 1);
   const open = serverTasks().tasks;
   const { command, root } = await version();
@@ -1131,4 +1137,127 @@ void test('only a sealed version with its base is reviewed; a module of the prev
   assert.deepEqual(message.request.longTermMemory, { taskName: 'plannerL4', flowName: 'agentPlannerL4', moduleName: MODULE, candidate: `${MODULE}/tobe/plan` });
   assert.deepEqual(steps.map(intent => intent.step), buildPlPlannedSteps(MODULE));
   assert.equal(snapshot(), before);
+});
+
+const effortPath = (root: string): string => `${root}/pool/l4/changeEffort.json`;
+const effortOf = (root: string): ChangeEffortFile => json(effortPath(root));
+/** The effort as `/apply` and the screen take it: whole by the gate and current with the sealed version. */
+async function checkedEffort(root: string): Promise<ChangeEffortFile> {
+  const effort = effortOf(root);
+  const checked = validateChangeEffort(effort);
+  assert.deepEqual(checked.ok ? [] : checked.issues, []);
+  setModuleRoot(MODULE, null);
+  assert.equal(await effortMatchesCurrent(PROJECT, MODULE, effort), true);
+  return effort;
+}
+const apply = () => {
+  setModuleRoot(MODULE, null);
+  return applyL4Revision(PROJECT, MODULE, 'someone');
+};
+
+void test('the effort of a version is written from its tasks and /apply asks for the eight commands', async () => {
+  await planned();
+  const { command, root } = await version(newRule);
+  assert.equal((await talk({}, command)).failure, '');
+  const effort = await checkedEffort(root);
+  assert.deepEqual([effort.base.candidateRoot, effort.status], [root, 'simple']);
+  assert.deepEqual(effort.perItem.map(row => [row.item, row.answers.map(answer => [answer.master.kind, answer.status, answer.regenerateDefs.map(unit => `${unit.kind}:${unit.id}`)])]), [
+    ['rule:shelfRule', [['l2', 'computed', ['page:shelves']], ['l1', 'computed', ['usecase:web.shelves.shelve', 'usecase:web.shelves.seeShelf']]]],
+  ]);
+  assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.project), ['102020', '102021', '102021']);
+  assert.equal(effort.merged.regenerateDefs[0].path, `l2/${MODULE}/web/contracts/shelves.defs.ts`);
+  const applied = await apply();
+  assert.deepEqual([applied.pendingCommands, applied.completed], [8, false]);
+});
+
+void test('a removal is a remove unit, and a task no change reaches goes under the first item', async () => {
+  const taken: Script = {
+    l2: { 1: { plan: plan(page('books', ['add', 'fix']), shelves), removed: [{ id: 'loans', why: 'No more lending.' }] } },
+    gone: [{ id: 'web.loans.lend', why: 'Its screen is gone.' }],
+  };
+  await planned();
+  const done = await version(newRule);
+  assert.equal((await talk(taken, done.command)).failure, '');
+  assert.deepEqual((await checkedEffort(done.root)).merged.remove.map(unit => `${unit.kind}:${unit.id}`).sort(),
+    ['page:loans', 'usecase:web.loans.lend']);
+
+  // The server layer has no file: its creations stay, and no change of this version cites `Book`.
+  await planned([2]);
+  const open = await version(newRule);
+  assert.equal((await talk({}, open.command)).failure, '');
+  const effort = await checkedEffort(open.root);
+  assert.deepEqual(effort.perItem.map(row => row.item), ['rule:shelfRule']);
+  const created = effort.merged.create.map(unit => `${unit.kind}:${unit.id}`);
+  assert.equal(created.includes('table:book') && created.includes('usecase:web.books.add'), true);
+});
+
+void test('a task with a failure is an abend with its reason, and /apply refuses it', async () => {
+  await planned();
+  const { command, root } = await version(newRule);
+  assert.equal((await talk({ l1: id => id === 'web.shelves.shelve' ? cannot(id) : can(id) }, command)).failure, '');
+  const effort = await checkedEffort(root);
+  assert.equal(effort.status, 'blocked');
+  assert.deepEqual(effort.merged.abend.map(row => [row.item, row.reason]),
+    [['rule:shelfRule', 'operation:web.shelves.shelve: no field for web.shelves.shelve']]);
+  await assert.rejects(apply(), /l4\.implementation_blocked/);
+});
+
+void test('a failure of before that no change reaches stays in tobe_ and out of the effort: /apply goes on', async () => {
+  const failing: Script = { l1: id => id === 'web.books.fix' ? cannot(id) : can(id) };
+  await planned([1, 2], failing);
+  const { command, root } = await version(newRule);
+  assert.equal((await talk(failing, command)).failure, '');
+  assert.deepEqual(tasksOf(root, 'backend').tasks.filter(task => task.failed).map(task => task.item), ['operation:web.books.fix']);
+  const effort = await checkedEffort(root);
+  assert.equal(effort.status, 'simple');
+  assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.id), ['shelves', 'web.shelves.seeShelf', 'web.shelves.shelve']);
+  assert.deepEqual(effort.merged.regenerateDefs.slice(1).map(unit => unit.path), [`l4/${MODULE}/backend.json`, `l4/${MODULE}/backend.json`]);
+  assert.equal((await apply()).pendingCommands, 8);
+});
+
+void test('a failure of before that a change reaches is still an abend', async () => {
+  const failing: Script = { l1: id => id === 'web.shelves.shelve' ? cannot(id) : can(id) };
+  await planned([1, 2], failing);
+  const { command, root } = await version(newRule);
+  assert.equal((await talk(failing, command)).failure, '');
+  const effort = await checkedEffort(root);
+  assert.deepEqual([effort.status, effort.merged.abend.map(row => row.item)], ['blocked', ['rule:shelfRule']]);
+});
+
+void test('a version with no task is applied and completed at once', async () => {
+  await planned();
+  const { command, root } = await version();
+  assert.equal((await talk({}, command)).failure, '');
+  const effort = await checkedEffort(root);
+  assert.deepEqual([effort.request.items, effort.perItem], [[], []]);
+  const applied = await apply();
+  assert.deepEqual([applied.pendingCommands, applied.completed], [0, true]);
+});
+
+void test('a conversation that dies after the preparation leaves no effort of before: /apply refuses', async () => {
+  await planned();
+  const { command, root } = await version(newRule);
+  assert.equal((await talk({}, command)).failure, '');
+  assert.equal(has(effortPath(root)), true);
+  const { engine, context, intents } = await begin(command);
+  const message = intents.find((intent): intent is mls.msg.AgentIntentAddMessageAI => intent.type === 'add-message-ai')!;
+  Object.assign(engine.memory, message.request.longTermMemory);
+  engine.apply(intents.filter(intent => intent !== message));
+  const first = all(engine.root).find((item): item is mls.msg.AIAgentStep => item.type === 'agent' && item.planning?.planId === 'l4files')!;
+  engine.apply(await createAgent().beforePromptStep!(AGENT, context, engine.root, first, 1));
+  assert.equal(engine.failure, '');
+  assert.equal(has(effortPath(root)), false);
+  await assert.rejects(apply(), /l4\.apply_effort_missing/);
+});
+
+void test('a half done layer is refused by its name; a layer with no file at all is reviewed', async () => {
+  for (const level of [2, 1] as const) {
+    await planned([level]);
+    const { command, root } = await version(newRule);
+    put(`${MODULE}/pipeline/agentDefsL${level}/pipeline.json`, {}, level);
+    await refused(command, new RegExp(`half done: l${level}/${MODULE}/ has files and still has pipeline/agentDefsL${level}`));
+    delete files[`${PROJECT}_${level}_${MODULE}/web/books.ts`];
+    assert.equal((await talk({}, command)).failure, '', `l${level}`);
+    assert.equal(has(effortPath(root)), true);
+  }
 });
