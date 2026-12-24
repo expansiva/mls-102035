@@ -54,7 +54,8 @@ and l2 with no fresh work and `pool/l4` with no pendency. The l4 pipeline record
   command left), `l4/<m>/releases/release-<n>.json` receives the base, change, revision, request, who applied and
   confirmed, the items, the tasks and notes of the two `tobe_`, the suggestions that entered and the before (every L4
   `.defs.ts` and the four plan files, by their text). It is read back and compared; only then are the `tobe_` emptied
-  and `pipeline/`, `pool/` and `tobe/` deleted (`tobe/integration/`, requests of other modules, stays). A failure, or a
+  and `pipeline/`, `pool/` and `tobe/` deleted (`tobe/integration/`, requests of other modules, stays). Something of
+  `pool/` or `tobe/` that does not leave stops it before `pipeline/` (`stayed` and `repeat` in the answer). A failure, or a
   round that did not close, cleans nothing more (`releaseNotClosed`), and `/implemented /confirm` tries again. A task
   with `failed` stays in `tobe_` and the answer lists it.
   With no open change, the same command closes the creation (`origin: "creation"`, no before): each layer with tasks

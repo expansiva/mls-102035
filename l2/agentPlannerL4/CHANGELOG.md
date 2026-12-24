@@ -1,5 +1,10 @@
 # agentPlannerL4
 
+## 2026-12-24 (l4_p4_450 s3, leftover)
+
+- Something of `pool/` or `tobe/` that could not be deleted stops the close before `pipeline/`; the answer lists it in
+  `stayed` and says in `repeat` the command that goes on. `tobe/integration/` is not a leftover.
+
 ## 2026-12-24 (l4_p4_450 s3, fix)
 
 - Closing a version keeps in `tobe_` the tasks with `failed` (as the creation does) and lists them in `failed` of the

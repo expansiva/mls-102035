@@ -1482,3 +1482,30 @@ void test('a close that stops after reducing the tobe_ and before deleting, repe
   assert.deepEqual([under('releases/'), under('pipeline/'), under('pool/')], [[`${PROJECT}_4_${MODULE}/releases/release-1.json`], [], []]);
   assertFailureKept();
 });
+
+void test('something of pool/ or tobe/ that does not leave keeps pipeline/ whole; the command again ends clean', async () => {
+  const stor = (globalThis as unknown as { mls: { stor: { localStor: { deleteFile: (file: StorFile) => Promise<void> } } } }).mls.stor.localStor;
+  for (const folder of ['pool', 'tobe']) {
+    await planned();
+    await appliedVersion();
+    // Completed and nothing cleaned yet, so that `pipeline/` can be compared byte for byte.
+    await implemented(true, { closeImprove: async () => { throw new Error('not yet'); } });
+    put(`${MODULE}/${folder}/left.json`, {});
+    const pipeline = (): unknown[] => under('pipeline/').map(key => [key, files[key].content]);
+    const before = pipeline();
+    const real = stor.deleteFile;
+    stor.deleteFile = async file => {
+      if (file.shortName === 'left') throw new Error('locked');
+      return real(file);
+    };
+    let said = '';
+    try { said = await implemented(true); } finally { stor.deleteFile = real; }
+    assert.ok(said.includes(`"stayed":["l4/${MODULE}/${folder}/left.json"]`), said);
+    assert.ok(said.includes(`"repeat":"@@agentPlannerL4 ${MODULE} /implemented /confirm"`), said);
+    assert.deepEqual(pipeline(), before, folder);
+    const again = await implemented(true);
+    assert.equal(again.includes('"repeat"'), false, again);
+    assert.deepEqual([under('pipeline/'), under('pool/'), under('tobe/'), under('releases/')],
+      [[], [], [], [`${PROJECT}_4_${MODULE}/releases/release-1.json`]]);
+  }
+});

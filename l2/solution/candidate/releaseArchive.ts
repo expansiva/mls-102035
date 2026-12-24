@@ -58,6 +58,8 @@ export interface ClosedRelease {
   stayed: string[];
   /** Items whose task has `failed`: it stays in `tobe_`. */
   failed: string[];
+  /** Set when the close stopped before `pipeline/`: what to run so that it goes on. */
+  repeat?: string;
 }
 
 export interface ConfirmedChange {
@@ -241,7 +243,8 @@ const isIncomingRequest = (file: mls.stor.IFileInfo): boolean => String(file.fol
 
 /**
  * Closes every confirmed version the module still holds: writes all the release files, then empties the two `tobe_`,
- * then deletes `pool/`, `tobe/` and `pipeline/`. Null when there is nothing to close or a change is open.
+ * then deletes `pool/`, `tobe/` and `pipeline/`. Something of `pool/` or `tobe/` that did not leave stops it before
+ * `pipeline/`, which keeps what says there is a close to repeat. Null when there is nothing to close or a change is open.
  */
 export async function archiveAppliedVersions(project: number, moduleName: string): Promise<ClosedRelease | null> {
   if (!hasL4Plan(project, moduleName)) return null;
@@ -258,7 +261,11 @@ export async function archiveAppliedVersions(project: number, moduleName: string
     const failed = await emptyTobe(project, moduleName);
     const stayed = await removeL4Folder(project, `${moduleName}/pool`);
     stayed.push(...await removeL4Folder(project, `${moduleName}/tobe`, { keep: isIncomingRequest }));
-    stayed.push(...liveFilesOf(project, 4, `${moduleName}/tobe`).filter(isIncomingRequest).map(infoPath));
+    const incoming = liveFilesOf(project, 4, `${moduleName}/tobe`).filter(isIncomingRequest).map(infoPath);
+    if (stayed.length) {
+      return { files, stayed: [...stayed, ...incoming], failed, repeat: `@@agentPlannerL4 ${moduleName} /implemented /confirm` };
+    }
+    stayed.push(...incoming);
     // The confirmations are what says there is something to close: they go last.
     stayed.push(...await removeL4Folder(project, `${moduleName}/pipeline`, { last: file => file.shortName === 'confirmation' }));
     return { files, stayed, failed };
