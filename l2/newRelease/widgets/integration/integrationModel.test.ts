@@ -187,6 +187,44 @@ test('keeps entityEffects when normalizing an arrival', () => {
   assert.deepEqual(view.connections[1].entityEffects, [{ entityId: 'Item', effects: ['list'] }]);
 });
 
+test('projects inbound maps and outbound carries without changing the source artifact', () => {
+  const artifact: Ns5IntegrationArtifact = {
+    schemaVersion: '2026-11-20-ns5-integration-v5', moduleName: 'billing', plugins: [],
+    inbound: [{ id: 'paid', kind: 'event', from: 'orders', description: 'Paid', entityRefs: [],
+      maps: [
+        { field: 'Invoice.orderId', from: 'Order.id' },
+        { field: 'Invoice.origin', from: '', whenMissing: { source: 'fixed', how: 'Use the default origin.' } },
+      ] }],
+    outbound: [{ id: 'settled', kind: 'event', to: 'orders', description: 'Settled', entityRefs: [],
+      carries: ['Invoice.id', 'Invoice.status'] }],
+  };
+  const original = structuredClone(artifact);
+  const view = normalizeIntegration(artifact);
+  assert.deepEqual(view.inbound[0].maps, artifact.inbound[0].maps);
+  assert.deepEqual(view.outbound[0].carries, artifact.outbound[0].carries);
+  assert.strictEqual(view.raw, artifact);
+  assert.strictEqual(integrationArtifactFromView(view), artifact);
+  const changed = patchIntegrationItem(artifact, 'inbound', 0, { description: 'Received payment' });
+  assert.deepEqual(changed.inbound[0], { ...original.inbound[0], description: 'Received payment' });
+  assert.deepEqual(changed.outbound[0].carries, original.outbound[0].carries);
+  assert.deepEqual(artifact, original);
+});
+
+test('keeps maps and carries absent in older integration artifacts', () => {
+  const artifact: Ns5IntegrationArtifact = {
+    schemaVersion: '2026-11-19-ns5-integration-v4', moduleName: 'legacy', plugins: [],
+    inbound: [{ id: 'received', kind: 'event', description: 'Received', entityRefs: [] }],
+    outbound: [{ id: 'sent', kind: 'event', description: 'Sent', entityRefs: [] }],
+  };
+  const view = normalizeIntegration(artifact);
+  assert.equal(Object.hasOwn(view.inbound[0], 'maps'), false);
+  assert.equal(Object.hasOwn(view.outbound[0], 'carries'), false);
+  const changed = patchIntegrationItem(artifact, 'outbound', 0, { description: 'Published' });
+  assert.equal(Object.hasOwn(changed.inbound[0], 'maps'), false);
+  assert.equal(Object.hasOwn(changed.outbound[0], 'carries'), false);
+  assert.strictEqual(integrationArtifactFromView(view), artifact);
+});
+
 test('patches the existing v5 serve by both IDs and preserves sibling connections', () => {
   const serve: Ns5IntegrationConnection = {connectionId: 'mail', operationId: 'receive', direction: 'serve', usedBy: ['Arrival'],
     description: 'Receive', entityEffects: [{entityId: 'Message', effects: ['read']}]};

@@ -6,6 +6,7 @@ import type {
   Ns5IntegrationConnection,
   Ns5IntegrationExternalSystem,
   Ns5IntegrationItem,
+  Ns5IntegrationWhenMissing,
   Ns5IntegrationPlugin,
   Ns5IntegrationRequestArtifact,
 } from '../../../solution/types.js';
@@ -126,6 +127,18 @@ function itemOf(value: unknown): Ns5IntegrationItem {
     ...(typeof item.to === 'string' ? { to: item.to } : {}),
     ...(typeof item.event === 'string' ? { event: item.event } : {}),
     ...(Array.isArray(item.writes) ? { writes: strings(item.writes) } : {}),
+    ...(Array.isArray(item.maps) ? { maps: item.maps.map(value => {
+      const map = record(value);
+      const missing = record(map.whenMissing);
+      return {
+        field: String(map.field || ''),
+        from: String(map.from || ''),
+        ...(map.whenMissing && typeof missing.source === 'string' && typeof missing.how === 'string'
+          ? { whenMissing: { source: missing.source as Ns5IntegrationWhenMissing['source'], how: missing.how } }
+          : {}),
+      };
+    }) } : {}),
+    ...(Array.isArray(item.carries) ? { carries: strings(item.carries) } : {}),
     ...(typeof item.effect === 'string' ? { effect: item.effect as Ns5IntegrationItem['effect'] } : {}),
     ...(typeof item.transitionRef === 'string' ? { transitionRef: item.transitionRef } : {}),
     ...(typeof item.on === 'string' ? { on: item.on } : {}),
