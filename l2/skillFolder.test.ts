@@ -12,7 +12,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NO_SKILL_YET = [
   'agentChangeSolution', // previous generation
   'agentExportSolution', // run by command only; the New Release catalog imports its zip helper
-  'agentIntegrationScan', // run by command only
 ] as const;
 
 const READ_SKILL_SINGLE = "readAgentText('skill'";
