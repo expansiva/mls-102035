@@ -32,6 +32,7 @@
 import {
   isNs5OntologyEntityV3,
   type Ns5OntologyAnyEntity,
+  type Ns5OntologyFieldV3,
   type Ns5OntologyFieldsV3,
 } from '/_102035_/l2/solution/types.js';
 
@@ -45,7 +46,10 @@ import {
  * The identity is emitted first on v2 because `fields` is namespace-only on an mdm entity and the id
  * lives outside it (`ns4EntityFields.ts:34-46`); the set, not the order, is what the gate compares.
  */
-export function resolvableFieldPaths(entity: Ns5OntologyAnyEntity): string[] {
+export function resolvableFieldPaths(
+  entity: Ns5OntologyAnyEntity,
+  skip?: (field: Ns5OntologyFieldV3) => boolean,
+): string[] {
   const refs: string[] = [];
   const seen = new Set<string>();
   const add = (ref: string): void => {
@@ -56,7 +60,7 @@ export function resolvableFieldPaths(entity: Ns5OntologyAnyEntity): string[] {
 
   add(entity.entityId);
   if (isNs5OntologyEntityV3(entity)) {
-    walkFields(entity.record.fields, entity.entityId, add);
+    walkFields(entity.record.fields, entity.entityId, add, skip);
     return refs;
   }
   if (entity.storage?.idField) add(`${entity.entityId}.${entity.storage.idField}`);
@@ -65,14 +69,21 @@ export function resolvableFieldPaths(entity: Ns5OntologyAnyEntity): string[] {
   return refs;
 }
 
+/** The fields of a record another module may be handed: every path under the entity, never a secret one. */
+export function carriableFieldPaths(entity: Ns5OntologyAnyEntity): string[] {
+  return resolvableFieldPaths(entity, field => field.secret === true).filter(ref => ref !== entity.entityId);
+}
+
 function walkFields(
   fields: Ns5OntologyFieldsV3 | undefined,
   parent: string,
   add: (ref: string) => void,
+  skip?: (field: Ns5OntologyFieldV3) => boolean,
 ): void {
   for (const [id, field] of Object.entries(fields ?? {})) {
+    if (skip?.(field)) continue;
     const ref = `${parent}.${id}`;
     add(ref);
-    if (field.fields) walkFields(field.fields, ref, add);
+    if (field.fields) walkFields(field.fields, ref, add, skip);
   }
 }

@@ -1767,10 +1767,10 @@ void test('l4_p4_414: a crud table that a journey writes keeps the writer and pa
 });
 
 void test('l4_p4_414: a required platform field with a default reads as optional, filled by the platform', () => {
-  const phrase = ' · optional · the platform fills it when nobody sends it · ';
+  const phrase = / · optional · the platform fills it with \S+ when nobody sends it · /u;
   const filledPaths = (platform: typeof mdm, subtype: 'Person' | 'Product') =>
     formatNs5PlatformStartingPoint(resolvePlatformEntity(platform, subtype, 'sample'), subtype, platform)
-      .split('\n').filter(line => line.includes(phrase)).map(line => line.trim().split(' ')[1]);
+      .split('\n').filter(line => phrase.test(line)).map(line => line.trim().split(' ')[1]);
   for (const subtype of ['Person', 'Product'] as const) {
     assert.deepEqual(filledPaths(mdm, subtype), ['details.identification.countryCode'], subtype);
   }

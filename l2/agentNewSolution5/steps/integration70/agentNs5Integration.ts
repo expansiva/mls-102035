@@ -45,6 +45,7 @@ import {
   integrationMapsGuide,
   type IntegrationMapsGuide,
 } from '/_102035_/l2/solution/integrationMapsGuide.js';
+import { carriableFieldPaths } from '/_102035_/l2/solution/ontologyPaths.js';
 import { optionalFieldsOfEntities } from '/_102035_/l2/solution/integrationFit.js';
 import {
   ns5OntologyEntityIds,
@@ -174,6 +175,8 @@ export function buildNs5IntegrationHumanPrompt(input: {
   userLanguage: string;
   actors: ReadonlyArray<{ actorId: string; kind: string; title: string; description: string }>;
   entities: ReadonlyArray<{ entityId: string; writer?: 'journey' | 'crud' | 'inbound'; transitions?: ReadonlyArray<{ transitionId: string }>; externalConnectionId?: string }>;
+  /** The ontology of this module: the fields of each record that is not external are listed. */
+  records?: readonly Ns5OntologyAnyEntity[];
   /** Every `journeyId.stepId` and `processId.taskId` that exists. `usedBy` may name nothing else. */
   usedByRefs: readonly string[];
   /** Text of each ref (`title: description` or `kind: description`), already clipped. Absent keeps the id-only list. */
@@ -204,6 +207,9 @@ export function buildNs5IntegrationHumanPrompt(input: {
       return `- ${entity.entityId}${writer}${transitions}`;
     }).join('\n')
     : '(none)';
+  const fieldLines = (input.records || [])
+    .filter(entity => !('kind' in entity && entity.kind === 'external'))
+    .map(entity => `- ${entity.entityId}: ${carriableFieldPaths(entity).join(', ') || '(none)'}`);
   return [
     '## Source request',
     input.sourcePrompt,
@@ -217,6 +223,9 @@ export function buildNs5IntegrationHumanPrompt(input: {
     '',
     '## Ontology entities (writer inbound must appear in an inbound entityEffects entry that creates or updates it, or in a serve row of connections that creates or updates it)',
     entityLines,
+    '',
+    '## Fields of each record (what `carries` can name)',
+    fieldLines.join('\n') || '(none)',
     '',
     '## Arrivals the processes wait for (declare the system that delivers each one: externalSystems with that operation as serve, and its row of connections; a catalog connection or a sibling system that already delivers it needs no declaration)',
     input.processArrivals?.length ? input.processArrivals.map(item => `- ${item}`).join('\n') : '(none)',
@@ -324,6 +333,7 @@ export async function beforeNs5IntegrationPromptStep(
       userLanguage: moduleArtifact.userLanguage,
       actors,
       entities: integrationEntities,
+      records: rawEntities,
       siblings,
       siblingSystems,
       usedByRefs: usedBy.refs,

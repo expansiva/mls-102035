@@ -20,7 +20,9 @@ import type {
   MdmDefFields,
   MdmOntology,
   MdmSubtypeName,
+  MdmValueTypeName,
 } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
+import { isEngineOwned } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import { platformOntologyPath } from '/_102035_/l2/solution/lib.js';
 import { ns5LowerCamelId } from '/_102035_/l2/solution/lowerCamelId.js';
 import {
@@ -1849,12 +1851,13 @@ export interface Ns5PlatformTreeView {
  * The platform record of a subtype as the starting point of a role: one line per field
  * (`path · type · required · derived/filledBy/indexed · description`), then the links, the capabilities with
  * their platform status and the rules. Any `filledBy` on this tree prints as `filledBy platform`.
- * A required field with a `default` in the catalog prints as optional: the platform fills it (l4_p4_414).
+ * A required field with a `default` in the catalog prints as optional, with the value the platform fills
+ * (l4_p4_414). After the branches come the fields inside each value type (`of`) the module writes.
  * Compact on purpose — the model has to read it whole.
  */
 export function formatNs5PlatformStartingPoint(view: Ns5PlatformTreeView, subtype: string, mdm: MdmOntology): string {
   const filled = platformDefaultPaths(mdm, subtype as MdmSubtypeName);
-  const line = (node: Ns5PlatformNodeView): string => fieldLine(node, filled.has(node.path));
+  const line = (node: Ns5PlatformNodeView): string => fieldLine(node, filled.get(node.path));
   const lines: string[] = [`## Starting point (platform record for ${subtype})`, ''];
   lines.push(`displayField: ${view.displayField}`, '');
   lines.push('### Columns of the record');
@@ -1869,6 +1872,7 @@ export function formatNs5PlatformStartingPoint(view: Ns5PlatformTreeView, subtyp
       for (const grandchild of child.children ?? []) lines.push(`    - ${line(grandchild)}`);
     }
   }
+  lines.push(...formatValueTypes(view, mdm));
   lines.push('', '### Relationship types this subtype takes part in');
   for (const link of view.relationships) {
     const roles = link.roles?.length ? ` · roles: ${link.roles.join('|')}` : '';
@@ -1935,9 +1939,61 @@ function catalogFieldLine(id: string, field: MdmDefField): string {
   return parts.join(' · ');
 }
 
-/** The paths of the platform record whose catalog field has a `default`: the resolved view does not carry it. */
-function platformDefaultPaths(mdm: MdmOntology, subtype: MdmSubtypeName): Set<string> {
-  const out = new Set<string>();
+/**
+ * The fields inside the value types this record cites by `of`, and inside the types those cite, each type
+ * once. A field the platform fills is not followed: the module writes nothing in its type.
+ */
+function formatValueTypes(view: Ns5PlatformTreeView, mdm: MdmOntology): string[] {
+  const names = new Set<MdmValueTypeName>();
+  const lines: string[] = [];
+  cite([...view.columns, ...view.details]);
+  // A `Set` also visits what is added while it is read.
+  for (const name of names) {
+    lines.push(`- ${name}`);
+    write(mdm.types[name], '  ');
+  }
+  return lines.length ? ['', '### Inside the value types of this record', ...lines] : [];
+
+  function cite(nodes: readonly Ns5PlatformNodeView[]): void {
+    for (const node of nodes) {
+      if (isEngineOwned(node)) continue;
+      if (node.of && node.of in mdm.types) names.add(node.of as MdmValueTypeName);
+      cite(node.children ?? []);
+    }
+  }
+
+  function write(fields: MdmDefFields, indent: string): void {
+    for (const [id, field] of Object.entries(fields)) {
+      const node = valueTypeNode(id, field);
+      // The platform fills the default of a record field only: inside a value type it is the catalog's.
+      lines.push(`${indent}- ${fieldLine(node, field.default, false)}`);
+      cite([node]);
+      if (field.fields) write(field.fields, `${indent}  `);
+    }
+  }
+}
+
+function valueTypeNode(id: string, field: MdmDefField): Ns5PlatformNodeView {
+  return {
+    id,
+    path: id,
+    title: id,
+    type: field.type,
+    required: field.required === true,
+    collection: field.collection === true,
+    derived: field.derived === true,
+    filledBy: field.filledBy,
+    indexed: field.indexed === true,
+    unique: field.unique === true,
+    of: field.of,
+    values: field.values?.map(value => ({ value, title: value })),
+    description: field.description,
+  };
+}
+
+/** The `default` of each path of the platform record: the resolved view does not carry it. */
+function platformDefaultPaths(mdm: MdmOntology, subtype: MdmSubtypeName): Map<string, MdmDefField['default']> {
+  const out = new Map<string, MdmDefField['default']>();
   walk(mdm.record.fields, '');
   for (const [key, group] of Object.entries(mdm.groups)) walk(group.fields, `details.${key}`);
   walk(mdm.subtypes[subtype]?.fields, `details.${uncapitalize(subtype)}`);
@@ -1946,16 +2002,19 @@ function platformDefaultPaths(mdm: MdmOntology, subtype: MdmSubtypeName): Set<st
   function walk(fields: MdmDefFields | undefined, parent: string): void {
     for (const [id, field] of Object.entries(fields ?? {})) {
       const path = parent ? `${parent}.${id}` : id;
-      if (field.default !== undefined) out.add(path);
+      if (field.default !== undefined) out.set(path, field.default);
       walk(field.fields, path);
     }
   }
 }
 
-function fieldLine(node: Ns5PlatformNodeView, filledByDefault: boolean): string {
+function fieldLine(node: Ns5PlatformNodeView, defaultValue: MdmDefField['default'], platformFills = true): string {
   const parts = [node.path, node.collection ? `${node.type}[]` : node.type];
-  if (node.required && filledByDefault) parts.push('optional · the platform fills it when nobody sends it');
-  else parts.push(node.required ? 'required' : 'optional');
+  if (platformFills && node.required && defaultValue !== undefined) parts.push(`optional · the platform fills it with ${defaultValue} when nobody sends it`);
+  else {
+    parts.push(node.required ? 'required' : 'optional');
+    if (defaultValue !== undefined) parts.push(`default: ${defaultValue}`);
+  }
   const marks: string[] = [];
   if (node.derived) marks.push('derived');
   if (node.filledBy) marks.push('filledBy platform');

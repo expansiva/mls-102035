@@ -62,6 +62,8 @@ The tool schemas ask for **arrays** of `{ id, … }` where the artifact keeps a 
 `additionalProperties: false` on every object, so an open key set is not expressible. `normalize`
 turns the arrays into the maps and still reads a map, so a hand-written file goes through unchanged.
 
+The starting point of a role also gives the value of a platform `default` and, after the branches, the fields inside each value type the module writes (l4_p4_456).
+
 ## Repair request on the child
 
 The platform stores `entity:<Name>` on the child. The request (code check, `judge35` via `decide`, or reread) stays on the parent prompt, keyed by entity. The child reads that prompt and keeps only its own entry.

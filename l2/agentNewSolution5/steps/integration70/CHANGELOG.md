@@ -1,5 +1,10 @@
 # integration70
 
+## 2026-12-24 (l4_p4_456)
+
+- The human prompt lists the fields of each record of the module, the ones `carries` can name; external records and secret fields are left out. Prompt text only.
+
+
 ## 2026-12-23 (l4_p4_427)
 
 - A short `<Entity>.<name>` of `carries` or of a `maps` field that can only mean one field (the only path ending in the name, or the key of the N:1 link) is completed by code (`integrationPathCompleted`).

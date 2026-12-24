@@ -1,5 +1,10 @@
 # ontology30
 
+## 2026-12-24 (l4_p4_456)
+
+- The platform starting point of a role says which value a default is and lists the fields inside each value type (`of`) the module writes. Prompt text only.
+
+
 ## 2026-12-23 (l4_p4_445, key order)
 
 - In `ontology-entity-v3.schema.json`, `type` is the first key of every branch of `field` and `derivedField`. The reserve model, in strict mode, follows the schema order and was stuck in the first branch when every branch started with `id` (lists came out as `record` with no target or hidden in `pattern`). Proof on the recorded call: 3 of 3 on the reserve model, 1 of 1 on the primary (the criterion was 2 of 2; the second call did not run because of the budget).

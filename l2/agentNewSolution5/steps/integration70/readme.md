@@ -15,6 +15,7 @@ a plugin, an outside feature a module of the project offers (`usedBy` = `journey
 - Solution registry module names (siblings)
 - Plugin catalog (closed; same ids E6 has named)
 - `externalSystems` that the sibling modules declare, read from each sibling's own `l4/<sibling>/integration.defs.ts` (never from a written list)
+- The fields of each record that is not external, without secret ones, so that `carries` can name them (l4_p4_456)
 
 ## Output
 
