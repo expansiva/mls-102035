@@ -6,14 +6,12 @@
  * PURE: the L4 comes in as objects.
  */
 
-import { planSettingsPages } from '/_102035_/l2/solution/plan/actors.js';
+import { planRegisterKindOf, planSettingsPages, type PlanReadyPage } from '/_102035_/l2/solution/plan/actors.js';
 import type { L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
 import type {
-  PlanPageDraft,
   PlanRegister,
   PlanRegisterField,
   PlanRegisterInUse,
-  PlanRegisterKind,
   PlanRegisterOperationName,
 } from '/_102035_/l2/solution/plan/types.js';
 import type {
@@ -46,6 +44,8 @@ export interface PlanRegisterMisfit {
    * `contact`, where a contact kept as a link has no field and the register goes on.
    */
   field?: string;
+  /** The title of that field, as a person knows it. */
+  title?: string;
   /** The field that stayed out was required: the line of the log is an `error`, not a `warning`. */
   required?: true;
 }
@@ -61,7 +61,7 @@ export interface PlanRegistersInput {
   /** The id of the frontend in the plan. */
   frontend?: string;
   /** Screens already ready: an actor keeps the id of its Settings page. */
-  ready?: readonly Pick<PlanPageDraft, 'pageId' | 'does'>[];
+  ready?: readonly PlanReadyPage[];
 }
 
 interface Leaf {
@@ -76,9 +76,7 @@ interface Built {
   filled: boolean;
 }
 
-export function planRegisterKindOf(step: Pick<Ns5JourneyStep, 'kind'>): PlanRegisterKind | undefined {
-  return step.kind === 'crud' || step.kind === 'crudDeactivate' ? step.kind : undefined;
-}
+export { planRegisterKindOf };
 
 export function planRegisters(input: PlanRegistersInput): PlanRegisters {
   const { moduleName, sources, frontend = 'web', ready = [] } = input;
@@ -224,6 +222,7 @@ function fieldsOf(
           entity: entity.entityId,
           reason: out.reason,
           field: `${entity.entityId}.${leaf.path}`,
+          title: leaf.field.title ?? leaf.path.split('.').pop()!,
           ...(leaf.field.required === true ? { required: true as const } : {}),
         });
       }
@@ -290,7 +289,8 @@ function fieldOf(
     ...(field.max === undefined ? {} : { max: field.max }),
     ...(field.maxLength === undefined ? {} : { maxLength: field.maxLength }),
     ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
-    ...(field.default === undefined ? {} : { default: field.default }),
+    // The default of the platform is one country: a screen must not start with it.
+    ...(field.default === undefined || path === 'details.identification.countryCode' ? {} : { default: field.default }),
     ...(refersTo ? { refersTo } : {}),
     ...(inside ? { fields: inside } : {}),
   };

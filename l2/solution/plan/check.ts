@@ -9,6 +9,7 @@
 
 import {
   planActionActors,
+  planRegisterKindOf,
   planSettingsPageId,
   planSettingsPages,
   type PlanSettingsPage,
@@ -17,6 +18,7 @@ import {
   GENERIC_TRANSITION_CAPABILITY,
   isReadOnlyCapability,
 } from '/_102035_/l2/solution/plan/capabilities.js';
+import { planRegisters } from '/_102035_/l2/solution/plan/registers.js';
 import {
   planAnswerId,
   PLAN_SETTINGS_PAGE_ID,
@@ -82,6 +84,7 @@ export type L4PlanIssueCode =
   | 'L4PLAN_PAGE_ACTORS'
   // the `settings` page, and what a page and an inform say
   | 'L4PLAN_SETTINGS_PAGE'
+  | 'L4PLAN_WORK_JOURNEY'
   | 'L4PLAN_INFORM_WHAT'
   | 'L4PLAN_SEARCH_TEXT'
   | 'L4PLAN_EXPLAIN_EMPTY';
@@ -95,6 +98,8 @@ export const L4_PLAN_WARN_AFTER_ONE_RETURN: ReadonlySet<L4PlanIssueCode> = new S
   'L4PLAN_NO_PLACE',
   // A search without the typed text must not stop a whole conversation.
   'L4PLAN_SEARCH_TEXT',
+  // A journey of the work with no screen goes back to who draws the screens.
+  'L4PLAN_WORK_JOURNEY',
 ]);
 
 /**
@@ -118,6 +123,9 @@ export function planBroughtEntities(sources: L4PlanSources): (from: string) => s
   const l4 = indexL4(sources);
   return from => broughtBy(l4, from);
 }
+
+/** `<Entity>.<capability>`: a writing capability is one that makes a record. */
+export const PLAN_CREATING_FROM = /^[^.]+\.(create|register\.[A-Za-z]+)$/;
 
 /** The frontend side: references, steps and actors, access, what the person informs, places, reads and settings. */
 export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSources): L4PlanIssue[] {
@@ -160,13 +168,46 @@ export function checkFrontendPlan(plan: FrontendPlanDraft, sources: L4PlanSource
       for (const ref of action.from) for (const step of l4.from.get(ref)?.usedBy ?? []) placed.add(step);
     }
 
+    // The screen of a register does what its capabilities do; a transition still asks for its own place.
+    for (const { entity } of page.registers ?? []) {
+      if (!l4.registers.has(entity)) continue;
+      for (const [ref, address] of l4.from) {
+        if (!address.by && !address.usedBy && entityOf(ref) === entity) placed.add(ref);
+      }
+    }
+
     checkShownAreRead(page, at, l4, issues);
     checkPageActors(page, at, l4, issues);
   }
 
   checkPlaces(plan, placed, l4, issues);
   checkSettingsPage(plan.pages, l4, issues);
+  // Only a module with register steps: an older one is read as before.
+  if (l4.journeys.some(journey => journey.group === 'settings' && journey.business.steps.some(planRegisterKindOf))) {
+    issues.push(...planWorkJourneyIssues(plan.pages, l4.journeys));
+  }
   return issues;
+}
+
+/**
+ * A journey of the work has its own screen: being only in Settings, or only behind a register, is not one (the
+ * settings screens never cite its steps). `checkFrontendPlan` runs it on a module with register steps; who
+ * checks a plan against an L4 without them calls it too.
+ */
+export function planWorkJourneyIssues(pages: readonly PlanPageDraft[], journeys: readonly Ns5JourneyArtifact[]): L4PlanIssue[] {
+  const cited = new Set(pages.flatMap(page => page.does.flatMap(action => action.steps)));
+  // The records that have a register step: keeping them is what Settings does.
+  const registers = new Set(journeys.flatMap(journey => journey.business.steps
+    .filter(step => planRegisterKindOf(step)).map(step => step.entity)));
+  return journeys.flatMap(journey => {
+    if (journey.group || !journey.business.steps.length) return [];
+    // Work that only keeps registers asks for no screen of its own: Settings has it. One that only consults does.
+    if (journey.business.steps.every(step => registers.has(step.entity))
+      && journey.business.steps.some(step => step.kind === 'act' && (step.effect === 'create' || step.effect === 'update'))) return [];
+    const steps = journey.business.steps.map(step => `${journey.journeyId}.${step.stepId}`);
+    if (steps.some(step => cited.has(step))) return [];
+    return [issue('L4PLAN_WORK_JOURNEY', `journeys.${journey.journeyId}`, `the journey '${journey.journeyId}' is work of the day and no page has an action of it. Give it a page in \`pages\`, or put an action of it on the page of that work. ${valid('Its steps', steps)}`)];
+  });
 }
 
 /**
@@ -221,9 +262,6 @@ interface PointingLink {
 /** `pageId` and `actionId` become part of an `answerId`, split by dots, and of a file name. */
 const PLAN_ID = /^[a-z][A-Za-z0-9]*$/;
 
-/** A `from` that makes a record: the `create` of a table, or the `register.` of a role. */
-const CREATING_FROM = /^[^.]+\.(create|register\.[A-Za-z]+)$/;
-
 /** The two locate capabilities of the catalogue that receive what a person types. */
 const TEXT_SEARCH_FROM = /^[^.]+\.locate\.by(Text|Name)$/;
 
@@ -241,11 +279,22 @@ interface L4Index {
   links: Map<string, PointingLink[]>;
   journeys: readonly Ns5JourneyArtifact[];
   /** By `<journeyId>.<stepId>`: the group of its journey (absent on a business one) and its entity. */
-  steps: Map<string, { group?: Ns5JourneyGroup; entity: string }>;
+  steps: Map<string, { group?: Ns5JourneyGroup; entity: string; register: boolean }>;
   needPlace: PlaceNeeded[];
   /** The screens of Settings the journeys ask for, with what each actor keeps. */
   settings: PlanSettingsPage[];
+  /** By entity, the step of each register `planRegisters` builds. */
+  registers: Map<string, string>;
   basis: Set<string>;
+}
+
+/** Which registers the L4 has does not depend on the screens: only their `pageId` does. */
+function registerStepsOf(sources: L4PlanSources): Map<string, string> {
+  if (!sources.journeys.some(journey => journey.group === 'settings' && journey.business.steps.some(planRegisterKindOf))) {
+    return new Map();
+  }
+  const { registers } = planRegisters({ moduleName: sources.access.moduleName, sources });
+  return new Map(registers.map(register => [register.entity, register.step]));
 }
 
 function indexL4(sources: L4PlanSources): L4Index {
@@ -259,6 +308,7 @@ function indexL4(sources: L4PlanSources): L4Index {
     steps: new Map(),
     needPlace: [],
     settings: planSettingsPages(sources.journeys, sources.access.actors),
+    registers: registerStepsOf(sources),
     basis: new Set(),
   };
   for (const entity of sources.entities) indexEntity(ns5OntologyEntityView(entity), l4);
@@ -324,7 +374,7 @@ function indexJourney(journey: Ns5JourneyArtifact, l4: L4Index): void {
   l4.basis.add(`journeys.${journey.journeyId}`);
   for (const step of journey.business.steps) {
     const ref = `${journey.journeyId}.${step.stepId}`;
-    l4.steps.set(ref, { group: journey.group, entity: step.entity });
+    l4.steps.set(ref, { group: journey.group, entity: step.entity, register: !!planRegisterKindOf(step) });
     l4.basis.add(`journeys.${ref}`);
     if (journey.group !== 'about' && step.kind === 'act') l4.needPlace.push({ ref, kind: 'journey step' });
   }
@@ -434,7 +484,7 @@ function checkAction(action: PlanAction, actors: readonly string[], where: strin
   }
 
   const created = action.kind === 'do'
-    ? action.from.filter(ref => l4.from.has(ref) && CREATING_FROM.test(ref)).map(entityOf)
+    ? action.from.filter(ref => l4.from.has(ref) && PLAN_CREATING_FROM.test(ref)).map(entityOf)
     : [];
   const informable = (view: Ns5OntologyEntityViewItem, path: string): boolean =>
     personTypes(view, path, isModuleLink(l4, created, path));
@@ -491,11 +541,18 @@ function checkExplain(page: PlanPageDraft, at: string, issues: L4PlanIssue[]): v
   issues.push(issue('L4PLAN_EXPLAIN_EMPTY', `${at}.explain`, `${empty.map(key => `\`explain.${key}\``).join(' and ')} of page '${page.pageId}' cannot be empty: \`short\` says what the screen is for, \`more\` how it is used.`));
 }
 
-/** The actors of a page are the ones of its actions, no more and no less. */
+function registerStepsOn(page: PlanPageDraft, l4: L4Index): string[] {
+  return (page.registers ?? []).flatMap(({ entity }) => l4.registers.get(entity) ?? []);
+}
+
+/** The actors of a page are the ones of its actions and registers, no more and no less. */
 function checkPageActors(page: PlanPageDraft, at: string, l4: L4Index, issues: L4PlanIssue[]): void {
   // An action without a known step has no actor yet: its own issue goes back first.
   if (page.does.some(action => !action.steps.length || action.steps.some(step => !l4.steps.has(step)))) return;
-  const doing = [...new Set(page.does.flatMap(action => actorsOf(action, l4)))];
+  const doing = [...new Set([
+    ...page.does.flatMap(action => actorsOf(action, l4)),
+    ...planActionActors(registerStepsOn(page, l4), l4.journeys),
+  ])];
   if (doing.every(actor => page.actors.includes(actor)) && page.actors.every(actor => doing.includes(actor))) return;
   issues.push(issue('L4PLAN_PAGE_ACTORS', `${at}.actors`, `\`actors\` of a page are the ones who do its actions (the actor of the journey of each step), no more and no less; it has ${page.actors.join(', ') || 'none'}. ${valid('Its actions are done by', doing)}`));
 }
@@ -503,11 +560,12 @@ function checkPageActors(page: PlanPageDraft, at: string, l4: L4Index, issues: L
 /**
  * Each actor with a settings journey has one screen of Settings, `settings` or `settings<Actor>`: the settings
  * steps are in the actions of those screens and in no other, no other step is in them, each one has the steps of
- * one actor (the one of its name), and each table that actor keeps has its row in `shows`. Which of the two ids
+ * one actor (the one of its name), and each table that actor keeps has its row in `shows`. A register of the page
+ * counts as its step; every register of the L4 is in one page, and only once, and there is no other. Which of the two ids
  * a screen takes is not checked here: it depends on what was ready (`planSettingsPages`).
  */
 function checkSettingsPage(pages: readonly PlanPageDraft[], l4: L4Index, issues: L4PlanIssue[]): void {
-  if (!l4.settings.length) return;
+  if (!l4.settings.length && !pages.some(page => page.registers?.length)) return;
   const report = (where: string, message: string): void => {
     issues.push(issue('L4PLAN_SETTINGS_PAGE', where, message));
   };
@@ -517,9 +575,15 @@ function checkSettingsPage(pages: readonly PlanPageDraft[], l4: L4Index, issues:
     .filter(([ref, step]) => step.group === 'settings' && planActionActors([ref], l4.journeys).includes(actorRef))
     .map(([ref]) => ref);
   const screens = new Map<string, string[]>();
+  const kept = new Map<string, string[]>();
   for (const page of pages) {
     const inside = ids.has(page.pageId);
     for (const action of page.does) {
+      const byCode = action.steps.filter(ref => l4.steps.get(ref)?.register);
+      if (byCode.length) {
+        report(`pages[${page.pageId}].does[${action.actionId}]`, `${byCode.join(', ')} is the step of a register: its screen is written by code, from \`registers\`. Take the step out of this action.`);
+        continue;
+      }
       const wrong = action.steps.filter(ref => {
         const step = l4.steps.get(ref);
         return step && (step.group === 'settings') !== inside;
@@ -529,10 +593,20 @@ function checkSettingsPage(pages: readonly PlanPageDraft[], l4: L4Index, issues:
         ? `the \`${page.pageId}\` page only has the actions of the settings, and ${wrong.join(', ')} is not a settings step. Take the step out, or move the action to the page of that work.`
         : `${wrong.join(', ')} is a settings step: only an action of a settings page cites it, the one of its actor (${expected}). Move the action there, or take the step out of this one.`);
     }
-    if (!inside) continue;
-
     const at = `pages[${page.pageId}]`;
-    const cited = page.does.flatMap(action => action.steps).filter(ref => l4.steps.get(ref)?.group === 'settings');
+    for (const { entity } of page.registers ?? []) {
+      if (l4.registers.has(entity)) kept.set(entity, [...(kept.get(entity) ?? []), page.pageId]);
+      else report(`${at}.registers`, `the L4 has no register of '${entity}': take it out. ${valid('Registers', [...l4.registers.keys()])}`);
+    }
+    if (!inside) {
+      if (page.registers?.length) report(`${at}.registers`, `only a settings page has registers. Move them to ${expected || 'one'}.`);
+      continue;
+    }
+
+    const cited = [
+      ...page.does.flatMap(action => action.steps).filter(ref => l4.steps.get(ref)?.group === 'settings'),
+      ...registerStepsOn(page, l4),
+    ];
     const actors = planActionActors(cited, l4.journeys);
     for (const actorRef of actors) screens.set(actorRef, [...(screens.get(actorRef) ?? []), page.pageId]);
     const split = l4.settings.filter(row => actors.includes(row.actorRef))
@@ -547,19 +621,46 @@ function checkSettingsPage(pages: readonly PlanPageDraft[], l4: L4Index, issues:
     for (const row of l4.settings) {
       if (!actors.includes(row.actorRef)) continue;
       for (const entity of row.tables) {
+        // The record of a register step is checked as a register, below.
+        if (registerStepsKept(row.actorRef, l4).includes(entity)) continue;
         if (page.shows.some(shown => shown.entity === entity)) continue;
         report(`${at}.shows`, `the settings of '${row.actorRef}' keep '${entity}' and \`shows\` of the page '${page.pageId}' has no row for it. Add one, with the fields the person sees.`);
       }
     }
   }
+  for (const [entity, step] of l4.registers) {
+    const has = kept.get(entity) ?? [];
+    if (has.length === 1) continue;
+    const [actorRef] = planActionActors([step], l4.journeys);
+    const pageId = l4.settings.find(row => row.actorRef === actorRef)?.pageId;
+    report('pages', has.length
+      ? `the register of '${entity}' is ${has.length} times, in ${has.join(', ')}: keep it once, in '${pageId}'.`
+      : `no page has the register of '${entity}': put it in \`registers\` of '${pageId}', the settings page of '${actorRef}'.`);
+  }
   for (const { actorRef, pageId } of l4.settings) {
     const has = screens.get(actorRef) ?? [];
     if (!has.length) {
+      if (!asksForScreen(actorRef, l4)) continue;
       report('pages', `'${actorRef}' has settings journeys and no settings page of their own: there is no page with pageId '${pageId}' with their actions. Add that one page. ${valid('Settings steps', settingsSteps(actorRef))}`);
     } else if (has.length > 1) {
       report('pages', `the settings of '${actorRef}' are in ${has.length} pages, ${has.join(', ')}: each actor has one. Keep '${pageId}' and move the actions there.`);
     }
   }
+}
+
+/** The records of the register steps of an actor, the refused ones too. */
+function registerStepsKept(actorRef: string, l4: L4Index): string[] {
+  return l4.journeys
+    .filter(journey => journey.group === 'settings' && journey.business.actorRef === actorRef)
+    .flatMap(journey => journey.business.steps.filter(planRegisterKindOf).map(step => step.entity));
+}
+
+/** Not the one whose settings are only registers that did not fit the form: code writes no screen for them. */
+function asksForScreen(actorRef: string, l4: L4Index): boolean {
+  const journeys = l4.journeys.filter(journey => journey.group === 'settings' && journey.business.actorRef === actorRef);
+  const steps = journeys.flatMap(journey => journey.business.steps);
+  if (!steps.length || !steps.every(planRegisterKindOf) || journeys.some(journey => journey.tables?.length)) return true;
+  return [...l4.registers.values()].some(step => planActionActors([step], l4.journeys).includes(actorRef));
 }
 
 /**

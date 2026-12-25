@@ -139,6 +139,19 @@ export async function addLogLines(
   });
 }
 
+/**
+ * The lines of `agent` whose item starts with `prefix` become `entries`: what is no longer true leaves, without
+ * a run to open. Nothing is written when there is no such line and none comes.
+ */
+export async function replaceLogLines(
+  project: number, moduleName: string, layer: ModuleLogLayer, agent: string, prefix: string, entries: ModuleLogEntry[],
+): Promise<void> {
+  const replaced = (line: ModuleLogLine): boolean => line.agent === agent && line.item.startsWith(prefix);
+  if (!entries.length && !(await readLog(project, moduleName, layer))?.lines.some(replaced)) return;
+  await updateLog(project, moduleName, layer, log => ({ ...log, lines: log.lines.filter(line => !replaced(line)) }));
+  if (entries.length) await addLogLines(project, moduleName, layer, entries);
+}
+
 /** Ends the run of this task. The lines stay. */
 export async function closeLog(
   project: number, moduleName: string, layer: ModuleLogLayer, taskId: string,

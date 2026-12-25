@@ -11,6 +11,7 @@ import test from 'node:test';
 import { createAgent } from '/_102035_/l2/agentPlannerL4/agentPlannerL4.js';
 import { buildPlPlannedSteps, listPlArtifacts, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
+import type { ModuleLog } from '/_102035_/l2/solution/log/types.js';
 import { markL4Result, prepareL4Change, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
 import { plImplementedText, type PlImplementedDependencies } from '/_102035_/l2/agentPlannerL4/helpers/plImplemented.js';
@@ -1524,4 +1525,35 @@ void test('a grant of an actor that does none of the screens reaches no screen, 
   const changes = engine.asked['l2/frontend20/changes-1.json'] as { items: { changeId: string }[] };
   assert.deepEqual(changes.items.map(item => item.changeId), ['grant:browse']);
   assert.deepEqual([tasksOf(root, 'frontend').tasks, tasksOf(root, 'backend').tasks], [[], []]);
+});
+
+void test('registers: written by code in backend.json, with a line in the log for what stayed out', async () => {
+  reset();
+  defs('journeys/index', { journeys: [{ journeyId: 'lending' }, { journeyId: 'settingsLibrarian' }] });
+  defs('journeys/settingsLibrarian', {
+    journeyId: 'settingsLibrarian', group: 'settings',
+    business: { actorRef: 'librarian', steps: [{ stepId: 'keepShelf', kind: 'crud', entity: 'Shelf', title: 'Shelves' }] },
+  });
+  defs('ontology/Shelf', {
+    schemaVersion: '2026-09-17-ns5-ontology-v3.1', entityId: 'Shelf', kind: 'entity', title: 'Shelf', displayField: 'name',
+    storage: { target: 'moduleDatabase', table: 'shelf' }, relationships: {}, capabilities: { 'read.byId': 'Reads.' },
+    record: { fields: { id: { type: 'uuid', derived: true }, name: { type: 'string', required: true },
+      labels: { type: 'object', collection: true, required: true, fields: { text: { type: 'string' } } } } },
+  });
+  const settingsPage = page('settings', [], {
+    registers: [{ entity: 'Shelf', title: 'Shelves', singular: 'Shelf', explain: 'Keeps.', confirm: 'Sure?' }],
+  });
+  const engine = await talk({ l2: { 1: { plan: plan(...FIRST.pages, settingsPage) } } });
+  assert.equal(engine.failure, '');
+  const backend = json<{ registers: { entity: string; pageId: string; rules: unknown[] }[] }>(`${MODULE}/backend.json`);
+  assert.deepEqual(backend.registers.map(row => [row.entity, row.pageId, row.rules]), [['Shelf', 'settings', []]]);
+  // The backend side of this test says nothing of the rules.
+  assert.match(lastStatus(engine), /without an answer: register:Shelf/);
+  const log = json<ModuleLog>(`${MODULE}/log.json`);
+  assert.deepEqual(log.lines.map(line => [line.item, line.type, line.todo]), [['register:Shelf', 'error', 'again']]);
+  assert.match(log.lines[0].why, /objectList: Shelf\.labels\nrules: noAnswer/);
+  // The field that stayed out is named.
+  assert.match((log.lines[0] as { what: string }).what, /^labels: /);
+  // Nothing to send again: `/l4files` refuses a module that is ready.
+  assert.equal(log.lines[0].command, undefined);
 });

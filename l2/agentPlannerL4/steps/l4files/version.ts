@@ -75,8 +75,8 @@ export async function preparePlVersion(moduleName: string): Promise<void> {
     screens: moduleLayerFinished(project, 2, moduleName),
     server: moduleLayerFinished(project, 1, moduleName),
   };
-  if (screens) await writeTobeFrontendPlan(openTasks(screens, done));
-  if (server) await writeTobeBackendPlan(openTasks(server, done));
+  if (screens) await writeTobeFrontendPlan(openTasks(screens, done.screens));
+  if (server) await writeTobeBackendPlan(openTasks(server, done.server));
   const { items } = await runPlDiff(moduleName);
   const changes: PlanChangesFile = { round: 1, items };
   await writeJson(plTalkFile(moduleName, plTalkAskFile('l2', 1, true)), changes);
@@ -137,11 +137,11 @@ export async function dropPlVersionPlan(moduleName: string): Promise<void> {
   }
 }
 
-/** A task is done when its layer is finished; one with `failed` was not done. The notes are of their conversation. */
-function openTasks(plan: PlanTobeFile, done: { screens: boolean; server: boolean }): PlanTobeFile {
-  const tasks = plan.tasks.filter(task => {
-    const screen = task.item === PLAN_MENU_ITEM || task.item.startsWith(planPageItem(''));
-    return !!task.failed || !(screen ? done.screens : done.server);
-  });
+/**
+ * A task is done when the layer of its file is finished (a `register:` is in both); one with `failed` was not
+ * done. The notes are of their conversation.
+ */
+function openTasks(plan: PlanTobeFile, done: boolean): PlanTobeFile {
+  const tasks = plan.tasks.filter(task => !!task.failed || !done);
   return { ...plan, tasks, notes: [] };
 }

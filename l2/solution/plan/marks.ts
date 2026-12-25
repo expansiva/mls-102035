@@ -20,6 +20,7 @@ import {
   planContractPath,
   planOperationItem,
   planPageItem,
+  planRegisterItem,
   planTableItem,
   type BackendPlanDraft,
   type BackendPlanFile,
@@ -36,6 +37,8 @@ import {
   type PlanPage,
   type PlanPageDraft,
   type PlanPendingMark,
+  type PlanRegister,
+  type PlanRegisterField,
   type PlanRemovalMark,
   type PlanTable,
   type PlanTask,
@@ -46,6 +49,7 @@ import {
   type TobePage,
   type TobeTable,
 } from '/_102035_/l2/solution/plan/types.js';
+import { PLAN_CREATING_FROM } from '/_102035_/l2/solution/plan/check.js';
 import { planSettingsActor } from '/_102035_/l2/solution/plan/actors.js';
 import { planWhy } from '/_102035_/l2/solution/plan/touched.js';
 import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
@@ -253,9 +257,15 @@ export function closePlan(
   const pages = planDefinitionPages(moduleName, screens.frontend, screens.pages, journeys);
   const pagesBefore = before.frontend?.pages ?? [];
   const openScreens = before.tobeFrontend?.tasks ?? [];
+  const missing = new Map(end.unanswered.map(row => [row.answerId, unansweredText(texts, row)]));
+  // A register is one item of both sides: any data of it that changes is a task for each.
+  const ownRules = new Map((end.registers ?? []).map(row => [row.entity, row]));
+  const registers: PlanRegister[] = (end.built ?? []).map(row => ({ ...row, rules: ownRules.get(row.entity)?.rules ?? [] }));
+  const registersBefore = before.backend?.registers ?? [];
+  const registerTexts = (rows: readonly PlanRegister[]) => itemTexts(rows, row => planRegisterItem(row.entity), canonicalPlanJson);
   const screenTasks = planTasks({
-    before: itemTexts(pagesBefore, page => planPageItem(page.pageId), pageText),
-    after: itemTexts(pages, page => planPageItem(page.pageId), pageText),
+    before: new Map([...itemTexts(pagesBefore, page => planPageItem(page.pageId), pageText), ...registerTexts(registersBefore)]),
+    after: new Map([...itemTexts(pages, page => planPageItem(page.pageId), pageText), ...registerTexts(registers)]),
     open: openScreens,
     touched,
     removed,
@@ -266,7 +276,6 @@ export function closePlan(
 
   const previous = new Map((before.backend?.operations ?? []).map(row => [row.operationId, row]));
   const answerById = new Map(end.answers.map(answer => [answer.answerId, answer]));
-  const missing = new Map(end.unanswered.map(row => [row.answerId, unansweredText(texts, row)]));
   // A screen action nobody spoke of is unanswered, never a removal.
   for (const page of pages) {
     for (const action of page.does) {
@@ -295,18 +304,38 @@ export function closePlan(
     operations.push(operationOf(answer));
     if (answer.answer === 'canIf') failed[item] = answer.condition.text.trim() || texts.noReason;
   }
+  // The rules of a register that did not come leave it with the ones it had, as an operation is kept, and with
+  // `failed` on the server side. A new register goes without any.
+  for (const { entity } of registers) {
+    const item = planRegisterItem(entity);
+    judged.add(item);
+    const said = missing.get(item) ?? (ownRules.has(entity) ? undefined : unansweredText(texts, {}));
+    if (said !== undefined) {
+      failed[item] = said;
+      ownRules.delete(entity);
+    }
+    notes.push(...(said === undefined
+      ? (ownRules.get(entity)?.notes ?? []).map(note => ({ ...note, item }))
+      : (before.tobeBackend?.notes ?? []).filter(note => note.item === item)));
+  }
+  for (const row of registers) {
+    if (failed[planRegisterItem(row.entity)] === undefined) continue;
+    row.rules = registersBefore.find(old => old.entity === row.entity)?.rules ?? [];
+  }
   for (const [id, said] of missing) {
+    if (id.startsWith(planRegisterItem(''))) continue;
     const item = planOperationItem(id);
     failed[item] = said;
     keep(id);
     // With no new answer, the notes of the one before stay.
     notes.push(...(before.tobeBackend?.notes ?? []).filter(note => note.item === item));
   }
+  markRegisterOperations(operations, screens.frontend, pages, registers);
   const tables = end.tables.map(({ entity }) => ({ entity }));
   const openBackend = before.tobeBackend?.tasks ?? [];
   const backendTasks = planTasks({
-    before: backendTexts(before.backend?.operations ?? [], before.backend?.tables ?? []),
-    after: backendTexts(operations, tables),
+    before: new Map([...backendTexts(before.backend?.operations ?? [], before.backend?.tables ?? []), ...registerTexts(registersBefore)]),
+    after: new Map([...backendTexts(operations, tables), ...registerTexts(registers)]),
     open: openBackend,
     touched,
     failed,
@@ -325,7 +354,10 @@ export function closePlan(
       pages,
       withoutScreen: screens.withoutScreen.map(row => ({ ...row })),
     },
-    backend: { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName, operations, tables },
+    backend: {
+      schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName, operations, tables,
+      ...(registers.length ? { registers } : {}),
+    },
     tobeFrontend: tobe(screenTasks, end.notes.map(note => ({ ...note }))),
     tobeBackend: tobe(backendTasks, notes),
   };
@@ -350,6 +382,38 @@ function planTask(item: string, what: PlanTaskDo, why: string, failed?: string):
 function operationOf(answer: PlanAnswer): PlanOperation {
   const { answerId, kind, basis, does, refuses, reads, writes } = answer;
   return { operationId: answerId, kind, basis, does, refuses, reads, writes };
+}
+
+/**
+ * A screen action that ONLY creates a record of a register uses the `create` of the register. One that writes
+ * anything else is written as any other. The mark is of the plan being closed: an old one does not stay.
+ */
+function markRegisterOperations(
+  operations: PlanOperation[],
+  frontend: string,
+  pages: readonly PlanPage[],
+  registers: readonly PlanRegister[],
+): void {
+  const kept = new Map(registers.map(row => [row.entity, fieldRefs(row.fields)]));
+  // What the register's `create` does not receive would be lost: the mark is only for an action it takes whole.
+  const taken = (entity: string, informs: PlanPage['does'][number]['informs']): boolean => informs.every(({ field }) =>
+    !!field && (kept.get(entity) ?? []).some(ref => ref === field || ref.startsWith(`${field}.`) || field.startsWith(`${ref}.`)));
+  const created = new Map(pages.flatMap(page => page.does.map((action): [string, string | undefined] => {
+    const entity = action.kind === 'do' && PLAN_CREATING_FROM.test(action.from[0] ?? '') ? action.from[0].split('.')[0] : undefined;
+    return [planAnswerId(frontend, page.pageId, action.actionId), entity && taken(entity, action.informs) ? entity : undefined];
+  })));
+  operations.forEach((operation, at) => {
+    const { register: _old, ...rest } = operation;
+    const entity = created.get(operation.operationId);
+    const only = !!entity && kept.has(entity) && operation.writes.length > 0
+      && operation.writes.every(ref => ref.split('.')[0] === entity);
+    operations[at] = only ? { ...rest, register: { entity, operation: 'create' } } : rest;
+  });
+}
+
+/** Every field a person fills in the register, the ones inside its objects included. */
+function fieldRefs(fields: readonly PlanRegisterField[]): string[] {
+  return fields.flatMap(field => [field.field, ...fieldRefs(field.fields ?? [])]);
 }
 
 /** What makes a page the same page: its label, icon and explanation are of the menu. */

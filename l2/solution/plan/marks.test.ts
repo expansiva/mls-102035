@@ -23,6 +23,7 @@ import {
   type PlanAnswer,
   type PlanConversationEnd,
   type PlanPage,
+  type PlanRegister,
   type PlanPageDraft,
   type PlanTask,
   type PlanUnanswered,
@@ -399,3 +400,25 @@ void test('a table two actors keep is marked in the two screens, and each mark i
     [journey('librarian', ['Book', 'Shelf']), journey('clerk', ['Book'])]);
   assert.deepEqual(pages.map(item => item.shows.map(row => row.maintenance)), [['CRUD', 'CRUD'], ['CRUD', undefined]]);
 });
+
+void test('l4_p4_464 s6: a register whose rules did not come keeps the ones it had; a new one goes without', () => {
+  const rule = { ruleId: 'one', on: ['create' as const], when: 'w', says: 's' };
+  const register = (entity: string): PlanRegister => ({
+    entity, kind: 'crud', pageId: 'settings', step: `settingsX.keep${entity}`, store: { in: 'module', table: entity },
+    display: 'name', fields: [], readOnly: [], inUse: null, unique: [], matchBy: [], pointedAtBy: [], search: [],
+    filters: [], order: ['name'], rules: [], operations: [],
+  });
+  const end: PlanConversationEnd = {
+    moduleName: MODULE, screens: { frontend: 'web', pages: [], withoutScreen: [] }, notes: [], answers: [], tables: [],
+    unanswered: [
+      { answerId: 'register:Old', cause: 'noAnswer', reason: '' }, { answerId: 'register:New', cause: 'noAnswer', reason: '' },
+    ],
+    built: [register('Old'), register('New')],
+  };
+  const backend = { ...readyBackend([], []), registers: [{ ...register('Old'), rules: [rule] }] };
+  const { files } = closePlan(end, { frontend: null, backend, tobeFrontend: null, tobeBackend: null }, [], {}, 'en');
+  assert.deepEqual(files.backend.registers?.map(row => [row.entity, row.rules]), [['Old', [rule]], ['New', []]]);
+  assert.deepEqual(files.tobeBackend.tasks.filter(task => task.failed).map(task => task.item).sort(),
+    ['register:New', 'register:Old']);
+});
+

@@ -124,8 +124,8 @@ void test('a table register: what is filled, what is only seen, keys, filters an
   assert.equal(register.operations[0].route, 'shop.settings.listPlan');
   assert.deepEqual(register.rules, []);
   assert.deepEqual(result.misfits, [
-    { entity: 'Plan', reason: 'objectList', field: 'Plan.details.items' },
-    { entity: 'Plan', reason: 'secretField', field: 'Plan.details.password' },
+    { entity: 'Plan', reason: 'objectList', field: 'Plan.details.items', title: 'items' },
+    { entity: 'Plan', reason: 'secretField', field: 'Plan.details.password', title: 'password' },
   ]);
 });
 
@@ -180,7 +180,7 @@ void test('a role of the MDM: the two places of "in use", and how to know it alr
 
 void test('a contact stays out of the register and is said', () => {
   const result = build([settings('clerk', [step('keepStudent', 'crudDeactivate', 'Student')])], [STUDENT]);
-  assert.deepEqual(result.misfits, [{ entity: 'Student', reason: 'contact', field: 'Student.details.shop.contacts' }]);
+  assert.deepEqual(result.misfits, [{ entity: 'Student', reason: 'contact', field: 'Student.details.shop.contacts', title: 'contacts' }]);
 });
 
 void test('what does not fit the form is listed and the rest goes on', () => {
@@ -211,7 +211,7 @@ void test('every language has every sentence, and an unknown one reads in Englis
   for (const language of ['en', 'pt-BR', 'es']) {
     const texts = planRegisterTexts(language);
     assert.deepEqual(Object.keys(texts.errors), [...REGISTER_ERROR_CODES], language);
-    assert.ok(Object.values(texts.misfits).every(Boolean) && texts.confirmDelete && texts.settingsLabel, language);
+    assert.ok(Object.values(texts.misfits).every(Boolean) && texts.confirmDelete && texts.settingsLabel && texts.consentRequired && texts.inactiveInOrganization, language);
   }
   assert.equal(planRegisterTexts('fr'), planRegisterTexts('en'));
   assert.notEqual(planRegisterTexts('pt-BR'), planRegisterTexts('en'));
@@ -233,8 +233,8 @@ void test('a reusable type goes in by its fields; without them, or as a list, it
   assert.deepEqual(register.fields.map(field => field.key), ['name', 'privacy']);
   assert.deepEqual(register.fields[1].fields?.map(field => field.key), ['consentedAt']);
   assert.deepEqual(result.misfits, [
-    { entity: 'Plan', reason: 'unsupportedField', field: 'Plan.opaque', required: true },
-    { entity: 'Plan', reason: 'objectList', field: 'Plan.many' },
+    { entity: 'Plan', reason: 'unsupportedField', field: 'Plan.opaque', title: 'opaque', required: true },
+    { entity: 'Plan', reason: 'objectList', field: 'Plan.many', title: 'many' },
   ]);
 });
 
@@ -270,7 +270,7 @@ test('the country is asked only of a person or a company', () => {
   const place = (subtype: string) => role('Place', {}, { subtype });
   const withCountry = (entity: Ns5OntologyEntityV3) => {
     const identification = entity.record.fields.details.fields!.identification;
-    Object.assign(identification.fields!, { countryCode: { type: 'string', required: true, maxLength: 2 } });
+    Object.assign(identification.fields!, { countryCode: { type: 'string', required: true, maxLength: 2, default: 'US' } });
     return entity;
   };
   for (const [subtype, asked] of [['Person', true], ['Company', true], ['Product', false], ['Location', false]] as const) {
@@ -286,7 +286,10 @@ test('the country is asked only of a person or a company', () => {
       },
     });
     const [register] = out.registers;
-    assert.equal([...register.fields, ...register.readOnly].some(field => field.key === 'countryCode'), asked, subtype);
+    const country = [...register.fields, ...register.readOnly].find(field => field.key === 'countryCode');
+    assert.equal(!!country, asked, subtype);
+    // Still required, and with no country of the platform filled in; another default stays.
+    if (country) assert.deepEqual([country.required, 'default' in country], [true, false], subtype);
     assert.deepEqual(out.misfits, [], subtype);
   }
 });
@@ -313,5 +316,5 @@ test('a contact kept only as a link or a capability is said once for the registe
   assert.deepEqual(said({}), []);
   const both = said({ ...has('ContactChannel', true), capabilities: { 'link.contact': 'Links a phone.' } },
     { phones: { type: 'object', of: 'ContactSummary' } });
-  assert.deepEqual(both, [{ entity: 'Patient', reason: 'contact', field: 'Patient.details.shop.phones', required: true }]);
+  assert.deepEqual(both, [{ entity: 'Patient', reason: 'contact', field: 'Patient.details.shop.phones', title: 'phones', required: true }]);
 });

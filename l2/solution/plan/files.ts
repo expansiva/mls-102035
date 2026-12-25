@@ -24,6 +24,7 @@ import {
   TOBE_PLAN_SCHEMA_VERSION,
   planOperationItem,
   planPageItem,
+  planRegisterItem,
   planTableItem,
   type BackendPlanFile,
   type FrontendPlanFile,
@@ -160,6 +161,7 @@ export async function planFromScratchRefusal(moduleName: string): Promise<string
     ...(frontend?.pages ?? []).map(page => planPageItem(page.pageId)),
     ...(backend?.operations ?? []).map(row => planOperationItem(row.operationId)),
     ...(backend?.tables ?? []).map(row => planTableItem(row.entity)),
+    ...(backend?.registers ?? []).map(row => planRegisterItem(row.entity)),
   ];
   const creating = new Set([...tobeFrontend?.tasks ?? [], ...tobeBackend?.tasks ?? []]
     .filter(task => task.do === 'create').map(task => task.item));

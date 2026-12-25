@@ -65,18 +65,25 @@ function ownFields(entity: Ns5OntologyEntityV3, moduleName: string): [Ns5Ontolog
     : [entity.record.fields, ''];
 }
 
-function saysUse(name: string, field: Ns5OntologyFieldV3): boolean {
-  if (field.type === 'boolean') return FIELD_NAMES.has(plain(name));
+/** `activeInShop` in `bookShop`: a word of use, "in" and a piece of the name of the module itself, or "module". */
+function saysUseInModule(name: string, moduleName: string): boolean {
+  const pieces = [moduleName, ...moduleName.split(/(?=[A-Z])/u), 'module', 'modulo', 'módulo'].map(plain).filter(Boolean);
+  const said = plain(name);
+  return ON.some(word => ['in', 'no', 'na', 'en'].some(link => pieces.some(piece => said === `${word}${link}${piece}`)));
+}
+
+function saysUse(name: string, field: Ns5OntologyFieldV3, moduleName: string): boolean {
+  if (field.type === 'boolean') return FIELD_NAMES.has(plain(name)) || saysUseInModule(name, moduleName);
   const codes = (field.values ?? []).map(value => typeof value === 'string' ? value : value.value);
   return field.type === 'enum' && codes.length > 1 && codes.every(isUse);
 }
 
-function repeatedFields(fields: Ns5OntologyFieldsV3, prefix: string, kept: string): string[] {
+function repeatedFields(fields: Ns5OntologyFieldsV3, prefix: string, kept: string, moduleName: string): string[] {
   return Object.entries(fields).flatMap(([name, field]) => {
     const path = `${prefix}${name}`;
     if (path === kept) return [];
-    if (field.fields) return repeatedFields(field.fields, `${path}.`, kept);
-    return !field.derived && saysUse(name, field) ? [path] : [];
+    if (field.fields) return repeatedFields(field.fields, `${path}.`, kept, moduleName);
+    return !field.derived && saysUse(name, field, moduleName) ? [path] : [];
   });
 }
 
@@ -84,7 +91,7 @@ export function ns5InUseRepeats(entity: Ns5OntologyEntityV3, context: Ns5InUseCo
   const kept = ns5InUsePath(entity, context);
   if (!kept) return [];
   const [fields, prefix] = ownFields(entity, context.moduleName);
-  const out: Ns5InUseRepeat[] = repeatedFields(fields ?? {}, prefix, kept).map(id => ({ kind: 'field', id }));
+  const out: Ns5InUseRepeat[] = repeatedFields(fields ?? {}, prefix, kept, context.moduleName).map(id => ({ kind: 'field', id }));
   if (entity.kind !== 'entity') return out;
   // What a journey of work or a process cites stays: it moves the record for a reason of its own.
   const cited = new Set([

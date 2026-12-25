@@ -71,6 +71,8 @@ export interface PlanPageDraft {
   explain: PlanExplain;
   shows: PlanShows[];
   does: PlanAction[];
+  /** Written by code on a Settings page, in the order of the screen; absent on a page without registers. */
+  registers?: PlanPageRegister[];
 }
 
 /** A register a Settings page shows, with its texts; the register itself is in `backend.json`. */
@@ -87,8 +89,6 @@ export interface PlanPageRegister {
 
 export interface PlanPage extends PlanPageDraft {
   contract: string;
-  /** In the order of the screen; absent on a page without registers. */
-  registers?: PlanPageRegister[];
 }
 
 /** A writing capability, transition or journey step that no action uses, with the reason. */
@@ -442,6 +442,8 @@ export interface PlanConversationEnd {
   unanswered: PlanUnanswered[];
   /** `registers` of the same file of the backend side. */
   registers?: PlanRegisterOwnRules[];
+  /** The registers `planRegisters` builds from the L4, without rules; absent or empty on an older module. */
+  built?: PlanRegister[];
 }
 
 /*

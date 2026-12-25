@@ -5,29 +5,37 @@
  * `writeClosedPlan`, the only write of the four plan files.
  */
 
+import { moduleFile, readDefsJson } from '/_102035_/l2/solution/fs.js';
+import { replaceLogLines, type ModuleLogEntry } from '/_102035_/l2/solution/log/store.js';
 import { planActionActors } from '/_102035_/l2/solution/plan/actors.js';
 import { planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
 import { checkBackendPlan, checkFrontendPlan, L4_PLAN_WARN_AFTER_ONE_RETURN, type L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
 import { writeClosedPlan } from '/_102035_/l2/solution/plan/files.js';
+import { planRegisters, type PlanRegisterMisfit, type PlanRegisterMisfitReason } from '/_102035_/l2/solution/plan/registers.js';
+import { planRegisterTexts } from '/_102035_/l2/solution/plan/registerTexts.js';
 import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
 import { planAnswerCites, planPageCites, planTableCites, planTouchedBy, planWhy, type PlanCites } from '/_102035_/l2/solution/plan/touched.js';
 import {
   planOperationItem,
   planPageItem,
+  planRegisterItem,
   planTableItem,
   type PlanAnswer,
   type PlanBackendRound,
   type PlanFiles,
   type PlanFrontendRound,
+  type PlanRegister,
+  type PlanRegisterOwnRules,
   type PlanRemoved,
   type PlanUnanswered,
 } from '/_102035_/l2/solution/plan/types.js';
 import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
+import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 import { readPlRound } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 
 export interface PlClosed {
   files: PlanFiles;
-  /** `answerId` that ask for an answer and got none. */
+  /** `answerId` that ask for an answer and got none, and `register:<Entity>` whose rules did not come. */
   unanswered: string[];
   /** In the review of a version: item to the reasons, `<op> <changeId>`, that the changes of the L4 reach it. */
   touched: Record<string, string>;
@@ -36,7 +44,8 @@ export interface PlClosed {
 /**
  * `screens` and `backend` are the last round each side delivered. Throws before the first write when a round
  * file is not there or the plan does not pass the check. `items`, the changes of the L4, is given in the review
- * of a version: the items they reach and the reasons of the removals go to the tasks.
+ * of a version: the items they reach and the reasons of the removals go to the tasks. What the registers leave
+ * out goes to the log of the L4, only outside a version: the log is of the ready module.
  */
 export async function closePlConversation(
   moduleName: string,
@@ -64,7 +73,16 @@ export async function closePlConversation(
   const unanswered = expected.filter(answerId => left.has(answerId) || !answered.has(answerId))
     // The row goes whole, `cause` and `codes` included; an action the backend side did not speak of is `noAnswer`.
     .map((answerId): PlanUnanswered => left.get(answerId) ?? { answerId, cause: 'noAnswer', reason: '' });
-  const touched = items ? reachedItems(said, served, items, sources) : {};
+  // The screens of the round say which Settings page each actor already has.
+  const { registers: built, misfits } = planRegisters({ moduleName, sources, frontend, ready: pages });
+  const ruled = new Map((served.registers ?? []).map(row => [row.entity, row]));
+  const unruled = built.map(row => planRegisterItem(row.entity))
+    .flatMap((item, at): PlanUnanswered[] => {
+      const said = left.get(item);
+      if (said) return [said];
+      return ruled.has(built[at].entity) ? [] : [{ answerId: item, cause: 'noAnswer', reason: '' }];
+    });
+  const touched = items ? reachedItems(said, served, items, sources, built) : {};
   const removed = items ? await removalReasons(moduleName, rounds, frontend) : {};
   const files = await writeClosedPlan({
     moduleName,
@@ -72,9 +90,75 @@ export async function closePlConversation(
     notes: said.notes,
     answers: served.answers,
     tables: served.tables,
-    unanswered,
+    unanswered: [...unanswered, ...unruled],
+    built,
+    registers: served.registers,
   }, touched, removed);
-  return { files, unanswered: unanswered.map(row => row.answerId), touched };
+  // The closing kept the rules a register already had: its line says so.
+  const kept = new Set((files.backend.registers ?? []).filter(row => row.rules.length).map(row => planRegisterItem(row.entity)));
+  if (!items) await logRegisters(moduleName, misfits, unruled, kept);
+  return { files, unanswered: [...unanswered, ...unruled].map(row => row.answerId), touched };
+}
+
+/** Said without a field, but of a register that is there. */
+const MISFIT_WITH_REGISTER: ReadonlySet<PlanRegisterMisfitReason> = new Set<PlanRegisterMisfitReason>(['contact', 'secondKeeper']);
+
+/** `generator`: the form does not take it yet. The others are of what the L4 says. */
+const MISFIT_OF_L4: ReadonlySet<PlanRegisterMisfitReason> = new Set<PlanRegisterMisfitReason>([
+  'noEntity',
+  'secondKeeper',
+  'mdmDelete',
+  'noDisplay',
+]);
+
+/** One line for each register with something out of it: `error` when what is missing is required. */
+async function logRegisters(
+  moduleName: string,
+  misfits: readonly PlanRegisterMisfit[],
+  unruled: readonly PlanUnanswered[],
+  kept: ReadonlySet<string>,
+): Promise<void> {
+  const { project } = moduleFile(moduleName);
+  const module = await readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName));
+  const texts = planRegisterTexts(module?.userLanguage ?? '');
+  const agent = 'agentPlannerL4';
+  const where = `l4/${moduleName}/backend.json`;
+  const lines = new Map<string, ModuleLogEntry>();
+  const add = (line: ModuleLogEntry): void => {
+    const first = lines.get(line.item);
+    // Rules that did not come are the one thing that can be asked again: that line says what to do.
+    lines.set(line.item, !first ? line : {
+      ...(line.todo === 'again' ? line : first),
+      type: line.type === 'error' || first.type === 'error' ? 'error' : 'warning',
+      what: [...new Set([first.what, line.what])].join(' '),
+      why: `${first.why}\n${line.why}`,
+    });
+  };
+  for (const misfit of misfits) {
+    add({
+      // A register refused whole is a screen that is missing: that is pending, as a required field is.
+      type: misfit.required || (!misfit.field && !MISFIT_WITH_REGISTER.has(misfit.reason)) ? 'error' : 'warning',
+      agent,
+      item: planRegisterItem(misfit.entity),
+      what: misfit.title ? `${misfit.title}: ${texts.misfits[misfit.reason]}` : texts.misfits[misfit.reason],
+      where,
+      why: `${misfit.reason}: ${misfit.field ?? misfit.entity}`,
+      todo: MISFIT_OF_L4.has(misfit.reason) ? 'l4' : 'generator',
+    });
+  }
+  for (const row of unruled) {
+    add({
+      type: 'error',
+      agent,
+      item: row.answerId,
+      what: kept.has(row.answerId) ? texts.rulesKept : texts.rulesMissing,
+      where,
+      why: `rules: ${row.cause}${row.codes?.length ? ` (${row.codes.join(', ')})` : ''}`,
+      // No `command`: `/l4files` refuses a module that is ready.
+      todo: 'again',
+    });
+  }
+  await replaceLogLines(project, moduleName, 'l4', agent, planRegisterItem(''), [...lines.values()]);
 }
 
 /** Item of the plan to the changes of the L4 that reach it, over the screens, the answers and the tables. */
@@ -83,6 +167,7 @@ function reachedItems(
   served: PlanBackendRound,
   items: readonly L4DiffItem[],
   sources: L4PlanSources,
+  built: readonly PlanRegister[],
 ): Record<string, string> {
   const { frontend, pages } = said.plan;
   const actions = planScreenActions(pages, frontend);
@@ -100,8 +185,20 @@ function reachedItems(
     }),
     ...served.tables.map((table): [string, PlanCites] => [planTableItem(table.entity), planTableCites(table)]),
   ];
-  return Object.fromEntries(cited.flatMap(([item, cites]) => {
-    const why = planWhy(planTouchedBy(cites, items, sources));
+  // Every other data of a register is compared as it is; a rule of the L4 may change what it means only.
+  const rules = items.filter(change => change.kind === 'rule');
+  const registers = built.map((register): [string, PlanCites, readonly L4DiffItem[]] => [
+    planRegisterItem(register.entity),
+    {
+      entities: [register.entity],
+      places: (served.registers?.find(row => row.entity === register.entity)?.rules ?? []).map(rule => `rules.${rule.ruleId}`),
+      actors: [],
+    },
+    rules,
+  ]);
+  const every = [...cited.map(([item, cites]): [string, PlanCites, readonly L4DiffItem[]] => [item, cites, items]), ...registers];
+  return Object.fromEntries(every.flatMap(([item, cites, changes]) => {
+    const why = planWhy(planTouchedBy(cites, changes, sources));
     return why ? [[item, why]] : [];
   }));
 }
@@ -122,6 +219,7 @@ async function removalReasons(
   const rows: PlanRemoved[] = said.flatMap(round => round?.removed ?? []);
   return Object.fromEntries(rows.flatMap(({ id, why }) => [
     planPageItem(id),
+    planRegisterItem(id),
     planTableItem(id),
     planOperationItem(id),
     planOperationItem(`${frontend}.${id}`),

@@ -130,3 +130,15 @@ test('a lifecycle of nothing but in use and out of use goes whole', () => {
   assert.equal(fieldAt(entity, 'status'), undefined);
   assert.ok(entity.kind === 'entity' && !entity.lifecycleStates && !entity.transitions);
 });
+
+test('a mark of use that names the module says it again; one that names something else is data of the record', () => {
+  const rows = journeys('Machine', 'module');
+  const repeated = (name: string) => ns5InUseRepeats(
+    build('Machine', machine({ [name]: { type: 'boolean' } }), rows).entity, { ...context(rows), moduleName: 'bookShop' },
+  ).map(item => item.id);
+  for (const name of ['activeInShop', 'ativoNoBook', 'activeInBookShop', 'enabledInModule', 'ativo_no_modulo']) {
+    assert.deepEqual(repeated(name), [name], name);
+  }
+  for (const name of ['activeInSports', 'activeShop', 'soldInShop']) assert.deepEqual(repeated(name), [], name);
+});
+

@@ -14,6 +14,14 @@ export interface PlanRegisterTexts {
   /** The title and the description of the in-use field the code writes on a record. */
   inUseTitle: string;
   inUseDescription: string;
+  /** What a log line says when the rules of a register did not come. */
+  rulesMissing: string;
+  /** The refusal of a person who needs the privacy consent and came without it. */
+  consentRequired: string;
+  /** The refusal of a record that exists and is inactive in the organization. */
+  inactiveInOrganization: string;
+  /** The same, on a register that already had rules: those go on. */
+  rulesKept: string;
   /** The question before deleting, on `crud`. */
   confirmDelete: string;
   errors: Record<RegisterErrorCode, string>;
@@ -24,8 +32,12 @@ export interface PlanRegisterTexts {
 const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
   en: {
     settingsLabel: 'Settings',
+    consentRequired: 'Fill in the privacy consent: it is required for people from Brazil or the European Union.',
+    inactiveInOrganization: 'This record is inactive in the organization and cannot be used. Ask whoever keeps the organization records to reactivate it.',
     inUseTitle: 'In use',
     inUseDescription: 'Whether the record is in use. The settings screen changes it.',
+    rulesMissing: 'The rules of this register were not written: it works without them.',
+    rulesKept: 'The new rules of this register were not written: the previous ones still apply.',
     confirmDelete: 'Delete this record? It is erased and cannot be brought back.',
     errors: {
       REGISTER_REQUIRED: 'Fill in this field.',
@@ -52,8 +64,12 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
   },
   pt: {
     settingsLabel: 'Configurações',
+    consentRequired: 'Informe o consentimento de privacidade: ele é exigido para quem é do Brasil ou da União Europeia.',
+    inactiveInOrganization: 'Este registro está inativo na organização e não pode ser usado. Peça a quem cuida do cadastro da organização para reativá-lo.',
     inUseTitle: 'Em uso',
     inUseDescription: 'Se o registro está em uso. Quem muda é a tela de Configurações.',
+    rulesMissing: 'As regras próprias deste cadastro não foram escritas: ele funciona sem elas.',
+    rulesKept: 'As regras novas deste cadastro não foram escritas: valem as de antes.',
     confirmDelete: 'Excluir este registro? Ele é apagado e não volta.',
     errors: {
       REGISTER_REQUIRED: 'Preencha este campo.',
@@ -80,8 +96,12 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
   },
   es: {
     settingsLabel: 'Configuración',
+    consentRequired: 'Informe el consentimiento de privacidad: es obligatorio para personas de Brasil o de la Unión Europea.',
+    inactiveInOrganization: 'Este registro está inactivo en la organización y no se puede usar. Pida a quien lleva los registros de la organización que lo reactive.',
     inUseTitle: 'En uso',
     inUseDescription: 'Si el registro está en uso. Lo cambia la pantalla de Configuración.',
+    rulesMissing: 'Las reglas propias de este registro no se escribieron: funciona sin ellas.',
+    rulesKept: 'Las reglas nuevas de este registro no se escribieron: siguen las anteriores.',
     confirmDelete: '¿Eliminar este registro? Se borra y no se puede recuperar.',
     errors: {
       REGISTER_REQUIRED: 'Complete este campo.',
