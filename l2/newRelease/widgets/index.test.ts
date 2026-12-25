@@ -1897,3 +1897,374 @@ test('Integration shows a handled need with its text and offers no action on it'
   assert.equal(integrationFitNeedsAttention(rows as never), false);
 });
 
+function pendingLog(moduleName: string, layer: 'l4' | 'l2' | 'l1', taskId: string) {
+  return {
+    schemaVersion: '2026-12-25-log-v1',
+    moduleName,
+    layer,
+    running: [{ agent: 'planner', command: 'again', taskId, startedAt: '2026-12-25T11:00:00.000Z' }],
+    lines: [],
+  };
+}
+
+function pendingHost() {
+  const index = new indexModule.NewReleaseIndex102035() as unknown as Record<string, any>;
+  index.project = 102047;
+  index.moduleName = 'tarefas';
+  index.version = 'asis';
+  index.pendingUserId = () => 'user-1';
+  index.pendingLogReader = async (_project: number, _moduleName: string, layer: string) => layer === 'l4' ? pendingLog('tarefas', 'l4', 'task-1') : null;
+  return index;
+}
+
+test('pending accepts a cache in progress only after the server says the task ended', async () => {
+  const index = pendingHost();
+  let updates = 0;
+  index.pendingTaskReader = async () => ({ PK: 'task/#task-1', status: 'in progress', messageid_created: 'thread/msg-1' });
+  index.pendingTaskUpdater = async (input: { userId: string; taskId: string; messageId: string }) => {
+    updates += 1;
+    assert.equal(input.userId, 'user-1');
+    assert.equal(input.taskId, 'task-1');
+    assert.equal(input.messageId, 'thread/msg-1');
+    return { success: true, response: { task: { PK: 'task/#task-1', status: 'done', messageid_created: 'thread/msg-1' } } };
+  };
+  await index.refreshPending();
+  assert.equal(updates, 1);
+  assert.equal(index.pendingView.rows[0].kind, 'orphan');
+  assert.equal(index.pendingView.count, 1);
+
+  updates = 0;
+  index.pendingTaskReader = async () => ({ PK: 'task/#task-1', status: 'done', messageid_created: 'thread/msg-1' });
+  await index.refreshPending();
+  assert.equal(updates, 0);
+  assert.equal(index.pendingView.rows[0].kind, 'orphan');
+});
+
+test('pending marks the run unknown when the server check fails or there is no identity', async () => {
+  const index = pendingHost();
+  index.pendingTaskReader = async () => ({ PK: 'task/#task-1', status: 'in progress', messageid_created: 'thread/msg-1' });
+  index.pendingTaskUpdater = async () => { throw new Error('offline'); };
+  await index.refreshPending();
+  assert.equal(index.pendingView.rows[0].kind, 'running');
+  assert.equal(index.pendingView.rows[0].unverified, true);
+
+  let updates = 0;
+  index.pendingUserId = () => '';
+  index.pendingTaskUpdater = async () => { updates += 1; return { success: false }; };
+  await index.refreshPending();
+  assert.equal(updates, 0);
+  assert.equal(index.pendingView.rows[0].unverified, true);
+
+  index.pendingUserId = () => 'user-1';
+  index.pendingTaskReader = async () => ({ PK: 'task/#task-1', status: 'in progress', messageid_created: '  ' });
+  await index.refreshPending();
+  assert.equal(updates, 0);
+  assert.equal(index.pendingView.rows[0].unverified, true);
+});
+
+test('pending clears the previous module before its read returns', async () => {
+  const index = pendingHost();
+  index.pendingView = { hasLog: true, count: 4, empty: false, rows: [{ kind: 'line', what: 'old' }], retryGroups: [], generating: false };
+  let releaseOld: (value: null) => void = () => undefined;
+  index.pendingLogReader = (_project: number, moduleName: string, layer: string) => new Promise(resolve => {
+    if (moduleName === 'tarefas' && layer === 'l4') releaseOld = resolve;
+    else resolve(null);
+  });
+  index.pendingTaskReader = async () => null;
+  const flight = index.refreshPending();
+  index.onContextChange(new CustomEvent('nr-context', { detail: { project: 102047, moduleName: 'outro', version: 'asis' } }));
+  assert.equal(index.pendingView, null);
+  assert.equal(index.moduleName, 'outro');
+  releaseOld(null);
+  await flight;
+  assert.equal(index.pendingView, null);
+});
+
+test('pending shows the log file path when the file cannot be read and stays quiet without logs', async () => {
+  const { displayPath } = await import('../../solution/fs.ts');
+  const { moduleLogFile } = await import('../../solution/log/store.ts');
+  const index = pendingHost();
+  index.pendingLogReader = async () => { throw new Error('not a path: ignore this text'); };
+  await index.refreshPending();
+  assert.equal(index.pendingView.hasLog, true);
+  const paths = index.pendingView.rows.map((row: { path: string }) => row.path);
+  assert.deepEqual(paths, ['l4', 'l2', 'l1'].map(layer => displayPath(moduleLogFile(102047, 'tarefas', layer as 'l4'))));
+  assert.equal(paths.some((path: string) => path.includes('ignore this text')), false);
+
+  index.pendingLogReader = async () => null;
+  await index.refreshPending();
+  assert.equal(index.pendingView.hasLog, false);
+  assert.equal(index.pendingView.count, 0);
+  assert.deepEqual(index.pendingView.rows, []);
+});
+
+test('pending logs the module and the original error when the task cache, the task check, a log, or a retry fails', async () => {
+  const index = pendingHost();
+  const original = console.error;
+  const diagnostics: unknown[][] = [];
+  console.error = (...args) => { diagnostics.push(args); };
+  const cacheError = new Error('cache down');
+  const remoteError = new Error('status down');
+  const logError = new Error('log down');
+  const retryError = new Error('retry down');
+  const secret = { messageid_created: 'thread/secret', command: '@@agentPlannerL4 tarefas', userId: 'user-1', room: 'room-secret' };
+  try {
+    let updates = 0;
+    index.pendingTaskReader = async () => { throw cacheError; };
+    index.pendingTaskUpdater = async () => { updates += 1; return { success: true, response: { task: { PK: 'task/#task-1', status: 'done' } } }; };
+    await index.refreshPending();
+    assert.equal(updates, 0);
+    assert.equal(index.pendingView.rows[0].kind, 'running');
+    assert.equal(index.pendingView.rows[0].unverified, true);
+
+    index.pendingTaskReader = async () => ({ PK: 'task/#task-1', status: 'in progress', messageid_created: secret.messageid_created });
+    index.pendingTaskUpdater = async () => { throw remoteError; };
+    await index.refreshPending();
+    assert.equal(index.pendingView.rows[0].unverified, true);
+
+    index.pendingLogReader = async () => { throw logError; };
+    index.pendingTaskReader = async () => { throw new Error('should not read a task when every log failed'); };
+    await index.refreshPending();
+    assert.equal(index.pendingView.hasLog, true);
+    assert.equal(index.pendingView.rows.every((row: { kind: string }) => row.kind === 'readError'), true);
+
+    index.pendingView = pendingRetryView();
+    index.pendingLogReader = async () => null;
+    let sends = 0;
+    index.moduleThread = async () => ({ threadId: secret.room });
+    index.pendingRetryRunner = async () => { sends += 1; throw retryError; };
+    await index.sendPendingRetry(PENDING_RETRY);
+    assert.equal(sends, 1);
+    assert.equal(index.pendingRetryFailed, true);
+    assert.equal(index.pendingRetryBusy, false);
+  } finally {
+    console.error = original;
+  }
+
+  const labels = diagnostics.map(entry => entry[0]);
+  assert.deepEqual(labels, [
+    '[newRelease] pending task cache could not be read',
+    '[newRelease] pending task status could not be checked',
+    '[newRelease] pending log could not be read',
+    '[newRelease] pending log could not be read',
+    '[newRelease] pending log could not be read',
+    '[newRelease] pending retry failed',
+  ]);
+  const detail = (entry: unknown[]) => JSON.parse(String(entry[1])) as { moduleName: string; layer?: string; error: { name: string; message: string; stack: string } };
+  const errorDetail = (error: Error) => ({ name: error.name, message: error.message, stack: error.stack });
+  assert.equal(typeof diagnostics[0][1], 'string');
+  assert.deepEqual(detail(diagnostics[0]), { moduleName: 'tarefas', error: errorDetail(cacheError) });
+  assert.deepEqual(detail(diagnostics[1]), { moduleName: 'tarefas', error: errorDetail(remoteError) });
+  assert.deepEqual(diagnostics.slice(2, 5).map(detail), ['l4', 'l2', 'l1'].map(layer => ({ moduleName: 'tarefas', layer, error: errorDetail(logError) })));
+  assert.deepEqual(detail(diagnostics[5]), { moduleName: 'tarefas', error: errorDetail(retryError) });
+  const recorded = JSON.stringify(diagnostics);
+  assert.equal(recorded.includes(secret.messageid_created), false);
+  assert.equal(recorded.includes(secret.command), false);
+  assert.equal(recorded.includes(secret.userId), false);
+  assert.equal(recorded.includes(secret.room), false);
+  assert.equal(recorded.includes('task/#'), false);
+});
+
+const PENDING_RETRY = { command: '@@agentPlannerL4 tarefas', agent: 'agentPlannerL4', rowId: 'l4:line-1' };
+
+function pendingRetryView(generating = false) {
+  return {
+    hasLog: true,
+    count: 1,
+    empty: false,
+    generating,
+    retryGroups: [{ command: PENDING_RETRY.command, rowIds: ['l4:line-1'] }],
+    rows: [{
+      kind: 'line', id: 'l4:line-1', layer: 'l4', type: 'error', action: 'retry',
+      command: PENDING_RETRY.command, agent: 'agentPlannerL4', what: 'faltou', where: 'aqui', why: 'caiu',
+    }],
+  };
+}
+
+test('pending retry sends a valid command once, ignores a second click, and rereads the logs when the task ends', async () => {
+  const index = pendingHost();
+  index.pendingView = pendingRetryView();
+  let release: (value: { task: { status: string; PK: string }; results: string[] }) => void = () => undefined;
+  let sends = 0;
+  index.moduleThread = async () => ({ threadId: 'room-1' });
+  index.pendingRetryRunner = async (agent: string, payload: string, _progress: unknown, deps: { thread: () => Promise<{ threadId: string }>; project: number }) => {
+    sends += 1;
+    assert.equal(agent, 'agentPlannerL4');
+    assert.equal(payload, 'tarefas');
+    assert.equal(deps.project, 102047);
+    assert.equal((await deps.thread()).threadId, 'room-1');
+    return new Promise(resolve => { release = resolve; });
+  };
+  let reads = 0;
+  index.pendingLogReader = async () => { reads += 1; return null; };
+  const first = index.sendPendingRetry(PENDING_RETRY);
+  const second = index.sendPendingRetry(PENDING_RETRY);
+  assert.equal(index.pendingRetryBusy, true);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sends, 1);
+  release({ task: { status: 'done', PK: 'task/#retry-1' }, results: [] });
+  await first;
+  await second;
+  assert.equal(sends, 1);
+  assert.equal(reads, 3);
+  assert.equal(index.pendingRetryFailed, false);
+  assert.equal(index.pendingRetryBusy, false);
+});
+
+test('pending retry does not send while generating, on a historical release, or with a command the chain rejects', async () => {
+  const index = pendingHost();
+  let sends = 0;
+  index.moduleThread = async () => ({ threadId: 'room-1' });
+  index.pendingRetryRunner = async () => { sends += 1; return { task: { status: 'done', PK: 'task/#x' }, results: [] }; };
+  index.pendingView = pendingRetryView(true);
+  await index.sendPendingRetry(PENDING_RETRY);
+  index.pendingView = pendingRetryView(false);
+  index.version = 'release:abc';
+  await index.sendPendingRetry(PENDING_RETRY);
+  index.version = 'asis';
+  await index.sendPendingRetry({ command: '@@agentPlannerL4 outro', agent: 'agentPlannerL4', rowId: 'l4:line-1' });
+  await index.sendPendingRetry({ command: '@@agentAddLanguage tarefas', agent: 'agentAddLanguage', rowId: 'l4:line-1' });
+  index.implementationActive = true;
+  await index.sendPendingRetry(PENDING_RETRY);
+  index.implementationActive = false;
+  index.requestBusy = true;
+  await index.sendPendingRetry(PENDING_RETRY);
+  assert.equal(sends, 0);
+});
+
+test('pending retry drops the send when the module changes while the room is resolving', async () => {
+  const index = pendingHost();
+  index.pendingView = pendingRetryView();
+  const kept = index.pendingView;
+  let sends = 0;
+  index.moduleThread = async () => {
+    index.moduleName = 'outro';
+    index.pendingRetryToken += 1;
+    index.pendingRetryBusy = false;
+    index.pendingRetryFailed = false;
+    return { threadId: 'room-old' };
+  };
+  index.pendingRetryRunner = async () => { sends += 1; return { task: { status: 'done', PK: 'task/#x' }, results: [] }; };
+  await index.sendPendingRetry(PENDING_RETRY);
+  assert.equal(sends, 0);
+  assert.equal(index.pendingView, kept);
+  assert.equal(index.moduleName, 'outro');
+  assert.equal(index.pendingRetryFailed, false);
+});
+
+test('a retry group puts the button on the first valid row when the first row agent is outside the chain', async () => {
+  const { NewReleasePending102035 } = await import('./pending/pending.ts');
+  const pending = new NewReleasePending102035() as unknown as Record<string, any>;
+  pending.moduleName = 'tarefas';
+  pending.t = (key: string) => key;
+  const command = '@@agentPlannerL4 tarefas';
+  pending.view = {
+    hasLog: true,
+    count: 2,
+    empty: false,
+    generating: false,
+    retryGroups: [{ command, rowIds: ['l4:bad', 'l2:good'] }],
+    rows: [
+      { kind: 'line', id: 'l4:bad', layer: 'l4', type: 'error', action: 'retry', command, agent: 'cli', what: 'ruim', where: 'a', why: 'b' },
+      { kind: 'line', id: 'l2:good', layer: 'l2', type: 'error', action: 'retry', command, agent: 'agentPlannerL4', what: 'bom', where: 'c', why: 'd' },
+    ],
+  };
+  const view = templateText(pending.render());
+  assert.match(view, /data-id=l4:bad[\s\S]*data-action="sameButton"[\s\S]*data-id=l2:good[\s\S]*data-action="retry"[\s\S]*data-row-id=l2:good/);
+  assert.equal((view.match(/data-action="retry"/g) || []).length, 1);
+  assert.equal(view.includes('data-row-id=l4:bad'), false);
+});
+
+test('rows of one command: one button, the others say it covers them; a command refused in all is our defect', async () => {
+  const { NewReleasePending102035 } = await import('./pending/pending.ts');
+  const { presentPending } = await import('./pending/pendingModel.ts');
+  const render = (lines: Array<{ id: string; agent: string; todo: 'again' | 'generator'; command?: string }>) => {
+    const pending = new NewReleasePending102035() as unknown as Record<string, any>;
+    pending.moduleName = 'tarefas';
+    pending.t = (key: string) => key;
+    pending.view = presentPending({ logs: {
+      l4: { status: 'absent' }, l2: { status: 'absent' },
+      l1: { status: 'ok', log: { schemaVersion: '2026-12-25-log-v1', moduleName: 'tarefas', layer: 'l1', running: [], lines: lines.map(line => (
+        { ...line, type: 'error' as const, item: line.id, what: line.id, where: 'a', why: 'b', at: '2026-12-25T12:00:00.000Z' })) } },
+    } });
+    return templateText(pending.render());
+  };
+  const actions = (view: string) => [...view.matchAll(/data-action="?([A-Za-z]+)/g)].map(match => match[1]);
+  const command = '@@agentMaterializeL1 tarefas';
+  const three = (run: string) => ['a', 'b', 'c'].map(id => ({ id, agent: 'agentMaterializeL1', todo: 'again' as const, command: run }));
+  assert.deepEqual(actions(render(three(command))), ['retry', 'sameButton', 'sameButton']);
+  // Refused by the list in every row: still a defect of ours.
+  assert.deepEqual(actions(render(three(`${command} --force`))), ['ourDefect', 'ourDefect', 'ourDefect']);
+  assert.deepEqual(actions(render([{ id: 'a', agent: 'agentMaterializeL1', todo: 'generator' }, ...three(command)])),
+    ['ourDefect', 'retry', 'sameButton', 'sameButton']);
+});
+
+test('the sentence of a covered row is in the three languages, with no "above"', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const said: Record<string, string> = {};
+  for (const language of ['en', 'pt', 'es'] as const) {
+    said[language] = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language))('pending.action.sameButton');
+  }
+  assert.deepEqual(said, {
+    en: '"Try again" also redoes this part.',
+    pt: 'O "Tentar de novo" também refaz esta parte.',
+    es: '"Intentar de nuevo" también rehace esta parte.',
+  });
+});
+
+test('pending header follows the model: unreadable, generating, zero, one, many, and absence in en, pt, and es', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../helpers/i18n.ts');
+  const { presentPending } = await import('./pending/pendingModel.ts');
+  const index = pendingHost();
+  let sends = 0;
+  index.pendingRetryRunner = async () => { sends += 1; return { task: { status: 'done', PK: 'task/#x' }, results: [] }; };
+  const absent = { status: 'absent' as const };
+  const emptyLog = (layer: 'l4' | 'l2' | 'l1') => ({
+    status: 'ok' as const,
+    log: { schemaVersion: '2026-12-25-log-v1' as const, moduleName: 'estoque', layer, lines: [], running: [] },
+  });
+  const errorLine = (id: string) => ({
+    id, type: 'error' as const, agent: 'agentPlannerL4', item: 'module', what: 'falta', where: 'a', why: 'b', todo: 'l4' as const, at: '2026-12-25T12:00:00.000Z',
+  });
+  const running = [{ agent: 'agentPlannerL4', command: '@@agentPlannerL4 estoque', taskId: 'task-1', startedAt: '2026-12-25T12:00:00.000Z' }];
+  const views = {
+    unreadable: presentPending({ logs: { l4: { status: 'unreadable', path: 'l4/estoque/log.json' }, l2: absent, l1: absent } }),
+    generating: presentPending({ logs: { l4: { status: 'ok', log: { ...emptyLog('l4').log, running } }, l2: absent, l1: absent } }),
+    generatingWithPending: presentPending({
+      logs: { l4: { status: 'ok', log: { ...emptyLog('l4').log, running, lines: [errorLine('e1')] } }, l2: absent, l1: absent },
+    }),
+    zero: presentPending({ logs: { l4: emptyLog('l4'), l2: absent, l1: absent } }),
+    one: presentPending({ logs: { l4: { status: 'ok', log: { ...emptyLog('l4').log, lines: [errorLine('e1')] } }, l2: absent, l1: absent } }),
+    many: presentPending({ logs: { l4: { status: 'ok', log: { ...emptyLog('l4').log, lines: [errorLine('e1'), errorLine('e2')] } }, l2: absent, l1: absent } }),
+    absent: presentPending({ logs: { l4: absent, l2: absent, l1: absent } }),
+  };
+  assert.equal(views.unreadable.header.kind, 'unreadable');
+  assert.equal(views.generating.header.kind, 'generating');
+  assert.equal(views.generating.count, 0);
+  assert.equal(views.generatingWithPending.header.kind, 'generating');
+  assert.equal(views.generatingWithPending.count > 0, true);
+  assert.deepEqual(views.zero.header, { kind: 'zero' });
+  assert.deepEqual(views.one.header, { kind: 'one' });
+  assert.deepEqual(views.many.header, { kind: 'many', count: 2 });
+  assert.deepEqual(views.absent.header, { kind: 'none' });
+  const copy = {
+    en: { unreadable: 'The log could not be read.', generating: 'Generating now', zero: 'Nothing pending', one: '1 pending item', many: '2 pending items' },
+    pt: { unreadable: 'Não foi possível ler o log.', generating: 'Gerando agora', zero: 'Nenhuma pendência', one: '1 pendência', many: '2 pendências' },
+    es: { unreadable: 'No se pudo leer el registro.', generating: 'Generando ahora', zero: 'Sin pendientes', one: '1 pendiente', many: '2 pendientes' },
+  } as const;
+  for (const language of ['en', 'pt', 'es'] as const) {
+    index.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, language));
+    for (const situation of ['unreadable', 'generating', 'generatingWithPending', 'zero', 'one', 'many'] as const) {
+      index.pendingView = views[situation];
+      const summary = templateText(index.render()).match(/nr-index__pending-summary" role="status">(.*?)<\/p>/)?.[1];
+      const label = situation === 'generatingWithPending' ? 'generating' : situation;
+      assert.equal(summary, copy[language][label], `${language} ${situation}`);
+      assert.equal(summary?.includes('Pronto') || summary?.includes('Ready') || summary?.includes('Listo'), false);
+    }
+    index.pendingView = views.absent;
+    assert.equal(templateText(index.render()).includes('nr-index__pending-summary'), false);
+  }
+  assert.equal(sends, 0);
+});
+

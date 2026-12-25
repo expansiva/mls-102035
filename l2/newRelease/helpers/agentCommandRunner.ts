@@ -6,6 +6,7 @@ import type { AIPayload, TaskData } from '/_102036_/l2/shared/interfaces.js';
 import { taskResultTexts } from '/_102035_/l2/solution/taskResults.js';
 import type { ImplementationRunnerDependencies } from '/_102035_/l2/newRelease/helpers/implementationRunner.js';
 import { moduleThreadMemberRefusal, replaceModuleThread, resolveModuleThread, type ModuleThreadRef } from '/_102035_/l2/newRelease/helpers/moduleThread.js';
+import { isPendingChainAgent, type PendingChainAgent } from '/_102035_/l2/newRelease/helpers/pendingRetry.js';
 
 export { taskResultTexts };
 
@@ -128,8 +129,12 @@ export async function runNewReleaseRequest(moduleName: string, request: string,
   return runNewReleaseCommand('agentNewReleasePrompt', JSON.stringify(payload), progress, dependencies);
 }
 
-export async function runNewReleaseCommand(agent: 'agentNewReleasePrompt' | 'agentAddLanguage' | 'agentRemoveLanguage', payload: string,
+export async function runNewReleaseCommand(
+  agent: 'agentNewReleasePrompt' | 'agentAddLanguage' | 'agentRemoveLanguage' | PendingChainAgent,
+  payload: string,
   progress: NewReleaseCommandProgress, dependencies: CommandDependencies = {}): Promise<{ task: TaskData; results: string[] }> {
+  // The chain is resent only into a room the caller already resolved. The prompt and language routes stay as they are.
+  if (isPendingChainAgent(agent) && !dependencies.thread) throw new Error('new-release.chain_room_required');
   const user = await (dependencies.userId ?? ensureUserId)();
   if (!user) throw new Error('implementation.user_unavailable');
   let resolved: { threadId: string } | undefined;

@@ -6,7 +6,7 @@ import type { ExecutionContext, TaskData } from '/_102036_/l2/shared/interfaces.
 import { applyDirectLanguages, hasPendingLanguages } from '/_102035_/l2/newRelease/helpers/directLanguages.js';
 import { resolveModuleThread } from '/_102035_/l2/newRelease/helpers/moduleThread.js';
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
-import { summarizeNewReleaseRequest, runNewReleaseRequest, newReleaseTaskCost, type NewReleaseRequestFileState } from '/_102035_/l2/newRelease/helpers/agentCommandRunner.js';
+import { summarizeNewReleaseRequest, runNewReleaseCommand, runNewReleaseRequest, newReleaseTaskCost, type NewReleaseRequestFileState } from '/_102035_/l2/newRelease/helpers/agentCommandRunner.js';
 
 import { html, nothing, svg } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
@@ -79,7 +79,20 @@ import '/_102035_/l2/newRelease/widgets/ontology/ontology.js';
 import '/_102035_/l2/newRelease/widgets/rules/rules.js';
 import '/_102035_/l2/newRelease/widgets/workflows/workflows.js';
 import '/_102035_/l2/newRelease/widgets/integration/integration.js';
+import { PENDING_RETRY_EVENT, type PendingRetryIntent } from '/_102035_/l2/newRelease/widgets/pending/pending.js';
+import { isPendingChainAgent, pendingRetryPayload } from '/_102035_/l2/newRelease/helpers/pendingRetry.js';
 import '/_102035_/l2/newRelease/widgets/review/review.js';
+import { getTask } from '/_102025_/l2/collabMessagesIndexedDB.js';
+import { msgGetTaskUpdate } from '/_102036_/l2/shared/api.js';
+import { displayPath } from '/_102035_/l2/solution/fs.js';
+import { moduleLogFile, readLog } from '/_102035_/l2/solution/log/store.js';
+import type { ModuleLogLayer } from '/_102035_/l2/solution/log/types.js';
+import {
+  presentPending,
+  type PendingLogSource,
+  type PendingTaskState,
+  type PendingView,
+} from '/_102035_/l2/newRelease/widgets/pending/pendingModel.js';
 
 type ImproveRequestResumeView = {
   lookup: 'missing' | 'found' | 'ambiguous' | 'error';
@@ -99,9 +112,20 @@ function improveDecisionIds(artifact: ImproveArtifact | null): { selectedIds: st
   };
 }
 
-type NewReleaseTab = 'general' | 'journeys' | 'ontology' | 'access' | 'rules' | 'workflows' | 'integration' | 'improve' | 'review';
+type NewReleaseTab = 'general' | 'journeys' | 'ontology' | 'access' | 'rules' | 'workflows' | 'integration' | 'improve' | 'pending' | 'review';
 
-const TABS: NewReleaseTab[] = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'improve', 'review'];
+const TABS: NewReleaseTab[] = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'improve', 'pending', 'review'];
+const PENDING_LAYERS: readonly ModuleLogLayer[] = ['l4', 'l2', 'l1'];
+
+/** Console receives a string. An Error keeps name, message and stack; anything else stays a message. */
+function pendingConsoleDetail(moduleName: string, error: unknown, layer?: ModuleLogLayer): string {
+  const recorded = error instanceof Error
+    ? { name: error.name, message: error.message, stack: error.stack }
+    : { message: String(error) };
+  return JSON.stringify(layer ? { moduleName, layer, error: recorded } : { moduleName, error: recorded });
+}
+/** A task that has already stopped. Anything else still stored is treated as in progress. */
+const PENDING_ENDED_STATUS = new Set(['done', 'failed', 'cancelled', 'canceled', 'disputed']);
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 /** Wait only for the existing asis→tobe edit announcement. No send after this. */
 const IMPROVE_ASIS_TRANSITION_TIMEOUT_MS = 4000;
@@ -135,6 +159,11 @@ export class NewReleaseIndex102035 extends StateLitElement {
   @state() private improveCalculateError = '';
   /** Task born during the current send. Cleared when the Improve context changes. */
   @state() private improveCalculateTaskId = '';
+  @state() private pendingView: PendingView | null = null;
+  /** Second click, and the button, stay off until the current resend settles. */
+  @state() private pendingRetryBusy = false;
+  /** Last resend failed. The pending tab shows the translated error, not the raw failure. */
+  @state() private pendingRetryFailed = false;
   @state() private mutationError = '';
   @state() private languagePending = false;
   @state() private requestText = '';
@@ -172,6 +201,15 @@ export class NewReleaseIndex102035 extends StateLitElement {
   private loadToken = 0;
   private integrationFitToken = 0;
   private improveToken = 0;
+  private pendingToken = 0;
+  private pendingLogReader = readLog;
+  private pendingTaskReader = getTask;
+  private pendingTaskUpdater = msgGetTaskUpdate;
+  private pendingUserId = getUserId;
+  /** Room already resolved by the caller. The chain route refuses to send without it. */
+  private pendingRetryRunner = runNewReleaseCommand;
+  /** Bumped when the module changes so an in-flight room lookup cannot send or clear a newer attempt. */
+  private pendingRetryToken = 0;
   private improveWriteToken = 0;
   private improveBoundKey = '';
   private improveDecisionDraft: { key: string; id: string; occurredAt: string } | null = null;
@@ -266,6 +304,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.addEventListener(NEW_RELEASE_CHANGED_EVENT, this.onArtifactChanged as EventListener);
     this.addEventListener(IMPROVE_INTENT_EVENT, this.onImproveIntent as EventListener);
     this.addEventListener(IMPROVE_CALCULATE_EVENT, this.onImproveCalculate as EventListener);
+    this.addEventListener(PENDING_RETRY_EVENT, this.onPendingRetry as EventListener);
     window.addEventListener(NEW_RELEASE_CONTEXT_EVENT, this.onContextChange as EventListener);
     window.addEventListener(NEW_RELEASE_TOBE_UPDATED_EVENT, this.onTobeUpdated as EventListener);
     window.addEventListener(NEW_RELEASE_IMPLEMENTATION_STATE_EVENT, this.onImplementationState as EventListener);
@@ -289,6 +328,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.removeEventListener(NEW_RELEASE_CHANGED_EVENT, this.onArtifactChanged as EventListener);
     this.removeEventListener(IMPROVE_INTENT_EVENT, this.onImproveIntent as EventListener);
     this.removeEventListener(IMPROVE_CALCULATE_EVENT, this.onImproveCalculate as EventListener);
+    this.removeEventListener(PENDING_RETRY_EVENT, this.onPendingRetry as EventListener);
     window.removeEventListener(NEW_RELEASE_CONTEXT_EVENT, this.onContextChange as EventListener);
     window.removeEventListener(NEW_RELEASE_TOBE_UPDATED_EVENT, this.onTobeUpdated as EventListener);
     window.removeEventListener(NEW_RELEASE_IMPLEMENTATION_STATE_EVENT, this.onImplementationState as EventListener);
@@ -382,6 +422,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.expectedRevisionId = null;
     if (!this.project || !this.moduleName) {
       this.data = null;
+      this.pendingView = null;
       this.setImplementationActive(false);
       this.loading = false;
       return;
@@ -432,6 +473,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.loading = false;
     void this.refreshIntegrationFit();
     void this.refreshImprove();
+    void this.refreshPending();
     if (this.pendingEdit && context.version === 'tobe') void this.resumePendingEdit(context, token);
   }
 
@@ -1076,6 +1118,14 @@ export class NewReleaseIndex102035 extends StateLitElement {
       else if (context.version !== 'tobe') this.failImproveTransition('improve.calculate.context');
     }
     const projectChanged = context.project !== this.project;
+    const moduleChanged = context.moduleName !== this.moduleName;
+    if (projectChanged || moduleChanged) {
+      this.pendingToken += 1;
+      this.pendingRetryToken += 1;
+      this.pendingRetryBusy = false;
+      this.pendingRetryFailed = false;
+      this.pendingView = null;
+    }
     this.project = context.project;
     this.moduleName = context.moduleName;
     this.version = context.version;
@@ -1116,6 +1166,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     this.activeTab = tab;
     if (tab === 'integration') void this.refreshIntegrationFit();
     if (tab === 'improve') void this.refreshImprove();
+    if (tab === 'pending') void this.refreshPending();
     this.tabDetail = false;
     this.tabPresentation = undefined;
     this.textSearch = '';
@@ -1218,7 +1269,114 @@ export class NewReleaseIndex102035 extends StateLitElement {
   };
 
   private dedicatedPanel(tab: NewReleaseTab = this.activeTab) {
-    return tab === 'general' || tab === 'improve' || tab === 'review';
+    return tab === 'general' || tab === 'improve' || tab === 'pending' || tab === 'review';
+  }
+
+  /**
+   * IndexedDB can still say "in progress" after the task ended. A closed cache row is enough.
+   * An open row is checked with the server when the user and `messageid_created` exist.
+   * A failed check, or no identity to check with, stays `unknown`.
+   */
+  private async pendingTaskState(taskId: string): Promise<PendingTaskState> {
+    let task: TaskData | null | undefined;
+    try {
+      task = await this.pendingTaskReader(taskId);
+    } catch (error) {
+      console.error('[newRelease] pending task cache could not be read', pendingConsoleDetail(this.moduleName, error));
+      return 'unknown';
+    }
+    if (task && PENDING_ENDED_STATUS.has(task.status)) return 'ended';
+    const messageId = typeof task?.messageid_created === 'string' ? task.messageid_created.trim() : '';
+    const userId = this.pendingUserId();
+    if (!messageId || !userId) return 'unknown';
+    try {
+      const result = await this.pendingTaskUpdater({ userId, taskId, messageId });
+      const fresh = result.success ? result.response?.task : null;
+      if (!fresh || fresh.PK.replace(/^task(?:\/#?|#)/u, '') !== taskId) return 'unknown';
+      return PENDING_ENDED_STATUS.has(fresh.status) ? 'ended' : 'running';
+    } catch (error) {
+      console.error('[newRelease] pending task status could not be checked', pendingConsoleDetail(this.moduleName, error));
+      return 'unknown';
+    }
+  }
+
+  private async refreshPending() {
+    const token = ++this.pendingToken;
+    const project = this.project;
+    const moduleName = this.moduleName;
+    if (!project || !moduleName) {
+      this.pendingView = null;
+      return;
+    }
+    const logs = {} as Record<ModuleLogLayer, PendingLogSource>;
+    await Promise.all(PENDING_LAYERS.map(async layer => {
+      try {
+        const log = await this.pendingLogReader(project, moduleName, layer);
+        logs[layer] = log ? { status: 'ok', log } : { status: 'absent' };
+      } catch (error) {
+        console.error('[newRelease] pending log could not be read', pendingConsoleDetail(moduleName, error, layer));
+        logs[layer] = { status: 'unreadable', path: displayPath(moduleLogFile(project, moduleName, layer)) };
+      }
+    }));
+    const taskIds = new Set<string>();
+    for (const source of Object.values(logs)) {
+      if (source.status === 'ok') for (const run of source.log.running) if (run.taskId) taskIds.add(run.taskId);
+    }
+    const tasks: Record<string, PendingTaskState> = {};
+    await Promise.all([...taskIds].map(async taskId => {
+      tasks[taskId] = await this.pendingTaskState(taskId);
+    }));
+    if (token !== this.pendingToken || this.project !== project || this.moduleName !== moduleName) return;
+    this.pendingView = presentPending({ logs, tasks });
+  }
+
+  /** Generation, an open implementation or request, and a historical release. The in-flight flag is separate. */
+  private pendingRetryBlocked(): boolean {
+    return !!this.pendingView?.generating
+      || this.implementationActive
+      || this.requestBusy
+      || !!historicalReleaseId(this.version);
+  }
+
+  private onPendingRetry = (event: Event) => {
+    const detail = (event as CustomEvent<PendingRetryIntent>).detail;
+    void this.sendPendingRetry(detail);
+  };
+
+  /**
+   * Re-check the stored command with s3a, resolve this module's room, then resend once.
+   * A module change while the room is resolving drops the send and leaves the new module alone.
+   */
+  private async sendPendingRetry(intent: PendingRetryIntent | undefined) {
+    if (!intent || this.pendingRetryBusy || this.pendingRetryBlocked()) return;
+    const project = this.project;
+    const moduleName = this.moduleName;
+    const retryToken = this.pendingRetryToken;
+    const payload = pendingRetryPayload(intent.command, intent.agent, moduleName);
+    if (payload === null || !isPendingChainAgent(intent.agent)) return;
+    this.pendingRetryBusy = true;
+    this.pendingRetryFailed = false;
+    try {
+      const room = await this.moduleThread(project, moduleName);
+      if (!this.pendingRetryStillHere(project, moduleName, retryToken)) return;
+      const confirmed = pendingRetryPayload(intent.command, intent.agent, moduleName);
+      if (confirmed === null || this.pendingRetryBlocked()) return;
+      await this.pendingRetryRunner(intent.agent, confirmed, () => {}, {
+        thread: async () => room,
+        project,
+      });
+      if (!this.pendingRetryStillHere(project, moduleName, retryToken)) return;
+      await this.refreshPending();
+    } catch (error) {
+      console.error('[newRelease] pending retry failed', pendingConsoleDetail(moduleName, error));
+      if (this.pendingRetryStillHere(project, moduleName, retryToken)) this.pendingRetryFailed = true;
+    } finally {
+      if (this.pendingRetryToken === retryToken) this.pendingRetryBusy = false;
+    }
+  }
+
+  private pendingRetryStillHere(project: number, moduleName: string, retryToken: number): boolean {
+    return this.pendingRetryToken === retryToken && this.project === project && this.moduleName === moduleName;
   }
 
   private renderCommonControls() {
@@ -1602,6 +1760,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
       case 'workflows': return common(svg`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8 13 15.5"/>`);
       case 'integration': return common(svg`<path d="M9 8 6.5 5.5a3.5 3.5 0 0 0-5 5L5 14a3.5 3.5 0 0 0 5 0l1-1M15 16l2.5 2.5a3.5 3.5 0 0 0 5-5L19 10a3.5 3.5 0 0 0-5 0l-1 1M8 12h8"/>`);
       case 'improve': return common(svg`<path d="M12 3.5 13.8 8l4.7.4-3.6 3 1.1 4.6L12 13.6 8 16l1.1-4.6-3.6-3L10.2 8Z"/>`);
+      case 'pending': return common(svg`<path d="M8 4.5h8M9 4.5V3.8A1.8 1.8 0 0 1 10.8 2h2.4A1.8 1.8 0 0 1 15 3.8v.7"/><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M8.5 11.5h7M8.5 15.5h4.5"/>`);
       case 'review': return common(svg`<path d="M7 5h13M7 12h13M7 19h9"/><circle cx="4" cy="5" r="1.4"/><circle cx="4" cy="12" r="1.4"/><circle cx="4" cy="19" r="1.4"/>`);
     }
   }
@@ -1804,7 +1963,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
   }
 
   private renderDiffs() {
-    if (this.activeTab === 'improve') return nothing;
+    if (this.activeTab === 'improve' || this.activeTab === 'pending') return nothing;
     const diffs = visibleDiffs(this.data?.diffs ?? [], this.activeTab);
     if (!diffs.length) return nothing;
     return html`
@@ -1996,6 +2155,9 @@ export class NewReleaseIndex102035 extends StateLitElement {
         ></new-release--widgets--improve-102035>
       `;
     }
+    if (this.activeTab === 'pending') {
+      return html`<new-release--widgets--pending-102035 .t=${this.t} .view=${this.pendingView} .moduleName=${this.moduleName} .retryLocked=${this.pendingRetryBusy || this.pendingRetryBlocked()} .retryFailed=${this.pendingRetryFailed}></new-release--widgets--pending-102035>`;
+    }
     if (this.activeTab === 'review') {
       return html`
         <new-release--widgets--review-102035
@@ -2090,6 +2252,18 @@ export class NewReleaseIndex102035 extends StateLitElement {
     }
   }
 
+  private renderPendingSummary() {
+    const header = this.pendingView?.header;
+    if (!header || header.kind === 'none') return nothing;
+    const key = header.kind === 'unreadable' ? 'pending.readError'
+      : header.kind === 'generating' ? 'pending.generating'
+      : header.kind === 'zero' ? 'pending.header.zero'
+      : header.kind === 'one' ? 'pending.header.one'
+      : 'pending.header.many';
+    const count = header.kind === 'many' ? header.count : this.pendingView?.count ?? 0;
+    return html`<p class="nr-index__pending-summary" role="status">${this.t(key, { count })}</p>`;
+  }
+
   private renderEmpty() {
     const selectedModule = !!this.project && !!this.moduleName;
     return html`
@@ -2123,6 +2297,7 @@ export class NewReleaseIndex102035 extends StateLitElement {
     return html`
       <main class="nr-index" ?inert=${this.requestBusy && !this.requestTimedOut} aria-busy=${this.loading || (this.requestBusy && !this.requestTimedOut) ? 'true' : 'false'}>
         ${this.renderTabs()}
+        ${this.renderPendingSummary()}
         ${this.implementationActive ? html`<p class="nr-index__implementation-lock" role="status">${this.t('request.applicationActive')}</p>` : nothing}
         ${this.requestHandoffNotice ? html`<p class="nr-index__implementation-lock" role="status">${this.t(this.requestHandoffNotice)}</p>` : nothing}
         ${pendingChanges !== null && this.activeTab !== 'review' ? html`<p class="nr-index__changes-summary" role="status">${this.t(

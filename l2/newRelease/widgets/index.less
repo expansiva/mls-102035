@@ -35,7 +35,7 @@ new-release--widgets--index-102035 {
     z-index: 3;
     top: 0;
     display: grid;
-    grid-template-columns: repeat(9, minmax(0, 1fr));
+    grid-template-columns: repeat(10, minmax(0, 1fr));
     align-items: stretch;
     gap: .18rem;
     padding: .55rem 1.15rem 0;
@@ -116,6 +116,16 @@ new-release--widgets--index-102035 {
   .nr-index__tabs button.is-active { color: var(--selected-text, #0d5296); }
   .nr-index__tabs button.is-active::after { background: var(--selected-border, #1273d4); }
   .nr-index__tabs button.is-active .nr-tab__icon svg { fill: color-mix(in srgb, currentColor 28%, transparent); }
+
+  .nr-index__pending-summary {
+    margin: 0;
+    padding: .45rem 1.15rem;
+    border-bottom: 1px solid var(--border-subtle, #e4e9f0);
+    background: var(--surface-bg, #fff);
+    color: var(--text-strong, #111827);
+    font-size: .78rem;
+    font-weight: 750;
+  }
 
   .nr-index__implementation-lock {
     margin: .7rem 1.15rem;
@@ -239,22 +249,27 @@ new-release--widgets--index-102035 {
 
   @container nr-index (max-width: 419px) {
     .nr-index__request--history { align-items: stretch; flex-direction: column; }
-    .nr-index__tabs {
+    // Dez abas: 9 ícones de 1.35rem + rótulo ativo. O padding do @media 780px
+    // vem depois no arquivo; o filho direto ganha especificidade para vencê-lo.
+    .nr-index > .nr-index__tabs {
       display: flex;
-      gap: .1rem;
+      gap: .05rem;
+      padding-inline: .2rem;
+      min-width: 0;
     }
 
     .nr-index__tabs button {
-      flex: 0 0 2rem;
-      width: 2rem;
-      min-width: 2rem;
-      padding: .5rem .12rem .42rem;
+      flex: 0 0 1.35rem;
+      width: 1.35rem;
+      min-width: 1.35rem;
+      padding: .4rem 0 .34rem;
     }
 
     .nr-index__tabs button.is-active {
       flex: 1 1 auto;
       width: auto;
-      min-width: 6.5rem;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .nr-index__tabs button:not(.is-active) .nr-tab__label {
