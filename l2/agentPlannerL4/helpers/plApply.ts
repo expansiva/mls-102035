@@ -2,6 +2,7 @@
 
 import { getUserId } from '/_102025_/l2/collabMessagesHelper.js';
 import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
+import { logAppliedRegisters } from '/_102035_/l2/agentPlannerL4/helpers/plAppliedLog.js';
 import { existingModuleName } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { approveImproveRoundForApply } from '/_102035_/l2/solution/improve/commandVerdict.js';
 
@@ -36,7 +37,15 @@ export async function plApplyText(moduleToken: string, dependencies: PlApplyDepe
   try {
     await (dependencies.approveImprove ?? approveImproveRoundForApply)(project, moduleName, acceptedBy);
     const result = await (dependencies.apply ?? applyL4Revision)(project, moduleName, acceptedBy);
-    return `applied: ${JSON.stringify({ moduleName, ...result })}`;
+    // The version is applied: a log that cannot be written is said with it, not as a refusal.
+    let logNotWritten = '';
+    try {
+      await logAppliedRegisters(moduleName);
+    } catch (error) {
+      console.error('[agentPlannerL4] applied; the log was not written', error);
+      logNotWritten = error instanceof Error ? error.message : String(error);
+    }
+    return `applied: ${JSON.stringify({ moduleName, ...result, ...(logNotWritten ? { logNotWritten } : {}) })}`;
   } catch (error) {
     console.error('[agentPlannerL4] apply refused', error);
     return `refused: ${error instanceof Error ? error.message : String(error)}`;

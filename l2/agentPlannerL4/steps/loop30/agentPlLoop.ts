@@ -31,6 +31,7 @@ import {
   PL_STEP_HOOKS,
   updateStatus,
 } from '/_102035_/l2/agentPlannerL4/helpers/plDispatch.js';
+import { plLogRunLine } from '/_102035_/l2/agentPlannerL4/helpers/plLog.js';
 import { listPoolBox, POOL_MAX_ROUND, tracePool } from '/_102035_/l2/solution/pool.js';
 
 export async function beforePlLoopPromptStep(
@@ -54,10 +55,7 @@ export async function beforePlLoopPromptStep(
   // of what the rest of this run decides. A round-3 report stays as a disputed pendency.
   const effortBox: PlEffortResult = await processPlEffortBox(moduleName, thread, now);
   const failed = failedInvoke(all);
-  if (failed) {
-    const message = `${failed} failed`;
-    return [updateStatus(context, parentStep, step, hookSequential, 'failed', message)];
-  }
+  if (failed) return endWithout(context, parentStep, step, hookSequential, moduleName, `${failed} failed`, effortBox);
 
   const pending = pendingForeignPlanIds(all, planIdOf(step));
   if (pending.length) {
@@ -89,7 +87,7 @@ export async function beforePlLoopPromptStep(
   if (silent) {
     const table = await orchestrationTable(all, 1, false, moduleName, thread);
     await writePlOrchestration(moduleName, table);
-    return [updateStatus(context, parentStep, step, hookSequential, 'failed', `${silent} ran without output`)];
+    return endWithout(context, parentStep, step, hookSequential, moduleName, `${silent} ran without output`, effortBox, table);
   }
 
   const decision = await gatherPlLoopDecision(moduleName, thread);
@@ -120,6 +118,32 @@ export async function beforePlLoopPromptStep(
   return [
     doneAnchor(context, parentStep, moduleName, status, decision.maxRound, l1Count, l2Count, table, l4Pending),
     updateStatus(context, parentStep, step, hookSequential, 'completed', status),
+  ];
+}
+
+/**
+ * A planner that failed or delivered nothing ends the loop with that part missing: a line in the log says it.
+ * In a version there is no log, so the step still fails.
+ */
+async function endWithout(
+  context: mls.msg.ExecutionContext,
+  parentStep: mls.msg.AIAgentStep,
+  step: mls.msg.AIAgentStep,
+  hookSequential: number,
+  moduleName: string,
+  why: string,
+  effortBox: PlEffortResult,
+  table: PlOrchestrationRow[] = [],
+): Promise<mls.msg.AgentIntent[]> {
+  if (context.task?.iaCompressed?.longMemory?.candidate) {
+    return [updateStatus(context, parentStep, step, hookSequential, 'failed', why)];
+  }
+  await plLogRunLine(moduleName, 'stepFailed', 'error', why);
+  const l1Count = listPoolBox(moduleName, 'l1').length;
+  const l2Count = listPoolBox(moduleName, 'l2').length;
+  return [
+    doneAnchor(context, parentStep, moduleName, why, 1, l1Count, l2Count, table, effortBox.disputed.length > 0),
+    updateStatus(context, parentStep, step, hookSequential, 'completed', why),
   ];
 }
 

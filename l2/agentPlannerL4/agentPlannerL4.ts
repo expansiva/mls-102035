@@ -26,6 +26,7 @@ import {
   planIdOf,
   updateStatus,
 } from '/_102035_/l2/agentPlannerL4/helpers/plDispatch.js';
+import { withPlLog } from '/_102035_/l2/agentPlannerL4/helpers/plLog.js';
 import '/_102035_/l2/agentPlannerL4/steps/entry10/agentPlEntry.js';
 import '/_102035_/l2/agentPlannerL4/steps/diff20/agentPlDiff.js';
 import '/_102035_/l2/agentPlannerL4/steps/dispatch20/agentPlDispatch.js';
@@ -116,7 +117,10 @@ async function beforePromptStep(
 ): Promise<mls.msg.AgentIntent[]> {
   const planId = planIdOf(step);
   const hooks = hooksFor(planId);
-  if (hooks?.beforePromptStep) return hooks.beforePromptStep(agent, context, parentStep, step, hookSequential, args);
+  const before = hooks?.beforePromptStep;
+  if (before) {
+    return withPlLog(context, parentStep, step, hookSequential, () => before(agent, context, parentStep, step, hookSequential, args));
+  }
   if (isPlStepId(planId)) return notImplemented(context, parentStep, step, hookSequential, planId);
   return [updateStatus(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed (no model).')];
 }

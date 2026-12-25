@@ -158,6 +158,12 @@ function dispatchDone(): mls.msg.AIResultStep {
   };
 }
 
+const assertLine = (host: { files: Record<string, { content: string }> }, why: string): void => {
+  const log = host.files[keyOf({ project: PROJECT, level: 4, folder: 'mensalidadesAcademia', shortName: 'log', extension: '.json' })];
+  const lines = (JSON.parse(log.content) as { lines: { item: string; type: string; why: string }[] }).lines;
+  assert.deepEqual(lines.map(line => [line.item, line.type, line.why]), [['module', 'error', why]]);
+};
+
 void test('loop30 hook is registered as deterministic', () => {
   assert.equal(PL_STEP_HOOKS.loop30?.beforePromptStep, beforePlLoopPromptStep);
   assert.equal(PL_STEP_HOOKS.loop30?.afterPromptStep, afterPlLoopPromptStep);
@@ -272,7 +278,7 @@ void test('loop30 does not create L1 r1 until the l2→l1 message exists, then u
   assert.notEqual(prompt.file, '');
 });
 
-void test('loop30 fails the task when a completed planner produced no output', async () => {
+void test('loop30 ends with a line in the log when a completed planner produced no output', async () => {
   const wait = createPlLoopWaitStep('mensalidadesAcademia', [plRoundPlanId('l2', 1)], 1);
   const l2 = createPlInvokeStep({
     agentName: PL_L2_AGENT, moduleName: 'mensalidadesAcademia', thread: THREAD, file: 'x',
@@ -284,9 +290,10 @@ void test('loop30 fails the task when a completed planner produced no output', a
   seed(host, { level: 2, folder: 'agentPlannerL1', shortName: PL_L1_AGENT, extension: '.ts' }, '');
 
   const intents = await beforePlLoopPromptStep(AGENT, context, parent, wait, 1);
-  assert.equal(intents[0]?.type, 'update-status');
-  assert.equal((intents[0] as mls.msg.AgentIntentUpdateStatus).status, 'failed');
-  assert.equal((intents[0] as mls.msg.AgentIntentUpdateStatus).traceMsg, 'l2-r1 ran without output');
+  assert.equal(intents[0]?.type, 'add-step');
+  assert.equal((intents[1] as mls.msg.AgentIntentUpdateStatus).status, 'completed');
+  assert.equal((intents[1] as mls.msg.AgentIntentUpdateStatus).traceMsg, 'l2-r1 ran without output');
+  assertLine(host, 'l2-r1 ran without output');
   const pipeline = host.files[keyOf({
     project: PROJECT, level: 4, folder: 'mensalidadesAcademia/pipeline', shortName: 'pipeline', extension: '.json',
   })];
@@ -495,18 +502,23 @@ void test('loop30 is only "defined" once pool/l4 has no pendency — a round-3 e
   assert.equal(state.pool.some(line => line.to === 'l4' && line.outcome === 'disputed'), true);
 });
 
-void test('loop30 fails the task when a planner step failed', async () => {
+void test('loop30 ends with a line in the log when a planner step failed, and still fails in a version', async () => {
   const wait = createPlLoopWaitStep('mensalidadesAcademia', [plRoundPlanId('l2', 1)], 1);
   const l2 = createPlInvokeStep({
     agentName: PL_L2_AGENT, moduleName: 'mensalidadesAcademia', thread: THREAD, file: 'x',
     planId: plRoundPlanId('l2', 1),
   });
   l2.status = 'failed';
-  const { context, parent } = contextWith(wait, [l2]);
+  const { host, context, parent } = contextWith(wait, [l2]);
   const intents = await beforePlLoopPromptStep(AGENT, context, parent, wait, 1);
-  assert.equal(intents[0]?.type, 'update-status');
-  assert.equal((intents[0] as mls.msg.AgentIntentUpdateStatus).status, 'failed');
-  assert.match(String((intents[0] as mls.msg.AgentIntentUpdateStatus).traceMsg), /l2-r1 failed/);
+  assert.equal(intents[0]?.type, 'add-step');
+  assert.equal((intents[1] as mls.msg.AgentIntentUpdateStatus).status, 'completed');
+  assert.match(String((intents[1] as mls.msg.AgentIntentUpdateStatus).traceMsg), /l2-r1 failed/);
+  assertLine(host, 'l2-r1 failed');
+
+  context.task!.iaCompressed!.longMemory.candidate = 'a/version';
+  const inVersion = await beforePlLoopPromptStep(AGENT, context, parent, wait, 1);
+  assert.equal((inVersion[0] as mls.msg.AgentIntentUpdateStatus).status, 'failed');
 });
 
 void test('loop30 afterPrompt fails an LLM reply', async () => {

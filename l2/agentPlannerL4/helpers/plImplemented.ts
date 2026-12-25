@@ -1,5 +1,8 @@
 /// <mls fileReference="_102035_/l2/agentPlannerL4/helpers/plImplemented.ts" enhancement="_blank"/>
 
+import { replaceLogLines } from '/_102035_/l2/solution/log/store.js';
+import { PL_AGENT_NAME } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
+import { PL_LOG_ITEM, plLogTexts } from '/_102035_/l2/agentPlannerL4/helpers/plLog.js';
 import { getUserId } from '/_102025_/l2/collabMessagesHelper.js';
 import {
   implementationCommands, readL4Implementation, withL4ImplementationWriter,
@@ -63,7 +66,14 @@ async function closeWithoutChange(project: number, moduleName: string, confirm: 
     const closeImprove = dependencies.closeImprove ?? closeConfirmedImproveRound;
     for (const change of pending) await closeImprove(project, moduleName, change.changeId, change.revisionId);
     const release = await archiveAppliedVersions(project, moduleName);
-    return `implemented: ${JSON.stringify({ moduleName, completed: true, release })}`;
+    let logNotWritten = '';
+    try {
+      await logNotClosed(project, moduleName, '');
+    } catch (error) {
+      console.error('[agentPlannerL4] the version was closed; the log was not written', error);
+      logNotWritten = error instanceof Error ? error.message : String(error);
+    }
+    return `implemented: ${JSON.stringify({ moduleName, completed: true, release, ...(logNotWritten ? { logNotWritten } : {}) })}`;
   }
   const check = await checkCreationRelease(project, moduleName);
   const failed = check.failed.length ? ` With a failure, they stay in tobe_: ${check.failed.join(', ')}.` : '';
@@ -152,13 +162,32 @@ export async function plImplementedText(moduleToken: string, confirm: boolean, d
       console.error('[agentPlannerL4] the change is completed; the version was not closed', error);
       releaseNotClosed = `${error instanceof Error ? error.message : String(error)}. Nothing more was cleaned; run @@agentPlannerL4 ${moduleName} /implemented /confirm again`;
     }
+    let logNotWritten = '';
+    if (planned) {
+      try {
+        await logNotClosed(project, moduleName, releaseNotClosed);
+      } catch (error) {
+        console.error('[agentPlannerL4] the change is completed; the log was not written', error);
+        logNotWritten = error instanceof Error ? error.message : String(error);
+      }
+    }
     // Information, not a refusal: a phase with no receipt may be an agent that cleaned its folder or one that never ran.
     const withoutReceipt = verdicts.filter(verdict => !verdict.verified).length;
     return `implemented: ${JSON.stringify({ moduleName, changeId: record.changeId, revisionId: record.revisionId, confirmedBy: by, recorded: pending, completed: true,
       ...(changedDefs ? { changedDefs: changedDefs.length } : {}), phasesWithoutReceipt: withoutReceipt,
-      ...(release ? { release } : {}), ...(releaseNotClosed ? { releaseNotClosed } : {}) })}`;
+      ...(release ? { release } : {}), ...(releaseNotClosed ? { releaseNotClosed } : {}), ...(logNotWritten ? { logNotWritten } : {}) })}`;
   } catch (error) {
     console.error('[agentPlannerL4] implemented refused', error);
     return `refused: ${error instanceof Error ? error.message : String(error)}`;
   }
+}
+
+/** The line that says the version was left open; it leaves when a later `/implemented` closes it. */
+async function logNotClosed(project: number, moduleName: string, why: string): Promise<void> {
+  const item = `${PL_LOG_ITEM}:release`;
+  const lines = why ? [{
+    type: 'warning' as const, agent: PL_AGENT_NAME, item, what: (await plLogTexts(moduleName)).notClosed,
+    where: `l4/${moduleName}`, why, todo: 'again' as const,
+  }] : [];
+  await replaceLogLines(project, moduleName, 'l4', PL_AGENT_NAME, item, lines);
 }
