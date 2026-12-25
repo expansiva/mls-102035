@@ -115,6 +115,8 @@ Cada passo com modelo tem uma conferência por código depois da resposta; repro
 
 I8 e I13 não existem mais.
 
+**Seguir e anotar (l4_p4_463), `l4/<módulo>/log.json`.** Vale para `judge35`, `rules40`, `workflows50`, `integration70`, `review72`, `assumptions74`, e `onboarding75`, e onde a tabela acima fala em falha ou aviso desses passos, vale o que segue. Passo que esgota as tentativas grava o último rascunho legível (sem nenhum, `rules`, `workflows` e `integration` gravam a versão vazia), fica `approved` e deixa uma linha por item; os seguintes andam. O `judge35` com `decide` aberto sem reparo também segue. `review72` e `judge35` que não rodam são `warning`. Para só sem L4 para ler ou sem conseguir gravar, com a linha gravada antes. No conserto do `review72` nada muda: o dono que falha é desfeito, e a linha diz. As frases ficam em `helpers/ns5Log.ts`.
+
 ## 4. O que o agente não faz, e de quem é
 
 - Não confere se a capacidade de alterar ou apagar tem jornada que a use, nem se um campo que "fica vazio até…" tem quem o preencha. Por código, só a transição declarada é conferida (`judge35`); o `review72` procura faltas pelo modelo, sem garantia.

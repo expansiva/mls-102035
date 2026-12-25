@@ -8,6 +8,12 @@ import {
   ns5ErrorCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
+import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,
   updateStatus,
@@ -109,6 +115,7 @@ export async function beforeNs5ReviewPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     await requireIntegration70(moduleName);
+    await ns5LogBegin(context, moduleName);
     const { sources } = await readNs5ReviewSources(moduleName);
     const [call, draft] = await Promise.all([
       readNs5ReviewCall(),
@@ -189,6 +196,7 @@ export async function afterNs5ReviewPromptStep(
       ...(failure ? { checksSkipped: failure } : {}),
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
+    await ns5LogConclude(context, moduleName, 'review', failure ? [notReviewed(moduleName, `The final checks did not run: ${failure}`)] : []);
     const counts = `findings: ${findings.length}${checked.length ? `; checks: ${checked.length}` : ''}${failure ? `; checks not run: ${failure}` : ''}`;
     if (tasks.length) {
       return [
@@ -236,6 +244,7 @@ async function skipReading(
   const tasks = sources ? planNs5ReviewTasks(sources, checked) : [];
   const held = sources ? ns5ReviewHeldFindings(sources, checked) : [];
   if (!tasks.length) return approveSkipped(context, parentStep, step, hookSequential, moduleName, reason, failure, held);
+  await ns5LogConclude(context, moduleName, 'review', [notReviewed(moduleName)]);
   await clearNs5ReviewRepairState(moduleName);
   const draft: Ns5ReviewDraft = { response: {}, findings: checked, normalizations: [], ...(held.length ? { held } : {}) };
   await writeJson(draftFile(moduleName, 'review72'), draft);
@@ -305,10 +314,16 @@ async function approveSkipped(
     skipReason: reason,
     ...(checksSkipped ? { checksSkipped } : {}),
   });
+  await ns5LogConclude(context, moduleName, 'review', [notReviewed(moduleName)]);
   return [
     ...ns5ReviewDoneAnchor(context, parentStep, moduleName),
     updateStatus(context, parentStep, step, hookSequential, 'completed', `review72 skipped: ${reason}`),
   ];
+}
+
+/** The review only reads: without it nothing is known to be missing. */
+function notReviewed(moduleName: string, why = 'The reading of the design could not be used.'): Ns5LogEntry {
+  return { item: 'review', type: 'warning', what: 'unchecked', where: `l4/${moduleName}/`, why, todo: 'l4' };
 }
 
 async function failStep(
@@ -326,6 +341,7 @@ async function failStep(
   } catch (writeError) {
     trace = `${message} (pipeline write failed: ${errorMessage(writeError)})`;
   }
+  trace += await ns5LogStop(context, moduleName, 'review', message);
   return [
     ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
     updateStatus(context, parentStep, step, hookSequential, 'failed', trace),

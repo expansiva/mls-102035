@@ -6,9 +6,11 @@
 import { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { createNs5RetryStep, writeNs5StepState } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import { ns5LogBegin, ns5LogConclude } from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import { NS5_STEP_HOOKS, updateStatus } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import {
+  displayPath,
   draftFile,
   moduleFile,
   readJson,
@@ -58,6 +60,7 @@ export async function beforeNs5AssumptionsPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     await requireReview72(moduleName);
+    await ns5LogBegin(context, moduleName);
     const { sources } = await readNs5ReviewSources(moduleName);
     const call = await readNs5AssumptionsCall();
     const input = buildNs5AssumptionsInput(sources, await readSentItems(moduleName));
@@ -134,6 +137,7 @@ export async function afterNs5AssumptionsPromptStep(
       ...(normalizations.length ? { normalizations } : {}),
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
+    await ns5LogConclude(context, moduleName, 'assumptions');
     return [
       ...doneAnchor(context, mutationParent, moduleName, artifactPaths),
       updateStatus(context, mutationParent, step, hookSequential, 'completed',
@@ -169,6 +173,10 @@ async function approveSkipped(
       updatedAt: new Date().toISOString(),
       skipReason: reason,
     });
+    await ns5LogConclude(context, moduleName, 'assumptions', [{
+      item: 'assumptions', type: 'error', what: 'missing', where: displayPath(moduleFile(moduleName)),
+      why: 'The assumptions of the design could not be written.', todo: 'l4',
+    }]);
   } catch (error) {
     trace = `${trace} (pipeline write failed: ${errorMessage(error)})`;
   }

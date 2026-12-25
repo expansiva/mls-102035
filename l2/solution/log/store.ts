@@ -212,7 +212,8 @@ function abendLine(run: ModuleLogRunning, texts: AbendTexts, where: string, at: 
     where,
     why: texts.why(run),
     todo: 'again',
-    command: run.command,
+    // An empty command says that sending it again is not enough: the line offers none.
+    ...(run.command ? { command: run.command } : {}),
     at,
   };
 }

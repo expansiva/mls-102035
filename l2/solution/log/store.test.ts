@@ -214,3 +214,17 @@ test('an unreadable log, another version or another module throws and is not rew
     stor.restore();
   }
 });
+
+test('a run that opened with an empty command leaves an abend line that offers none', async () => {
+  const stor = installStor();
+  try {
+    await openLog(run({ command: '' }));
+    const log = await openLog(run({ agent: 'agentB', taskId: 't2' }));
+    const abend = log.lines.find(line => line.type === 'abend');
+    assert.equal(abend?.todo, 'again');
+    assert.equal(abend && 'command' in abend, false);
+  } finally {
+    stor.restore();
+  }
+});
+

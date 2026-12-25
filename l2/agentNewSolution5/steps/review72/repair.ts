@@ -6,6 +6,7 @@
 // an entity cites and the catalog lacks. After the round the whole L4 goes back to what it was when the
 // oracle of finalize80 no longer passes it.
 
+import { ns5LogAdd, type Ns5LogEntry } from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import { NS5_AGENT_NAME, NS5_STEP_TITLES, markNs5Step } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
@@ -210,9 +211,11 @@ async function closeNs5Review(
 ): Promise<mls.msg.AgentIntent[]> {
   let skipReason = '';
   try {
-    await concludeNs5ReviewRepairs(moduleName);
+    const reverted = await concludeNs5ReviewRepairs(moduleName);
+    if (reverted) await ns5LogAdd(moduleName, 'review', [undone(moduleName, 'round', reverted)]);
   } catch (error) {
     skipReason = `the repairs could not be checked or undone: ${errorMessage(error)}`;
+    await ns5LogAdd(moduleName, 'review', [undone(moduleName, 'round', skipReason)]);
   }
   const pipeline = await readPipeline(moduleName);
   if (pipeline) {
@@ -224,6 +227,10 @@ async function closeNs5Review(
     }));
   }
   return ns5ReviewDoneAnchor(context, parentStep, moduleName);
+}
+
+function undone(moduleName: string, owner: string, why: string): Ns5LogEntry {
+  return { item: `review:${owner}`, type: 'error', what: 'undone', name: owner, where: `l4/${moduleName}/`, why, todo: 'l4' };
 }
 
 async function keepL4(context: mls.msg.ExecutionContext, moduleName: string): Promise<Ns5ReviewKept> {
@@ -713,6 +720,7 @@ async function settleOwner(
   if (failed) {
     await restoreSnapshot(moduleName, state.snapshot);
     const reason = failed.traceMsg || 'the owner failed';
+    await ns5LogAdd(moduleName, 'review', [undone(moduleName, task.owner, reason)]);
     state.rejected.push(...task.findings.map(finding => ({ owner: task.owner, finding, reason })));
     state.current += 1;
     const next = await scheduleNext(context, findMutableParent(context, parentStep), step, moduleName, state);

@@ -5,14 +5,18 @@ import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
 import {
   createNs5RetryStep,
   markNs5Step,
-  ns5CodesField,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
+  ns5LogBegin,
+  ns5LogConclude,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
+import {
   NS5_STEP_HOOKS,
-  drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import {
+  displayPath,
   draftFile,
   journeyFile,
   journeyIndexFile,
@@ -58,6 +62,7 @@ import {
   collectNs5JudgeDecideIssues,
   decideNs5JudgeAction,
   decideNs5JudgeDecideAction,
+  type Ns5JudgeDecideIssue,
   ns5JudgeCommentNormalizations,
   ns5JudgeFieldsOf,
   ns5JudgeLeftoverComments,
@@ -136,6 +141,7 @@ export async function beforeNs5JudgePromptStep(
     moduleName = parsed.moduleName;
     const mutationParent = findMutableParent(context, parentStep);
     const { journeys, entities, processes, relationships, rules } = await readSources(moduleName);
+    await ns5LogBegin(context, moduleName);
     const candidates = collectNs5JudgeCandidates(
       asNs5JudgeJourneys(journeys),
       asNs5JudgeEntities(entities),
@@ -186,12 +192,11 @@ export async function beforeNs5JudgePromptStep(
       );
     }
     if (decide.type === 'fail') {
-      await writeJson(draftFile(moduleName, 'judge35'), {
+      return await approveOpenDecide(context, parentStep, step, hookSequential, moduleName, {
         candidates,
         verdicts,
         rounds: parsed.repairAttempt,
-      } satisfies Ns5JudgeDraft);
-      return await failOpenDecide(context, parentStep, step, hookSequential, moduleName, decide.message, decide.codes);
+      }, decideIssues);
     }
 
     const action = decideNs5JudgeAction({
@@ -203,7 +208,7 @@ export async function beforeNs5JudgePromptStep(
 
     if (action.type === 'approveWithoutModel' || action.type === 'approveWithWarnings') {
       const warnings = action.type === 'approveWithWarnings' ? action.warnings : [];
-      const draftPath = await persistApproval(moduleName, {
+      const draftPath = await approve(context, moduleName, {
         candidates,
         verdicts,
         rounds: parsed.repairAttempt,
@@ -242,7 +247,7 @@ export async function beforeNs5JudgePromptStep(
     if (action.type === 'commentLeftovers') {
       const comments = ns5JudgeLeftoverComments(action.leftovers);
       const warnings = unjustifiedWarnings(candidates, verdicts);
-      const draftPath = await persistApproval(moduleName, {
+      const draftPath = await approve(context, moduleName, {
         candidates,
         verdicts,
         rounds: parsed.repairAttempt,
@@ -349,7 +354,7 @@ export async function afterNs5JudgePromptStep(
       const leftoverComments = ns5JudgeLeftoverComments(action.leftovers);
       const allComments = [...comments, ...leftoverComments];
       const warnings = unjustifiedWarnings(candidates, verdicts);
-      const draftPath = await persistApproval(moduleName, {
+      const draftPath = await approve(context, moduleName, {
         candidates,
         verdicts,
         rounds: parsed.repairAttempt,
@@ -363,7 +368,7 @@ export async function afterNs5JudgePromptStep(
     }
 
     const warnings = action.type === 'approveWithWarnings' ? action.warnings : [];
-    const draftPath = await persistApproval(moduleName, {
+    const draftPath = await approve(context, moduleName, {
       candidates,
       verdicts,
       rounds: parsed.repairAttempt,
@@ -420,30 +425,36 @@ async function clearOntologyOpenIssues(moduleName: string): Promise<void> {
   await writePipeline({ ...pipeline, steps: { ...pipeline.steps, ontology30: rest }, updatedAt: new Date().toISOString() });
 }
 
-/** The one place judge35 fails a round: an open decide with no repair left (never `completeSkipped`, which approves). */
-async function failOpenDecide(
+async function approve(
+  context: mls.msg.ExecutionContext,
+  moduleName: string,
+  draft: Ns5JudgeDraft,
+  warnings: readonly string[],
+  pending: Ns5LogEntry[] = [],
+): Promise<string> {
+  const draftPath = await persistApproval(moduleName, draft, warnings);
+  await ns5LogConclude(context, moduleName, 'judge', pending);
+  return draftPath;
+}
+
+/** An open decide with no repair left: the module goes on, and the log says which decision has no branch. */
+async function approveOpenDecide(
   context: mls.msg.ExecutionContext,
   parentStep: mls.msg.AIAgentStep,
   step: mls.msg.AIAgentStep,
   hookSequential: number,
   moduleName: string,
-  message: string,
-  codes: readonly string[],
+  draft: Ns5JudgeDraft,
+  issues: readonly Ns5JudgeDecideIssue[],
 ): Promise<mls.msg.AgentIntent[]> {
-  try {
-    const pipeline = await readPipeline(moduleName);
-    if (pipeline) {
-      await writePipeline(markNs5Step(pipeline, 'judge35', {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: message,
-        ...ns5CodesField(codes),
-      }));
-    }
-  } catch { /* the task trace carries the message */ }
+  const draftPath = await approve(context, moduleName, draft, [], issues.map(issue => ({
+    item: `judge:${issue.entityId}`, type: 'error', what: 'problem', name: issue.entityId,
+    where: displayPath(ontologyEntityFile(moduleName, issue.entityId)), why: issue.gate, todo: 'l4',
+  })));
+  const mutationParent = findMutableParent(context, parentStep);
   return [
-    ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-    updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+    doneAnchor(context, mutationParent, moduleName, [draftPath]),
+    updateStatus(context, parentStep, step, hookSequential, 'completed', `judge35 approved with an open decide: ${issues.map(issue => issue.entityId).join(', ')}`),
   ];
 }
 
@@ -473,7 +484,15 @@ async function completeSkipped(
   const mutationParent = findMutableParent(context, parentStep as mls.msg.AIAgentStep);
   let draftPath = '';
   if (moduleName) {
-    try { draftPath = await persistSkipComment(moduleName, reason); } catch { /* still complete so rules40/access60 run */ }
+    try {
+      draftPath = await persistSkipComment(moduleName, reason);
+      await ns5LogConclude(context, moduleName, 'judge', [{
+        item: 'judge', type: 'warning', what: 'unchecked', where: `l4/${moduleName}/journeys/`, why: 'The check of the journeys could not run.', todo: 'l4',
+      }]);
+    } catch (error) {
+      // Still complete, so rules40 and access60 run.
+      console.warn(`[agentNewSolution5:judge35] the skip of ${moduleName} could not be recorded.`, error);
+    }
   }
   return [
     ...(moduleName ? [doneAnchor(context, mutationParent, moduleName, draftPath ? [draftPath] : [])] : []),

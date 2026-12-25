@@ -24,6 +24,7 @@ import {
   agentFile, draftFile, journeyFile, journeyIndexFile, moduleFile, ontologyEntityFile, ontologyIndexFile, pipelineFile,
   readDefsJson, readJson, workflowsFile,
 } from '/_102035_/l2/solution/fs.js';
+import { readLog } from '/_102035_/l2/solution/log/store.js';
 import type { Ns5JourneyArtifact, Ns5PipelineState } from '/_102035_/l2/solution/types.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,7 @@ function installStor(edits: Edits = {}): void {
     [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
   mls.stor.getKeyToFile = keyOf as typeof mls.stor.getKeyToFile;
   mls.stor.files = files as unknown as typeof mls.stor.files;
+  mls.stor.addOrUpdateFile = (async (info: Parameters<typeof keyOf>[0]) => { put(info, ''); return files[keyOf(info)]; }) as unknown as typeof mls.stor.addOrUpdateFile;
   mls.stor.localStor = {
     async setContent(file, payload) { (file as unknown as Stored).content = String(payload?.content ?? ''); },
   } as typeof mls.stor.localStor;
@@ -174,33 +176,22 @@ void test('l4_p4_265 s2b: the decide still open after the journeys repair goes t
   assert.equal(statusOf(intents).status, 'completed');
 });
 
-/** The round failed: status `failed`, the code and the issue text in the message, and the judge never approved. */
-async function assertFailsWithCode(intents: mls.msg.AgentIntent[]): Promise<void> {
-  const status = statusOf(intents);
-  assert.equal(status.status, 'failed');
-  assert.match(String(status.traceMsg), new RegExp(DECIDE));
-  assert.match(String(status.traceMsg), /Recebimento has a decide step in journey receberTitulo \(escolherFormaPagamento\): declare at least two transitions/);
-  assert.equal(addedSteps(intents).length, 0, 'no repair and no done anchor');
-  const state = (await pipelineOf())?.steps.judge35;
-  assert.equal(state?.status, 'failed');
-  assert.match(String(state?.error), new RegExp(DECIDE));
-  assert.equal((await pipelineOf())?.status, 'failed');
+/** No repair left: the judge approves with pending, and the log names the decision with no branch. */
+async function assertPendingWithCode(intents: mls.msg.AgentIntent[]): Promise<void> {
+  assert.equal(statusOf(intents).status, 'completed', String(statusOf(intents).traceMsg));
+  assert.deepEqual(addedSteps(intents).map(item => item.planning?.planId), ['judge35-done']);
+  assert.equal((await pipelineOf())?.steps.judge35?.status, 'approved');
+  const line = (await readLog(mls.actualProject || 0, MODULE, 'l4'))?.lines.find(item => item.item === 'judge:Recebimento');
+  assert.equal(line?.type, 'error');
+  assert.match(String(line?.why), new RegExp(DECIDE));
+  assert.match(String(line?.why), /Recebimento has a decide step in journey receberTitulo \(escolherFormaPagamento\): declare at least two transitions/);
 }
 
-void test('l4_p4_265 s2b: no repair left with the decide still open fails the round with the code in the message', async () => {
+void test('l4_p4_463: no repair left with the decide still open goes on with the decision in the log', async () => {
   installStor();
-  await assertFailsWithCode(await runJudge({ repairAttempt: 1, ontologyRepairAttempt: NS5_JUDGE_MAX_ONTOLOGY_REPAIRS }));
+  await assertPendingWithCode(await runJudge({ repairAttempt: 1, ontologyRepairAttempt: NS5_JUDGE_MAX_ONTOLOGY_REPAIRS }));
   installStor();
-  await assertFailsWithCode(await runJudge({ repairAttempt: NS5_JUDGE_MAX_REPAIRS, ontologyRepairAttempt: NS5_JUDGE_MAX_ONTOLOGY_REPAIRS }));
-});
-
-void test('l4_p4_265 s3: the failed round records codes [DECIDE] in pipeline.json next to the message', async () => {
-  installStor();
-  const intents = await runJudge({ repairAttempt: 1, ontologyRepairAttempt: NS5_JUDGE_MAX_ONTOLOGY_REPAIRS });
-  const state = (await pipelineOf())?.steps.judge35;
-  assert.equal(state?.status, 'failed');
-  assert.deepEqual(state?.codes, [DECIDE]);
-  assert.equal(state?.error, statusOf(intents).traceMsg, 'the message is the one the task carries');
+  await assertPendingWithCode(await runJudge({ repairAttempt: NS5_JUDGE_MAX_REPAIRS, ontologyRepairAttempt: NS5_JUDGE_MAX_ONTOLOGY_REPAIRS }));
 });
 
 void test('l4_p4_265 s2b: the decision is pure: journeys first, then the ontology, then a failure that names the code', async () => {

@@ -17,6 +17,7 @@ import {
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import { afterNs5RulesPromptStep } from '/_102035_/l2/agentNewSolution5/steps/rules40/agentNs5Rules.js';
 import { ns5Module10OwnsExistingDefs } from '/_102035_/l2/agentNewSolution5/steps/module10/agentNs5Module.js';
+import { readLog } from '/_102035_/l2/solution/log/store.js';
 import { draftFile, pipelineFile, rulesFile } from '/_102035_/l2/solution/fs.js';
 import type { Ns5CompileRecord, Ns5PipelineState } from '/_102035_/l2/solution/types.js';
 
@@ -87,6 +88,11 @@ function installHost(options: { compiler: boolean; withoutKeys?: string[]; witho
     stor: {
       files,
       getKeyToFile: keyOf,
+      addOrUpdateFile: async (info: Info) => {
+        addFile(info, '');
+        files[keyOf(info)].getValueInfo = async () => ({ content: store[keyOf(info)] });
+        return files[keyOf(info)];
+      },
       localStor: { setContent: async (file: Info, value: { content: string }) => { store[keyOf(file)] = value.content; } },
     },
     editor: {
@@ -190,16 +196,18 @@ void test('rules40: a .defs.ts the Studio compiler rejects schedules the repair 
   assert.ok(host.compiled.includes(rulesDefsKey()), 'the written file went through the compiler');
 });
 
-void test('rules40: past the repair budget the step fails with the compile error in the pipeline', async () => {
+void test('rules40: past the repair budget the step is approved and the compile error is in the log', async () => {
   const host = installHost({ compiler: true });
   const { status, added } = await runRules40('BROKEN again after two repairs.', 2);
-  assert.equal(status?.status, 'failed');
-  assert.match(String(status?.traceMsg), /TS1360/);
+  assert.equal(status?.status, 'completed', String(status?.traceMsg));
   assert.deepEqual(added.filter(intent => (intent.step as mls.msg.AIAgentStep).planning?.planId?.startsWith('rules40-repair')), []);
   const pipeline = readPipelineOf(host);
-  assert.equal(pipeline.status, 'failed');
-  assert.equal(pipeline.steps.rules40?.status, 'failed');
-  assert.match(String(pipeline.steps.rules40?.error), /rules\.defs\.ts: TS1360/);
+  assert.equal(pipeline.status, 'inProgress');
+  assert.equal(pipeline.steps.rules40?.status, 'approved');
+  assert.equal(pipeline.steps.rules40?.compile?.status, 'errors');
+  const log = await readLog(PROJECT, MODULE, 'l4');
+  assert.deepEqual(log?.lines.map(line => [line.item, line.type, line.todo]), [['rules:file', 'error', 'generator']]);
+  assert.match(String(log?.lines[0].why), /rules\.defs\.ts: TS1360/);
 });
 
 void test('rules40 positive control: a clean compile approves, with the imports preloaded first', async () => {

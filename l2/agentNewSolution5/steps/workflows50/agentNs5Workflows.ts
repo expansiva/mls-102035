@@ -14,12 +14,22 @@ import {
   ns5IssueCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
+  ns5CompileEntry,
+  ns5GateEntries,
+  ns5InReviewRepair,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
+import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import {
+  displayPath,
   draftFile,
   journeyFile,
   journeyIndexFile,
@@ -55,7 +65,7 @@ import type {
   Ns5IntegrationExternalSystem,
   Ns5WorkflowProcess,
 } from '/_102035_/l2/solution/types.js';
-import { readNs5Siblings, readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
+import { readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
 import { promptMentionsTerm } from '/_102035_/l2/solution/gates/integration70/contracts.js';
 import { ns5ConnectionArrivals, ns5ConnectionSignalHits } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import {
@@ -166,6 +176,7 @@ export async function beforeNs5WorkflowsPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     const moduleArtifact = await readModule(moduleName);
+    await ns5LogBegin(context, moduleName);
     const [journeys, entities, actors] = await Promise.all([
       readJourneys(moduleName),
       readEntities(moduleName),
@@ -174,7 +185,8 @@ export async function beforeNs5WorkflowsPromptStep(
     const actorIds = actors.map(actor => actor.actorId).filter(Boolean);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
     const operationBlock = moduleName ? await readNs5OperationBlock(moduleName) : '';
-    const siblingSystems = (await readSiblingSystems(await readNs5Siblings(moduleName))).flatMap(group => group.systems);
+    const siblingRead = await readNs5SiblingSystems(await readNs5Siblings(moduleName));
+    const siblingSystems = siblingRead.groups.flatMap(group => group.systems);
     const signals = collectNs5ProcessSignals(journeys, entities);
     const phrases = collectNs5TimeEventPhrases(sourcePrompt);
     const connectionHits = ns5ConnectionSignalHits(sourcePrompt, promptMentionsTerm);
@@ -190,7 +202,12 @@ export async function beforeNs5WorkflowsPromptStep(
         true,
       );
       // Deterministic artifact, no LLM to repair it: a compile error here is a generator defect.
-      if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
+      const pending = siblingEntries(siblingRead.errors);
+      if (compile.status === 'errors') {
+        pending.push(ns5CompileEntry('workflows', artifactPath, compile.errors));
+        await approveWithPending(moduleName);
+      }
+      await ns5LogConclude(context, moduleName, 'workflows', pending);
       return [
         ...doneAnchor(context, findMutableParent(context, parentStep), moduleName, [artifactPath]),
         updateStatus(context, parentStep, step, hookSequential, 'completed', `workflows50 approved with noProcessSignal: ${artifactPath}`),
@@ -217,9 +234,10 @@ export async function beforeNs5WorkflowsPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'workflows', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -236,7 +254,11 @@ export async function afterNs5WorkflowsPromptStep(
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
     const mutationParent = findMutableParent(context, parentStep);
-    const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    let payload: unknown = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    const repair = ns5InReviewRepair(step.prompt);
+    const where = displayPath(workflowsFile(moduleName));
+    const pending: Ns5LogEntry[] = [];
+    let unreadable = false;
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'workflows50 returned no usable workflows artifact.');
       if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
@@ -245,7 +267,12 @@ export async function afterNs5WorkflowsPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `workflows50 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
         ];
       }
-      throw new Error(failure);
+      if (repair) throw new Error(failure);
+      // l4_p4_463: the last readable draft, or no process; the run goes on.
+      unreadable = true;
+      const draft = await readJson(draftFile(moduleName, 'workflows50'));
+      payload = isRecord(draft) ? draft : { processes: [], journeyDecisions: [] };
+      pending.push({ item: 'workflows', type: 'error', what: isRecord(draft) ? 'problem' : 'missing', where, why: `No readable answer in ${MAX_TRANSPORT_RETRIES + 1} attempts.`, todo: 'l4' });
     }
 
     const journeyIds = (await readJourneys(moduleName)).map(journey => journey.journeyId);
@@ -256,6 +283,7 @@ export async function afterNs5WorkflowsPromptStep(
       readEntities(moduleName),
       readNs5Actors(moduleName),
     ]);
+    pending.push(...siblingEntries((await readNs5SiblingSystems(await readNs5Siblings(moduleName))).errors));
     let pipeline = await requirePipeline(moduleName);
     pipeline = await writeStepState(pipeline, {
       status: 'running',
@@ -276,21 +304,27 @@ export async function afterNs5WorkflowsPromptStep(
     });
     if (!gate.ok) {
       const feedback = formatNs5WorkflowsGate(gate.issues);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('workflows50', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `workflows50 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      const codes = ns5IssueCodes(gate.issues);
-      await writeStepState(pipeline, {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: feedback,
-        ...ns5CodesField(codes),
-        artifactPaths: [draftPath],
-      });
-      throw ns5CheckFailure(feedback, codes);
+      if (repair) {
+        const codes = ns5IssueCodes(gate.issues);
+        await writeStepState(pipeline, {
+          status: 'failed',
+          updatedAt: new Date().toISOString(),
+          error: feedback,
+          ...ns5CodesField(codes),
+          artifactPaths: [draftPath],
+        });
+        throw ns5CheckFailure(feedback, codes);
+      }
+      pending.push(...ns5GateEntries('workflows', gate.issues, where, path => {
+        const index = /^processes\[(\d+)\]/.exec(path)?.[1];
+        return index === undefined ? '' : processes[Number(index)]?.processId || index;
+      }));
     }
 
     const { artifactPath, compile } = await persistArtifacts(
@@ -304,14 +338,17 @@ export async function afterNs5WorkflowsPromptStep(
     );
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('workflows50', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `workflows50 compile scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      throw new Error(feedback);
+      if (repair) throw new Error(feedback);
+      pending.push(ns5CompileEntry('workflows', where, compile.errors));
+      await approveWithPending(moduleName);
     }
+    await ns5LogConclude(context, moduleName, 'workflows', pending);
     return [
       ...doneAnchor(context, mutationParent, moduleName, [artifactPath]),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `workflows50 approved: ${artifactPath}`),
@@ -319,9 +356,10 @@ export async function afterNs5WorkflowsPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'workflows', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -400,6 +438,21 @@ async function readEntities(moduleName: string): Promise<Ns5OntologyEntityViewIt
     entities.push(artifact);
   }
   return ns5OntologyEntityViews(entities);
+}
+
+/** The step spent its retries: it is approved, and what is missing is in the log. */
+async function approveWithPending(moduleName: string): Promise<void> {
+  const pipeline = await requirePipeline(moduleName);
+  const state = pipeline.steps.workflows50;
+  if (state) await writeStepState(pipeline, { ...state, status: 'approved', updatedAt: new Date().toISOString() });
+}
+
+/** Another module's file that cannot be read is not this module's failure. */
+function siblingEntries(errors: ReadonlyArray<{ path: string; message: string }>): Ns5LogEntry[] {
+  return errors.map(error => ({
+    item: `workflows:sibling:${error.path.split('/')[1]}`, type: 'warning', what: 'sibling', name: error.path.split('/')[1],
+    where: error.path, why: error.message, todo: 'l4',
+  }));
 }
 
 async function requirePipeline(moduleName: string): Promise<Ns5PipelineState> {

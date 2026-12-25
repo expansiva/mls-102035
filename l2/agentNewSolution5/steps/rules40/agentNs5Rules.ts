@@ -10,6 +10,15 @@ import {
   ns5ErrorCodes,
   ns5IssueCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
+import {
+  ns5CompileEntry,
+  ns5GateEntries,
+  ns5InReviewRepair,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 import {
@@ -18,6 +27,7 @@ import {
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import {
+  displayPath,
   draftFile,
   journeyFile,
   journeyIndexFile,
@@ -148,6 +158,7 @@ export async function beforeNs5RulesPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     const moduleArtifact = await readModule(moduleName);
+    await ns5LogBegin(context, moduleName);
     const [journeys, entities] = await Promise.all([readJourneys(moduleName), readEntities(moduleName)]);
     // ns5_43 T2: ontology30 records every rule id its entities cited, the platform ones included.
     const citedRules = (await readPipeline(moduleName))?.steps.ontology30?.citedRules || [];
@@ -173,9 +184,10 @@ export async function beforeNs5RulesPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'rules', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -192,7 +204,11 @@ export async function afterNs5RulesPromptStep(
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
     const mutationParent = findMutableParent(context, parentStep);
-    const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    let payload: unknown = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    const repair = ns5InReviewRepair(step.prompt);
+    const where = displayPath(rulesFile(moduleName));
+    const pending: Ns5LogEntry[] = [];
+    let unreadable = false;
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'rules40 returned no usable rules artifact.');
       if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
@@ -201,13 +217,18 @@ export async function afterNs5RulesPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `rules40 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
         ];
       }
-      throw new Error(failure);
+      if (repair) throw new Error(failure);
+      // l4_p4_463: the last readable draft, or the empty catalog; the run goes on.
+      unreadable = true;
+      const draft = await readJson(draftFile(moduleName, 'rules40'));
+      payload = isRecord(draft) ? draft : { rules: {} };
+      pending.push({ item: 'rules', type: 'error', what: isRecord(draft) ? 'problem' : 'missing', where, why: `No readable answer in ${MAX_TRANSPORT_RETRIES + 1} attempts.`, todo: 'l4' });
     }
 
     // ns5_56: the ids ontology30 cited are read BEFORE the normalize — an id this step received
     // cited is the citator's, so a payload that only changed its case adopts the cited spelling.
     let pipeline = await requirePipeline(moduleName);
-    const { rules, duplicateRuleIds, normalizations, governs } = normalizeNs5RulesPayload(
+    let { rules, duplicateRuleIds, normalizations, governs } = normalizeNs5RulesPayload(
       payload,
       pipeline.steps.ontology30?.citedRules || [],
     );
@@ -227,21 +248,27 @@ export async function afterNs5RulesPromptStep(
     });
     if (!gate.ok) {
       const feedback = formatNs5RulesGate(gate.issues);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('rules40', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `rules40 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      const codes = ns5IssueCodes(gate.issues);
-      await writeStepState(pipeline, {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: feedback,
-        ...ns5CodesField(codes),
-        artifactPaths: [draftPath],
-      });
-      throw ns5CheckFailure(feedback, codes);
+      if (repair) {
+        const codes = ns5IssueCodes(gate.issues);
+        await writeStepState(pipeline, {
+          status: 'failed',
+          updatedAt: new Date().toISOString(),
+          error: feedback,
+          ...ns5CodesField(codes),
+          artifactPaths: [draftPath],
+        });
+        throw ns5CheckFailure(feedback, codes);
+      }
+      pending.push(...ns5GateEntries('rules', gate.issues, where, path => /^rules\.([^.]*)/.exec(path)?.[1] || ''));
+      // What the catalog cannot be read with stays only in the log.
+      rules = Object.fromEntries(Object.entries(rules).filter(([ruleId, text]) => /^[a-z][A-Za-z0-9]*$/.test(ruleId) && text.trim()));
+      governs = Object.fromEntries(Object.entries(governs).filter(([ruleId]) => rules[ruleId]));
     }
 
     const { artifactPath, compile } = await persistArtifacts(
@@ -255,14 +282,17 @@ export async function afterNs5RulesPromptStep(
     );
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('rules40', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `rules40 compile scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      throw new Error(feedback);
+      if (repair) throw new Error(feedback);
+      pending.push(ns5CompileEntry('rules', where, compile.errors));
+      await approveWithPending(moduleName);
     }
+    await ns5LogConclude(context, moduleName, 'rules', pending);
     return [
       ...doneAnchor(context, mutationParent, moduleName, [artifactPath]),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `rules40 approved: ${artifactPath}`),
@@ -270,9 +300,10 @@ export async function afterNs5RulesPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'rules', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -373,6 +404,13 @@ async function readEntities(moduleName: string): Promise<Ns5OntologyEntityViewIt
   if (!index) throw new Error(`ontology/index.defs.ts is missing for ${moduleName}; ontology30 must run first.`);
   const entities = await readRawEntities(moduleName);
   return ns5OntologyEntityViews(entities);
+}
+
+/** The step spent its retries: it is approved, and what is missing is in the log. */
+async function approveWithPending(moduleName: string): Promise<void> {
+  const pipeline = await requirePipeline(moduleName);
+  const state = pipeline.steps.rules40;
+  if (state) await writeStepState(pipeline, { ...state, status: 'approved', updatedAt: new Date().toISOString() });
 }
 
 async function requirePipeline(moduleName: string): Promise<Ns5PipelineState> {

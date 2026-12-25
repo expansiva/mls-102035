@@ -12,14 +12,24 @@ import {
   ns5IssueCodes,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
+  ns5CompileEntry,
+  ns5GateEntries,
+  ns5InReviewRepair,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
+import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
-import { formatNs5Siblings, formatSiblingSystems, ns5PlatformEventIds, readNs5Siblings, readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
+import { formatNs5Siblings, formatSiblingSystems, ns5PlatformEventIds, readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
 import {
+  displayPath,
   draftFile,
   integrationFile,
   journeyFile,
@@ -285,14 +295,16 @@ export async function beforeNs5IntegrationPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     const moduleArtifact = await readModule(moduleName);
+    await ns5LogBegin(context, moduleName);
     const actors = await readNs5Actors(moduleName);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
     const operationBlock = await readNs5OperationBlock(moduleName);
     const siblings = await readNs5Siblings(moduleName);
-    const [rawEntities, siblingSystemGroups] = await Promise.all([
+    const [rawEntities, siblingRead] = await Promise.all([
       readRawEntities(moduleName),
-      readSiblingSystems(siblings),
+      readNs5SiblingSystems(siblings),
     ]);
+    const siblingSystemGroups = siblingRead.groups.filter(group => group.systems.length);
     const entities = ns5OntologyEntityViews(rawEntities);
     const integrationEntities = entities.map(integrationEntityOf);
     const signals = collectNs5IntegrationSignals(actors, sourcePrompt, siblings, {
@@ -304,7 +316,12 @@ export async function beforeNs5IntegrationPromptStep(
       const pipeline = await requirePipeline(moduleName);
       const { artifactPath, compile } = await persistArtifacts(moduleName, [], [], [], pipeline, true, [], []);
       // Deterministic artifact, no LLM to repair it: a compile error here is a generator defect.
-      if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
+      const pending = siblingEntries(siblingRead.errors);
+      if (compile.status === 'errors') {
+        pending.push(ns5CompileEntry('integration', artifactPath, compile.errors));
+        await approveWithPending(moduleName);
+      }
+      await ns5LogConclude(context, moduleName, 'integration', pending);
       return [
         ...doneAnchor(context, findMutableParent(context, parentStep), moduleName, [artifactPath]),
         updateStatus(context, parentStep, step, hookSequential, 'completed', `integration70 approved with noIntegrationSignal: ${artifactPath}`),
@@ -349,9 +366,10 @@ export async function beforeNs5IntegrationPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'integration', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -368,7 +386,11 @@ export async function afterNs5IntegrationPromptStep(
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
     const mutationParent = findMutableParent(context, parentStep);
-    const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    let payload: unknown = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    const repair = ns5InReviewRepair(step.prompt);
+    const where = displayPath(integrationFile(moduleName));
+    const pending: Ns5LogEntry[] = [];
+    let unreadable = false;
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'integration70 returned no usable integration artifact.');
       if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
@@ -377,7 +399,12 @@ export async function afterNs5IntegrationPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `integration70 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
         ];
       }
-      throw new Error(failure);
+      if (repair) throw new Error(failure);
+      // l4_p4_463: the last readable draft, or nothing entering or leaving; the run goes on.
+      unreadable = true;
+      const draft = await readJson(draftFile(moduleName, 'integration70'));
+      payload = isRecord(draft) ? draft : { inbound: [], outbound: [], plugins: [] };
+      pending.push({ item: 'integration', type: 'error', what: isRecord(draft) ? 'problem' : 'missing', where, why: `No readable answer in ${MAX_TRANSPORT_RETRIES + 1} attempts.`, todo: 'l4' });
     }
 
     const moduleArtifact = await readModule(moduleName);
@@ -388,7 +415,9 @@ export async function afterNs5IntegrationPromptStep(
       readCoverage(moduleName),
     ]);
     const entities = ns5OntologyEntityViews(rawEntities);
-    const siblingSystems = (await readSiblingSystems(siblings)).flatMap(item => item.systems);
+    const siblingRead = await readNs5SiblingSystems(siblings);
+    pending.push(...siblingEntries(siblingRead.errors));
+    const siblingSystems = siblingRead.groups.flatMap(item => item.systems);
     const normalized = normalizeNs5IntegrationPayload(payload, siblingSystems);
     const { plugins, connections: normalizedConnections, externalSystems, normalizations } = normalized;
     const { inbound: completedInbound, outbound } = completeNs5IntegrationPaths(normalized.inbound, normalized.outbound, rawEntities, normalizations);
@@ -427,41 +456,55 @@ export async function afterNs5IntegrationPromptStep(
       journeySteps: coverage.journeySteps,
       processTasks: coverage.processTasks,
       platformEventIds: ns5PlatformEventIds(),
-      siblingSystems,
+      // With one of them unreadable, "this system does not exist" cannot be said.
+      siblingSystems: siblingRead.errors.length ? null : siblingSystems,
       ...(await mapsGateContext(inbound, outbound, siblings, rawEntities)),
       // Every row here is being written now: an empty `from` says what the module does without the field.
       whenMissing: { existing: [] },
     }, connections, externalSystems);
     if (!gate.ok) {
       const feedback = formatNs5IntegrationGate(gate.issues);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('integration70', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `integration70 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      const codes = ns5IssueCodes(gate.issues);
-      await writeStepState(pipeline, {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: feedback,
-        ...ns5CodesField(codes),
-        artifactPaths: [draftPath],
-      });
-      throw ns5CheckFailure(feedback, codes);
+      if (repair) {
+        const codes = ns5IssueCodes(gate.issues);
+        await writeStepState(pipeline, {
+          status: 'failed',
+          updatedAt: new Date().toISOString(),
+          error: feedback,
+          ...ns5CodesField(codes),
+          artifactPaths: [draftPath],
+        });
+        throw ns5CheckFailure(feedback, codes);
+      }
+      const rows = { inbound, outbound, plugins, connections, externalSystems };
+      pending.push(...ns5GateEntries('integration', gate.issues, where, path => {
+        const match = /^(inbound|outbound|plugins|connections|externalSystems)\[(\d+)\]/.exec(path);
+        if (!match) return '';
+        const row = rows[match[1] as keyof typeof rows][Number(match[2])] as
+          { id?: string; pluginId?: string; connectionId?: string; operationId?: string } | undefined;
+        return row?.id || row?.pluginId || [row?.connectionId, row?.operationId].filter(Boolean).join('.') || match[2];
+      }));
     }
 
     const { artifactPath, compile } = await persistArtifacts(moduleName, inbound, outbound, plugins, pipeline, false, normalizations, connections, externalSystems);
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('integration70', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `integration70 compile scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      throw new Error(feedback);
+      if (repair) throw new Error(feedback);
+      pending.push(ns5CompileEntry('integration', where, compile.errors));
+      await approveWithPending(moduleName);
     }
+    await ns5LogConclude(context, moduleName, 'integration', pending);
     return [
       ...doneAnchor(context, mutationParent, moduleName, [artifactPath]),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `integration70 approved: ${artifactPath}`),
@@ -469,9 +512,10 @@ export async function afterNs5IntegrationPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'integration', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -639,6 +683,21 @@ async function readCoverage(moduleName: string): Promise<{
     trigger: { kind: process.trigger.kind, ...(process.trigger.event ? { event: process.trigger.event } : {}) },
   }));
   return { journeySteps, processTasks };
+}
+
+/** The step spent its retries: it is approved, and what is missing is in the log. */
+async function approveWithPending(moduleName: string): Promise<void> {
+  const pipeline = await requirePipeline(moduleName);
+  const state = pipeline.steps.integration70;
+  if (state) await writeStepState(pipeline, { ...state, status: 'approved', updatedAt: new Date().toISOString() });
+}
+
+/** Another module's file that cannot be read is not this module's failure. */
+function siblingEntries(errors: ReadonlyArray<{ path: string; message: string }>): Ns5LogEntry[] {
+  return errors.map(error => ({
+    item: `integration:sibling:${error.path.split('/')[1]}`, type: 'warning', what: 'sibling', name: error.path.split('/')[1],
+    where: error.path, why: error.message, todo: 'l4',
+  }));
 }
 
 async function requirePipeline(moduleName: string): Promise<Ns5PipelineState> {

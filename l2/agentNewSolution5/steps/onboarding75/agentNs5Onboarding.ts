@@ -8,11 +8,18 @@ import {
   writeNs5StepState,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
+  ns5CompileEntry,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
+import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
-import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { compileNs5Defs } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import {
   assembleOnboarding,
   buildOnboardingInput,
@@ -155,11 +162,12 @@ export async function beforeNs5OnboardingPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     await requireReview72(moduleName);
+    await ns5LogBegin(context, moduleName);
     const sources = await readNs5OnboardingSources(moduleName);
     const list = buildOnboardingList(sources.module);
     if (sources.journeyIndex.journeys.some(entry => entry.journeyId === ABOUT_JOURNEY)) {
       const reason = `the module already has the onboarding journey ${ABOUT_JOURNEY}`;
-      return approveSkipped(context, findMutableParent(context, parentStep), step, hookSequential, moduleName, reason);
+      return approveSkipped(context, findMutableParent(context, parentStep), step, hookSequential, moduleName, reason, []);
     }
     const prompt = await readAgentText('steps/onboarding75', 'prompt', '.md');
     const tool = buildNs5OnboardingTool(buildOnboardingSchema(sources.module, list), createStrictArtifactTool);
@@ -203,7 +211,8 @@ export async function afterNs5OnboardingPromptStep(
     const list = buildOnboardingList(sources.module);
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'onboarding75 returned no usable onboarding artifact.');
-      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, failure);
+      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, failure,
+        [notWritten(moduleName, 'No readable answer.')]);
     }
 
     let pipeline = await writeStepState(await requirePipeline(moduleName), {
@@ -215,6 +224,7 @@ export async function afterNs5OnboardingPromptStep(
       response: payload,
       journeys: built?.journeys || [],
     });
+    const pending: Ns5LogEntry[] = [];
     if (!built || issues.length) {
       const feedback = issues.join('\n');
       if (parsed.repairAttempt < MAX_REPAIRS) {
@@ -223,7 +233,11 @@ export async function afterNs5OnboardingPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `onboarding75 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, feedback);
+      if (!built) {
+        return approveSkipped(context, mutationParent, step, hookSequential, moduleName, feedback, [notWritten(moduleName, feedback)]);
+      }
+      // l4_p4_463: what was assembled can be read; it is written and its problems are pending.
+      pending.push({ ...notWritten(moduleName, feedback), what: 'problem' });
     }
 
     const artifactPaths: string[] = [];
@@ -242,7 +256,9 @@ export async function afterNs5OnboardingPromptStep(
       journeyIndexFile(moduleName),
     ]);
     // The model only writes strings into these files: a compile error here is a generator defect.
-    if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
+    if (compile.status === 'errors') {
+      pending.push(ns5CompileEntry('onboarding', displayPath(journeyIndexFile(moduleName)), compile.errors));
+    }
     pipeline = await writeStepState(pipeline, {
       status: 'approved',
       updatedAt: new Date().toISOString(),
@@ -250,6 +266,7 @@ export async function afterNs5OnboardingPromptStep(
       compile,
       ...(pipeline.invocation.fast ? { autoReason: 'fast' } : {}),
     });
+    await ns5LogConclude(context, moduleName, 'onboarding', pending);
     return [
       doneAnchor(context, mutationParent, moduleName, artifactPaths),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `onboarding75 approved: ${artifactPaths.join(', ')}`),
@@ -325,16 +342,22 @@ async function approveSkipped(
   hookSequential: number,
   moduleName: string,
   reason: string,
+  pending: Ns5LogEntry[],
 ): Promise<mls.msg.AgentIntent[]> {
   await writeStepState(await requirePipeline(moduleName), {
     status: 'approved',
     updatedAt: new Date().toISOString(),
     skipReason: reason,
   });
+  await ns5LogConclude(context, moduleName, 'onboarding', pending);
   return [
     doneAnchor(context, parentStep, moduleName, []),
     updateStatus(context, parentStep, step, hookSequential, 'completed', `onboarding75 skipped: ${reason}`),
   ];
+}
+
+function notWritten(moduleName: string, why: string): Ns5LogEntry {
+  return { item: 'onboarding', type: 'error', what: 'missing', where: `l4/${moduleName}/journeys/`, why, todo: 'l4' };
 }
 
 async function failStep(
@@ -352,6 +375,7 @@ async function failStep(
   } catch (writeError) {
     trace = `${message} (pipeline write failed: ${errorMessage(writeError)})`;
   }
+  trace += await ns5LogStop(context, moduleName, 'onboarding', message);
   return [
     ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
     updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
