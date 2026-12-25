@@ -343,9 +343,8 @@ export const REGISTER_ERROR_CODES = [
 ] as const;
 export type RegisterErrorCode = typeof REGISTER_ERROR_CODES[number];
 
-export interface RegisterRefusal {
-  code: RegisterErrorCode;
-  message: string;
+/** A refusal travels in the envelope of the platform (`AppError`): `error: { code, message, details }`. These are the `details`. */
+export interface RegisterRefusalDetails {
   /** The field, when the refusal is of one. */
   key?: string;
   /** Only on `REGISTER_ALREADY_HERE`: the whole record, so that the screen can offer to bring it back. */
