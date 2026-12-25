@@ -19,6 +19,7 @@ import type {
   MdmDefField,
   MdmDefFields,
   MdmOntology,
+  MdmPlatformDefField,
   MdmSubtypeName,
   MdmValueTypeName,
 } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
@@ -26,7 +27,8 @@ import { isEngineOwned } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import { platformOntologyPath } from '/_102035_/l2/solution/lib.js';
 import { ns5RegisterCapabilities } from '/_102035_/l2/solution/entityWriter.js';
 import { ns5InUsePath, ns5RegisterStepOf } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
-import { planRegisterTexts } from '/_102035_/l2/solution/plan/registerTexts.js';
+import { planRegisterTexts, type PlanRegisterTexts } from '/_102035_/l2/solution/plan/registerTexts.js';
+import { planRegisterPlatformOf, type PlanRegisterPlatformFieldName } from '/_102035_/l2/solution/plan/registers.js';
 import { ns5LowerCamelId } from '/_102035_/l2/solution/lowerCamelId.js';
 import {
   collectNs5CitedProcessStages,
@@ -37,6 +39,7 @@ import {
   NS5_ONTOLOGY_SCHEMA_VERSION_V31,
   type Ns5JourneyStep,
   type Ns5OntologyEntityV3,
+  type Ns5OntologyFieldOfRecordV3,
   type Ns5OntologyFieldV3,
   type Ns5OntologyFieldsV3,
   type Ns5OntologyIndexRelationshipV3,
@@ -835,7 +838,8 @@ export function normalizeNs5OntologyEntityV3(
 
 /**
  * l4_p4_464 s4: what a register step needs of its record is written by code: the in-use field of a
- * `crudDeactivate`, in its fixed place, and the capabilities of the kind.
+ * `crudDeactivate`, in its fixed place, the capabilities of the kind and, on a person or a company, what the
+ * platform refuses the record without (s6).
  */
 function writeRegisterSupport(
   entity: Ns5OntologyEntityV3,
@@ -846,6 +850,7 @@ function writeRegisterSupport(
   const step = ns5RegisterStepOf(context.journeys ?? [], entity.entityId);
   if (!step || entity.kind === 'external') return;
   const wrote = (detail: string) => normalizations.push({ kind: 'registerFromSettings', entityId: entity.entityId, detail });
+  writePlatformFields(entity, context, wrote);
   const path = ns5InUsePath(entity, context);
   const texts = planRegisterTexts(context.userLanguage ?? '');
   const mark: FieldDraftV3 = {
@@ -879,6 +884,98 @@ function writeRegisterSupport(
     wrote(`capabilities += ${id}`);
   }
   entity.capabilities = capabilities;
+}
+
+/**
+ * A person or a company the module registers carries what the platform requires, taken from its catalog. A
+ * field the model wrote stays as written; the consent is completed with the required fields of its type. The
+ * country never starts with the default of the platform, which is one country.
+ */
+function writePlatformFields(
+  entity: Ns5OntologyEntityV3,
+  context: Ns5OntologyV3EntityContext,
+  wrote: (detail: string) => void,
+): void {
+  const required = planRegisterPlatformOf(entity);
+  if (!required || entity.kind !== 'role') return;
+  const texts = planRegisterTexts(context.userLanguage ?? '');
+  const tag = (context.userLanguage ?? '').trim().toLowerCase().split('-')[0];
+  const language = tag === 'pt' ? 'pt-BR' : tag === 'es' ? 'es' : 'en';
+  const details = entity.record.fields.details!;
+  const branches = { ...details.fields };
+  for (const path of required.fields) {
+    const [branch, id] = path.split('.') as [string, PlanRegisterPlatformFieldName];
+    const platform: MdmPlatformDefField | undefined = branch === 'identification'
+      ? context.mdm.groups.identification.fields?.[id]
+      : context.mdm.subtypes[entity.subtype].fields[id];
+    const group = branches[branch]!;
+    let field = group.fields?.[id];
+    const at = `record.fields.details.${path}`;
+    if (!field) {
+      const { default: _country, ...draft } = fromPlatform(platform);
+      field = closeFields({ [id]: {
+        ...draft,
+        title: platform?.titles?.[language] ?? texts.platformFields[id].title,
+        description: texts.platformFields[id].description,
+      } })[id];
+      wrote(at);
+    }
+    if (id === 'countryCode' && field.default !== undefined) {
+      const { default: _country, ...rest } = field;
+      field = rest;
+      wrote(`${at}.default removed`);
+    }
+    if (field.of) {
+      const type = context.mdm.types[field.of as MdmValueTypeName];
+      const missing = Object.entries(type).filter(([name, inner]) => inner.required && !field!.fields?.[name]);
+      if (missing.length) {
+        const drafts = missing.map(([name, inner]) => [name, {
+          ...fromPlatform(inner), title: texts.consentFields[name as keyof typeof texts.consentFields] ?? name,
+        }] as const);
+        field = { ...field, fields: { ...field.fields, ...closeFields(Object.fromEntries(drafts)) } };
+        wrote(`${at}.fields += ${missing.map(([name]) => name).join(', ')}`);
+      }
+    }
+    if (id === 'privacyConsent') field = consentAsKept(field, texts, at, wrote);
+    branches[branch] = { ...group, fields: { ...group.fields, [id]: field } };
+  }
+  entity.record = { fields: { ...entity.record.fields, details: { ...details, fields: branches } } };
+  if (required.rule in context.mdm.rules && !entity.rules.includes(required.rule)) {
+    entity.rules = [...entity.rules, required.rule];
+    wrote(`rules += ${required.rule}`);
+  }
+}
+
+/** How a consent is obtained: the examples of the platform, in a list to choose from. */
+const CONSENT_CHANNELS = ['web-signup', 'paper-form', 'whatsapp', 'verbal'] as const;
+
+/**
+ * Nobody types a version or a way from memory without help: the way is a list, the version says whose it is,
+ * and none of the three starts filled in (a default would be a consent nobody checked).
+ */
+function consentAsKept<Field extends Ns5OntologyFieldV3>(
+  consent: Field,
+  texts: PlanRegisterTexts,
+  at: string,
+  wrote: (detail: string) => void,
+): Field {
+  const inner: Record<string, Ns5OntologyFieldOfRecordV3> = { ...consent.fields };
+  for (const name of ['consentedAt', 'consentVersion', 'channel'] as const) {
+    const field = inner[name];
+    if (!field) continue;
+    if (field.default !== undefined) {
+      const { default: _filled, ...rest } = field;
+      inner[name] = rest as Ns5OntologyFieldOfRecordV3;
+      wrote(`${at}.fields.${name}.default removed`);
+    }
+  }
+  const channel = inner.channel;
+  if (channel && !channel.values?.length) {
+    const values = CONSENT_CHANNELS.map(value => ({ value, title: texts.consentChannels[value] }));
+    inner.channel = { ...channel, values } as Ns5OntologyFieldOfRecordV3;
+    wrote(`${at}.fields.channel.values`);
+  }
+  return consent.fields ? { ...consent, fields: inner } : consent;
 }
 
 /**

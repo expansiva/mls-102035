@@ -212,6 +212,10 @@ export interface PlanRegisterField {
   max?: number;
   maxLength?: number;
   pattern?: string;
+  /**
+   * `'now'`, only on the date of the privacy consent: the screen starts with the moment the record is added,
+   * the person may change it, and the server writes it only when it comes empty.
+   */
   default?: string | number | boolean;
   /** Points at another record: the screen offers a choice. */
   refersTo?: { entity: string; display: string };

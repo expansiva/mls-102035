@@ -42,7 +42,33 @@ export type PlanRegisterMisfitReason =
   | 'noGrant'
   | 'deniedField'
   | 'hiddenField'
-  | 'noReferenceGrant';
+  | 'noReferenceGrant'
+  | 'platformField';
+
+export type PlanRegisterPlatformFieldName = 'name' | 'countryCode' | 'status' | 'privacyConsent' | 'legalName';
+
+/**
+ * What the platform refuses a person or a company without, as paths inside `details`, and the rule of the
+ * type that says it. The status is written by the platform: by it a screen knows who is inactive.
+ */
+export const PLAN_REGISTER_PLATFORM = {
+  Person: {
+    rule: 'rule-person-privacy-consent-required-br-eu',
+    fields: ['identification.name', 'identification.countryCode', 'identification.status', 'person.privacyConsent'],
+  },
+  Company: {
+    rule: 'rule-company-legal-name-required',
+    fields: ['identification.name', 'identification.countryCode', 'identification.status', 'company.legalName'],
+  },
+} as const;
+
+/** Only for a role the module registers: a person chosen among the users who sign in is never filled in by it. */
+export function planRegisterPlatformOf(
+  entity: Ns5OntologyEntityV3,
+): typeof PLAN_REGISTER_PLATFORM[keyof typeof PLAN_REGISTER_PLATFORM] | null {
+  if (entity.kind !== 'role' || (entity.subtype !== 'Person' && entity.subtype !== 'Company')) return null;
+  return 'locate.users' in (entity.capabilities ?? {}) ? null : PLAN_REGISTER_PLATFORM[entity.subtype];
+}
 
 export interface PlanRegisterMisfit {
   entity: string;
@@ -118,6 +144,7 @@ export function planRegisters(input: PlanRegistersInput): PlanRegisters {
         const keyOf = keyFinder(name, built);
         const display = keyOf(entity.displayField);
         if (!display) { refuse('noDisplay'); continue; }
+        notePlatform(entity, built, inUse, misfits);
         const operations: PlanRegisterOperationName[] = ['list', 'create', 'update'];
         if (kind === 'crudDeactivate') operations.push('deactivate', 'reactivate');
         else operations.push('delete');
@@ -226,6 +253,32 @@ function seenBy(
     const out = see(row.out, row.filled);
     return out ? [{ ...row, out }] : [];
   });
+}
+
+/**
+ * A register without one of the fields the platform requires is refused by the server: an error. The status
+ * is not one: without it nothing is refused, the screen only does not show who is inactive. A field the
+ * access denies keeps its own line, as an error: the cause is in the L4.
+ */
+function notePlatform(
+  entity: Ns5OntologyEntityV3,
+  built: readonly Built[],
+  inUse: PlanRegisterInUse | null,
+  misfits: PlanRegisterMisfit[],
+): void {
+  for (const path of planRegisterPlatformOf(entity)?.fields ?? []) {
+    const inside = `details.${path}`;
+    const field = `${entity.entityId}.${inside}`;
+    if (path === 'identification.status' || built.some(row => row.path === inside) || inUse?.field === field) continue;
+    const under = misfits.filter(row => row.entity === entity.entityId
+      && (row.field === field || row.field?.startsWith(`${field}.`)));
+    for (const row of under) misfits.splice(misfits.indexOf(row), 1);
+    const denied = under.find(row => row.reason === 'deniedField');
+    misfits.push({
+      entity: entity.entityId, reason: denied ? 'deniedField' : 'platformField', field,
+      title: under.find(row => row.field === field)?.title ?? path.split('.').pop()!, required: true,
+    });
+  }
 }
 
 /** Where "in use" lives. A table of the module is always only of the module. */
@@ -350,6 +403,9 @@ function fieldOf(
     ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
     // The default of the platform is one country: a screen must not start with it.
     ...(field.default === undefined || path === 'details.identification.countryCode' ? {} : { default: field.default }),
+    // The screen starts with the moment the record is added and the person may change it; the server writes
+    // it only when it comes empty. Never written in the L4.
+    ...(entity.kind === 'role' && path === 'details.person.privacyConsent.consentedAt' ? { default: 'now' } : {}),
     ...(refersTo ? { refersTo } : {}),
     ...(inside ? { fields: inside } : {}),
   };

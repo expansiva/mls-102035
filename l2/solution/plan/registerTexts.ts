@@ -5,7 +5,7 @@
  * that generates it reads the table and writes the sentences into the module.
  */
 
-import type { PlanRegisterMisfitReason } from '/_102035_/l2/solution/plan/registers.js';
+import type { PlanRegisterMisfitReason, PlanRegisterPlatformFieldName } from '/_102035_/l2/solution/plan/registers.js';
 import type { RegisterErrorCode } from '/_102035_/l2/solution/plan/types.js';
 
 export interface PlanRegisterTexts {
@@ -14,6 +14,12 @@ export interface PlanRegisterTexts {
   /** The title and the description of the in-use field the code writes on a record. */
   inUseTitle: string;
   inUseDescription: string;
+  /** The title and the description the code writes on a field the platform requires. */
+  platformFields: Record<PlanRegisterPlatformFieldName, { title: string; description: string }>;
+  /** The titles of what is inside the privacy consent. */
+  consentFields: Record<'consentedAt' | 'consentVersion' | 'channel', string>;
+  /** The ways a consent is obtained, by the value the record keeps. */
+  consentChannels: Record<'web-signup' | 'paper-form' | 'whatsapp' | 'verbal', string>;
   /** What a log line says when the rules of a register did not come. */
   rulesMissing: string;
   /** The refusal of a person who needs the privacy consent and came without it. */
@@ -32,6 +38,15 @@ export interface PlanRegisterTexts {
 const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
   en: {
     settingsLabel: 'Settings',
+    platformFields: {
+      name: { title: 'Name', description: 'Required by the platform: without it the record is refused.' },
+      countryCode: { title: 'Country', description: 'Required by the platform: without it the record is refused.' },
+      status: { title: 'Status', description: 'Required by the platform: without it the screen cannot tell that a record is inactive in the organization.' },
+      privacyConsent: { title: 'Privacy consent', description: 'Required by the platform: without it a person from Brazil or the European Union is refused.' },
+      legalName: { title: 'Legal name', description: 'Required by the platform: without it a company is refused.' },
+    },
+    consentFields: { consentedAt: 'Consent date', consentVersion: 'Privacy policy version of the organization', channel: 'How it was obtained' },
+    consentChannels: { 'web-signup': 'Web sign-up', 'paper-form': 'Signed paper form', whatsapp: 'WhatsApp', verbal: 'Verbal' },
     consentRequired: 'Fill in the privacy consent: it is required for people from Brazil or the European Union.',
     inactiveInOrganization: 'This record is inactive in the organization and cannot be used. Ask whoever keeps the organization records to reactivate it.',
     inUseTitle: 'In use',
@@ -64,10 +79,20 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
       deniedField: 'The access of whoever keeps the register denies this field: it is not shown here.',
       hiddenField: 'The access of whoever keeps the register does not name this field; it is shown because it must be filled in.',
       noReferenceGrant: 'Whoever keeps the register has no access to the records of this field: it is not shown here.',
+      platformField: 'The platform requires this data and the register does not ask for it: records may be refused.',
     },
   },
   pt: {
     settingsLabel: 'Configurações',
+    platformFields: {
+      name: { title: 'Nome', description: 'Exigido pela plataforma: sem ele o registro é recusado.' },
+      countryCode: { title: 'País', description: 'Exigido pela plataforma: sem ele o registro é recusado.' },
+      status: { title: 'Situação', description: 'Exigido pela plataforma: sem ele a tela não sabe que um registro está inativo na organização.' },
+      privacyConsent: { title: 'Consentimento de privacidade', description: 'Exigido pela plataforma: sem ele é recusado quem é do Brasil ou da União Europeia.' },
+      legalName: { title: 'Razão social', description: 'Exigido pela plataforma: sem ela a empresa é recusada.' },
+    },
+    consentFields: { consentedAt: 'Data do consentimento', consentVersion: 'Versão da política de privacidade da organização', channel: 'Forma de obtenção' },
+    consentChannels: { 'web-signup': 'Cadastro na web', 'paper-form': 'Papel assinado', whatsapp: 'WhatsApp', verbal: 'Verbal' },
     consentRequired: 'Informe o consentimento de privacidade: ele é exigido para quem é do Brasil ou da União Europeia.',
     inactiveInOrganization: 'Este registro está inativo na organização e não pode ser usado. Peça a quem cuida do cadastro da organização para reativá-lo.',
     inUseTitle: 'Em uso',
@@ -100,10 +125,20 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
       deniedField: 'O acesso de quem mantém o cadastro nega este campo: ele não aparece aqui.',
       hiddenField: 'O acesso de quem mantém o cadastro não cita este campo; ele aparece porque precisa ser preenchido.',
       noReferenceGrant: 'Quem mantém o cadastro não tem acesso aos registros deste campo: ele não aparece aqui.',
+      platformField: 'A plataforma exige este dado e o cadastro não o pede: registros podem ser recusados.',
     },
   },
   es: {
     settingsLabel: 'Configuración',
+    platformFields: {
+      name: { title: 'Nombre', description: 'Exigido por la plataforma: sin él el registro se rechaza.' },
+      countryCode: { title: 'País', description: 'Exigido por la plataforma: sin él el registro se rechaza.' },
+      status: { title: 'Situación', description: 'Exigido por la plataforma: sin él la pantalla no sabe que un registro está inactivo en la organización.' },
+      privacyConsent: { title: 'Consentimiento de privacidad', description: 'Exigido por la plataforma: sin él se rechaza a quien es de Brasil o de la Unión Europea.' },
+      legalName: { title: 'Razón social', description: 'Exigido por la plataforma: sin ella la empresa se rechaza.' },
+    },
+    consentFields: { consentedAt: 'Fecha del consentimiento', consentVersion: 'Versión de la política de privacidad de la organización', channel: 'Forma de obtención' },
+    consentChannels: { 'web-signup': 'Registro en la web', 'paper-form': 'Papel firmado', whatsapp: 'WhatsApp', verbal: 'Verbal' },
     consentRequired: 'Informe el consentimiento de privacidad: es obligatorio para personas de Brasil o de la Unión Europea.',
     inactiveInOrganization: 'Este registro está inactivo en la organización y no se puede usar. Pida a quien lleva los registros de la organización que lo reactive.',
     inUseTitle: 'En uso',
@@ -136,6 +171,7 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
       deniedField: 'El acceso de quien mantiene el registro niega este campo: no aparece aquí.',
       hiddenField: 'El acceso de quien mantiene el registro no menciona este campo; aparece porque hay que completarlo.',
       noReferenceGrant: 'Quien mantiene el registro no tiene acceso a los registros de este campo: no aparece aquí.',
+      platformField: 'La plataforma exige este dato y el registro no lo pide: puede haber registros rechazados.',
     },
   },
 };

@@ -121,6 +121,8 @@ const MISFIT_OF_L4: ReadonlySet<PlanRegisterMisfitReason> = new Set<PlanRegister
   'deniedField',
   'hiddenField',
   'noReferenceGrant',
+  // The field is missing because the L4 is old or was changed.
+  'platformField',
 ]);
 
 /** One line for each register with something out of it: `error` when what is missing is required. */

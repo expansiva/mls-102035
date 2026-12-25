@@ -11,6 +11,7 @@ import {
   type Ns5OntologyV3Normalization,
 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { validateNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
+import { PLAN_REGISTER_PLATFORM } from '/_102035_/l2/solution/plan/registers.js';
 import { ns5InUseRepeats, removeNs5InUseRepeats } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
 import type { Ns5JourneyArtifact, Ns5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
 
@@ -18,6 +19,8 @@ const plan = normalizeNs5OntologyPlanV3({
   entities: [
     { entityId: 'Machine', kind: 'entity', family: 'tdm', title: 'Machine', description: 'A machine.', displayField: 'name' },
     { entityId: 'Student', kind: 'role', family: 'mdm', subtype: 'Person', title: 'Student', description: 'A student.', displayField: 'details.identification.name' },
+    { entityId: 'Supplier', kind: 'role', family: 'mdm', subtype: 'Company', title: 'Supplier', description: 'A supplier.', displayField: 'details.identification.name' },
+    { entityId: 'Part', kind: 'role', family: 'mdm', subtype: 'Product', title: 'Part', description: 'A part.', displayField: 'details.identification.name' },
   ],
   relationships: [],
 }, 'shop');
@@ -140,5 +143,113 @@ test('a mark of use that names the module says it again; one that names somethin
     assert.deepEqual(repeated(name), [name], name);
   }
   for (const name of ['activeInSports', 'activeShop', 'soldInShop']) assert.deepEqual(repeated(name), [], name);
+});
+
+const role = (branches: Record<string, unknown> = {}, capabilities: Record<string, string> = {}) => ({
+  record: { fields: { details: { type: 'object', fields: branches } } }, capabilities,
+});
+const inside = (entity: Ns5OntologyEntityV3, path: string) => fieldAt(entity, `details.${path}`);
+const errors = (entity: Ns5OntologyEntityV3, rows: Ns5JourneyArtifact[]) =>
+  validateNs5OntologyEntityV3(entity, plan, context(rows)).issues.filter(issue => issue.severity === 'error');
+const PERSON_RULE = 'rule-person-privacy-consent-required-br-eu';
+
+test('a registered person carries what the platform requires, from its catalog', () => {
+  const rows = journeys('Student', 'module');
+  const { entity } = build('Student', role({ identification: { type: 'object', fields: {
+    name: { type: 'string', required: true, title: 'Nome do aluno' },
+    countryCode: { type: 'string', default: 'US' },
+  } } }), rows);
+  assert.equal(inside(entity, 'identification.name').title, 'Nome do aluno');
+  assert.equal(inside(entity, 'identification.name').description?.startsWith('Exigido pela plataforma'), false);
+  assert.equal(inside(entity, 'identification.countryCode').default, undefined);
+  assert.equal(inside(entity, 'identification.status').filledBy, 'platform');
+  assert.match(inside(entity, 'identification.status').description, /^Exigido pela plataforma: /);
+  const consent = inside(entity, 'person.privacyConsent');
+  assert.deepEqual([consent.type, consent.of, consent.required, consent.filledBy, consent.title],
+    ['object', 'PrivacyConsent', undefined, undefined, 'Consentimento de privacidade']);
+  assert.match(consent.description, /^Exigido pela plataforma: /);
+  assert.deepEqual(Object.keys(consent.fields), ['consentedAt', 'consentVersion', 'channel']);
+  assert.ok(Object.values<any>(consent.fields).every(field => field.required === true && field.title && field.default === undefined));
+  assert.equal(consent.fields.consentVersion.title, 'Versão da política de privacidade da organização');
+  assert.deepEqual(consent.fields.channel.values, [{ value: 'web-signup', title: 'Cadastro na web' },
+    { value: 'paper-form', title: 'Papel assinado' }, { value: 'whatsapp', title: 'WhatsApp' }, { value: 'verbal', title: 'Verbal' }]);
+  assert.ok(entity.rules.includes(PERSON_RULE));
+  assert.deepEqual(errors(entity, rows), []);
+  // Built again from what it gave, nothing changes.
+  const again = build('Student', { ...entity, record: entity.record }, rows);
+  assert.deepEqual(again.entity.record, entity.record);
+  assert.deepEqual(again.entity.rules, entity.rules);
+});
+
+test('a consent written without what is inside it is completed and keeps its description', () => {
+  const rows = journeys('Student', 'organization');
+  const { entity } = build('Student', role({ person: { type: 'object', fields: {
+    privacyConsent: { type: 'object', of: 'PrivacyConsent', description: 'Termo assinado na recepção.' },
+  } } }), rows);
+  const consent = inside(entity, 'person.privacyConsent');
+  assert.equal(consent.description, 'Termo assinado na recepção.');
+  assert.deepEqual(Object.keys(consent.fields), ['consentedAt', 'consentVersion', 'channel']);
+  assert.equal(inside(entity, 'identification.countryCode').default, undefined);
+  assert.deepEqual(errors(entity, rows), []);
+});
+
+test('a registered company carries its legal name and no consent', () => {
+  const rows = journeys('Supplier', 'module');
+  const { entity } = build('Supplier', role(), rows);
+  assert.equal(inside(entity, 'company.legalName').required, true);
+  assert.equal(inside(entity, 'company.legalName').title, 'Razão social');
+  assert.equal(inside(entity, 'company.privacyConsent'), undefined);
+  assert.ok(entity.rules.includes('rule-company-legal-name-required'));
+  assert.deepEqual(errors(entity, rows), []);
+});
+
+test('the platform fields go only on a person or a company the module registers', () => {
+  const part = build('Part', role(), journeys('Part', 'module')).entity;
+  assert.equal(inside(part, 'identification.countryCode'), undefined);
+  const table = build('Machine', machine(), journeys('Machine', 'module')).entity;
+  assert.equal(fieldAt(table, 'details.identification'), undefined);
+  // Chosen among the users who sign in: the module never registers the person.
+  const user = build('Student', role({}, { 'locate.users': 'Chosen among the users.' }), journeys('Student', 'module')).entity;
+  assert.equal(inside(user, 'person.privacyConsent'), undefined);
+  assert.ok(!user.rules.includes(PERSON_RULE));
+  const none = build('Student', role(), []);
+  assert.equal(inside(none.entity, 'identification.countryCode'), undefined);
+  assert.ok(!none.normalizations.some(item => item.kind === 'registerFromSettings'));
+});
+
+test('every required field of a person and a company is written by the code or said why not', () => {
+  const excepted: Record<string, string> = {
+    'company.companyKind': 'the platform writes LegalEntity',
+    'base.aliases': 'the server takes an empty list',
+    'base.addresses': 'the server takes an empty list',
+  };
+  for (const subtype of ['Person', 'Company'] as const) {
+    const catalog: Record<string, any> = {
+      identification: mdm.groups.identification.fields,
+      base: mdm.groups.base?.fields ?? {},
+      [subtype.toLowerCase()]: mdm.subtypes[subtype].fields,
+    };
+    const listed: readonly string[] = PLAN_REGISTER_PLATFORM[subtype].fields;
+    for (const path of listed) assert.ok(catalog[path.split('.')[0]]?.[path.split('.')[1]], path);
+    const required = Object.entries(catalog).flatMap(([branch, fields]) => Object.entries<any>(fields)
+      .filter(([, field]) => field.required && !field.filledBy).map(([id]) => `${branch}.${id}`));
+    for (const path of required) assert.ok(listed.includes(path) || excepted[path], `${subtype}: ${path}`);
+    assert.ok(mdm.rules[PLAN_REGISTER_PLATFORM[subtype].rule]);
+  }
+});
+
+test('the list of ways of a consent is in the three languages, and the list of the model stays', () => {
+  const rows = journeys('Student', 'module');
+  for (const [userLanguage, paper] of [['en', 'Signed paper form'], ['es', 'Papel firmado']]) {
+    const entity = normalizeNs5OntologyEntityV3(role(), 'Student', { ...context(rows), userLanguage }, [])!;
+    assert.equal(inside(entity, 'person.privacyConsent').fields.channel.values[1].title, paper);
+  }
+  const own = build('Student', role({ person: { type: 'object', fields: { privacyConsent: { type: 'object', of: 'PrivacyConsent', fields: {
+    channel: { type: 'string', required: true, values: ['site'] }, consentVersion: { type: 'string', required: true, default: '1' },
+  } } } } }), rows).entity;
+  const consent = inside(own, 'person.privacyConsent').fields;
+  assert.deepEqual(consent.channel.values, ['site']);
+  assert.equal(consent.consentVersion.default, undefined);
+  assert.equal(consent.consentedAt.default, undefined);
 });
 

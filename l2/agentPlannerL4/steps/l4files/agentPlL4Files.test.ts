@@ -10,6 +10,7 @@ import test from 'node:test';
 
 import { createAgent } from '/_102035_/l2/agentPlannerL4/agentPlannerL4.js';
 import { buildPlPlannedSteps, listPlArtifacts, parsePlInvocation, plL4FilesRefusal } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
+import { logRegisters } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
 import { addLogLines, closeLog, openLog } from '/_102035_/l2/solution/log/store.js';
 import type { ModuleLog } from '/_102035_/l2/solution/log/types.js';
@@ -1922,3 +1923,12 @@ void test('a screen of before that is kept and no longer serves has that added t
   assert.match(books[0].why, /L4PLAN_UNKNOWN_ACTOR pages\[books\]/);
   assert.match(books[0].why, /L4PLAN_UNKNOWN_FROM pages\[books\]/);
 });
+
+void test('p4_464 a field the platform requires and the L4 lacks is an error of the L4', async () => {
+  await planned();
+  defs('module', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE });
+  await logRegisters(MODULE, [{ entity: 'Member', reason: 'platformField', field: 'Member.details.person.privacyConsent', required: true }], [], new Set());
+  const line = json<{ lines: Array<{ item: string; type: string; todo: string }> }>(`${MODULE}/log.json`).lines.find(row => row.item === 'register:Member')!;
+  assert.deepEqual([line.type, line.todo], ['error', 'l4']);
+});
+

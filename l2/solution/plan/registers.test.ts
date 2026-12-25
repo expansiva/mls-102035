@@ -99,6 +99,9 @@ function build(journeys: Ns5JourneyArtifact[], entities: Ns5OntologyEntityV3[],
   return planRegisters({ moduleName: 'shop', sources: { access: access(actors, grants, all), journeys, entities } });
 }
 
+/** These fixtures are L4s without the platform fields: what they are about is every other misfit. */
+const others = (misfits: PlanRegisters['misfits']) => misfits.filter(row => row.reason !== 'platformField');
+
 const only = (result: PlanRegisters) => {
   assert.equal(result.registers.length, 1, JSON.stringify(result.misfits));
   return result.registers[0];
@@ -186,7 +189,7 @@ void test('a role of the MDM: the two places of "in use", and how to know it alr
 
 void test('a contact stays out of the register and is said', () => {
   const result = build([settings('clerk', [step('keepStudent', 'crudDeactivate', 'Student')])], [STUDENT]);
-  assert.deepEqual(result.misfits, [{ entity: 'Student', reason: 'contact', field: 'Student.details.shop.contacts', title: 'contacts' }]);
+  assert.deepEqual(others(result.misfits), [{ entity: 'Student', reason: 'contact', field: 'Student.details.shop.contacts', title: 'contacts' }]);
 });
 
 void test('what does not fit the form is listed and the rest goes on', () => {
@@ -296,13 +299,13 @@ test('the country is asked only of a person or a company', () => {
     assert.equal(!!country, asked, subtype);
     // Still required, and with no country of the platform filled in; another default stays.
     if (country) assert.deepEqual([country.required, 'default' in country], [true, false], subtype);
-    assert.deepEqual(out.misfits, [], subtype);
+    assert.deepEqual(others(out.misfits), [], subtype);
   }
 });
 
 test('a contact kept only as a link or a capability is said once for the register', () => {
   const channel = role('PatientContact', {}, { subtype: 'ContactChannel' });
-  const said = (extra: Raw, branch: Raw = {}) => planRegisters({
+  const said = (extra: Raw, branch: Raw = {}) => others(planRegisters({
     moduleName: 'shop',
     sources: {
       access: access([{ actorId: 'manager' }], undefined, ['Patient', 'PatientContact']),
@@ -312,7 +315,7 @@ test('a contact kept only as a link or a capability is said once for the registe
       } as unknown as Ns5JourneyArtifact],
       entities: [role('Patient', branch, { capabilities: {}, ...extra }), channel],
     },
-  }).misfits;
+  }).misfits);
   const has = (to: string, required?: boolean) => ({ relationships: { contact: { to, via: 'HasContact', mode: 'mdmRelationship', required } } });
   const one = [{ entity: 'Patient', reason: 'contact' }];
   assert.deepEqual(said(has('ContactChannel')), one);
@@ -452,5 +455,44 @@ test('a field that points at another record needs the same access to that record
     assert.deepEqual(out.registers[0].readOnly, []);
     assert.ok(!said(out).some(row => row[1] === 'Item.boughtFrom'));
   }
+});
+
+test('an L4 without what the platform requires of a person is an error for each field', () => {
+  const rows = [settings('manager', [step('keepTeacher', 'crudDeactivate', 'Teacher')])];
+  const bare = build(rows, [TEACHER]);
+  const said = (out: PlanRegisters) => out.misfits.filter(row => row.reason === 'platformField');
+  assert.deepEqual(said(bare).map(row => [row.field, row.required]), [
+    ['Teacher.details.identification.countryCode', true], ['Teacher.details.person.privacyConsent', true]]);
+  // A consent with nothing inside says it once, as what the platform requires.
+  const hollow = role('Teacher', {});
+  (hollow.record.fields.details.fields as any).person = { type: 'object', owner: 'platform', fields: { privacyConsent: consent({ fields: undefined }) } };
+  const found = build(rows, [hollow]).misfits.filter(row => row.field === 'Teacher.details.person.privacyConsent');
+  assert.equal(found.length, 1);
+  // Chosen among the users who sign in, nothing is required of the register.
+  assert.deepEqual(said(build(rows, [role('Teacher', {}, { capabilities: { 'locate.users': 'Users.' } })])), []);
+});
+
+test('the consent date starts as now in the plan only, and a denied field the platform requires is one error line', () => {
+  const rows = [settings('manager', [step('keepTeacher', 'crudDeactivate', 'Teacher')])];
+  const teacher = role('Teacher', {});
+  const details = teacher.record.fields.details.fields as any;
+  Object.assign(details.identification.fields, { countryCode: { type: 'string', required: true } });
+  details.person = { type: 'object', owner: 'platform', fields: { privacyConsent: { type: 'object', of: 'PrivacyConsent', fields: {
+    consentedAt: { type: 'timestamp', required: true }, consentVersion: { type: 'string', required: true },
+    channel: { type: 'string', required: true, values: ['paper-form'] },
+  } } } };
+  const before = JSON.stringify(teacher);
+  const consent = only(build(rows, [teacher])).fields.find(field => field.key === 'privacyConsent')!;
+  assert.deepEqual(consent.fields!.map(field => [field.key, field.default]),
+    [['consentedAt', 'now'], ['consentVersion', undefined], ['channel', undefined]]);
+  assert.equal(JSON.stringify(teacher), before);
+  const denied = (path: string) => build(rows, [teacher], [{ actorId: 'manager' }],
+    [grant('manager', ['Teacher'], 'organization', 'fullRecord', { deniedFields: [`Teacher.details.${path}`] })]).misfits;
+  assert.deepEqual(denied('person.privacyConsent').map(row => [row.reason, row.field, row.required]),
+    [['deniedField', 'Teacher.details.person.privacyConsent', true]]);
+  assert.deepEqual(denied('identification.countryCode').map(row => [row.reason, row.field, row.required]),
+    [['deniedField', 'Teacher.details.identification.countryCode', true]]);
+  // Without the status nothing is refused.
+  assert.ok(!denied('identification.status').some(row => row.field?.endsWith('.status')));
 });
 
