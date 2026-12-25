@@ -14,6 +14,7 @@ import {
   archiveAppliedVersions, archiveCreationRelease, checkCreationRelease, hasL4Plan, pendingConfirmedChanges,
   type ClosedRelease,
 } from '/_102035_/l2/solution/candidate/releaseArchive.js';
+import { recordClose } from '/_102035_/l2/solution/candidate/closePendencies.js';
 import { completeL4Implementation } from '/_102035_/l2/solution/candidate/tobeCompletion.js';
 import { implementationReadiness, type ReadinessInput, type ReadinessVerdict } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
 import { closeConfirmedImproveRound } from '/_102035_/l2/solution/improve/closeConfirmed.js';
@@ -36,6 +37,8 @@ export interface PlImplementedDependencies {
   closeImprove?: typeof closeConfirmedImproveRound;
   /** Reads the pipeline file for a command-list 2 phase. A record without `commandList: 2` is `done` and `verified: false`. */
   readiness?: (input: ReadinessInput) => Promise<ReadinessVerdict>;
+  /** Writes in the L4 log what no log tells and counts what stays pending. A layer with no defs adds nothing. */
+  pendencies?: typeof recordClose;
 }
 
 function localUser(): string | null {
@@ -79,12 +82,13 @@ async function closeWithoutChange(project: number, moduleName: string, confirm: 
   const failed = check.failed.length ? ` With a failure, they stay in tobe_: ${check.failed.join(', ')}.` : '';
   if (!check.open) return `refused: l4.implemented_nothing_to_close: the tobe_ of "${moduleName}" has nothing to close.${failed}`;
   if (check.missing.length) return `refused: l4.implemented_not_finished: ${check.missing.join('; ')}. Nothing was written.${failed}`;
-  if (!confirm) return `pending: the creation of "${moduleName}" can be closed.${failed}\nTo close it: ${command}`;
+  const stillOpen = check.pending ? ` With ${check.pending} pending: ${check.lines.map(line => line.item).join(', ')}.` : '';
+  if (!confirm) return `pending: the creation of "${moduleName}" can be closed.${failed}${stillOpen}\nTo close it: ${command}`;
   const by = confirmer(dependencies);
   if (!by) return NO_CONFIRMER;
   const release = await archiveCreationRelease(project, moduleName, by, (dependencies.now ?? (() => new Date().toISOString()))());
   const left = release.stayed.length ? ` Files left in pipeline/: ${release.stayed.join(', ')}.` : '';
-  return `implemented: ${JSON.stringify({ moduleName, origin: 'creation', confirmedBy: by, completed: true, release })}${failed}${left}`;
+  return `implemented: ${JSON.stringify({ moduleName, origin: 'creation', confirmedBy: by, completed: true, pending: release.pending, lines: release.lines, release })}${failed}${left}`;
 }
 
 /**
@@ -134,6 +138,8 @@ export async function plImplementedText(moduleToken: string, confirm: boolean, d
     }
     const changedDefs = record.initial ? undefined
       : (await (dependencies.diff ?? diffModuleLayers)(project, moduleName, change.baseId)).map(({ path, status, level }) => ({ path, status, level }));
+    // Before the phases: a log that cannot be read or written refuses with nothing recorded.
+    const { pending: open, lines } = await (dependencies.pendencies ?? recordClose)(project, moduleName, [2, 1]);
     await (dependencies.write ?? withL4ImplementationWriter)(project, moduleName, async (_current, save) => {
       for (const [offset, index] of pending.entries()) {
         const time = now();
@@ -174,7 +180,7 @@ export async function plImplementedText(moduleToken: string, confirm: boolean, d
     // Information, not a refusal: a phase with no receipt may be an agent that cleaned its folder or one that never ran.
     const withoutReceipt = verdicts.filter(verdict => !verdict.verified).length;
     return `implemented: ${JSON.stringify({ moduleName, changeId: record.changeId, revisionId: record.revisionId, confirmedBy: by, recorded: pending, completed: true,
-      ...(changedDefs ? { changedDefs: changedDefs.length } : {}), phasesWithoutReceipt: withoutReceipt,
+      ...(changedDefs ? { changedDefs: changedDefs.length } : {}), phasesWithoutReceipt: withoutReceipt, pending: open, lines,
       ...(release ? { release } : {}), ...(releaseNotClosed ? { releaseNotClosed } : {}), ...(logNotWritten ? { logNotWritten } : {}) })}`;
   } catch (error) {
     console.error('[agentPlannerL4] implemented refused', error);

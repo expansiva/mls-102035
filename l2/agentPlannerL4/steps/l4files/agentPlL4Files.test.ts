@@ -17,11 +17,13 @@ import { markL4Result, prepareL4Change, sealL4Revision } from '/_102035_/l2/solu
 import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
 import { plApplyText } from '/_102035_/l2/agentPlannerL4/helpers/plApply.js';
 import { plImplementedText, type PlImplementedDependencies } from '/_102035_/l2/agentPlannerL4/helpers/plImplemented.js';
+import { readClose } from '/_102035_/l2/solution/candidate/closePendencies.js';
 import type { ReleaseArchiveFile } from '/_102035_/l2/solution/candidate/releaseArchive.js';
 import { effortMatchesCurrent } from '/_102035_/l2/solution/candidate/effortFreshness.js';
+import { MODULE_LOG_SCHEMA_VERSION, type ModuleLog, type ModuleLogLayer, type ModuleLogLine } from '/_102035_/l2/solution/log/types.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import type { ChangeEffortFile } from '/_102035_/l2/solution/poolPlan.js';
-import { moduleLayerFinished } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
+import { implementationReadiness, moduleLayerFinished } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
 import { moduleFolder, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { readPlanScreens } from '/_102035_/l2/solution/plan/files.js';
 import {
@@ -1236,7 +1238,7 @@ const apply = () => {
   return applyL4Revision(PROJECT, MODULE, 'someone');
 };
 
-void test('the effort of a version is written from its tasks and /apply asks for the eight commands', async () => {
+void test('the effort of a version is written from its tasks and /apply asks for the six commands', async () => {
   await planned();
   const { command, root } = await version(newRule);
   assert.equal((await talk({}, command)).failure, '');
@@ -1248,7 +1250,7 @@ void test('the effort of a version is written from its tasks and /apply asks for
   assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.project), ['102020', '102021', '102021']);
   assert.equal(effort.merged.regenerateDefs[0].path, `l2/${MODULE}/web/contracts/shelves.defs.ts`);
   const applied = await apply();
-  assert.deepEqual([applied.pendingCommands, applied.completed], [8, false]);
+  assert.deepEqual([applied.pendingCommands, applied.completed], [6, false]);
 });
 
 void test('a removal is a remove unit, and a task no change reaches goes under the first item', async () => {
@@ -1293,7 +1295,7 @@ void test('a failure of before that no change reaches stays in tobe_ and out of 
   assert.equal(effort.status, 'simple');
   assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.id), ['shelves', 'web.shelves.seeShelf', 'web.shelves.shelve']);
   assert.deepEqual(effort.merged.regenerateDefs.slice(1).map(unit => unit.path), [`l4/${MODULE}/backend.json`, `l4/${MODULE}/backend.json`]);
-  assert.equal((await apply()).pendingCommands, 8);
+  assert.equal((await apply()).pendingCommands, 6);
 });
 
 void test('a failure of before that a change reaches is still an abend', async () => {
@@ -1358,11 +1360,11 @@ const planBytes = (): Record<string, string | null> => Object.fromEntries(NAMES.
 const moduleTasks = (): unknown[] => (['frontend', 'backend'] as const).map(side => [tasksOf(MODULE, side).tasks, tasksOf(MODULE, side).notes]);
 const EMPTY = [[[], []], [[], []]];
 
-/** A version with the new rule, reviewed and applied: the eight commands are pending. */
+/** A version with the new rule, reviewed and applied: the six commands are pending. */
 async function appliedVersion(edit: ((planRoot: string) => void) | undefined = newRule): Promise<void> {
   const { command } = await version(edit);
   assert.equal((await talk({}, command)).failure, '');
-  assert.equal((await apply()).pendingCommands, 8);
+  assert.equal((await apply()).pendingCommands, 6);
 }
 
 /** Every write of a release file goes wrong, by refusing or by keeping other bytes; returns the undo. */
@@ -1446,10 +1448,28 @@ void test('an Improve round that did not close cleans nothing and the answer say
   assert.equal(under('pipeline/changes/').length > 0, true);
 });
 
+const json5 = (name: string): Record<string, unknown> => JSON.parse(files[keyOf({ project: PROJECT, level: 5, folder: '', shortName: name.split('.')[0], extension: '.json' })].content) as Record<string, unknown>;
+
+/** The defs of a layer and the code they ask for: nothing missing to the owner of the layer. */
+function built(level: 1 | 2): void {
+  if (level === 1) {
+    const l5 = json5('project.json');
+    put('project.json', { ...l5, modules: [{ moduleName: MODULE, backend: { backendControllers: 'controllers', routeKeys: [] } }] }, 5);
+    return put(`${MODULE}/web/books.defs.ts`, 'defs', 1);
+  }
+  // A page of the plan with no def is a lack of the layer: every page of the plan is materialized.
+  for (const { pageId } of frontendDef().pages) {
+    for (const folder of ['shared', 'desktop/page11', 'mobile/page11']) put(`${MODULE}/web/${folder}/${pageId}.defs.ts`, 'defs', 2);
+    for (const path of [`shared/${pageId}.ts`, `shared/${pageId}Dts.txt`, `desktop/page11/${pageId}.ts`, `mobile/page11/${pageId}.ts`]) put(`${MODULE}/web/${path}`, 'done', 2);
+  }
+}
+
 /** The creation of a module whose layers were materialized. */
 async function created(script: Script = {}): Promise<void> {
   await planned([1, 2], script);
   defs('module', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE, sourcePrompt: 'A town library.' });
+  built(1);
+  built(2);
 }
 
 void test('the creation of a materialized module closes: the tobe_ go to release-1, a failure stays, repeating writes nothing', async () => {
@@ -1472,23 +1492,175 @@ void test('the creation of a materialized module closes: the tobe_ go to release
   assert.equal(snapshot(), done);
 });
 
-void test('the creation is refused with only defs, or with the folder of a layer agent, and nothing is written', async () => {
-  for (const level of [1, 2] as const) {
-    for (const [agent, expected] of [['agentDefs', /pipeline\/agentDefsL\d\/ is still there/], ['agentMaterialize', /pipeline\/agentMaterializeL\d\/ is still there/], ['', /has no \.ts of the product/]] as const) {
-      await created();
-      if (agent) put(`${MODULE}/pipeline/${agent}L${level}/pipeline.json`, {}, level);
-      else {
-        delete files[`${PROJECT}_${level}_${MODULE}/web/books.ts`];
-        put(`${MODULE}/web/books.defs.ts`, 'defs', level);
-        put(`${MODULE}/web/books.test.ts`, 'test', level);
-      }
-      const before = snapshot();
-      const said = await implemented(true);
-      assert.match(said, /^refused: l4\.implemented_not_finished/);
-      assert.match(said, expected);
-      assert.equal(snapshot(), before);
-    }
+type ModuleLogFixtureLine = Pick<ModuleLogLine, 'item' | 'type'>;
+
+/** A log as its owner leaves it. */
+function putLog(layer: ModuleLogLayer, lines: ModuleLogFixtureLine[], running: ModuleLog['running'] = []): void {
+  const log: ModuleLog = {
+    schemaVersion: MODULE_LOG_SCHEMA_VERSION, moduleName: MODULE, layer, running,
+    lines: lines.map(line => ({
+      ...line, id: `agent:${line.item}`, agent: 'agent', what: 'w', where: 'x', why: 'y', todo: 'again' as const, at: '2026-12-25T00:00:00.000Z',
+    })),
+  };
+  put(`${MODULE}/${layer === 'l4' ? 'log' : `log_${layer}`}.json`, log);
+}
+
+const removeFile = (level: number, path: string): void => { delete files[`${PROJECT}_${level}_${MODULE}/${path}`]; };
+const logOfLayer = (layer: 'log' | 'log_l1' | 'log_l2'): ModuleLog => json(`${MODULE}/${layer}.json`);
+const answerOf = (said: string): { pending: number; lines: ModuleLogLine[] } =>
+  JSON.parse(said.slice('implemented: '.length, said.lastIndexOf('}') + 1)) as { pending: number; lines: ModuleLogLine[] };
+
+/** The two closes: of the creation, and of an applied version with the six commands (the code is asked, nothing is injected). */
+const CLOSES = [
+  { name: 'creation', refused: /^refused: (l4\.implemented_not_finished: |l[12]\/|\[moduleLog\])/u, prepare: async () => { await created(); }, close: () => implemented(true) },
+  {
+    name: 'version', refused: /^refused: (l4\.implemented_not_ready: |l[12]\/|\[moduleLog\])/u,
+    prepare: async () => {
+      await planned();
+      await appliedVersion();
+      built(1);
+      built(2);
+    },
+    close: () => implemented(true, { readiness: implementationReadiness }),
+  },
+] as const;
+
+/** `spoil` makes the close refuse with `expected`, with nothing written. */
+async function closeRefuses(spoil: () => void, expected: string): Promise<void> {
+  for (const { name, refused: prefix, prepare, close } of CLOSES) {
+    await prepare();
+    spoil();
+    const before = snapshot();
+    const said = await close();
+    assert.match(said, prefix, name);
+    assert.ok(said.includes(expected), `${name}: ${said}`);
+    assert.equal(snapshot(), before, name);
   }
+}
+
+/** `spoil` leaves the module closable, with these items pending. */
+async function closesWith(spoil: () => void, items: string[], check: (name: string) => void = () => {}): Promise<void> {
+  for (const { name, prepare, close } of CLOSES) {
+    await prepare();
+    spoil();
+    const said = await close();
+    assert.match(said, /^implemented: /u, `${name}: ${said}`);
+    const answer = answerOf(said);
+    assert.deepEqual([answer.pending, answer.lines.map(line => line.item).sort()], [items.length, [...items].sort()], name);
+    assert.deepEqual(releaseFile(1).logs, { l4: has(`${MODULE}/log.json`) ? logOfLayer('log') : null,
+      l2: has(`${MODULE}/log_l2.json`) ? logOfLayer('log_l2') : null, l1: has(`${MODULE}/log_l1.json`) ? logOfLayer('log_l1') : null }, name);
+    check(name);
+  }
+}
+
+void test('p4_462 s6 a running line or the folder of an agent refuses both closes and says what to run', async () => {
+  for (const level of [1, 2] as const) {
+    const run = { agent: `agentMaterializeL${level}`, command: '@@again', taskId: 't9', startedAt: '2026-12-25T00:00:00.000Z' };
+    await closeRefuses(() => putLog(`l${level}`, [], [run]),
+      `l${level} of ${MODULE}: agentMaterializeL${level} (task t9) is generating or stopped; run @@again`);
+    await closeRefuses(() => put(`${MODULE}/pipeline/agentMaterializeL${level}/pipeline.json`, {}, level),
+      `l${level}/${MODULE}/pipeline/agentMaterializeL${level}/ is still there: it is generating or it stopped; run @@agentMaterializeL${level} `);
+    // Only the creation names the folder of the defs: a version asks each of its commands. The server defs go
+    // on by `/stage`: with no option they would design one route.
+    const [creation] = CLOSES;
+    await creation.prepare();
+    put(`${MODULE}/pipeline/agentDefsL${level}/stages.json`, {}, level);
+    const said = await creation.close();
+    assert.ok(said.includes(`l${level}/${MODULE}/pipeline/agentDefsL${level}/ is still there: it is generating or it stopped; run @@agentDefsL${level} ${MODULE}${level === 1 ? ' /stage.' : '.'}`), said);
+  }
+});
+
+void test('p4_462 s6 a layer with no defs refuses both closes', async () => {
+  await closeRefuses(() => removeFile(1, 'web/books.defs.ts'), `l1/${MODULE}/ has no defs`);
+  await closeRefuses(() => frontendDef().pages.forEach(({ pageId }) => ['shared', 'desktop/page11', 'mobile/page11']
+    .forEach(folder => removeFile(2, `web/${folder}/${pageId}.defs.ts`))), `l2/${MODULE}/ has no defs`);
+});
+
+void test('p4_462 s6 an error of the question or a log that cannot be read refuses both closes, with the path', async () => {
+  await closeRefuses(() => {
+    put(`${MODULE}/journeys/aboutModule.defs.ts`, 'x');
+    const journey = files[`${PROJECT}_4_${MODULE}/journeys/aboutModule.defs.ts`];
+    journey.getValueInfo = async () => { throw new Error('no value'); };
+    journey.getContent = async () => { throw new Error('content lost'); };
+  }, `l2/${MODULE}/: content lost`);
+  await closeRefuses(() => put(`${MODULE}/log_l1.json`, 'not json'), `log file is unreadable: l4/${MODULE}/log_l1.json`);
+});
+
+void test('p4_462 s6 what is missing and every log tells: closes with the pending of the logs', async () => {
+  await closesWith(() => {
+    removeFile(2, 'web/desktop/page11/books.ts');
+    putLog('l2', [{ item: 'page:books', type: 'error' }, { item: 'help', type: 'warning' }]);
+    putLog('l1', [{ item: 'operation:web.books.add', type: 'abend' }]);
+  }, ['page:books', 'operation:web.books.add'], name => {
+    // The planner of the L4 opens its log; the close adds no line of its own to it.
+    assert.deepEqual(has(`${MODULE}/log.json`) ? logOfLayer('log').lines : [], [], name);
+  });
+});
+
+void test('p4_462 s6 what is missing and no log tells, in a module with no log: an error line in the L4 log, and it closes', async () => {
+  await closesWith(() => {
+    removeFile(1, 'web/books.ts');
+    removeFile(2, 'web/desktop/page11/books.ts');
+  }, ['page:books', 'books'], name => {
+    assert.deepEqual(logOfLayer('log').lines.map(line => [line.agent, line.item, line.type, line.todo, line.what]), [
+      ['closeCheckL2', 'page:books', 'error', 'generator', 'Left incomplete: books desktop.'],
+      ['closeCheckL1', 'books', 'error', 'generator', 'Left incomplete: books.'],
+    ], name);
+  });
+});
+
+void test('p4_462 s6 nothing missing and no error in the logs: closes ready, and an old line of the close leaves', async () => {
+  await closesWith(() => putLog('l2', [{ item: 'help', type: 'warning' }]), []);
+  await closesWith(() => {
+    putLog('l4', []);
+    const log = logOfLayer('log');
+    log.lines.push({ id: 'closeCheckL1:books', agent: 'closeCheckL1', item: 'books', type: 'error', what: 'w', where: 'x', why: 'y', todo: 'generator', at: 'a' });
+    put(`${MODULE}/log.json`, log);
+  }, [], name => assert.deepEqual(logOfLayer('log').lines, [], name));
+});
+
+void test('a layer with no task is not asked at the close of the creation', async () => {
+  for (const level of [1, 2] as const) {
+    await planned([level === 1 ? 2 : 1]);
+    defs('module', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE });
+    built(level === 1 ? 2 : 1);
+    // Only the tasks of the other layer stay: the screens and the menu are of l2, the rest of l1.
+    for (const side of ['frontend', 'backend']) {
+      const file = files[`${PROJECT}_4_${MODULE}/tobe_${side}.json`];
+      const plan = JSON.parse(file.content) as PlanTobeFile;
+      file.content = JSON.stringify({ ...plan, tasks: plan.tasks.filter(task => /^(menu$|page:)/u.test(task.item) !== (level === 2)) });
+    }
+    assert.match(await implemented(true), /^implemented: .*"origin":"creation"/);
+  }
+});
+
+void test('p4_462 the file of a task says its layer at the close of the creation, not its item', async () => {
+  for (const level of [1, 2] as const) {
+    await planned([level]);
+    defs('module', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE });
+    built(level);
+    // A `register:` task in the file of this layer, none in the other: the other one has no code and is not asked.
+    for (const side of ['frontend', 'backend']) {
+      const file = files[`${PROJECT}_4_${MODULE}/tobe_${side}.json`];
+      const plan = JSON.parse(file.content) as PlanTobeFile;
+      file.content = JSON.stringify({ ...plan, tasks: (side === 'frontend') === (level === 2) ? [{ item: 'register:Book', do: 'create', why: 'w' }] : [] });
+    }
+    assert.match(await implemented(true), /^implemented: .*"origin":"creation"/, `l${level}`);
+  }
+});
+
+void test('p4_462 a gap is compared with the log item by item: its path and name say nothing', async () => {
+  await created();
+  putLog('l1', [{ item: 'table:library_books', type: 'error' }, { item: 'books', type: 'error' }]);
+  const path = `l1/${MODULE}/persistence/books.ts`;
+  const gaps = [
+    { name: 'BooksAdapter.save', path, reason: 'not generated', item: 'table:library_books' },
+    // Its name and its file match a line and its item does not: it is another lack.
+    { name: 'books', path: 'x', reason: 'not generated', item: 'operation:web.books.add' },
+  ];
+  const reading = await readClose(PROJECT, MODULE, [1], { moduleGaps: async () => gaps });
+  assert.deepEqual(reading.unlogged[0].entries.map(entry => entry.item), ['operation:web.books.add']);
+  assert.equal(reading.pending, 3);
 });
 
 void test('a creation release that is not written empties nothing', async () => {
@@ -1534,7 +1706,7 @@ async function failingVersion(edit?: (planRoot: string) => void): Promise<void> 
 
 void test('closing a version keeps in tobe_ an old failure no change reaches, and the answer lists it', async () => {
   await failingVersion(newRule);
-  assert.equal((await apply()).pendingCommands, 8);
+  assert.equal((await apply()).pendingCommands, 6);
   assert.match(await implemented(true), /"failed":\["operation:web\.books\.fix"\]/);
   assertFailureKept();
 });

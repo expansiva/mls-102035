@@ -228,3 +228,22 @@ test('a run that opened with an empty command leaves an abend line that offers n
   }
 });
 
+test('a blank log file reads as absent, is said, and the next write replaces it', async () => {
+  const stor = installStor();
+  const warn = console.warn;
+  const said: string[] = [];
+  console.warn = (message: unknown) => { said.push(String(message)); };
+  try {
+    for (const content of ['', '  \n']) {
+      stor.put(content);
+      assert.equal(await readLog(project, moduleName, 'l4'), null, JSON.stringify(content));
+      const log = await openLog(run());
+      assert.deepEqual([log.lines, log.running.map(item => item.taskId)], [[], ['t1']]);
+    }
+    assert.ok(said.some(line => /blank, read as absent: l4\/sample\/log\.json/.test(line)), said.join('\n'));
+  } finally {
+    console.warn = warn;
+    stor.restore();
+  }
+});
+

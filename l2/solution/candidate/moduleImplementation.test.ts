@@ -321,8 +321,6 @@ test('p4_375 s2a maintenance command list follows commandList and completion cou
     { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage 6' },
     { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
     { agent: 'agentMaterializeL2', command: '@@agentMaterializeL2 fixture' },
-    { agent: 'cli', command: 'npx tsx --import ./test/register-hooks.mjs mls-102021/l2/agentMaterializeL1/testing/smoke/smokeCli.ts fixture mls-102035 --write' },
-    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"report":true,"scope":"fixture"}' },
   ];
   assert.deepEqual(implementationCommands({ merged: structural }, project, moduleName), oldList);
   assert.deepEqual(implementationCommands({ merged: { ...structural, runAgents }, commandList: 2 }, project, moduleName), [...liveList, ...runAgents]);
@@ -341,7 +339,9 @@ test('p4_375 s2a maintenance command list follows commandList and completion cou
     };
     plant('old-change', { acceptedAt: '2026-10-01T00:00:00.000Z', phases: done(5) as L4ImplementationRecord['phases'] });
     plant('new-change', { acceptedAt: '2026-10-02T00:00:00.000Z', commandList: 2, phases: done(5) as L4ImplementationRecord['phases'] });
+    // A record of list 2 closed with the 8 phases of before the smoke left the list: still complete, positions 0 to 5 the same.
+    plant('eight-phases', { acceptedAt: '2026-10-03T00:00:00.000Z', commandList: 2, phases: done(8) as L4ImplementationRecord['phases'] });
     const completed = (await listCompletedL4Implementations(project, moduleName)).map(record => record.changeId);
-    assert.deepEqual(completed, ['old-change']);
+    assert.deepEqual(completed, ['eight-phases', 'old-change']);
   } finally { fixture.restore(); }
 });

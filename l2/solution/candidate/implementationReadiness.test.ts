@@ -49,6 +49,7 @@ function deps(files: Record<string, unknown>, sealed?: L4SealedCandidateSnapshot
     readSealed: async () => sealed ?? null,
     // The index of the fixture holds what `files` holds.
     hasFiles: (_project, level, folder) => Object.keys(files).some(key => key.startsWith(`${level}:${folder}/`)),
+    moduleGaps: async () => [],
   };
 }
 
@@ -174,150 +175,64 @@ test('p4_375 s3a stage 5 and 6 done, repeat and failed', async () => {
   );
 });
 
-test('p4_375 s3a materialize L1 done, repeat and partial', async () => {
-  const key = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { project, moduleName, status: 'complete', createdAt: fresh } })),
-    { state: 'done', verified: true },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps(unfinished(1, 'agentMaterializeL1'))),
-    { state: 'repeat', reason: 'agentMaterializeL1 report is missing' },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { project, moduleName, status: 'partial', open: [{ unitId: 'a' }], smoke: { code: 'SMOKE_PENDING' }, createdAt: fresh } })),
-    { state: 'failed', reason: 'partial: 1 open unit(s): SMOKE_PENDING' },
-  );
+const materializers = [{ index: 4, level: 1 as const }, { index: 5, level: 2 as const }];
+
+test('p4_462 s1 materialization: a run folder repeats; without it the layer answers', async () => {
+  const gaps = [{ item: 'operation:createThing', name: 'createThing', path: 'a.ts', reason: 'no .ts' }, { item: 'operation:Thing.create', name: 'Thing.create', path: 'b.ts', reason: 'only refuses' }];
+  for (const { index, level } of materializers) {
+    const agent = `agentMaterializeL${level}`;
+    const asked: unknown[] = [];
+    const judge = (files: Record<string, unknown>, answer: typeof gaps | null) => implementationReadiness(
+      { project, moduleName, record: record(), index },
+      { ...deps(files), readLog: async () => null, moduleGaps: async (...of) => { asked.push(of); return answer; } },
+    );
+    assert.deepEqual(await judge(unfinished(level, agent), []), { state: 'repeat', reason: `l${level}/${moduleName}/pipeline/${agent}/ is still there: it is generating or it stopped; run ${level === 1 ? `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}` : `@@agentMaterializeL2 ${moduleName}`}` });
+    assert.deepEqual(asked, []);
+    assert.deepEqual(await judge({}, []), { state: 'done', verified: false, pendencies: { pending: 0, lines: [] } });
+    assert.deepEqual(asked, [[project, level, moduleName]]);
+    const missing = await judge({}, gaps);
+    assert.ok(missing.state === 'done' && missing.pendencies);
+    assert.equal(missing.pendencies.pending, 2);
+    assert.deepEqual(await judge({}, null), { state: 'failed', reason: `l${level}/${moduleName}/ has no defs` });
+    await assert.rejects(implementationReadiness(
+      { project, moduleName, record: record(), index },
+      { ...deps({}), readLog: async () => null, moduleGaps: async () => { throw new Error('index unreadable'); } },
+    ), new RegExp(`l${level}/${moduleName}/: index unreadable`, 'u'));
+  }
 });
 
-test('p4_375 s3a materialize L2 done, repeat and notApproved', async () => {
-  const folder = `2:${moduleName}/pipeline/agentMaterializeL2`;
-  assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({
-    [`${folder}/pipeline.json`]: { status: 'complete', updatedAt: fresh },
-    [`${folder}/finalize70.json`]: { notApproved: [], problems: [] },
-  })), { state: 'done', verified: true });
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({ [`${folder}/pipeline.json`]: { status: 'inProgress', updatedAt: fresh } })),
-    { state: 'repeat', reason: 'agentMaterializeL2 is not complete' },
-  );
-  const refused = await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({
-    [`${folder}/pipeline.json`]: { status: 'complete', updatedAt: fresh },
-    [`${folder}/finalize70.json`]: { notApproved: ['page1'], problems: [] },
-  }));
-  assert.equal(refused.state, 'failed');
-  assert.equal(refused.state === 'failed' && refused.reason.startsWith('not_approved:'), true);
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps({ [`${folder}/pipeline.json`]: { status: 'failed', diagnostic: 'materialize broke', updatedAt: fresh } })),
-    { state: 'failed', reason: 'materialize broke' },
-  );
+test('p4_462 s1 the default question goes to the owner of each layer', async () => {
+  const previous = (globalThis as { mls?: unknown }).mls;
+  (globalThis as { mls?: unknown }).mls = { stor: { files: {}, getKeyToFile: () => 'absent' } };
+  try {
+    for (const { index, level } of materializers) {
+      assert.deepEqual(await implementationReadiness({ project, moduleName, record: record(), index }, { readJson: async () => null }),
+        { state: 'failed', reason: `l${level}/${moduleName}/ has no defs` });
+    }
+  } finally {
+    (globalThis as { mls?: unknown }).mls = previous;
+  }
 });
 
 test('p4_375 s3a agentAddLanguage reads the l2 master and waits for materialize', async () => {
   const current = record({ phases: [phase('runAgents:5', 'done', 'agentMaterializeL2')] });
   const files = { [effortKey()]: effort([{ kind: 'l2', command: addLanguage }, { kind: 'l1', command: '@@agentAddLanguage {"scope":"other"}' }]) };
-  assert.deepEqual(await implementationReadiness({ project, moduleName, record: current, index: 8 }, deps(files)), { state: 'done', verified: false });
+  assert.deepEqual(await implementationReadiness({ project, moduleName, record: current, index: 6 }, deps(files)), { state: 'done', verified: false });
   assert.deepEqual(await effortCommandsOfL2Master(project, moduleName, current, deps(files)), [addLanguage]);
   const onlyL1 = { [effortKey()]: effort([{ kind: 'l1', command: addLanguage }]) };
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: current, index: 8 }, deps(onlyL1)),
+    await implementationReadiness({ project, moduleName, record: current, index: 6 }, deps(onlyL1)),
     { state: 'failed', reason: 'review.implementation.error.missingCommand' },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 8 }, deps(files)),
+    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps(files)),
     { state: 'repeat', reason: 'agentMaterializeL2 is not done yet' },
   );
 });
 
-test('p4_377 s2 phase 5 accepts a partial whose only cause is smoke, and refuses an open unit or a block', async () => {
-  const key = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
-  const partial = (code: string, open: unknown[]) => ({ project, moduleName, status: 'partial', open, smoke: { code }, createdAt: fresh });
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_STALE', []) })),
-    { state: 'done', verified: true },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_PENDING', []) })),
-    { state: 'done', verified: true },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_PENDING', [{ unitId: 'a' }]) })),
-    { state: 'failed', reason: 'partial: 1 open unit(s): SMOKE_PENDING' },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: partial('SMOKE_BLOCKED', []) })),
-    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_BLOCKED' },
-  );
-  // A route that the report lists as absent is another cause: the smoke is not the only one.
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { ...partial('SMOKE_STALE', []), coverage: { routes: { absent: ['a.b'] }, usecases: { absent: [] } } } })),
-    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_STALE' },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [key]: { ...partial('SMOKE_STALE', []), defProblems: ['x'] } })),
-    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_STALE' },
-  );
-});
-
-test('p4_377 s2 phase 7 reads smoke.json and phase 8 requires a complete report', async () => {
-  const smoke = `1:${moduleName}/pipeline/agentMaterializeL1/smoke.json`;
-  const report = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
-  const block = [{ kind: 'difference', key: 'home' }];
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: [], createdAt: fresh } })),
-    { state: 'done', verified: true },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smoke]: { blocks: block, createdAt: fresh } })),
-    { state: 'failed', reason: `smoke: ${JSON.stringify(block)}` },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps(unfinished(1, 'agentMaterializeL1'))),
-    { state: 'failed', reason: 'smoke: missing' },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'complete', createdAt: fresh } })),
-    { state: 'done', verified: true },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_BLOCKED' }, createdAt: fresh } })),
-    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_BLOCKED' },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [report]: { project, moduleName, status: 'partial', open: [], smoke: { code: 'SMOKE_STALE' }, createdAt: fresh } })),
-    { state: 'failed', reason: 'partial: 0 open unit(s): SMOKE_STALE' },
-  );
-});
-
 test('p4_379 a phase file written before acceptedAt is stale, and a later file keeps the verdict', async () => {
-  const reportKey = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
-  const smokeKey = `1:${moduleName}/pipeline/agentMaterializeL1/smoke.json`;
   const stagesKey = `1:${moduleName}/pipeline/agentDefsL1/stages.json`;
   const written = (file: string) => `stale: ${file} written ${old} before the application ${fresh}; the phase did not run or failed before writing`;
-  const report = (status: string, createdAt: string) => ({ project, moduleName, status, open: [], smoke: { code: 'SMOKE_STALE' }, createdAt });
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: report('complete', old) })),
-    { state: 'failed', reason: written('report.json') },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 7 }, deps({ [reportKey]: report('complete', old) })),
-    { state: 'failed', reason: written('report.json') },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: report('partial', old) })),
-    { state: 'failed', reason: written('report.json') },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: report('partial', fresh) })),
-    { state: 'done', verified: true },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 6 }, deps({ [smokeKey]: { blocks: [], createdAt: old } })),
-    { state: 'failed', reason: written('smoke.json') },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps({ [reportKey]: { project, moduleName, status: 'complete' } })),
-    { state: 'failed', reason: 'stale: report.json has no date' },
-  );
 
   const reduced = [{ changeId: item.changeId, kind: item.kind, op: item.op, entity: item.entity, source: item.source }];
   const releaseFiles = (finishedAt: unknown) => ({
@@ -356,20 +271,6 @@ test('p4_379 a phase file written before acceptedAt is stale, and a later file k
     await implementationReadiness({ project, moduleName, record: record(), index: 0 }, deps(defsFiles(fresh, old), sealedOk)),
     { state: 'done', verified: true },
   );
-  const l2Folder = `2:${moduleName}/pipeline/agentMaterializeL2`;
-  const l2Files = (updatedAt: string, createdAt: string) => ({
-    [`${l2Folder}/pipeline.json`]: { status: 'complete', updatedAt, createdAt },
-    [`${l2Folder}/finalize70.json`]: { notApproved: [], problems: [] },
-  });
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps(l2Files(old, fresh))),
-    { state: 'failed', reason: written('pipeline.json') },
-  );
-  assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record(), index: 5 }, deps(l2Files(fresh, old))),
-    { state: 'done', verified: true },
-  );
-
   const stages = (n: number, finishedAt: string) => ({ module: moduleName, stages: [{ n, finishedAt, files: [] }] });
   assert.deepEqual(
     await implementationReadiness({ project, moduleName, record: record(), index: 2 }, deps({ [stagesKey]: stages(5, old) })),
@@ -380,7 +281,7 @@ test('p4_379 a phase file written before acceptedAt is stale, and a later file k
     { state: 'failed', reason: written('stages.json') },
   );
   assert.deepEqual(
-    await implementationReadiness({ project, moduleName, record: record({ acceptedAt: 'not-a-date' }), index: 4 }, deps({ [reportKey]: report('complete', fresh) })),
+    await implementationReadiness({ project, moduleName, record: record({ acceptedAt: 'not-a-date' }), index: 4 }, deps({})),
     { state: 'failed', reason: 'stale: acceptedAt' },
   );
 });
@@ -401,7 +302,6 @@ test('p4_375 s3a old and initial records are declared done', async () => {
 test('p4_448 an agent folder that is gone is done and not verified; with any file the receipt decides', async () => {
   const written = (file: string) => `stale: ${file} written ${old} before the application ${fresh}; the phase did not run or failed before writing`;
   const l1 = `1:${moduleName}/pipeline/agentDefsL1`;
-  const report = `1:${moduleName}/pipeline/agentMaterializeL1/report.json`;
   const reduced = [{ changeId: item.changeId, kind: item.kind, op: item.op, entity: item.entity, source: item.source }];
   const release = {
     [`${l1}/stage4.json`]: { newRelease: { state: 'done', diff: reduced } },
@@ -409,20 +309,12 @@ test('p4_448 an agent folder that is gone is done and not verified; with any fil
     [`${l1}/stages.json`]: { module: moduleName, stages: [{ n: 1, finishedAt: old }] },
   };
   const stages = (n: number, finishedAt: string) => ({ [`${l1}/stages.json`]: { module: moduleName, stages: [{ n, finishedAt }] } });
-  const reportFile = (createdAt: string, status = 'complete') => ({ [report]: { project, moduleName, status, createdAt } });
   const phases: Array<{ index: number; level: 1 | 2; agent: string; incomplete: ReadinessVerdict; stale: Record<string, unknown>; file: string }> = [
     { index: 0, level: 2, agent: 'agentDefsL2', incomplete: { state: 'repeat', reason: 'agentDefsL2 pipeline is missing' },
       stale: { [`2:${moduleName}/pipeline/agentDefsL2/pipeline.json`]: { updatedAt: old } }, file: 'pipeline.json' },
     { index: 1, level: 1, agent: 'agentDefsL1', incomplete: { state: 'repeat', reason: 'newRelease.state is missing' }, stale: release, file: 'stages.json' },
     { index: 2, level: 1, agent: 'agentDefsL1', incomplete: { state: 'repeat', reason: 'stages.json is missing' }, stale: stages(5, old), file: 'stages.json' },
     { index: 3, level: 1, agent: 'agentDefsL1', incomplete: { state: 'repeat', reason: 'stages.json is missing' }, stale: stages(6, old), file: 'stages.json' },
-    { index: 4, level: 1, agent: 'agentMaterializeL1', incomplete: { state: 'repeat', reason: 'agentMaterializeL1 report is missing' }, stale: reportFile(old), file: 'report.json' },
-    { index: 5, level: 2, agent: 'agentMaterializeL2', incomplete: { state: 'repeat', reason: 'agentMaterializeL2 is not complete' },
-      stale: { [`2:${moduleName}/pipeline/agentMaterializeL2/pipeline.json`]: { updatedAt: old } }, file: 'pipeline.json' },
-    { index: 6, level: 1, agent: 'agentMaterializeL1', incomplete: { state: 'failed', reason: 'smoke: missing' },
-      stale: { [`1:${moduleName}/pipeline/agentMaterializeL1/smoke.json`]: { blocks: [], createdAt: old } }, file: 'smoke.json' },
-    { index: 7, level: 1, agent: 'agentMaterializeL1', incomplete: { state: 'repeat', reason: 'agentMaterializeL1 is not complete' },
-      stale: reportFile(old), file: 'report.json' },
   ];
   for (const phaseCase of phases) {
     const { index, level, agent } = phaseCase;
@@ -431,8 +323,7 @@ test('p4_448 an agent folder that is gone is done and not verified; with any fil
     const elsewhere = { [`${level}:${moduleName}/pipeline/${agent}Other/trace.json`]: {}, [`${level === 1 ? 2 : 1}:${moduleName}/pipeline/${agent}/trace.json`]: {} };
     assert.deepEqual(await judge({}), { state: 'done', verified: false }, `absent ${index}`);
     assert.deepEqual(await judge(elsewhere), { state: 'done', verified: false }, `elsewhere ${index}`);
-    const partial = index === 7 ? { ...unfinished(level, agent), ...reportFile(fresh, 'inProgress') } : unfinished(level, agent);
-    assert.deepEqual(await judge(partial), phaseCase.incomplete, `incomplete ${index}`);
+    assert.deepEqual(await judge(unfinished(level, agent)), phaseCase.incomplete, `incomplete ${index}`);
     assert.deepEqual(await judge(phaseCase.stale), { state: 'failed', reason: written(phaseCase.file) }, `stale ${index}`);
   }
 });

@@ -34,6 +34,7 @@ function deps(current: L4ImplementationRecord | null, calls: string[]): PlImplem
     compact: (async () => { calls.push('compact'); }) as never,
     complete: (async (_p: number, _m: string, _c: string, _r: string, by: string) => { calls.push(`complete:${by}`); }) as never,
     closeImprove: (async () => { calls.push('closeImprove'); }) as never,
+    pendencies: async () => ({ pending: 0, lines: [] }),
   };
 }
 
@@ -104,9 +105,9 @@ void test('p4_375 s3b: /confirm records a verified command list and says the pip
   const text = await plImplementedText('telegram', true, withReadiness(current, calls, {}));
   assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true/);
   const saves = calls.filter(call => call.startsWith('save:'));
-  assert.equal(saves.length, 8);
+  assert.equal(saves.length, 6);
   assert.ok(saves.every(save => save.endsWith(':verified by the pipeline file')));
-  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1', 'readiness:2', 'readiness:3', 'readiness:4', 'readiness:5', 'readiness:6', 'readiness:7']);
+  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1', 'readiness:2', 'readiness:3', 'readiness:4', 'readiness:5']);
   assert.deepEqual(calls.filter(call => !call.startsWith('save:') && !call.startsWith('readiness:')), ['compact', 'complete:dono', 'closeImprove']);
 }));
 
@@ -139,52 +140,44 @@ void test('p4_375 s3b: an old record keeps the declaration and the real verifier
 void test('p4_375 s3b: an agentAddLanguage that is not verified by a file is still recorded as a declaration', () => withModule(async () => {
   const calls: string[] = [];
   const runAgents = [{ agent: 'agentAddLanguage', command: '@@agentAddLanguage telegram en' }];
-  const current = live([0, 1, 2, 3, 4, 5, 6, 7].map(done), runAgents);
-  const text = await plImplementedText('telegram', true, withReadiness(current, calls, { 8: { state: 'done', verified: false } }));
+  const current = live([0, 1, 2, 3, 4, 5].map(done), runAgents);
+  const text = await plImplementedText('telegram', true, withReadiness(current, calls, { 6: { state: 'done', verified: false } }));
   assert.match(text, /^implemented:/);
   assert.deepEqual(calls.filter(call => call.startsWith('save:')), [
-    'save:runAgents:8:done:recorded by command (dono): the operator declared this command run',
+    'save:runAgents:6:done:recorded by command (dono): the operator declared this command run',
   ]);
-  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:8']);
+  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:6']);
 }));
 
-void test('p4_377 s2: /confirm refuses when phase 8 is not done, including a smoke block on phase 5', () => withModule(async () => {
-  const moduleName = 'telegram';
-  const project = 102035;
-  const report = { project, moduleName, status: 'partial', open: [] as unknown[], smoke: { code: 'SMOKE_STALE' }, createdAt: '2026-12-19T00:00:00.000Z' };
-  const files: Record<string, unknown> = {
-    [`1:${moduleName}/pipeline/agentMaterializeL1/report.json`]: report,
-  };
-  const readJson = async (info: Ns5FileInfo) => {
-    const key = `${info.level}:${info.folder}/${info.shortName}${info.extension}`;
-    return key in files ? files[key]! : null;
-  };
-  // Both materializers left something in their folders: neither cleaned up.
-  const hasFiles = (_project: number, _level: number, folder: string) => folder.includes('/agentMaterialize');
-  const earlier = [0, 1, 2, 3].map(done);
+void test('p4_462 s6: /confirm does not refuse for what a layer lacks, and answers the pending; a refusal writes nothing', () => withModule(async () => {
+  const lacking = [{ item: 'operation:registerThing', name: 'registerThing', path: 'a.ts', reason: 'no .ts' }];
+  const line = { id: 'closeCheckL1:x', type: 'error' as const, agent: 'closeCheckL1', item: 'x', what: 'w', where: 'a.ts', why: 'y', todo: 'generator' as const, at: 'T' };
   const calls: string[] = [];
-  const stale = await plImplementedText('telegram', true, {
-    ...deps(live(earlier), calls),
-    readiness: input => implementationReadiness(input, { readJson, hasFiles }),
+  const text = await plImplementedText('telegram', true, {
+    ...deps(live(), calls),
+    readiness: input => implementationReadiness(input, { readLog: async () => null, moduleGaps: async () => lacking }),
+    pendencies: async () => { calls.push('pendencies'); return { pending: 1, lines: [line] }; },
   });
-  assert.match(stale, /^refused: l4\.implemented_not_ready: runAgents:5 agentMaterializeL2/);
-  assert.deepEqual(calls.filter(call => call.startsWith('save:')), []);
-
-  files[`1:${moduleName}/pipeline/agentMaterializeL1/report.json`] = { ...report, smoke: { code: 'SMOKE_BLOCKED' } };
-  const blocked = await plImplementedText('telegram', true, {
-    ...deps(live(earlier), []),
-    readiness: input => implementationReadiness(input, { readJson, hasFiles }),
+  assert.match(text, /^implemented: .*"pending":1,"lines":\[\{"id":"closeCheckL1:x"/u);
+  assert.equal(calls[0], 'pendencies');
+  const refusedCalls: string[] = [];
+  const failed = await plImplementedText('telegram', true, {
+    ...deps(live(), refusedCalls),
+    readiness: input => implementationReadiness(input, { readLog: async () => null, moduleGaps: async () => { throw new Error('index unreadable'); } }),
   });
-  assert.match(blocked, /^refused: l4\.implemented_not_ready: runAgents:4 agentMaterializeL1 @@agentMaterializeL1 \{"scope":"telegram"\} is failed: partial: 0 open unit\(s\): SMOKE_BLOCKED$/);
+  assert.match(failed, /^refused: l[12]\/telegram\/: index unreadable$/u);
+  assert.deepEqual(refusedCalls, []);
 }));
 
 void test('p4_448: with every agent folder gone, /confirm completes and says how many phases had no receipt', () => withModule(async () => {
   const calls: string[] = [];
   const current = live();
-  const text = await plImplementedText('telegram', true, { ...deps(current, calls), readiness: implementationReadiness });
-  assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true,"changedDefs":1,"phasesWithoutReceipt":8\}$/u);
+  const text = await plImplementedText('telegram', true, {
+    ...deps(current, calls), readiness: input => implementationReadiness(input, { readLog: async () => null, moduleGaps: async () => [] }),
+  });
+  assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true,"changedDefs":1,"phasesWithoutReceipt":6,"pending":0,"lines":\[\]\}$/u);
   const saves = calls.filter(call => call.startsWith('save:'));
-  assert.equal(saves.length, 8);
+  assert.equal(saves.length, 6);
   assert.ok(saves.every(save => save.endsWith(':recorded by command (dono): the operator declared this command run')));
   assert.deepEqual(calls.filter(call => !call.startsWith('save:')), ['compact', 'complete:dono', 'closeImprove']);
 }));

@@ -81,6 +81,11 @@ export async function readLog(project: number, moduleName: string, layer: Module
   const info = moduleLogFile(project, moduleName, layer);
   if (!fileExists(info)) return null;
   const source = await readSourceText(info);
+  // A file with nothing in it holds no line to lose: it reads as absent, and the next write replaces it.
+  if (!source.trim()) {
+    console.warn(`[moduleLog] log file is blank, read as absent: ${displayPath(info)}`);
+    return null;
+  }
   let value: unknown;
   try {
     value = JSON.parse(source);

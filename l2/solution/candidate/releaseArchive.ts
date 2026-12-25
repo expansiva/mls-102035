@@ -16,10 +16,13 @@ import { normalizeTobeArtifactPath } from '/_102035_/l2/solution/candidate/tobeP
 import {
   displayPath, fileExists, readDefsJson, readJson, readSourceText, removeL4Folder, writeSourceText, type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
+import { openLines, readClose, recordClose, type Pendencies } from '/_102035_/l2/solution/candidate/closePendencies.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 import type { ImproveSuggestion } from '/_102035_/l2/solution/improve/types.js';
-import { PLAN_MENU_ITEM, planPageItem, type PlanNote, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { readLog } from '/_102035_/l2/solution/log/store.js';
+import type { ModuleLog, ModuleLogLayer } from '/_102035_/l2/solution/log/types.js';
+import { type PlanNote, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
 export const RELEASE_ARCHIVE_SCHEMA_VERSION = '2026-12-24-release-v1' as const;
@@ -49,9 +52,11 @@ export interface ReleaseArchiveFile {
   improve: ImproveSuggestion[];
   /** Each L4 def of the base and the four plan files before the version, by their text. Empty on the creation. */
   before: { defs: Record<string, string>; plan: Record<string, string | null> } | null;
+  /** The three module logs at the close; null: the layer had none. Absent in a file written before the logs. */
+  logs?: Record<ModuleLogLayer, ModuleLog | null>;
 }
 
-export interface ClosedRelease {
+export interface ClosedRelease extends Pendencies {
   /** The release files of this close. */
   files: string[];
   /** What could not, or was not meant to, be removed. */
@@ -124,6 +129,14 @@ async function readBothTobe(project: number, folder: string): Promise<ReleaseArc
     readTobe(project, folder, 'tobe_backend.json'),
   ]);
   return { frontend: { tasks: frontend.tasks, notes: frontend.notes }, backend: { tasks: backend.tasks, notes: backend.notes } };
+}
+
+async function readLogs(project: number, moduleName: string): Promise<Record<ModuleLogLayer, ModuleLog | null>> {
+  return {
+    l4: await readLog(project, moduleName, 'l4'),
+    l2: await readLog(project, moduleName, 'l2'),
+    l1: await readLog(project, moduleName, 'l1'),
+  };
 }
 
 /** `releases/<prefix>-<n>` files that exist, by number. */
@@ -215,6 +228,7 @@ async function versionRelease(
     tobe: await readBothTobe(project, latest ? moduleName : root),
     improve: improve.suggestions.filter(item => entered.has(item.id)),
     before: await beforeOf(project, moduleName, baseId),
+    logs: await readLogs(project, moduleName),
   };
 }
 
@@ -252,6 +266,8 @@ export async function archiveAppliedVersions(project: number, moduleName: string
     if (await readActiveL4Change(project, moduleName)) return null;
     const changes = await pendingConfirmedChanges(project, moduleName);
     if (!changes.length) return null;
+    const open = openLines(Object.values(await readLogs(project, moduleName)));
+    const pendencies: Pendencies = { pending: open.length, lines: open };
     const files: string[] = [];
     for (const [at, change] of changes.entries()) {
       const latest = at === changes.length - 1;
@@ -263,43 +279,52 @@ export async function archiveAppliedVersions(project: number, moduleName: string
     stayed.push(...await removeL4Folder(project, `${moduleName}/tobe`, { keep: isIncomingRequest }));
     const incoming = liveFilesOf(project, 4, `${moduleName}/tobe`).filter(isIncomingRequest).map(infoPath);
     if (stayed.length) {
-      return { files, stayed: [...stayed, ...incoming], failed, repeat: `@@agentPlannerL4 ${moduleName} /implemented /confirm` };
+      return { files, stayed: [...stayed, ...incoming], failed, ...pendencies, repeat: `@@agentPlannerL4 ${moduleName} /implemented /confirm` };
     }
     stayed.push(...incoming);
     // The confirmations are what says there is something to close: they go last.
     stayed.push(...await removeL4Folder(project, `${moduleName}/pipeline`, { last: file => file.shortName === 'confirmation' }));
-    return { files, stayed, failed };
+    return { files, stayed, failed, ...pendencies };
   });
 }
 
-export interface CreationCheck {
+export interface CreationCheck extends Pendencies {
   /** There is a task without `failed`, or a note. */
   open: boolean;
-  /** What a layer with tasks still lacks. */
+  /** What refuses the close in a layer with tasks: a run that has not ended, or no defs. */
   missing: string[];
   /** Items whose task has `failed`. */
   failed: string[];
 }
 
+/** The layers whose tasks a creation holds: the file a task is in says the layer, whatever its item. */
+function creationLevels(tobe: ReleaseArchiveFile['tobe']): Array<1 | 2> {
+  return ([2, 1] as const).filter(level => (level === 2 ? tobe.frontend : tobe.backend).tasks.length);
+}
+
 export async function checkCreationRelease(project: number, moduleName: string): Promise<CreationCheck> {
   const tobe = await readBothTobe(project, moduleName);
   const tasks = [...tobe.frontend.tasks, ...tobe.backend.tasks];
-  const screen = (task: PlanTask): boolean => task.item === PLAN_MENU_ITEM || task.item.startsWith(planPageItem(''));
-  const missing = ([2, 1] as const).flatMap(level => {
-    if (!tasks.some(task => screen(task) === (level === 2))) return [];
-    const files = liveFilesOf(project, level, moduleName);
-    const pipeline = `${moduleName}/pipeline`;
-    const lacks = files.some(file => file.extension === '.ts' && file.folder !== pipeline && !file.folder.startsWith(`${pipeline}/`))
-      ? [] : [`l${level}/${moduleName}/ has no .ts of the product`];
-    for (const agent of [`agentDefsL${level}`, `agentMaterializeL${level}`]) {
-      if (liveFilesOf(project, level, `${pipeline}/${agent}`).length) lacks.push(`l${level}/${pipeline}/${agent}/ is still there`);
+  const levels = creationLevels(tobe);
+  const reading = await readClose(project, moduleName, levels);
+  const missing: string[] = [];
+  for (const level of levels) {
+    missing.push(...reading.refusals.filter(refusal => refusal.level === level).map(refusal => refusal.reason));
+    for (const [agent, command] of [
+      // With no option the server defs design one route: `/stage` is what goes on from where it stopped.
+      [`agentDefsL${level}`, level === 2 ? `@@agentDefsL2 ${moduleName}` : `@@agentDefsL1 ${moduleName} /stage`],
+      [`agentMaterializeL${level}`, level === 2 ? `@@agentMaterializeL2 ${moduleName}` : `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`],
+    ]) {
+      const folder = `${moduleName}/pipeline/${agent}`;
+      if (liveFilesOf(project, level, folder).length) missing.push(`l${level}/${folder}/ is still there: it is generating or it stopped; run ${command}`);
     }
-    return lacks;
-  });
+  }
   return {
     open: tasks.some(task => !task.failed) || !!tobe.frontend.notes.length || !!tobe.backend.notes.length,
     missing,
     failed: tasks.filter(task => task.failed).map(task => task.item),
+    pending: reading.pending,
+    lines: reading.lines,
   };
 }
 
@@ -308,11 +333,17 @@ export async function checkCreationRelease(project: number, moduleName: string):
  * Nothing is deleted. `stayed` lists what is in the `pipeline/` folders.
  */
 export async function archiveCreationRelease(project: number, moduleName: string, by: string, at: string): Promise<ClosedRelease> {
-  return withModuleWriter(project, moduleName, async () => {
+  const ready = async (): Promise<void> => {
     const check = await checkCreationRelease(project, moduleName);
     if (!hasL4Plan(project, moduleName) || await readActiveL4Change(project, moduleName) || !check.open || check.missing.length) {
       throw new Error('release.creation_not_ready');
     }
+  };
+  await ready();
+  // Before the lock: writing a log takes it.
+  const pendencies = await recordClose(project, moduleName, creationLevels(await readBothTobe(project, moduleName)));
+  return withModuleWriter(project, moduleName, async () => {
+    await ready();
     const module = await readDefsJson<{ sourcePrompt?: string }>(
       { project, level: 4, folder: moduleName, shortName: 'module', extension: '.defs.ts' });
     if (!module) throw new Error(`release.source_unreadable: l4/${moduleName}/module.defs.ts`);
@@ -321,10 +352,11 @@ export async function archiveCreationRelease(project: number, moduleName: string
       baseId: await readCurrentL4ReleaseId(project, moduleName), changeId: null, revisionId: null,
       request: module.sourcePrompt ?? '', appliedBy: '', appliedAt: '', confirmedBy: by, confirmedAt: at,
       items: [], tobe: await readBothTobe(project, moduleName), improve: [], before: null,
+      logs: await readLogs(project, moduleName),
     }));
     const failed = await emptyTobe(project, moduleName);
     const stayed = ([4, 2, 1] as const).flatMap(level => liveFilesOf(project, level, `${moduleName}/pipeline`).map(infoPath));
-    return { files: [path], stayed, failed };
+    return { files: [path], stayed, failed, ...pendencies };
   });
 }
 

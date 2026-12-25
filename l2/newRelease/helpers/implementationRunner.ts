@@ -8,6 +8,7 @@ import type { ExecutionContext, Message, TaskData } from '/_102036_/l2/shared/in
 import { getTemporaryContext, ensureUserId } from '/_102025_/l2/collabMessagesHelper.js';
 import { implementationCommands, implementationPhaseCommand, withL4ImplementationWriter, readInitialImplementationPlan, INITIAL_PLAN_PATHS, type InitialImplementationPlan, type L4ImplementationRecord, type L4ImplementationPhase } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { implementationReadiness, type ReadinessInput, type ReadinessVerdict } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
+import { recordClose, type CloseLevel } from '/_102035_/l2/solution/candidate/closePendencies.js';
 import { readActiveL4Change } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { readSourceText, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { diffModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
@@ -27,6 +28,8 @@ export interface ImplementationRunnerDependencies {
   onTaskChange?: (listener: (context: ExecutionContext) => void) => () => void;
   /** Pipeline-file verdict for `commandList === 2`. Default: `implementationReadiness`. */
   readiness?: (input: ReadinessInput) => Promise<ReadinessVerdict>;
+  /** When a materializer ends: writes in the L4 log what no log tells. Default: `recordClose`. */
+  pendencies?: typeof recordClose;
 }
 
 const taskId = (value: string) => value.replace(/^task(?:\/#?|#)/u, '');
@@ -159,6 +162,8 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
 
   const readiness = dependencies.readiness ?? implementationReadiness;
 
+  const pendencies = dependencies.pendencies ?? recordClose;
+
   async function observed(project: number, moduleName: string, phase: L4ImplementationPhase, value: TaskData, record: L4ImplementationRecord): Promise<{ phase: L4ImplementationPhase; repeatNewRelease?: string }> {
     const id = taskId(value.PK);
     if (!id || (phase.taskId && phase.taskId !== id)) throw new Error('implementation.task_mismatch');
@@ -192,6 +197,8 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
       const verdict = await readiness({ project, moduleName, record, index });
       if (verdict.state === 'done') {
         if (verdict.verified) report = [report, 'verified by the pipeline file'].filter(Boolean).join('\n');
+        const open = verdict.pendencies;
+        if (open?.pending) report = [report, `${open.pending} pending: ${open.lines.map(line => line.item).join(', ')}`].filter(Boolean).join('\n');
       } else if (verdict.state === 'repeat' && phase.agent === 'agentDefsL1' && phase.command.endsWith(' /stage newRelease')) {
         repeatNewRelease = verdict.reason;
         status = 'running';
@@ -211,7 +218,6 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
   async function dispatch(project: number, moduleName: string, name: L4ImplementationPhase['name'], command: { agent: string; command: string },
     attempt: 1 | 2, record: L4ImplementationRecord, save: (phase: L4ImplementationPhase) => Promise<void>,
     previousAttempts?: L4ImplementationPhase['previousAttempts'], repeats?: number) {
-    if (command.agent === 'cli') throw new Error('implementation.retry_not_allowed');
     const user = await userId();
     if (!user) throw new Error('implementation.user_unavailable');
     const resolved = await thread(project, moduleName);
@@ -270,9 +276,24 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
     if (ctx.task?.PK) await save((await observed(project, moduleName, phase, ctx.task, record)).phase);
   }
 
+  const materialized = (record: L4ImplementationRecord): CloseLevel[] => record.phases.filter(phase => phase.status === 'done')
+    .flatMap((phase): CloseLevel[] => phase.agent === 'agentMaterializeL1' ? [1] : phase.agent === 'agentMaterializeL2' ? [2] : []);
+
+  /** The implementation writer, then what a materializer that ended in it leaves pending: writing a log takes the same lock. */
+  async function writing(project: number, moduleName: string, work: Parameters<typeof withL4ImplementationWriter<L4ImplementationRecord>>[2]) {
+    let before: CloseLevel[] = [];
+    const record = await withL4ImplementationWriter(project, moduleName, (current, save) => {
+      before = materialized(current);
+      return work(current, save);
+    });
+    const ended = record.initial ? [] : materialized(record).filter(level => !before.includes(level));
+    if (ended.length) await pendencies(project, moduleName, ended);
+    return record;
+  }
+
   return {
     async runNext(project: number, moduleName: string) {
-      return withL4ImplementationWriter(project, moduleName, async (record, save) => {
+      return writing(project, moduleName, async (record, save) => {
         record.merged.runAgents.forEach(ref => implementationPhaseCommand(ref, project, moduleName));
         const commands = implementationCommands(record, project, moduleName);
         const index = commands.findIndex((_, index) => !record.phases.some(phase => phase.name === `runAgents:${index}` && phase.status === 'done'));
@@ -283,13 +304,6 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
         const command = commands[index];
         let phase = record.phases.find(phase => phase.name === name);
         if (phase?.status === 'failed') return record;
-        if (command.agent === 'cli') {
-          const verdict = await readiness({ project, moduleName, record, index });
-          if (verdict.state !== 'done') return record;
-          await save({ name, ...command, attempt: 1, taskId: '', threadId: '', messageId: '',
-            status: 'done', startedAt: now(), endedAt: now(), report: 'verified by the pipeline file' });
-          return record;
-        }
         const user = await userId();
         if (!user) throw new Error('implementation.user_unavailable');
         if (phase) {
@@ -335,12 +349,12 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
       });
     },
     async retryPhase(project: number, moduleName: string, name: L4ImplementationPhase['name']) {
-      return withL4ImplementationWriter(project, moduleName, async (record, save) => {
+      return writing(project, moduleName, async (record, save) => {
         record.merged.runAgents.forEach(ref => implementationPhaseCommand(ref, project, moduleName));
         const commands = implementationCommands(record, project, moduleName);
         const index = Number(name.slice('runAgents:'.length));
         const ref = commands[index];
-        if (!name.startsWith('runAgents:') || !Number.isSafeInteger(index) || `runAgents:${index}` !== name || !ref || ref.agent === 'cli') throw new Error('implementation.retry_not_allowed');
+        if (!name.startsWith('runAgents:') || !Number.isSafeInteger(index) || `runAgents:${index}` !== name || !ref) throw new Error('implementation.retry_not_allowed');
         const command = ref;
         const phase = record.phases.find(item => item.name === name);
         if (!phase || phase.status !== 'failed' || phase.attempt !== 1 || phase.error === 'review.implementation.error.missingCommand') throw new Error('implementation.retry_not_allowed');

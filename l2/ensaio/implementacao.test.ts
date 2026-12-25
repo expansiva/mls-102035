@@ -129,13 +129,11 @@ test('mr39 s10: accepted rule keeps materialization list and runs the ordered ch
       `@@agentDefsL1 ${MODULE} /stage 6`,
       '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
       `@@agentMaterializeL2 ${MODULE}`,
-      `npx tsx --import ./test/register-hooks.mjs mls-102021/l2/agentMaterializeL1/testing/smoke/smokeCli.ts ${MODULE} mls-${PROJECT} --write`,
-      '@@agentMaterializeL1 ' + JSON.stringify({ report: true, scope: MODULE }),
     ];
     for (let index = 0; index < live.length; index++) record = await runner.runNext(PROJECT, MODULE);
     assert.deepEqual(record.phases.map(phase => phase.status), Array(live.length).fill('done'));
     assert.deepEqual(record.phases.map(phase => phase.name), live.map((_, index) => `runAgents:${index}`));
-    assert.deepEqual(host.dispatched, live.filter(command => !command.startsWith('npx tsx ')));
+    assert.deepEqual(host.dispatched, live);
     assert.deepEqual(await readL4Implementation(PROJECT, MODULE), record);
     const events = mls.events;
     const dispatch = window.dispatchEvent;
@@ -150,7 +148,7 @@ test('mr39 s10: accepted rule keeps materialization list and runs the ordered ch
       assert.equal(history?.changeId, record.changeId);
       assert.equal(reviewImplementationVisible(history, { changeId: reloaded.changeId, revisionId: reloaded.revisionId, diffs: reloaded.diffs, resultCurrent: false }), true);
       await assert.rejects(completeTobeImplementation(PROJECT, MODULE, record.changeId, record.revisionId), /l4.implementation_conflict/u);
-      assert.equal(host.dispatched.length, 7);
+      assert.equal(host.dispatched.length, 6);
     } finally { mls.events = events; window.dispatchEvent = dispatch; }
   });
 });
@@ -164,7 +162,7 @@ test('mr39 s10: materialization precedes the returned language command', async (
     captureQa('implementation-materialize-agent', accepted, changeEffort);
     const runner = createImplementationRunner(host.dependencies);
     let record = accepted;
-    for (let index = 0; index < 9; index++) record = await runner.runNext(PROJECT, MODULE);
+    for (let index = 0; index < 7; index++) record = await runner.runNext(PROJECT, MODULE);
     assert.deepEqual(host.dispatched, [
       `@@agentDefsL2 ${MODULE}`,
       `@@agentDefsL1 ${MODULE} /stage newRelease`,
@@ -172,15 +170,14 @@ test('mr39 s10: materialization precedes the returned language command', async (
       `@@agentDefsL1 ${MODULE} /stage 6`,
       '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
       `@@agentMaterializeL2 ${MODULE}`,
-      '@@agentMaterializeL1 ' + JSON.stringify({ report: true, scope: MODULE }),
       languageCommand,
     ]);
     assert.equal(record.phases[4]?.name, 'runAgents:4');
     assert.equal(record.phases[5]?.agent, 'agentMaterializeL2');
-    assert.equal(record.phases[8]?.name, 'runAgents:8');
-    assert.equal(record.phases[8]?.agent, 'agentAddLanguage');
+    assert.equal(record.phases[6]?.name, 'runAgents:6');
+    assert.equal(record.phases[6]?.agent, 'agentAddLanguage');
     // The language command goes out after MaterializeL2 (the producer rule of the effort is proved in implementationReadiness.test.ts).
-    assert.equal(record.phases[8]?.status, 'done');
+    assert.equal(record.phases[6]?.status, 'done');
   });
 });
 
@@ -430,7 +427,8 @@ test('ui_mr_53 s4: tarefas applies, undoes the complete last batch, and applies 
     assert.notDeepEqual(stor.texts(), baseline, 'the first application changed the module');
     await restoreModuleApplication(TAREFAS_PROJECT, TAREFAS_MODULE, changeId, revisionId);
     const productFiles = (files: Record<string, string>) => Object.fromEntries(Object.entries(files)
-      .filter(([path]) => !/^l4\/tarefas\/pipeline\/(changes|releases|application)\//u.test(path)));
+      // The module log is not part of the undo: the materializers' phases wrote what is pending in it.
+      .filter(([path]) => !/^l4\/tarefas\/(pipeline\/(changes|releases|application)\/|log\.json$)/u.test(path)));
     assert.deepEqual(productFiles(stor.texts()), productFiles(baseline), 'L1, L2, L4 and L5 returned byte for byte outside revision history');
     await apply();
     assert.equal(pass, 2);

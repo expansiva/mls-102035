@@ -1,5 +1,22 @@
 # agentPlannerL4
 
+## 2026-12-25 (l4_p4_462 s6, s7)
+
+- What a layer lacks no longer refuses `/implemented /confirm`: it stays pending (`pending` and `lines` in the
+  answer), and what no log tells becomes an `error` line in `l4/<m>/log.json`. A run in `running`, a layer with no
+  defs, a failed question and an unreadable log still refuse.
+- `releases/release-<n>.json` keeps a copy of the three logs.
+- At the close of the creation the file of a task (`tobe_frontend`, `tobe_backend`) says its layer, not its item.
+- A gap that says its `item` is matched to a log line by item alone; without it the item is still guessed.
+
+## 2026-12-25 (l4_p4_462)
+
+- The live list of a change (`commandList: 2`) has 6 commands: the L1 smoke and `agentMaterializeL1` with
+  `report: true` left, and so did the `cli` phase of the screen.
+- The two materialization phases and the close of the creation ask the layer's code (`moduleGaps` of 102021 and
+  102020). A missing run folder no longer means finished; a layer with no defs is refused.
+  (What is missing stopped refusing in s6.)
+
 ## 2026-12-24 (l4_p4_450 s6)
 
 - `solution/plan/touched.ts` reaches less in two cases: a grant, only what its actor does (`PlanCites.actors`,

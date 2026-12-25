@@ -1,12 +1,14 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/implementationReadiness.ts" enhancement="_blank" />
 
+import { readClose, type CloseDeps, type Pendencies } from '/_102035_/l2/solution/candidate/closePendencies.js';
 import { readJson as readStoredJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
 import { readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
-import { implementationCommands, l1SmokeCommand, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { implementationCommands, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 
 export type ReadinessVerdict =
-  | { state: 'done'; verified: boolean }
+  /** `pendencies`: of a materialization phase; what is missing does not refuse it. */
+  | { state: 'done'; verified: boolean; pendencies?: Pendencies }
   | { state: 'repeat'; reason: string }
   | { state: 'failed'; reason: string };
 
@@ -17,7 +19,7 @@ export interface ReadinessInput {
   index: number;
 }
 
-export interface ReadinessDeps {
+export interface ReadinessDeps extends CloseDeps {
   readJson?: (info: Ns5FileInfo) => Promise<unknown | null>;
   readSealed?: typeof readSealedL4Candidate;
   /** Whether the index holds any live file under `l<level>/<folder>/`. */
@@ -120,10 +122,18 @@ export async function implementationReadiness(input: ReadinessInput, deps?: Read
   if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage newRelease`) return unlessCleaned(1, 'agentDefsL1', () => stageNewRelease(project, moduleName, record, read, acceptedAt));
   if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 5`) return unlessCleaned(1, 'agentDefsL1', () => stageN(project, moduleName, 5, read, acceptedAt));
   if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 6`) return unlessCleaned(1, 'agentDefsL1', () => stageN(project, moduleName, 6, read, acceptedAt));
-  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`) return unlessCleaned(1, 'agentMaterializeL1', () => materializeL1(project, moduleName, read, true, acceptedAt));
-  if (agent === 'agentMaterializeL2' && line === `@@agentMaterializeL2 ${moduleName}`) return unlessCleaned(2, 'agentMaterializeL2', () => materializeL2(project, moduleName, read, acceptedAt));
-  if (agent === 'cli' && line === l1SmokeCommand(project, moduleName)) return unlessCleaned(1, 'agentMaterializeL1', () => smokeFile(project, moduleName, read, acceptedAt));
-  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ report: true, scope: moduleName })}`) return unlessCleaned(1, 'agentMaterializeL1', () => materializeL1(project, moduleName, read, false, acceptedAt));
+  // Materialization: with the run folder there the task did not reach its end; without it the code answers.
+  const materialized = async (level: 1 | 2): Promise<ReadinessVerdict> => {
+    const folder = `${moduleName}/pipeline/agentMaterializeL${level}`;
+    if (hasFiles(project, level, folder)) return { state: 'repeat', reason: `l${level}/${folder}/ is still there: it is generating or it stopped; run ${line}` };
+    const reading = await readClose(project, moduleName, [level], deps);
+    const [refusal] = reading.refusals;
+    if (refusal) return { state: refusal.state, reason: refusal.reason };
+    // Complete code does not prove that a run happened after this application.
+    return { state: 'done', verified: false, pendencies: { pending: reading.pending, lines: reading.lines } };
+  };
+  if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`) return materialized(1);
+  if (agent === 'agentMaterializeL2' && line === `@@agentMaterializeL2 ${moduleName}`) return materialized(2);
   return mergedAgent(project, moduleName, record, line, deps);
 }
 
@@ -218,69 +228,6 @@ async function stageN(project: number, moduleName: string, n: number, read: Read
   const stale = writtenAfter('stages.json', row.finishedAt, acceptedAt);
   if (stale) return stale;
   if (row.stale === true || row.complete === false) return { state: 'repeat', reason: `stage ${n} is not complete` };
-  return { state: 'done', verified: true };
-}
-
-function smokeCode(report: Record<string, unknown>): string {
-  return isRecord(report.smoke) && typeof report.smoke.code === 'string' ? report.smoke.code : '';
-}
-
-/** A `partial` report whose only open cause is the smoke: no open unit, no uncompiled or missing file, no def problem, no absent route or use case. */
-function onlySmokeIsOpen(report: Record<string, unknown>): boolean {
-  const empty = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.length === 0);
-  const counts = isRecord(report.counts) ? report.counts : {};
-  const coverage = isRecord(report.coverage) ? report.coverage : {};
-  const absent = (bucket: unknown): boolean => !isRecord(bucket) || empty(bucket.absent);
-  return empty(report.open) && empty(report.notCompiled) && empty(report.serveNotTested) && empty(report.missing) && empty(report.defProblems)
-    && ['failed', 'blocked', 'gap'].every(key => !counts[key])
-    && absent(coverage.usecases) && absent(coverage.routes);
-}
-
-async function materializeL1(project: number, moduleName: string, read: Reader, tolerateSmoke: boolean, acceptedAt: string): Promise<ReadinessVerdict> {
-  const report = await read(fileOf(project, 1, `${moduleName}/pipeline/agentMaterializeL1`, 'report'));
-  if (!isRecord(report)) return { state: 'repeat', reason: 'agentMaterializeL1 report is missing' };
-  if (report.moduleName !== moduleName || report.project !== project) return { state: 'failed', reason: 'agentMaterializeL1 report does not match' };
-  const stale = writtenAfter('report.json', report.createdAt, acceptedAt);
-  if (stale) return stale;
-  if (report.status === 'complete') return { state: 'done', verified: true };
-  if (report.status === 'partial') {
-    const open = Array.isArray(report.open) ? report.open.length : 0;
-    const code = smokeCode(report);
-    if (tolerateSmoke && onlySmokeIsOpen(report) && (code === 'SMOKE_STALE' || code === 'SMOKE_PENDING')) return { state: 'done', verified: true };
-    const smoke = code ? `: ${code}` : '';
-    return { state: 'failed', reason: `partial: ${open} open unit(s)${smoke}` };
-  }
-  return { state: 'repeat', reason: 'agentMaterializeL1 is not complete' };
-}
-
-async function smokeFile(project: number, moduleName: string, read: Reader, acceptedAt: string): Promise<ReadinessVerdict> {
-  const file = await read(fileOf(project, 1, `${moduleName}/pipeline/agentMaterializeL1`, 'smoke'));
-  if (!isRecord(file) || !Array.isArray(file.blocks)) return { state: 'failed', reason: 'smoke: missing' };
-  const stale = writtenAfter('smoke.json', file.createdAt, acceptedAt);
-  if (stale) return stale;
-  if (file.blocks.length) return { state: 'failed', reason: `smoke: ${JSON.stringify(file.blocks)}` };
-  return { state: 'done', verified: true };
-}
-
-async function materializeL2(project: number, moduleName: string, read: Reader, acceptedAt: string): Promise<ReadinessVerdict> {
-  const folder = `${moduleName}/pipeline/agentMaterializeL2`;
-  const pipeline = await read(fileOf(project, 2, folder, 'pipeline'));
-  if (!isRecord(pipeline)) return { state: 'repeat', reason: 'agentMaterializeL2 is not complete' };
-  const stale = writtenAfter('pipeline.json', pipeline.updatedAt, acceptedAt);
-  if (stale) return stale;
-  if (pipeline.status === 'inProgress' || pipeline.status === 'awaitingStep') {
-    return { state: 'repeat', reason: 'agentMaterializeL2 is not complete' };
-  }
-  if (pipeline.status === 'failed') return { state: 'failed', reason: text(pipeline.diagnostic) };
-  if (pipeline.status !== 'complete') return { state: 'repeat', reason: 'agentMaterializeL2 is not complete' };
-  const finalize = await read(fileOf(project, 2, folder, 'finalize70'));
-  if (!isRecord(finalize)) return { state: 'repeat', reason: 'finalize70.json is missing' };
-  const notApproved = Array.isArray(finalize.notApproved) ? finalize.notApproved : null;
-  const problems = Array.isArray(finalize.problems) ? finalize.problems : null;
-  if (!notApproved || !problems) return { state: 'failed', reason: 'not_approved: finalize70 is unreadable' };
-  if (notApproved.length || problems.length) {
-    return { state: 'failed', reason: `not_approved: ${JSON.stringify([...notApproved, ...problems])}` };
-  }
   return { state: 'done', verified: true };
 }
 
