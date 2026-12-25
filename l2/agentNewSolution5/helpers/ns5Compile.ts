@@ -68,20 +68,25 @@ export function formatNs5CompileFeedback(record: Ns5CompileRecord): string {
 }
 
 /**
- * finalize80: every writing step must have recorded a clean compile before the oracle runs. One line
- * per step that did not — `unavailable` included (the absence of the compiler is not a proof).
+ * finalize80: the writing steps with no clean compile — `unavailable` included (the absence of the compiler
+ * is not a proof) — and why.
  */
-export function ns5CompileBlockers(pipeline: Ns5PipelineState): string[] {
-  const blockers: string[] = [];
+export function ns5CompileGaps(pipeline: Ns5PipelineState): Array<{ stepId: Ns5StepId; reason: string }> {
+  const gaps: Array<{ stepId: Ns5StepId; reason: string }> = [];
   for (const stepId of NS5_DEFS_WRITING_STEPS) {
     const step = pipeline.steps[stepId];
     // A writing step approved with `skipReason` wrote no `.defs.ts`: there is nothing to compile.
     if (step?.status === 'approved' && step.skipReason) continue;
     const compile = step?.compile;
     if (compile?.status === 'clean') continue;
-    if (!compile) blockers.push(`${stepId}: no compile recorded`);
-    else if (compile.status === 'unavailable') blockers.push(`${stepId}: not compiled (${compile.reason || NS5_NO_COMPILE_CAPABILITY})`);
-    else blockers.push(`${stepId}: compile errors: ${(compile.errors || []).slice(0, 5).join('; ')}`);
+    if (!compile) gaps.push({ stepId, reason: 'no compile recorded' });
+    else if (compile.status === 'unavailable') gaps.push({ stepId, reason: `not compiled (${compile.reason || NS5_NO_COMPILE_CAPABILITY})` });
+    else gaps.push({ stepId, reason: `compile errors: ${(compile.errors || []).slice(0, 5).join('; ')}` });
   }
-  return blockers;
+  return gaps;
+}
+
+/** One line for each gap. */
+export function ns5CompileBlockers(pipeline: Ns5PipelineState): string[] {
+  return ns5CompileGaps(pipeline).map(gap => `${gap.stepId}: ${gap.reason}`);
 }

@@ -187,6 +187,21 @@ const lines = async () => ((await logOf())?.lines || []).map(line => `${line.ite
 const artifact = <T,>(host: Host, info: Ns5FileInfo) => JSON.parse(extractNs4ClassicJsonObject(host.read(info)) || '') as T;
 const spent = { args: { transportAttempt: 1 }, payload: 'no tool result' };
 
+void test('a run with no failure leaves log.json with empty lists', async () => {
+  const host = hostBefore('onboarding75');
+  const part = { title: 'Heading', text: 'Text.' };
+  await run('onboarding75', 'after', { payload: { about: {
+    title: 'About', goal: 'Know the module.', purpose: part, people: part, daily: part,
+    outcome: { statement: 'The person knows the module.', evidence: ['Says what it does'] },
+  } } });
+  const done = await run('finalize80', 'before');
+  assert.equal(done.status, 'completed', done.trace);
+  assert.match(done.trace, /finalize80 passed; pipeline complete\./);
+  assert.equal(host.pipeline().status, 'complete');
+  const log = await logOf();
+  assert.deepEqual([log?.running, log?.lines], [[], []]);
+});
+
 for (const [stepId, item, type] of [
   ['rules40', 'rules', 'error'],
   ['workflows50', 'workflows', 'error'],
@@ -250,6 +265,7 @@ for (const [stepId, item, missing] of [
   ['integration70', 'integration', ontologyIndexFile(MODULE)],
   ['review72', 'review', rulesFile(MODULE)],
   ['onboarding75', 'onboarding', rulesFile(MODULE)],
+  ['finalize80', 'finalize', moduleFile(MODULE)],
 ] as const) {
   void test(`${stepId}: with no L4 to read it stops, and the line is written first`, async () => {
     const host = hostBefore(stepId);
@@ -274,4 +290,28 @@ void test('judge35 and assumptions74 with no L4 to read go on with a line', asyn
     assert.equal(done.status, 'completed', done.trace);
     assert.ok((await lines()).includes(item), `${await lines()}`);
   }
+});
+
+void test('finalize80 closes the module with one line for each file and each check that fails', async () => {
+  const host = hostBefore('finalize80');
+  const pipeline = host.pipeline();
+  const done = pipeline.steps.module10!;
+  pipeline.steps.onboarding75 = done;
+  pipeline.steps.rules40 = {
+    ...done, artifactPaths: ['l4/tarefas/rules.defs.ts'], compile: { status: 'unavailable', files: 1, reason: 'no compiler' },
+  };
+  host.write(pipelineFile(MODULE), JSON.stringify(pipeline));
+  const access = artifact<{ grants: unknown[] }>(host, accessFile(MODULE));
+  access.grants = [];
+  host.write(accessFile(MODULE), renderDefsSource(accessFile(MODULE), `${MODULE}Access`, access, 'Ns5AccessArtifact'));
+
+  const result = await run('finalize80', 'before');
+  assert.equal(result.status, 'completed', result.trace);
+  assert.equal(host.pipeline().status, 'complete');
+  const log = (await logOf())!;
+  assert.deepEqual(log.running, []);
+  assert.ok(log.lines.every(line => line.type === 'error'));
+  assert.ok(log.lines.some(line => line.item === 'file:l4/tarefas/rules.defs.ts'));
+  assert.ok(log.lines.some(line => line.item.startsWith('check:')), `${await lines()}`);
+  assert.match(result.trace, new RegExp(`concluída com ${log.lines.length} pendências`));
 });

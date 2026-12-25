@@ -11,11 +11,19 @@ import {
   ownerStepId,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
+  ns5LogAdd,
+  ns5LogBegin,
+  ns5LogClose,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
+import {
   NS5_STEP_HOOKS,
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
-import { NS5_DEFS_WRITING_STEPS, ns5CompileBlockers } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { NS5_DEFS_WRITING_STEPS, ns5CompileGaps } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import {
   collectNs5InboundPending,
 } from '/_102035_/l2/solution/gates/integration70/contracts.js';
@@ -87,6 +95,7 @@ import {
 } from '/_102035_/l2/solution/gates/finalize80/integrationFitWarnings.js';
 import { runIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
 import { readNs5ReviewLeftovers, readNs5ReviewRepairState } from '/_102035_/l2/agentNewSolution5/steps/review72/repair.js';
+import { readLog } from '/_102035_/l2/solution/log/store.js';
 import { readNs5OracleSources } from '/_102035_/l2/agentNewSolution5/helpers/ns5OracleSources.js';
 
 const REQUIRED_STEP = 'onboarding75' as const;
@@ -115,22 +124,9 @@ export async function beforeNs5FinalizePromptStep(
       return [updateStatus(context, findMutableParent(context, parentStep), step, hookSequential, 'completed', `${ALREADY_RECORDED} Never dispatched CB/CF.`)];
     }
     const sources = await loadSources(moduleName);
-    // p4_20: the oracle runs only after a clean Studio compile of every step that wrote a .defs.ts;
-    // "no compile capability" is not clean.
-    const compileBlockers = ns5CompileBlockers(await requirePipeline(moduleName));
-    if (compileBlockers.length) {
-      const message = `finalize80 refused: the oracle runs only after a clean Studio compile. ${compileBlockers.join('; ')}`;
-      await writeStepState(await requirePipeline(moduleName), {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: message,
-      });
-      await persistRunSummary(context, moduleName, 'failed', message, null, []);
-      return [
-        ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-        updateStatus(context, parentStep, step, hookSequential, 'failed', message),
-      ];
-    }
+    await ns5LogBegin(context, moduleName);
+    // l4_p4_463: a file with no clean compile and a check that fails are pending lines; the module closes.
+    const pending = await compileEntries(moduleName, await requirePipeline(moduleName));
     const oracle = runNs5Oracle(sources);
     // l4_p4_284: the integration fit adds warnings only; a failed or missing fit leaves the oracle report as it is.
     const fitRun = await runIntegrationFit({
@@ -152,28 +148,17 @@ export async function beforeNs5FinalizePromptStep(
     if (fitRun && shouldWriteIntegrationFit(fitRun.fit, fitRun.previous)) {
       artifactPaths.push(await writeJson(integrationFitFile(moduleName), fitRun.fit));
     }
-    let pipeline = await requirePipeline(moduleName);
-    if (report.finalStatus !== 'passed') {
-      const message = formatNs5Oracle(report) || 'finalize80 oracle failed.';
-      await writeStepState(pipeline, {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: message,
-        ...ns5CodesField(ns5IssueCodes(report.errors)),
-        artifactPaths,
-      });
-      await persistRunSummary(context, moduleName, 'failed', message, report, []);
-      return [
-        ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-        updateStatus(context, parentStep, step, hookSequential, 'failed', `finalize80 failed: ${reportPath}`),
-      ];
-    }
+    if (report.finalStatus !== 'passed') pending.push(...checkEntries(moduleName, report));
 
-    artifactPaths.push(await persistRegistry(moduleName, sources));
+    const registry = await persistRegistry(moduleName, sources);
+    if ('path' in registry) artifactPaths.push(registry.path);
+    else {
+      pending.push({ item: 'registry', type: 'error', what: 'registry', name: moduleName, where: 'l5/', why: registry.issue, todo: 'generator' });
+    }
     artifactPaths.push(...await persistInboundRequests(moduleName, sources));
     const publishIssues = await persistL5(moduleName, sources.module.userLanguage);
     artifactPaths.push(...publishIssues.paths);
-    pipeline = await requirePipeline(moduleName);
+    let pipeline = await requirePipeline(moduleName);
     const approvedAt = new Date().toISOString();
     pipeline = await writeStepState(pipeline, {
       status: 'approved',
@@ -183,17 +168,19 @@ export async function beforeNs5FinalizePromptStep(
     });
     pipeline = markNs5Complete(pipeline, approvedAt);
     await writePipeline(pipeline);
+    await concludeLog(context, moduleName, pending);
+    const open = await ns5LogClose(context, moduleName);
     const mutationParent = findMutableParent(context, parentStep);
     const already = finalizeRecorded(context);
     const extra = already ? [] : [doneAnchor(context, mutationParent, moduleName, artifactPaths, report)];
     const base = already
       ? ALREADY_RECORDED
-      : `finalize80 passed; pipeline complete.${
+      : `finalize80 ${open.count ? open.sentence : 'passed'}; pipeline complete.${
         publishIssues.issues.length
           ? ` PUBLISH CHECKLIST (${publishIssues.issues.length}): ${publishIssues.issues.slice(0, 8).join('; ')}`
           : ' Publish checklist clean.'
       }`;
-    const verdict = publishIssues.issues.length ? 'degraded' : 'completed';
+    const verdict = publishIssues.issues.length || open.count ? 'degraded' : 'completed';
     await persistRunSummary(context, moduleName, verdict, base, report, publishIssues.issues);
     const kept = await deletePipeline(moduleName);
     return [
@@ -208,9 +195,10 @@ export async function beforeNs5FinalizePromptStep(
         await persistRunSummary(context, moduleName, 'failed', message, null, []);
       } catch { /* summary must not hide the step failure */ }
     }
+    const trace = `${message}${await ns5LogStop(context, moduleName, 'finalize', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -275,6 +263,45 @@ async function loadSources(moduleName: string): Promise<Ns5OracleSources> {
   return readNs5OracleSources(moduleName);
 }
 
+/** One line for each file with no clean compile, unless its step already said it. */
+async function compileEntries(moduleName: string, pipeline: Ns5PipelineState): Promise<Ns5LogEntry[]> {
+  const gaps = ns5CompileGaps(pipeline);
+  if (!gaps.length) return [];
+  const said = new Set((await readLog(mls.actualProject || 0, moduleName, 'l4'))?.lines.map(line => line.item) || []);
+  return gaps.flatMap(({ stepId, reason }) => {
+    if (said.has(`${stepId.replace(/\d+$/, '')}:file`)) return [];
+    const files = (pipeline.steps[stepId]?.artifactPaths || []).filter(file => file.endsWith('.defs.ts'));
+    const errors = pipeline.steps[stepId]?.compile?.errors || [];
+    const failed = files.filter(file => errors.some(error => error.startsWith(`${file}: `)));
+    return (failed.length ? failed : files.length ? files : [stepId]).map((file): Ns5LogEntry => ({
+      item: `file:${file}`, type: 'error', what: 'notCompiled', name: file, where: file,
+      why: errors.filter(error => error.startsWith(`${file}: `)).join('\n') || reason, todo: 'generator',
+    }));
+  });
+}
+
+/** One item for each place the oracle points at. */
+function checkEntries(moduleName: string, report: Ns5FinalizeReport): Ns5LogEntry[] {
+  return report.errors.map(issue => {
+    const [, space = '', id = ''] = /^([A-Za-z]+)(?:\/index)?(?:\.([A-Za-z0-9]+))?/.exec(issue.path) || [];
+    const file = ['journeys', 'ontology', 'entities'].includes(space) && id
+      ? `${space === 'entities' ? 'ontology' : space}/${id}.defs.ts`
+      : ['access', 'workflows', 'integration', 'rules', 'module'].includes(space) ? `${space}.defs.ts` : '';
+    return {
+      item: `check:${issue.path}`, type: 'error', what: 'check', name: issue.path, where: `l4/${moduleName}/${file}`,
+      why: `${issue.code} ${issue.path}: ${issue.message}`, todo: 'l4',
+    };
+  });
+}
+
+/** What an earlier run of this step said leaves; the lines of the other steps stay. */
+async function concludeLog(context: mls.msg.ExecutionContext, moduleName: string, pending: Ns5LogEntry[]): Promise<void> {
+  const stale = (await readLog(mls.actualProject || 0, moduleName, 'l4'))?.lines
+    .filter(line => /^(file|check):|^registry$/.test(line.item)).map(line => line.item) || [];
+  await ns5LogConclude(context, moduleName, 'finalize', [], stale);
+  await ns5LogAdd(moduleName, 'finalize', pending);
+}
+
 /** `roleTag` as the v3 ontology wrote it, or the v2 `storage.mdmType`. */
 function registryRoleTag(entity: Ns5OntologyEntityViewItem): string {
   const source = entity.source;
@@ -282,14 +309,15 @@ function registryRoleTag(entity: Ns5OntologyEntityViewItem): string {
   return source.storage?.mdmType || '';
 }
 
-async function persistRegistry(moduleName: string, sources: Ns5OracleSources): Promise<string> {
+/** A registry that is invalid, or a write it refuses, is said; a write that fails throws. */
+async function persistRegistry(moduleName: string, sources: Ns5OracleSources): Promise<{ path: string } | { issue: string }> {
   const existing = await readSolutionRegistry();
   const current = existing ?? emptySolutionRegistry();
   const subtypes = level1Subtypes();
   if (existing) {
     const gate = validateSolutionRegistry(current, subtypes);
     if (!gate.ok) {
-      throw new Error(`Solution registry is invalid: ${gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('; ')}`);
+      return { issue: `Solution registry is invalid: ${gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('; ')}` };
     }
   }
   // ns5_47 T0: the level-1 the registry is written against IS `mdm.defs.ts`, and a registry written by
@@ -319,9 +347,9 @@ async function persistRegistry(moduleName: string, sources: Ns5OracleSources): P
   }));
   const gate = validateSolutionRegistry(next, subtypes);
   if (!gate.ok) {
-    throw new Error(`Solution registry write rejected: ${gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('; ')}`);
+    return { issue: `Solution registry write rejected: ${gate.issues.map(issue => `${issue.code}: ${issue.message}`).join('; ')}` };
   }
-  return writeSolutionRegistry(next);
+  return { path: await writeSolutionRegistry(next) };
 }
 
 async function persistInboundRequests(moduleName: string, sources: Ns5OracleSources): Promise<string[]> {

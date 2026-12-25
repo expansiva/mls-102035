@@ -267,9 +267,9 @@ void test('finalize80 gate: every writing step clean lets the oracle run; unavai
 
 void test('finalize80 asks the compile gate before the oracle', () => {
   const source = readFileSync(fileURLToPath(new URL('../steps/finalize80/agentNs5Finalize.ts', import.meta.url)), 'utf8');
-  const gate = source.indexOf('ns5CompileBlockers(await requirePipeline(moduleName))');
+  const gate = source.indexOf('compileEntries(moduleName, await requirePipeline(moduleName))');
   const oracle = source.indexOf('runNs5Oracle(sources)');
-  assert.ok(gate > 0 && oracle > gate, 'ns5CompileBlockers must run before runNs5Oracle');
+  assert.ok(gate > 0 && oracle > gate, 'compileEntries must run before runNs5Oracle');
 });
 
 void test('compileNs5Defs: imports are read from the model text, so a root with no stor content still preloads them', async () => {
