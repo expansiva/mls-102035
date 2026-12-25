@@ -9,6 +9,8 @@ import type { PlanRegisterMisfitReason } from '/_102035_/l2/solution/plan/regist
 import type { RegisterErrorCode } from '/_102035_/l2/solution/plan/types.js';
 
 export interface PlanRegisterTexts {
+  /** The name of the Settings page in the menu. */
+  settingsLabel: string;
   /** The question before deleting, on `crud`. */
   confirmDelete: string;
   errors: Record<RegisterErrorCode, string>;
@@ -18,6 +20,7 @@ export interface PlanRegisterTexts {
 
 const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
   en: {
+    settingsLabel: 'Settings',
     confirmDelete: 'Delete this record? It is erased and cannot be brought back.',
     errors: {
       REGISTER_REQUIRED: 'Fill in this field.',
@@ -43,6 +46,7 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
     },
   },
   pt: {
+    settingsLabel: 'Configurações',
     confirmDelete: 'Excluir este registro? Ele é apagado e não volta.',
     errors: {
       REGISTER_REQUIRED: 'Preencha este campo.',
@@ -68,6 +72,7 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
     },
   },
   es: {
+    settingsLabel: 'Configuración',
     confirmDelete: '¿Eliminar este registro? Se borra y no se puede recuperar.',
     errors: {
       REGISTER_REQUIRED: 'Complete este campo.',

@@ -211,7 +211,7 @@ void test('every language has every sentence, and an unknown one reads in Englis
   for (const language of ['en', 'pt-BR', 'es']) {
     const texts = planRegisterTexts(language);
     assert.deepEqual(Object.keys(texts.errors), [...REGISTER_ERROR_CODES], language);
-    assert.ok(Object.values(texts.misfits).every(Boolean) && texts.confirmDelete, language);
+    assert.ok(Object.values(texts.misfits).every(Boolean) && texts.confirmDelete && texts.settingsLabel, language);
   }
   assert.equal(planRegisterTexts('fr'), planRegisterTexts('en'));
   assert.notEqual(planRegisterTexts('pt-BR'), planRegisterTexts('en'));
