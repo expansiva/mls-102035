@@ -39,7 +39,7 @@ function sources(journeys: Ns5JourneyArtifact[] = [WORK, KEEP]): L4PlanSources {
   return {
     access: {
       moduleName: 'shop', actors: [{ actorId: 'clerk' }, { actorId: 'boss' }],
-      grants: ['clerk', 'boss'].map(actorRef => ({ grantId: actorRef, actorRef, entityRefs: ['Plan', 'Tool', 'Sale'], disclosure: { mode: 'fullRecord' } })),
+      grants: ['clerk', 'boss'].map(actorRef => ({ grantId: actorRef, actorRef, entityRefs: ['Plan', 'Tool', 'Sale'], dataScope: { mode: 'organization' }, disclosure: { mode: 'fullRecord' } })),
     },
     rules: { rules: [] }, journeys, entities: [table('Plan'), table('Tool'), table('Sale')],
     workflows: { processes: [] }, integration: { inbound: [], outbound: [], plugins: [] },

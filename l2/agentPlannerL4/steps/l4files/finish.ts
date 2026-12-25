@@ -117,6 +117,10 @@ const MISFIT_OF_L4: ReadonlySet<PlanRegisterMisfitReason> = new Set<PlanRegister
   'secondKeeper',
   'mdmDelete',
   'noDisplay',
+  'noGrant',
+  'deniedField',
+  'hiddenField',
+  'noReferenceGrant',
 ]);
 
 /** One line for each register with something out of it: `error` when what is missing is required. */

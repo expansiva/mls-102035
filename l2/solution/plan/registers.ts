@@ -8,6 +8,10 @@
 
 import { planRegisterKindOf, planSettingsPages, type PlanReadyPage } from '/_102035_/l2/solution/plan/actors.js';
 import type { L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
+import {
+  planRegisterGrants, planRegisterOpen, planRegisterSight,
+  type PlanRegisterGrant,
+} from '/_102035_/l2/solution/plan/registerAccess.js';
 import type {
   PlanRegister,
   PlanRegisterField,
@@ -34,7 +38,11 @@ export type PlanRegisterMisfitReason =
   | 'noEntity'
   | 'secondKeeper'
   | 'mdmDelete'
-  | 'noDisplay';
+  | 'noDisplay'
+  | 'noGrant'
+  | 'deniedField'
+  | 'hiddenField'
+  | 'noReferenceGrant';
 
 export interface PlanRegisterMisfit {
   entity: string;
@@ -101,8 +109,10 @@ export function planRegisters(input: PlanRegistersInput): PlanRegisters {
         if (entity.kind === 'external') { refuse('externalRecord'); continue; }
         if (loginPeople.has(name)) { refuse('loginPerson'); continue; }
         if (entity.kind === 'role' && kind === 'crud') { refuse('mdmDelete'); continue; }
+        const grants = sources.access.grants.filter(grant => grant.actorRef === page.actorRef);
+        if (!planRegisterOpen(planRegisterGrants(grants, name))) { refuse('noGrant'); continue; }
         const inUse = kind === 'crudDeactivate' ? inUseOf(moduleName, entity, step) : null;
-        const built = fieldsOf(moduleName, entity, entities, inUse, misfits);
+        const built = seenBy(grants, entity, entities, fieldsOf(moduleName, entity, entities, inUse, misfits), misfits);
         const fields = built.filter(row => !row.filled).map(row => row.out);
         const readOnly = built.filter(row => row.filled).map(row => row.out);
         const keyOf = keyFinder(name, built);
@@ -167,6 +177,55 @@ function noteContact(
   const said = misfits.find(row => row.entity === entity.entityId && row.reason === 'contact');
   if (said) Object.assign(said, required);
   else misfits.push({ entity: entity.entityId, reason: 'contact', ...required });
+}
+
+/**
+ * What the access of the keeper leaves of a register. A field only seen that is hidden just goes; a field to
+ * fill in goes when it is denied, and stays, said, when a list only forgot it. A field that points at another
+ * record needs the same access to that record, and to the field that names it: a list of names is access too.
+ */
+function seenBy(
+  grants: readonly PlanRegisterGrant[],
+  entity: Ns5OntologyEntityV3,
+  entities: ReadonlyMap<string, Ns5OntologyEntityV3>,
+  built: readonly Built[],
+  misfits: PlanRegisterMisfit[],
+): Built[] {
+  const own = planRegisterGrants(grants, entity.entityId);
+  const see = (field: PlanRegisterField, filled: boolean): PlanRegisterField | undefined => {
+    const say = (reason: PlanRegisterMisfitReason, required: boolean): void => {
+      if (filled) return;
+      misfits.push({
+        entity: entity.entityId, reason, field: field.field, title: field.title,
+        ...(required ? { required: true as const } : {}),
+      });
+    };
+    let sight = planRegisterSight(own, entity.entityId, field.field);
+    if (sight === 'denied') { say('deniedField', field.required); return undefined; }
+    if (field.fields) {
+      // Inside an object, what is under it decides.
+      const inside = field.fields.flatMap(child => see(child, filled) ?? []);
+      return inside.length ? { ...field, fields: inside } : undefined;
+    }
+    if (sight === 'hidden' && filled) return undefined;
+    const target = field.refersTo ? entities.get(field.refersTo.entity) : undefined;
+    if (target) {
+      const counting = planRegisterGrants(grants, target.entityId);
+      const name = planRegisterSight(counting, target.entityId, `${target.entityId}.${target.displayField}`);
+      if (!planRegisterOpen(counting) || name === 'denied') { say('noReferenceGrant', field.required); return undefined; }
+      if (name === 'hidden') {
+        // Only seen, it goes: the name would come in the labels.
+        if (filled) return undefined;
+        sight = name;
+      }
+    }
+    if (sight === 'hidden') say('hiddenField', false);
+    return field;
+  };
+  return built.flatMap(row => {
+    const out = see(row.out, row.filled);
+    return out ? [{ ...row, out }] : [];
+  });
 }
 
 /** Where "in use" lives. A table of the module is always only of the module. */

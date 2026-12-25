@@ -9,7 +9,7 @@ import type { PlanBackendRound, PlanFrontendRound } from '/_102035_/l2/solution/
 
 /** A module with one register in Settings and a work of the day that no screen has. */
 const SOURCES = {
-  access: { moduleName: 'shop', actors: [{ actorId: 'clerk' }], grants: [{ grantId: 'g', actorRef: 'clerk', entityRefs: ['Shelf', 'Sale'], disclosure: { mode: 'fullRecord' } }] },
+  access: { moduleName: 'shop', actors: [{ actorId: 'clerk' }], grants: [{ grantId: 'g', actorRef: 'clerk', entityRefs: ['Shelf', 'Sale'], dataScope: { mode: 'organization' }, disclosure: { mode: 'fullRecord' } }] },
   rules: { rules: [] },
   journeys: [
     { journeyId: 'selling', business: { actorRef: 'clerk', steps: [{ stepId: 'sell', kind: 'act', effect: 'create', entity: 'Sale' }] } },

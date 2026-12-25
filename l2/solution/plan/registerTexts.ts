@@ -60,6 +60,10 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
       secondKeeper: 'This register has more than one keeper: only the first one keeps it.',
       mdmDelete: 'This register was not built: a record of the organization is never deleted.',
       noDisplay: 'This register was not built: nothing identifies the record to the person.',
+      noGrant: 'This register was not built: whoever keeps it has no access to the records of the organization.',
+      deniedField: 'The access of whoever keeps the register denies this field: it is not shown here.',
+      hiddenField: 'The access of whoever keeps the register does not name this field; it is shown because it must be filled in.',
+      noReferenceGrant: 'Whoever keeps the register has no access to the records of this field: it is not shown here.',
     },
   },
   pt: {
@@ -92,6 +96,10 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
       secondKeeper: 'Este cadastro tem mais de um responsável: só o primeiro o mantém.',
       mdmDelete: 'Este cadastro não foi montado: registro da organização nunca é excluído.',
       noDisplay: 'Este cadastro não foi montado: nada identifica o registro para a pessoa.',
+      noGrant: 'Este cadastro não foi montado: quem o mantém não tem acesso aos registros da organização.',
+      deniedField: 'O acesso de quem mantém o cadastro nega este campo: ele não aparece aqui.',
+      hiddenField: 'O acesso de quem mantém o cadastro não cita este campo; ele aparece porque precisa ser preenchido.',
+      noReferenceGrant: 'Quem mantém o cadastro não tem acesso aos registros deste campo: ele não aparece aqui.',
     },
   },
   es: {
@@ -124,6 +132,10 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlanRegisterTexts>> = {
       secondKeeper: 'Este registro tiene más de un responsable: solo el primero lo mantiene.',
       mdmDelete: 'Este registro no se armó: un registro de la organización nunca se elimina.',
       noDisplay: 'Este registro no se armó: nada identifica el dato para la persona.',
+      noGrant: 'Este registro no se armó: quien lo mantiene no tiene acceso a los registros de la organización.',
+      deniedField: 'El acceso de quien mantiene el registro niega este campo: no aparece aquí.',
+      hiddenField: 'El acceso de quien mantiene el registro no menciona este campo; aparece porque hay que completarlo.',
+      noReferenceGrant: 'Quien mantiene el registro no tiene acceso a los registros de este campo: no aparece aquí.',
     },
   },
 };

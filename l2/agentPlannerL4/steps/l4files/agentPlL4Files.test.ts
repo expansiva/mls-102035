@@ -130,7 +130,7 @@ function putL4(): void {
   });
   defs('access', {
     actors: [{ actorId: 'librarian' }, { actorId: 'reader' }],
-    grants: [{ grantId: 'keep', actorRef: 'librarian', entityRefs: ['Book', 'Shelf'], disclosure: { mode: 'fullRecord' } }],
+    grants: [{ grantId: 'keep', actorRef: 'librarian', entityRefs: ['Book', 'Shelf'], dataScope: { mode: 'organization' }, disclosure: { mode: 'fullRecord' } }],
   });
   defs('rules', { schemaVersion: '2026-09-16-ns5-rules-v2', rules: {} });
   defs('workflows', { processes: [] });
@@ -1768,8 +1768,8 @@ void test('a grant of an actor that does none of the screens reaches no screen, 
   const { command, root } = await version(planRoot => defs(`${planRoot.slice(MODULE.length + 1)}/access`, {
     actors: [{ actorId: 'librarian' }, { actorId: 'reader' }],
     grants: [
-      { grantId: 'keep', actorRef: 'librarian', entityRefs: ['Book', 'Shelf'], disclosure: { mode: 'fullRecord' } },
-      { grantId: 'browse', actorRef: 'reader', entityRefs: ['Book', 'Shelf'], disclosure: { mode: 'fullRecord' } },
+      { grantId: 'keep', actorRef: 'librarian', entityRefs: ['Book', 'Shelf'], dataScope: { mode: 'organization' }, disclosure: { mode: 'fullRecord' } },
+      { grantId: 'browse', actorRef: 'reader', entityRefs: ['Book', 'Shelf'], dataScope: { mode: 'organization' }, disclosure: { mode: 'fullRecord' } },
     ],
   }));
   const engine = await talk({ l1: id => offered(id) }, command);

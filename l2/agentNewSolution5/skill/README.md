@@ -70,6 +70,8 @@ Cada entrada: o que é, o que não é, quem escreve, quem lê por código e quem
 
 **Acesso (grant).** Um ator, as entidades, o alcance dos dados (toda a organização, só os próprios, sob medida) e o que é mostrado. É a única fonte de "quem pode". "Só os próprios" vale mesmo quando a ligação com a pessoa pode ficar vazia: registro sem pessoa ligada não é de ninguém e não aparece para ator externo.
 
+**Quem mantém um cadastro** precisa ver a organização inteira: ao menos um grant do registro que mostre registros (não só totais ou resumo) e todos esses de alcance `organization`. A conferência dos grants pede isso no passo de cadastro e devolve para reparo (`solution/plan/registerAccess.ts`, a mesma função com que o plano monta o cadastro).
+
 **Processo (workflow).** Algo que anda por gatilho de tempo ou de evento, com etapas humanas, mecânicas, de modelo ou de espera. *Não é* cópia dos passos da jornada nem a máquina de estados da entidade.
 
 **Integração.** O que entra e sai: evento para módulo irmão, chegada, sistema de fora (`externalSystems`, com as configurações que o admin informa e quais são segredo) e conexões do catálogo da plataforma. Cada linha de `maps` sem origem diz o que o módulo faz sem o campo (`whenMissing`); linha de campo opcional sem origem não diz nada e o código a retira. Um evento de saída leva (`carries`) os fatos do ato, porque quem recebe não lê o banco deste módulo. O caminho curto `<Entidade>.<nome>` que só pode ser um campo (o último pedaço de um só caminho, ou a ligação N:1, que vira a chave) é completado pelo código, em `carries` e no `field` de `maps`; com mais de um candidato ele volta ao modelo com a lista dos caminhos.

@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/solution/gates/accessEntity/contracts.ts" enhancement="_blank"/>
 
+import { planRegisterGrants, planRegisterOpen } from '/_102035_/l2/solution/plan/registerAccess.js';
 import { ns5RegisterStepKind } from '/_102035_/l2/solution/types.js';
 
 /** A journey step as this check reads it. */
@@ -19,6 +20,8 @@ export interface EntityGrantRow {
   actorId: string;
   entityRefs: readonly string[];
   disclosure: { mode: string };
+  /** Asked only of a register step, which needs the whole organization. */
+  dataScope?: { mode: string };
 }
 
 /** One ontology edge, as `ns5OntologyEdges` already spells it. */
@@ -67,6 +70,7 @@ function requiredOneSides(entityId: string, edges: readonly EntityGrantEdge[]): 
 /**
  * Every actor that reads or acts on an entity in a journey needs a grant of that actor whose `entityRefs` has it.
  * One issue per actor and entity, naming the first step that needs it.
+ * A register step needs the access the plan builds a register with (l4_p4_464): the same function says it.
  * `decide` and `explain` do not read or act, so they need no grant.
  * An `act` with `effect: 'create'`, or a register step, also needs a row-by-row grant on each required "one" side, unless that side is the actor's own person.
  * `aggregateOnly` still covers the entity the step names. It does not cover a required "one" side.
@@ -98,6 +102,17 @@ export function checkEntityGrants(
   for (const step of steps) {
     if (!step.actorId || !step.entityId || step.kind === 'decide' || step.kind === 'explain') continue;
     const key = pairKey(step.actorId, step.entityId);
+    const ofActor = () => grants.filter(grant => grant.actorId === step.actorId);
+    if (ns5RegisterStepKind(step) && !seen.has(key)
+      && !planRegisterOpen(planRegisterGrants(ofActor(), step.entityId))) {
+      seen.add(key);
+      issues.push({
+        actorId: step.actorId,
+        entityId: step.entityId,
+        path: 'access.grants',
+        message: `Actor ${step.actorId} keeps the records of ${step.entityId} in ${step.journeyId}.${step.stepId}, so its access to ${step.entityId} is of the whole organization: a grant of ${step.actorId} with ${step.entityId} in entityRefs, dataScope.mode "organization" and records shown (not aggregateOnly nor summaryOnly), and none of a narrower scope. Fix the grants of ${step.actorId}; do not change the journey.`,
+      });
+    }
     if (!covered.has(key) && !seen.has(key)) {
       seen.add(key);
       issues.push({
@@ -135,7 +150,7 @@ export function checkJourneyEntityGrants(
     journeyId: string;
     business: { actorRef?: string; steps: ReadonlyArray<{ stepId: string; kind: string; entity?: string; effect?: string }> };
   }>,
-  grants: ReadonlyArray<{ grantId: string; actorRef: string; entityRefs: readonly string[]; disclosure: { mode: string } }>,
+  grants: ReadonlyArray<{ grantId: string; actorRef: string; entityRefs: readonly string[]; disclosure: { mode: string }; dataScope?: { mode: string } }>,
   edges: readonly EntityGrantEdge[],
   actors: readonly EntityGrantActor[],
 ): EntityGrantIssue[] {
@@ -154,6 +169,7 @@ export function checkJourneyEntityGrants(
       actorId: grant.actorRef,
       entityRefs: grant.entityRefs,
       disclosure: { mode: grant.disclosure.mode },
+      dataScope: grant.dataScope,
     })),
     edges,
     actors,

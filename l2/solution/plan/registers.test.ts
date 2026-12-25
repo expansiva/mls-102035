@@ -85,12 +85,18 @@ const step = (stepId: string, kind: Ns5JourneyStep['kind'], entity: string,
 const settings = (actorRef: string, steps: Ns5JourneyStep[]): Ns5JourneyArtifact =>
   ({ journeyId: `settings${actorRef}`, group: 'settings', business: { actorRef, steps } }) as unknown as Ns5JourneyArtifact;
 
-const access = (actors: { actorId: string; personEntity?: string }[]): Ns5AccessArtifact =>
-  ({ actors: actors as Ns5AccessActor[], grants: [] }) as unknown as Ns5AccessArtifact;
+const grant = (actorRef: string, entityRefs: string[], scope = 'organization', mode = 'fullRecord', lists: Raw = {}): Raw =>
+  ({ grantId: `${actorRef}${scope}${mode}`, actorRef, entityRefs, dataScope: { mode: scope }, disclosure: { mode, ...lists } });
+
+/** With no grants said, every actor sees every record of the organization. */
+const access = (actors: { actorId: string; personEntity?: string }[], grants?: Raw[], entities: string[] = []): Ns5AccessArtifact =>
+  ({ actors: actors as Ns5AccessActor[], grants: grants ?? actors.map(actor => grant(actor.actorId, entities)) }) as unknown as Ns5AccessArtifact;
 
 function build(journeys: Ns5JourneyArtifact[], entities: Ns5OntologyEntityV3[],
-  actors: { actorId: string; personEntity?: string }[] = [{ actorId: 'manager' }, { actorId: 'clerk' }]): PlanRegisters {
-  return planRegisters({ moduleName: 'shop', sources: { access: access(actors), journeys, entities } });
+  actors: { actorId: string; personEntity?: string }[] = [{ actorId: 'manager' }, { actorId: 'clerk' }],
+  grants?: Raw[]): PlanRegisters {
+  const all = entities.map(entity => entity.entityId);
+  return planRegisters({ moduleName: 'shop', sources: { access: access(actors, grants, all), journeys, entities } });
 }
 
 const only = (result: PlanRegisters) => {
@@ -277,7 +283,7 @@ test('the country is asked only of a person or a company', () => {
     const out = planRegisters({
       moduleName: 'shop',
       sources: {
-        access: { actors: [{ actorId: 'manager' } as unknown as Ns5AccessActor] } as unknown as Ns5AccessArtifact,
+        access: access([{ actorId: 'manager' }], undefined, ['Place']),
         journeys: [{
           journeyId: 'settingsManager', group: 'settings',
           business: { actorRef: 'manager', steps: [step('keepPlace', 'crudDeactivate', 'Place')] },
@@ -299,7 +305,7 @@ test('a contact kept only as a link or a capability is said once for the registe
   const said = (extra: Raw, branch: Raw = {}) => planRegisters({
     moduleName: 'shop',
     sources: {
-      access: { actors: [{ actorId: 'manager' } as unknown as Ns5AccessActor] } as unknown as Ns5AccessArtifact,
+      access: access([{ actorId: 'manager' }], undefined, ['Patient', 'PatientContact']),
       journeys: [{
         journeyId: 'settingsManager', group: 'settings',
         business: { actorRef: 'manager', steps: [step('keepPatient', 'crudDeactivate', 'Patient')] },
@@ -336,3 +342,115 @@ test('a field that points by its own `to` stops a delete too, with no relationsh
   assert.deepEqual(only(result).pointedAtBy, ['Enrollment.planId', 'Note.any', 'Note.extra.planRef',
     'Note.lines.planRef', 'Note.planRef'].map(field => ({ entity: field.split('.')[0], field })));
 });
+
+const keepItem = [settings('manager', [step('keepItem', 'crudDeactivate', 'Item')])];
+const ITEM = table('Item', {
+  name: { type: 'string', required: true },
+  sku: { type: 'string' },
+  price: { type: 'money', required: true },
+  note: { type: 'text' },
+  cost: { type: 'money', filledBy: 'module' },
+  box: { type: 'object', fields: { size: { type: 'string' }, code: { type: 'string' } } },
+}, { uniqueKeys: [['sku'], ['name']] });
+const ofManager = (mode = 'fullRecord', lists: Raw = {}, scope = 'organization') => grant('manager', ['Item'], scope, mode, lists);
+const kept = (grants: Raw[], entities: Ns5OntologyEntityV3[] = [ITEM]) => build(keepItem, entities, [{ actorId: 'manager' }], grants);
+const paths = (fields: { field: string; fields?: { field: string }[] }[]): string[] =>
+  fields.flatMap(field => [field.field, ...paths(field.fields ?? [])]);
+const said = (out: PlanRegisters) => out.misfits.map(row => [row.reason, row.field ?? row.entity, row.required === true]);
+
+test('a register is built only when every grant of its keeper that counts is of the organization', () => {
+  const org = ofManager();
+  const cases: Array<[string, Raw[], boolean]> = [
+    ['organization', [org], true],
+    ['public', [ofManager('fullRecord', {}, 'public')], false],
+    ['public and organization', [org, ofManager('fullRecord', {}, 'public')], false],
+    ['no grant', [], false],
+    ['only own', [ofManager('fullRecord', {}, 'own')], false],
+    ['organization and own', [org, ofManager('fullRecord', {}, 'own')], false],
+    ['only totals', [ofManager('aggregateOnly')], false],
+    ['only a summary', [ofManager('summaryOnly')], false],
+    ['organization and totals of own', [org, ofManager('aggregateOnly', {}, 'own')], true],
+    ['organization and a public summary', [org, ofManager('summaryOnly', {}, 'public')], true],
+    ['custom', [ofManager('fullRecord', {}, 'custom')], false],
+    ['only of another actor', [grant('clerk', ['Item'])], false],
+  ];
+  for (const [name, grants, built] of cases) {
+    const out = kept(grants);
+    assert.equal(out.registers.length, built ? 1 : 0, name);
+    assert.deepEqual(said(out), built ? [] : [['noGrant', 'Item', false]], name);
+  }
+});
+
+test('a list of fields that forgot some keeps what must be filled in, and says it', () => {
+  const all = ['Item.name', 'Item.sku', 'Item.price', 'Item.note', 'Item.box', 'Item.box.size', 'Item.box.code'];
+  const whole = kept([ofManager()]).registers[0];
+  assert.deepEqual(paths(whole.fields), all);
+  const out = kept([ofManager('fieldsOnly', { allowedFields: ['Item.id', 'Item.name', 'Item.box'] })]);
+  const register = out.registers[0];
+  assert.deepEqual(paths(register.fields), all);
+  assert.deepEqual(said(out), [['hiddenField', 'Item.sku', false], ['hiddenField', 'Item.price', false], ['hiddenField', 'Item.note', false]]);
+  // Only seen and hidden just goes.
+  assert.deepEqual(register.readOnly, []);
+  assert.deepEqual(whole.readOnly.map(field => field.field), ['Item.cost']);
+  assert.deepEqual(register.unique, whole.unique);
+  // A list with no field of the record restricts nothing; so does a list of nothing.
+  for (const allowedFields of [[], ['Other.name']]) {
+    assert.deepEqual(said(kept([ofManager('fieldsOnly', { allowedFields })])), []);
+  }
+  // Shown by any grant is shown.
+  assert.deepEqual(said(kept([ofManager('fieldsOnly', { allowedFields: ['Item.name'] }), ofManager()])), []);
+});
+
+test('a denied field goes, at any depth, and what cited it does not', () => {
+  const out = kept([ofManager('fullRecord', { deniedFields: ['Item.sku', 'Item.price', 'Item.box.code', 'Item.cost'] })]);
+  const register = out.registers[0];
+  assert.deepEqual(paths(register.fields), ['Item.name', 'Item.note', 'Item.box', 'Item.box.size']);
+  assert.deepEqual(register.readOnly, []);
+  assert.deepEqual(said(out), [['deniedField', 'Item.sku', false], ['deniedField', 'Item.price', true], ['deniedField', 'Item.box.code', false]]);
+  assert.deepEqual(register.unique, [[register.display]]);
+  assert.ok(!register.search.includes('sku'));
+  // Denied by any grant is denied; without what identifies the record there is no register.
+  const nameless = kept([ofManager(), ofManager('fullRecord', { deniedFields: ['Item.name'] })]);
+  assert.equal(nameless.registers.length, 0);
+  assert.deepEqual(said(nameless).at(-1), ['noDisplay', 'Item', false]);
+});
+
+test('a field that points at another record needs the same access to that record', () => {
+  const supplier = table('Supplier', { name: { type: 'string', required: true } });
+  const category = table('Category', { name: { type: 'string', required: true } });
+  const product = table('Item', {
+    name: { type: 'string', required: true },
+    supplierId: { type: 'record', to: ['Supplier'], required: true },
+    categoryId: { type: 'record', to: ['Category'] },
+    extra: { type: 'object', fields: { otherId: { type: 'record', to: ['Category'] }, label: { type: 'string' } } },
+    boughtFrom: { type: 'record', to: ['Supplier'], filledBy: 'module' },
+  });
+  const entities = [product, supplier, category];
+  const see = (scope = 'organization', lists: Raw = {}, mode = 'fullRecord') => grant('manager', ['Supplier', 'Category'], scope, mode, lists);
+  const run = (...grants: Raw[]) => kept([ofManager(), ...grants], entities);
+  const open = run(see());
+  assert.deepEqual(paths(open.registers[0].fields), ['Item.name', 'Item.supplierId', 'Item.categoryId', 'Item.extra', 'Item.extra.otherId', 'Item.extra.label']);
+  assert.deepEqual(said(open), []);
+  for (const grants of [[], [see('own')], [see('public')], [see(), see('own')]]) {
+    const out = run(...grants);
+    assert.deepEqual(paths(out.registers[0].fields), ['Item.name', 'Item.extra', 'Item.extra.label']);
+    assert.deepEqual(out.registers[0].readOnly, []);
+    assert.deepEqual(said(out), [['noReferenceGrant', 'Item.supplierId', true], ['noReferenceGrant', 'Item.categoryId', false],
+      ['noReferenceGrant', 'Item.extra.otherId', false]]);
+    assert.ok(!out.registers[0].operations.some(operation => operation.name === 'options'));
+  }
+  const unnamed = run(see('organization', { deniedFields: ['Supplier.name'] }));
+  assert.deepEqual(said(unnamed), [['noReferenceGrant', 'Item.supplierId', true]]);
+  const forgotten = run(see('organization', { allowedFields: ['Supplier.id', 'Category.name'] }, 'fieldsOnly'));
+  assert.deepEqual(said(forgotten), [['hiddenField', 'Item.supplierId', false]]);
+  assert.ok(paths(forgotten.registers[0].fields).includes('Item.supplierId'));
+  // Only seen, it goes whenever the name is hidden, with no line: the name would come in the labels.
+  assert.deepEqual(open.registers[0].readOnly.map(field => field.field), ['Item.boughtFrom']);
+  for (const hidden of [see('organization', { deniedFields: ['Supplier.name'] }),
+    see('organization', { allowedFields: ['Supplier.id', 'Category.name'] }, 'fieldsOnly')]) {
+    const out = run(hidden);
+    assert.deepEqual(out.registers[0].readOnly, []);
+    assert.ok(!said(out).some(row => row[1] === 'Item.boughtFrom'));
+  }
+});
+

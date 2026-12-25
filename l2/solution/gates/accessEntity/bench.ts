@@ -40,12 +40,13 @@ function main(): void {
     const accessFile = join(dir, 'access.defs.ts');
     const journeysDir = join(dir, 'journeys');
     if (!existsSync(accessFile) || !existsSync(journeysDir)) { console.log(`${moduleName}\t(sem access ou journeys)`); continue; }
-    const access = objectLiteral(readFileSync(accessFile, 'utf8')) as { actors?: EntityGrantActor[]; grants: Array<{ grantId: string; actorRef: string; entityRefs: string[]; disclosure?: { mode?: string } }> };
+    const access = objectLiteral(readFileSync(accessFile, 'utf8')) as { actors?: EntityGrantActor[]; grants: Array<{ grantId: string; actorRef: string; entityRefs: string[]; disclosure?: { mode?: string }; dataScope?: { mode?: string } }> };
     const grants: EntityGrantRow[] = access.grants.map(grant => ({
       grantId: grant.grantId,
       actorId: grant.actorRef,
       entityRefs: grant.entityRefs,
       disclosure: { mode: grant.disclosure?.mode ?? '' },
+      dataScope: { mode: grant.dataScope?.mode ?? '' },
     }));
     const steps: EntityGrantStepRow[] = [];
     for (const name of readdirSync(journeysDir).filter(item => item.endsWith('.defs.ts') && item !== 'index.defs.ts')) {

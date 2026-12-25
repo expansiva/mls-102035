@@ -166,3 +166,16 @@ test('an actor without the personEntity key is unknown, so the new rule is off; 
   assert.equal(emptyPerson.length, 1);
   assert.equal(emptyPerson[0].entityId, 'Plan');
 });
+
+void test('p4_464 a register step needs a grant of the whole organization; another step does not', () => {
+  const grant = (dataScope: string, mode = 'fullRecord') => ({ grantId: 'g', actorId: 'clerk', entityRefs: ['Fee'], disclosure: { mode }, dataScope: { mode: dataScope } });
+  const keep = { journeyId: 'settingsClerk', stepId: 'keepFee', kind: 'crud', actorId: 'clerk', entityId: 'Fee', effect: '' };
+  assert.deepEqual(checkEntityGrants([keep], [grant('organization')], [], []), []);
+  for (const grants of [[grant('own')], [grant('organization'), grant('own')], [grant('organization', 'aggregateOnly')], []]) {
+    const issues = checkEntityGrants([keep], grants, [], []);
+    assert.deepEqual(issues.map(issue => [issue.actorId, issue.entityId]), [['clerk', 'Fee']]);
+    assert.match(issues[0].message, /dataScope\.mode "organization"/);
+  }
+  assert.deepEqual(checkEntityGrants([{ ...keep, kind: 'see' }], [grant('own')], [], []), []);
+});
+
