@@ -1,0 +1,361 @@
+/// <mls fileReference="_102035_/l2/solution/plan/registers.ts" enhancement="_blank"/>
+
+/**
+ * The registers of a module, built by code from its L4: one for each `crud` or `crudDeactivate` step of a
+ * settings journey. Both planners call it. The rules of each register are not here: a model writes them.
+ * PURE: the L4 comes in as objects.
+ */
+
+import { planSettingsPages } from '/_102035_/l2/solution/plan/actors.js';
+import type { L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
+import type {
+  PlanPageDraft,
+  PlanRegister,
+  PlanRegisterField,
+  PlanRegisterInUse,
+  PlanRegisterKind,
+  PlanRegisterOperationName,
+} from '/_102035_/l2/solution/plan/types.js';
+import type {
+  Ns5JourneyStep,
+  Ns5OntologyAnyEntity,
+  Ns5OntologyEntityV3,
+  Ns5OntologyFieldV3,
+  Ns5OntologyFieldsV3,
+  Ns5OntologyValueV3,
+} from '/_102035_/l2/solution/types.js';
+
+/** Why something of a register does not fit the form yet. It becomes a line of the log; the rest goes on. */
+export type PlanRegisterMisfitReason =
+  | 'loginPerson'
+  | 'contact'
+  | 'objectList'
+  | 'unsupportedField'
+  | 'secretField'
+  | 'externalRecord'
+  | 'noEntity'
+  | 'secondKeeper'
+  | 'mdmDelete'
+  | 'noDisplay';
+
+export interface PlanRegisterMisfit {
+  entity: string;
+  reason: PlanRegisterMisfitReason;
+  /** `<Entity>.<path>`, when one field stays out and the register goes on; absent = the whole register. */
+  field?: string;
+  /** The field that stayed out was required: the line of the log is an `error`, not a `warning`. */
+  required?: true;
+}
+
+export interface PlanRegisters {
+  registers: PlanRegister[];
+  misfits: PlanRegisterMisfit[];
+}
+
+export interface PlanRegistersInput {
+  moduleName: string;
+  sources: Pick<L4PlanSources, 'access' | 'journeys' | 'entities'>;
+  /** The id of the frontend in the plan. */
+  frontend?: string;
+  /** Screens already ready: an actor keeps the id of its Settings page. */
+  ready?: readonly Pick<PlanPageDraft, 'pageId' | 'does'>[];
+}
+
+interface Leaf {
+  /** Path inside the record. */
+  path: string;
+  field: Ns5OntologyFieldV3;
+}
+
+interface Built {
+  path: string;
+  out: PlanRegisterField;
+  filled: boolean;
+}
+
+export function planRegisterKindOf(step: Pick<Ns5JourneyStep, 'kind'>): PlanRegisterKind | undefined {
+  return step.kind === 'crud' || step.kind === 'crudDeactivate' ? step.kind : undefined;
+}
+
+export function planRegisters(input: PlanRegistersInput): PlanRegisters {
+  const { moduleName, sources, frontend = 'web', ready = [] } = input;
+  const entities = new Map(sources.entities.filter(isV3).map(entity => [entity.entityId, entity]));
+  const pages = planSettingsPages(sources.journeys, sources.access.actors, ready);
+  const loginPeople = new Set(sources.access.actors.map(actor => actor.personEntity).filter(Boolean));
+  const registers: PlanRegister[] = [];
+  const misfits: PlanRegisterMisfit[] = [];
+  const seen = new Set<string>();
+  for (const page of pages) {
+    for (const journey of sources.journeys) {
+      if (journey.group !== 'settings' || journey.business.actorRef !== page.actorRef) continue;
+      for (const step of journey.business.steps) {
+        const kind = planRegisterKindOf(step);
+        if (!kind) continue;
+        const name = step.entity;
+        const entity = entities.get(name);
+        const refuse = (reason: PlanRegisterMisfitReason): void => { misfits.push({ entity: name, reason }); };
+        if (seen.has(name)) { refuse('secondKeeper'); continue; }
+        seen.add(name);
+        if (!entity) { refuse('noEntity'); continue; }
+        if (entity.kind === 'external') { refuse('externalRecord'); continue; }
+        if (loginPeople.has(name)) { refuse('loginPerson'); continue; }
+        if (entity.kind === 'role' && kind === 'crud') { refuse('mdmDelete'); continue; }
+        const inUse = kind === 'crudDeactivate' ? inUseOf(moduleName, entity, step) : null;
+        const built = fieldsOf(moduleName, entity, entities, inUse, misfits);
+        const fields = built.filter(row => !row.filled).map(row => row.out);
+        const readOnly = built.filter(row => row.filled).map(row => row.out);
+        const keyOf = keyFinder(name, built);
+        const display = keyOf(entity.displayField);
+        if (!display) { refuse('noDisplay'); continue; }
+        const operations: PlanRegisterOperationName[] = ['list', 'create', 'update'];
+        if (kind === 'crudDeactivate') operations.push('deactivate', 'reactivate');
+        else operations.push('delete');
+        if (hasReference(fields)) operations.push('options');
+        const docId = keyOf('details.identification.docId');
+        const sku = built.find(row => row.path.split('.').pop() === 'sku')?.out.key;
+        registers.push({
+          entity: name,
+          kind,
+          pageId: page.pageId,
+          step: `${journey.journeyId}.${step.stepId}`,
+          store: entity.kind === 'role'
+            ? { in: 'mdm', subtype: entity.subtype, roleTag: entity.roleTag }
+            : { in: 'module', table: entity.storage.table },
+          display,
+          fields,
+          readOnly,
+          inUse,
+          unique: uniqueOf(entity, built, keyOf),
+          matchBy: matchByOf(entity, built),
+          pointedAtBy: pointedAtBy(name, entities),
+          search: searchOf(built, [display, docId, sku]),
+          filters: fields.filter(field => field.type === 'enum' || field.type === 'boolean' || field.refersTo)
+            .map(field => field.key),
+          order: [display],
+          rules: [],
+          operations: operations.map(operation => ({
+            name: operation,
+            operationId: `${frontend}.${page.pageId}.${operation}${name}`,
+            route: `${moduleName}.${page.pageId}.${operation}${name}`,
+          })),
+        });
+      }
+    }
+  }
+  return { registers, misfits };
+}
+
+function isV3(entity: Ns5OntologyAnyEntity): entity is Ns5OntologyEntityV3 {
+  return 'record' in entity && !!entity.record?.fields;
+}
+
+/** Where "in use" lives. A table of the module is always only of the module. */
+function inUseOf(moduleName: string, entity: Ns5OntologyEntityV3, step: Ns5JourneyStep): PlanRegisterInUse {
+  const name = entity.entityId;
+  if (entity.kind !== 'role') return { field: `${name}.inUse`, on: true, off: false, where: 'module' };
+  if (step.deactivate?.where === 'organization') {
+    return { field: `${name}.details.identification.status`, on: 'Active', off: 'Inactive', where: 'organization' };
+  }
+  return { field: `${name}.details.${moduleName}.inUse`, on: true, off: false, where: 'module' };
+}
+
+/** What `fields` and `readOnly` never carry: identity, and the in-use field. */
+function skipped(moduleName: string, entity: Ns5OntologyEntityV3, path: string, inUse: PlanRegisterInUse | null): boolean {
+  if (path === 'id' || path === 'version') return true;
+  // A record of the MDM that stops for everyone has no mark of the module.
+  if (entity.kind === 'role' && path === `details.${moduleName}.inUse`) return true;
+  if (path === 'details.identification.tags' || path === 'details.identification.subtype') return true;
+  return !!inUse && inUse.field === `${entity.entityId}.${path}`;
+}
+
+/** `details`, and on a role its branches, only group: what is inside them belongs to the record. */
+function leaves(entity: Ns5OntologyEntityV3, fields: Ns5OntologyFieldsV3, prefix: string): Leaf[] {
+  return Object.entries(fields).flatMap(([name, field]): Leaf[] => {
+    const path = prefix ? `${prefix}.${name}` : name;
+    const groups = path === 'details' || (entity.kind === 'role' && prefix === 'details' && !!field.owner);
+    if (groups) return leaves(entity, field.fields ?? {}, path);
+    return [{ path, field }];
+  });
+}
+
+function fieldsOf(
+  moduleName: string,
+  entity: Ns5OntologyEntityV3,
+  entities: ReadonlyMap<string, Ns5OntologyEntityV3>,
+  inUse: PlanRegisterInUse | null,
+  misfits: PlanRegisterMisfit[],
+): Built[] {
+  const found = leaves(entity, entity.record.fields, '')
+    .filter(leaf => !leaf.field.derived && !skipped(moduleName, entity, leaf.path, inUse));
+  const keys = keysOf(moduleName, found.map(leaf => leaf.path));
+  return found.flatMap((leaf, index): Built[] => {
+    const key = keys[index];
+    const out = fieldOf(entity, entities, leaf.path, key, leaf.field);
+    if (!out) return [];
+    if ('reason' in out) {
+      // What the platform or the module writes and does not fit is only not shown; a contact is said anyway.
+      if (!leaf.field.filledBy || out.reason === 'contact') {
+        misfits.push({
+          entity: entity.entityId,
+          reason: out.reason,
+          field: `${entity.entityId}.${leaf.path}`,
+          ...(leaf.field.required === true ? { required: true as const } : {}),
+        });
+      }
+      return [];
+    }
+    return [{ path: leaf.path, out, filled: !!leaf.field.filledBy }];
+  });
+}
+
+/**
+ * The last name of the path; when two fields share it, the path together (`identificationName`), without the
+ * grouping names, or whole when that still repeats.
+ */
+function keysOf(moduleName: string, paths: readonly string[]): string[] {
+  const unique = (keys: string[], next: (path: string) => string): string[] =>
+    keys.map((key, index) => keys.indexOf(key) === keys.lastIndexOf(key) ? key : next(paths[index]));
+  const last = paths.map(path => path.split('.').pop()!);
+  const short = unique(last, path => camel(path.split('.').filter(part => part !== 'details' && part !== moduleName)));
+  return unique(short, path => camel(path.split('.')));
+}
+
+function fieldOf(
+  entity: Ns5OntologyEntityV3,
+  entities: ReadonlyMap<string, Ns5OntologyEntityV3>,
+  path: string,
+  key: string,
+  field: Ns5OntologyFieldV3,
+): PlanRegisterField | { reason: PlanRegisterMisfitReason } | undefined {
+  // A reusable type goes in by its `fields`, when the ontology brings them and it is one value.
+  if (field.of && /^Contact/.test(field.of)) return { reason: 'contact' };
+  if (field.of && !field.fields) return { reason: 'unsupportedField' };
+  if (field.secret || field.display === 'never') return { reason: 'secretField' };
+  const composed = field.type === 'object' || !!field.of;
+  if (composed && field.collection) return { reason: 'objectList' };
+  if (composed && !field.fields) return { reason: 'unsupportedField' };
+  const refersTo = referenceOf(entity, entities, path, field);
+  // `record` holds the id of another record: without a register to choose from, nobody can type it.
+  // Filled by the system, it is only an internal number: it stays out, with nothing to say.
+  if (!refersTo && (field.type === 'record' || field.type === 'uuid')) {
+    return field.filledBy ? undefined : { reason: 'unsupportedField' };
+  }
+  let inside: PlanRegisterField[] | undefined;
+  if (composed) {
+    inside = [];
+    for (const [name, child] of Object.entries(field.fields ?? {})) {
+      // Inside what a person fills, what the system writes is not asked.
+      if (child.derived || (child.filledBy && !field.filledBy)) continue;
+      const built = fieldOf(entity, entities, `${path}.${name}`, name, child);
+      if (!built) continue;
+      if ('reason' in built) return built;
+      inside.push(built);
+    }
+    if (!inside.length) return undefined;
+  }
+  return {
+    key,
+    field: `${entity.entityId}.${path}`,
+    title: field.title ?? key,
+    type: field.type,
+    required: field.required === true,
+    ...(field.collection ? { list: true as const } : {}),
+    ...(field.values ? { values: field.values.map(valueOf) } : {}),
+    ...(field.min === undefined ? {} : { min: field.min }),
+    ...(field.max === undefined ? {} : { max: field.max }),
+    ...(field.maxLength === undefined ? {} : { maxLength: field.maxLength }),
+    ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
+    ...(field.default === undefined ? {} : { default: field.default }),
+    ...(refersTo ? { refersTo } : {}),
+    ...(inside ? { fields: inside } : {}),
+  };
+}
+
+/** The platform owns the branch of `details` the path is in: only what it owns identifies a record there. */
+function ofPlatform(entity: Ns5OntologyEntityV3, path: string): boolean {
+  const branch = path.split('.')[1];
+  return path.startsWith('details.') && entity.record.fields.details?.fields?.[branch]?.owner === 'platform';
+}
+
+/** MDM only: document (type and number), or `sku`, as the platform keeps them. */
+function matchByOf(entity: Ns5OntologyEntityV3, built: readonly Built[]): string[][] {
+  if (entity.kind !== 'role') return [];
+  const platform = built.filter(row => ofPlatform(entity, row.path));
+  const key = (name: string): string | undefined => platform.find(row => row.path.split('.').pop() === name)?.out.key;
+  const docType = key('docType');
+  const docId = key('docId');
+  if (docType && docId) return [[docType, docId]];
+  const sku = key('sku');
+  return sku ? [[sku]] : [];
+}
+
+/** The typed text only searches text: a list of values would be searched by its code, not by what is shown. */
+function searchOf(built: readonly Built[], keys: readonly (string | undefined)[]): string[] {
+  const text = new Set(built.filter(row => row.out.type === 'string' || row.out.type === 'text').map(row => row.out.key));
+  return [...new Set(keys.filter((key): key is string => !!key && text.has(key)))];
+}
+
+function valueOf(value: Ns5OntologyValueV3): { value: string; title: string } {
+  if (typeof value === 'string') return { value, title: value };
+  return { value: value.value, title: value.title ?? value.value };
+}
+
+/** A field points at another record of the module by a `fk` relationship, or by its own `to`. */
+function referenceOf(
+  entity: Ns5OntologyEntityV3,
+  entities: ReadonlyMap<string, Ns5OntologyEntityV3>,
+  path: string,
+  field: Ns5OntologyFieldV3,
+): PlanRegisterField['refersTo'] | undefined {
+  const via = `${entity.entityId}.${path}`;
+  const link = Object.values(entity.relationships)
+    .find(row => row.mode === 'fk' && row.direction !== 'to' && row.via === via);
+  const target = entities.get(link?.to ?? (field.to?.length === 1 ? field.to[0] : ''));
+  if (!target) return undefined;
+  return { entity: target.entityId, display: target.displayField.split('.').pop()! };
+}
+
+function keyFinder(entityId: string, built: readonly Built[]): (path: string) => string | undefined {
+  return path => built.find(row => row.path === path || row.out.field === `${entityId}.${path}`)?.out.key;
+}
+
+function uniqueOf(
+  entity: Ns5OntologyEntityV3,
+  built: readonly Built[],
+  keyOf: (path: string) => string | undefined,
+): string[][] {
+  const declared = (entity.uniqueKeys ?? []).flatMap(group => {
+    const keys = group.map(id => keyOf(id) ?? built.find(row => row.path.split('.').pop() === id)?.out.key);
+    return keys.every((key): key is string => !!key) ? [keys] : [];
+  });
+  const marked = leaves(entity, entity.record.fields, '')
+    .filter(leaf => leaf.field.unique)
+    .flatMap(leaf => keyOf(leaf.path) ?? [])
+    .filter(key => !declared.some(group => group.length === 1 && group[0] === key));
+  return [...declared, ...marked.map(key => [key])];
+}
+
+/** Who holds the id of a record of this entity: what stops a delete. */
+function pointedAtBy(
+  name: string,
+  entities: ReadonlyMap<string, Ns5OntologyEntityV3>,
+): { entity: string; field: string }[] {
+  const found = new Map<string, { entity: string; field: string }>();
+  for (const entity of entities.values()) {
+    for (const link of Object.values(entity.relationships)) {
+      if (link.mode !== 'fk') continue;
+      const holder = link.via.split('.')[0];
+      const target = link.direction === 'to' ? entity.entityId : link.to;
+      if (target === name && entities.has(holder)) found.set(link.via, { entity: holder, field: link.via });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.field.localeCompare(b.field));
+}
+
+function hasReference(fields: readonly PlanRegisterField[]): boolean {
+  return fields.some(field => !!field.refersTo || hasReference(field.fields ?? []));
+}
+
+function camel(parts: readonly string[]): string {
+  return parts.map((part, index) => index ? part.charAt(0).toUpperCase() + part.slice(1) : part).join('');
+}
