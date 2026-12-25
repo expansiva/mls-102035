@@ -2,7 +2,7 @@
 
 /**
  * l4_p4_443 s3: the settings of a module, between the table list and the detail. One model call says who keeps
- * each record and with which steps. The code only checks the form, assembles one journey per keeper and writes
+ * each record and how it leaves. The code only checks the form, assembles one journey per keeper and writes
  * the same answer on the plan (`writer`). PURE: the agent reads and writes the files.
  */
 
@@ -16,20 +16,8 @@ import {
   type Ns5ModuleActor,
 } from '/_102035_/l2/solution/types.js';
 
-export const NS5_SETTINGS_OPERATIONS = ['see', 'create', 'change', 'retire', 'restore', 'delete'] as const;
-export type Ns5SettingsOperation = typeof NS5_SETTINGS_OPERATIONS[number];
-
-/** The step of a journey each operation becomes. Retiring and bringing back are writes of the same record. */
-const STEP_OF: Record<Ns5SettingsOperation, Pick<Ns5JourneyStep, 'kind' | 'effect'>> = {
-  see: { kind: 'inspect' },
-  create: { kind: 'act', effect: 'create' },
-  change: { kind: 'act', effect: 'update' },
-  retire: { kind: 'act', effect: 'update' },
-  restore: { kind: 'act', effect: 'update' },
-  delete: { kind: 'act', effect: 'delete' },
-};
-
-export type Ns5SettingsTable = NonNullable<Ns5JourneyArtifact['tables']>[number];
+export const NS5_SETTINGS_KINDS = ['crud', 'crudDeactivate'] as const;
+export type Ns5SettingsKind = typeof NS5_SETTINGS_KINDS[number];
 
 /** One record the model decides about. */
 export interface Ns5SettingsRecord {
@@ -66,16 +54,23 @@ export function ns5SettingsActors(actors: readonly Ns5ModuleActor[]): Ns5ModuleA
   return people.length ? people : [...actors];
 }
 
-/** Every record of the list but the external, the recalculated, the inbound and the time series. */
+/**
+ * Every record of the list but the external, the recalculated, the inbound, the time series and the contact
+ * channel: a phone or an e-mail is a link of the person in the MDM, not a register of its own.
+ */
 export function ns5SettingsRecords(
   plan: Ns5OntologyV3PlanDraft,
   journeys: readonly Ns5JourneyArtifact[],
 ): Ns5SettingsRecord[] {
   const business = ns5BusinessJourneys(journeys);
   const title = new Map(plan.entities.map(entity => [entity.entityId, entity.title]));
+  // Contact is part of the person or the company that holds it: it is neither a record nor who points at one.
+  const contacts = new Set(plan.entities
+    .filter(entity => entity.kind === 'role' && entity.subtype === 'ContactChannel')
+    .map(entity => entity.entityId));
   return plan.entities
     .filter(entity => entity.kind !== 'external' && ns5FamilyOfV3(entity) !== 'ddm'
-      && entity.writer !== 'inbound' && entity.storage?.kind !== 'timeSeries')
+      && entity.writer !== 'inbound' && entity.storage?.kind !== 'timeSeries' && !contacts.has(entity.entityId))
     .map(entity => ({
       entityId: entity.entityId,
       title: entity.title,
@@ -83,7 +78,7 @@ export function ns5SettingsRecords(
       owner: entity.kind === 'role' ? 'organization' : 'module',
       pointedAtBy: [...new Set(plan.relationships.flatMap(row => {
         const [holder, target] = linkEnds(row);
-        return target === entity.entityId && holder !== entity.entityId ? [holder] : [];
+        return target === entity.entityId && holder !== entity.entityId && !contacts.has(holder) ? [holder] : [];
       }))].map(id => title.has(id) ? `${id} (${title.get(id)})` : id),
       journeyUse: business.flatMap(journey => journey.business.steps.flatMap(step => {
         const own = step.entity === entity.entityId;
@@ -134,9 +129,10 @@ export function ns5SettingsToolSchema(
 }
 
 /**
- * Form only: each record once, in `records` or in `leftOut`; each table with a see step, then create, change, and delete or
- * retire, or the operation in `without` with its reason; who retires also restores, by the same rule. Which of
- * them fits a record is the model's choice. No issue means `journeys` can be written.
+ * Form only: each record once, in `records` or in `leftOut`; who keeps it, how it leaves and, when it is taken
+ * out of use, where, why and what the person reads. The only other check is infrastructure: a record of the
+ * organization is never deleted, and a table of the module stops being used only here. No issue means
+ * `journeys` can be written, one step per record.
  */
 export function checkNs5Settings(
   value: unknown,
@@ -167,7 +163,8 @@ export function checkNs5Settings(
     return entry;
   });
 
-  const kept = new Map<string, { steps: Ns5JourneyStep[]; tables: Ns5SettingsTable[] }>();
+  const owners = new Map(context.records.map(record => [record.entityId, record.owner]));
+  const kept = new Map<string, Ns5JourneyStep[]>();
   for (const item of records) {
     const row = isRecord(item) ? item : {};
     const entityId = text(row.entityId);
@@ -175,50 +172,29 @@ export function checkNs5Settings(
     const where = `records.${entityId}`;
     const actorRef = text(row.actorRef);
     if (!actorIds.has(actorRef)) issues.push(`${where}: actorRef ${actorRef || '(empty)'} is not an actor of the input.`);
+    const kind = NS5_SETTINGS_KINDS.find(item => item === row.kind);
+    if (!kind) { issues.push(`${where}: kind is crud or crudDeactivate.`); continue; }
+    const title = text(row.title);
+    const description = text(row.description);
+    if (!title || !description) issues.push(`${where}: write the title and the description.`);
 
-    const done = new Set<Ns5SettingsOperation>();
-    const steps: Ns5JourneyStep[] = [];
-    for (const raw of Array.isArray(row.steps) ? row.steps : []) {
-      const step = isRecord(raw) ? raw : {};
-      const operation = operationOf(step.operation);
-      if (!operation) { issues.push(`${where}: ${text(step.operation) || '(empty)'} is not an operation.`); continue; }
-      if (done.has(operation)) { issues.push(`${where}: ${operation} has more than one step; write one.`); continue; }
-      done.add(operation);
-      steps.push({
-        stepId: `${operation}${entityId}`,
-        ...STEP_OF[operation],
-        entity: entityId,
-        title: text(step.title),
-        description: text(step.description),
-      });
+    const owner = owners.get(entityId);
+    const step: Ns5JourneyStep = { stepId: `keep${entityId}`, kind, entity: entityId, title, description };
+    if (kind === 'crud') {
+      if (isRecord(row.deactivate)) issues.push(`${where}: crud has no \`deactivate\`.`);
+      if (owner === 'organization') issues.push(`${where}: a record of the organization is never deleted, another module may be using it; it is crudDeactivate.`);
+    } else {
+      const out = isRecord(row.deactivate) ? row.deactivate : {};
+      const scope = out.where === 'module' || out.where === 'organization' ? out.where : undefined;
+      const why = text(out.why);
+      const confirm = text(out.confirm);
+      if (!scope || !why || !confirm) issues.push(`${where}: crudDeactivate has \`deactivate\` with \`where\`, \`why\` and \`confirm\`.`);
+      else {
+        if (owner === 'module' && scope !== 'module') issues.push(`${where}: a table of the module stops being used in \`module\`.`);
+        step.deactivate = { where: scope, why, confirm };
+      }
     }
-    if (!steps.length) issues.push(`${where}: a record kept here has at least one step; otherwise it goes in \`leftOut\` with the reason.`);
-
-    const without: Array<{ operation: Ns5SettingsOperation; why: string }> = [];
-    for (const raw of Array.isArray(row.without) ? row.without : []) {
-      const entry = isRecord(raw) ? raw : {};
-      const operation = operationOf(entry.operation);
-      const why = text(entry.why);
-      if (!operation) issues.push(`${where}.without: ${text(entry.operation) || '(empty)'} is not an operation.`);
-      else if (operation === 'see') issues.push(`${where}.without.see: seeing is never left out; write its step.`);
-      else if (done.has(operation)) issues.push(`${where}: ${operation} has a step and is also in \`without\`; keep one of them.`);
-      else if (!why) issues.push(`${where}.without.${operation}: write the reason.`);
-      else if (!without.some(other => other.operation === operation)) without.push({ operation, why });
-    }
-
-    const said = (operation: Ns5SettingsOperation) => done.has(operation) || without.some(item => item.operation === operation);
-    const missing: string[] = (['create', 'change'] as const).filter(operation => !said(operation));
-    if (!done.has('see')) missing.unshift('see');
-    if (!said('retire') && !said('delete')) missing.push('retire or delete');
-    if (done.has('retire') && !said('restore')) missing.push('restore');
-    if (missing.length) {
-      issues.push(`${where}: missing ${missing.join(', ')}. Write a step for each, or list it in \`without\` with the reason.`);
-    }
-
-    const keeper = kept.get(actorRef) || { steps: [], tables: [] };
-    kept.set(actorRef, keeper);
-    keeper.steps.push(...steps);
-    keeper.tables.push({ entity: entityId, maintenance: 'CRUD', ...(without.length ? { without } : {}) });
+    kept.set(actorRef, [...(kept.get(actorRef) || []), step]);
   }
 
   for (const entityId of expected) {
@@ -228,24 +204,23 @@ export function checkNs5Settings(
   }
 
   const built: Ns5JourneyArtifact[] = [];
-  for (const [actorRef, keeper] of kept) {
+  for (const [actorRef, steps] of kept) {
     if (!actorIds.has(actorRef)) continue;
     const said = journeys.find(item => isRecord(item) && text(item.actorRef) === actorRef);
     if (!isRecord(said)) {
-      issues.push(`journeys: write one item for ${actorRef}, who keeps ${keeper.tables.map(table => table.entity).join(', ')}.`);
+      issues.push(`journeys: write one item for ${actorRef}, who keeps ${steps.map(step => step.entity).join(', ')}.`);
       continue;
     }
     built.push({
       schemaVersion: NS5_JOURNEY_SCHEMA_VERSION,
       journeyId: `settings${actorRef.charAt(0).toUpperCase()}${actorRef.slice(1)}`,
       group: 'settings',
-      tables: keeper.tables,
       business: {
         actorRef,
         title: text(said.title),
         goal: text(said.goal),
         entry: { mode: 'coldStart' },
-        steps: keeper.steps,
+        steps,
         outcome: {
           statement: text(said.statement),
           evidence: (Array.isArray(said.evidence) ? said.evidence : []).map(text).filter(Boolean),
@@ -274,9 +249,10 @@ export function applyNs5SettingsWriter(
   business: readonly Ns5JourneyArtifact[],
   settings: readonly Ns5JourneyArtifact[],
 ): boolean {
-  // Who creates a record is the `entity` of an act create, as contractsV3 and the onboarding read it; `affects` changes it.
+  // Who creates a record is the `entity` of an act create or of a register step; `affects` changes it.
   const createdBy = (journeys: readonly Ns5JourneyArtifact[]) => new Set(journeys.flatMap(journey =>
-    journey.business.steps.filter(step => step.kind === 'act' && step.effect === 'create').map(step => step.entity)));
+    journey.business.steps.filter(step => (step.kind === 'act' && step.effect === 'create') || step.kind === 'crud' || step.kind === 'crudDeactivate')
+      .map(step => step.entity)));
   const bySettings = createdBy(settings);
   const byBusiness = createdBy(business);
   let changed = false;
@@ -291,10 +267,6 @@ export function applyNs5SettingsWriter(
     changed = true;
   }
   return changed;
-}
-
-function operationOf(value: unknown): Ns5SettingsOperation | undefined {
-  return NS5_SETTINGS_OPERATIONS.find(operation => operation === value);
 }
 
 function rootOf(ref: string): string {

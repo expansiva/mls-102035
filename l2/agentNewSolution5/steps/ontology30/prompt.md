@@ -54,7 +54,7 @@ the rows live in the connection.
 
 `retentionDays` is the number of days the rows of a table are kept and then erased; that table is `timeSeries`.
 
-Every journey `steps[].entity` and every `affects` entry must match an `entityId` exactly. Entity ids
+Every journey `steps[].entity`, every `affects` entry and every base record of the input must match an `entityId` exactly. Entity ids
 are PascalCase nouns; never a page, a form, a menu or a journey action. A total, a count or a current
 position is not an entity — the entity pass puts it inside `details`.
 

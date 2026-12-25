@@ -265,3 +265,53 @@ void test('a `sku` of the module identifies nothing in the organization; the one
   assert.deepEqual(only(build([settings('clerk', [step('keepItem', 'crudDeactivate', 'Item')])], [item])).matchBy, [['sku']]);
 });
 
+
+test('the country is asked only of a person or a company', () => {
+  const place = (subtype: string) => role('Place', {}, { subtype });
+  const withCountry = (entity: Ns5OntologyEntityV3) => {
+    const identification = entity.record.fields.details.fields!.identification;
+    Object.assign(identification.fields!, { countryCode: { type: 'string', required: true, maxLength: 2 } });
+    return entity;
+  };
+  for (const [subtype, asked] of [['Person', true], ['Company', true], ['Product', false], ['Location', false]] as const) {
+    const out = planRegisters({
+      moduleName: 'shop',
+      sources: {
+        access: { actors: [{ actorId: 'manager' } as unknown as Ns5AccessActor] } as unknown as Ns5AccessArtifact,
+        journeys: [{
+          journeyId: 'settingsManager', group: 'settings',
+          business: { actorRef: 'manager', steps: [step('keepPlace', 'crudDeactivate', 'Place')] },
+        } as unknown as Ns5JourneyArtifact],
+        entities: [withCountry(place(subtype))],
+      },
+    });
+    const [register] = out.registers;
+    assert.equal([...register.fields, ...register.readOnly].some(field => field.key === 'countryCode'), asked, subtype);
+    assert.deepEqual(out.misfits, [], subtype);
+  }
+});
+
+test('a contact kept only as a link or a capability is said once for the register', () => {
+  const channel = role('PatientContact', {}, { subtype: 'ContactChannel' });
+  const said = (extra: Raw, branch: Raw = {}) => planRegisters({
+    moduleName: 'shop',
+    sources: {
+      access: { actors: [{ actorId: 'manager' } as unknown as Ns5AccessActor] } as unknown as Ns5AccessArtifact,
+      journeys: [{
+        journeyId: 'settingsManager', group: 'settings',
+        business: { actorRef: 'manager', steps: [step('keepPatient', 'crudDeactivate', 'Patient')] },
+      } as unknown as Ns5JourneyArtifact],
+      entities: [role('Patient', branch, { capabilities: {}, ...extra }), channel],
+    },
+  }).misfits;
+  const has = (to: string, required?: boolean) => ({ relationships: { contact: { to, via: 'HasContact', mode: 'mdmRelationship', required } } });
+  const one = [{ entity: 'Patient', reason: 'contact' }];
+  assert.deepEqual(said(has('ContactChannel')), one);
+  assert.deepEqual(said(has('PatientContact', true)), [{ ...one[0], required: true }]);
+  assert.deepEqual(said({ capabilities: { 'link.contact': 'Links a phone.' } }), one);
+  assert.deepEqual(said(has('Patient')), []);
+  assert.deepEqual(said({}), []);
+  const both = said({ ...has('ContactChannel', true), capabilities: { 'link.contact': 'Links a phone.' } },
+    { phones: { type: 'object', of: 'ContactSummary' } });
+  assert.deepEqual(both, [{ entity: 'Patient', reason: 'contact', field: 'Patient.details.shop.phones', required: true }]);
+});

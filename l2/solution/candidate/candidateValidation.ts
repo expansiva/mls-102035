@@ -3,6 +3,7 @@
 /** Pure validation of an already assembled L4 candidate. No NS5 hooks or writes. */
 import type { MdmOntology, DataFamilyOntology } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { validateNs5ModuleArtifact } from '/_102035_/l2/solution/gates/module10/gate.js';
+import { ns5JourneyDraftOfArtifact } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { validateNs5Journeys } from '/_102035_/l2/solution/gates/journeys20/gate.js';
 import { validateNs5OntologyAssemblyV3, validateNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/gateV3.js';
 import type { Ns5OntologyV3PlanDraft } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
@@ -129,7 +130,7 @@ function validateV3CandidateRun(
   else missing('module', 'module.defs.ts', 'Module artifact is missing.');
   if (module && journeyIndex && journeys.length === sources.journeys.length) {
     check('journeys', 'journeys/index.defs.ts', () => {
-      const issues = validateNs5Journeys(journeys.map(journey => ({ journeyId: journey.journeyId, business: journey.business })), {
+      const issues = validateNs5Journeys(journeys.map(ns5JourneyDraftOfArtifact), {
         actors: access?.actors || [], moduleName: module.moduleName,
       }).issues;
       const expected = new Set(journeyIndex.journeys.map(item => item.journeyId));

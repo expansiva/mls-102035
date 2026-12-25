@@ -1,5 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/gates/accessEntity/contracts.ts" enhancement="_blank"/>
 
+import { ns5RegisterStepKind } from '/_102035_/l2/solution/types.js';
+
 /** A journey step as this check reads it. */
 export interface EntityGrantStepRow {
   journeyId: string;
@@ -66,7 +68,7 @@ function requiredOneSides(entityId: string, edges: readonly EntityGrantEdge[]): 
  * Every actor that reads or acts on an entity in a journey needs a grant of that actor whose `entityRefs` has it.
  * One issue per actor and entity, naming the first step that needs it.
  * `decide` and `explain` do not read or act, so they need no grant.
- * An `act` with `effect: 'create'` also needs a row-by-row grant on each required "one" side, unless that side is the actor's own person.
+ * An `act` with `effect: 'create'`, or a register step, also needs a row-by-row grant on each required "one" side, unless that side is the actor's own person.
  * `aggregateOnly` still covers the entity the step names. It does not cover a required "one" side.
  */
 export function checkEntityGrants(
@@ -105,7 +107,9 @@ export function checkEntityGrants(
         message: `Actor ${step.actorId} works on ${step.entityId} in ${step.journeyId}.${step.stepId}, but no grant of ${step.actorId} lists ${step.entityId} in entityRefs. Add ${step.entityId} to a grant of ${step.actorId} (or add a grant); do not change the journey.`,
       });
     }
-    if (step.kind !== 'act' || step.effect !== 'create' || !personOf.has(step.actorId)) continue;
+    // A register step also creates the record.
+    const creates = (step.kind === 'act' && step.effect === 'create') || !!ns5RegisterStepKind(step);
+    if (!creates || !personOf.has(step.actorId)) continue;
     for (const parentId of requiredOneSides(step.entityId, edges)) {
       if (personOf.get(step.actorId) === parentId) continue;
       const parentKey = pairKey(step.actorId, parentId);

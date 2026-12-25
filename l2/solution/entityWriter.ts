@@ -9,6 +9,7 @@
  * The parent of an `external` entity still resolves `parent` (M16). Nothing here special-cases storage.
  */
 
+import { ns5RegisterStepKind } from '/_102035_/l2/solution/types.js';
 import { ns5ArrivalEffects, type Ns5ArrivalEntityEffects } from '/_102035_/l2/solution/arrivalEffects.js';
 import { ns5AutomaticTaskEntries } from '/_102035_/l2/solution/workflowTasks.js';
 import {
@@ -201,12 +202,32 @@ function findDirectActWriter(
   return undefined;
 }
 
+/**
+ * The capabilities a register step asks of its record, by the kind of the step and by where the record lives:
+ * an organization record (MDM) or a table of the module.
+ */
+export function ns5RegisterCapabilities(
+  step: { kind: string; deactivate?: { where: 'module' | 'organization' } },
+  organizationRecord: boolean,
+): string[] {
+  const kind = ns5RegisterStepKind(step);
+  if (!kind) return [];
+  if (!organizationRecord) return kind === 'crud' ? ['create', 'update', 'delete'] : ['create', 'update'];
+  return ['register.createOrAttach', 'edit.platformFields',
+    step.deactivate?.where === 'organization' ? 'inactivate' : 'edit.moduleNamespace'];
+}
+
+function hasRegisterStep(journeys: ReadonlyArray<Ns5WriterJourneyView>, entityId: string): boolean {
+  return journeys.some(journey => journey.business.steps.some(step => step.entity === entityId && !!ns5RegisterStepKind(step)));
+}
+
 function findCreateActStepRef(
   journeys: ReadonlyArray<Ns5WriterJourneyView>,
   entityId: string,
 ): string | undefined {
   for (const journey of journeys) {
     for (const step of journey.business.steps) {
+      if (ns5RegisterStepKind(step) && step.entity === entityId) return writerStepRef(journey, step);
       if (step.kind !== 'act' || step.effect !== 'create') continue;
       if (step.entity === entityId || (step.affects || []).includes(entityId)) {
         return writerStepRef(journey, step);
@@ -236,7 +257,8 @@ export function ns5ResolveEntityWriter(
   if (!entityId || depth > 3 || visiting.has(entityId)) return { kind: 'none' };
   const direct = findDirectActWriter(journeys, entityId);
   if (direct) return { kind: direct.kind };
-  if (entity.writer === 'crud') return { kind: 'crud' };
+  // A register step creates, corrects and reads the record, whether or not the plan already says `crud`.
+  if (entity.writer === 'crud' || hasRegisterStep(journeys, entityId)) return { kind: 'crud' };
   if (entity.writer === 'inbound') return { kind: 'inbound' };
   const outsideVia = outside?.get(entityId);
   if (outsideVia) {

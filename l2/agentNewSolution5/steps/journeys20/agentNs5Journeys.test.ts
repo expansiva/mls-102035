@@ -802,6 +802,7 @@ void test('journey schema accepts an explain step and keeps the journey version'
   const schema = loadSchema() as JourneyJsonSchema;
   const explain = {
     schemaVersion: '2026-09-10-ns5-journey-v1',
+    baseRecords: [],
     journeys: [{
       journeyId: 'explainAccess',
       business: {
@@ -970,4 +971,11 @@ void test('journeys human prompt appends part 1 after the request and stays byte
   assert.ok(human.indexOf(part1) > human.indexOf(sourcePrompt));
   assert.equal(human.includes(part2), false);
   assert.match(human, /## Client request, described further/);
+});
+
+void test('l4_p4_464 s5: the base records come with the answer, and with them no journey of work is valid', () => {
+  const answered = normalizeNs5JourneysPayload({ journeys: [], baseRecords: [{ name: 'Plano', why: 'oferecido' }, { name: 'Plano', why: 'outro' }] });
+  assert.deepEqual(answered.baseRecords, [{ name: 'Plano', why: 'oferecido' }]);
+  assert.equal(validateNs5Journeys([], { actors: ACTORS, baseRecords: answered.baseRecords }).ok, true);
+  assert.equal(validateNs5Journeys([], { actors: ACTORS, baseRecords: [] }).ok, false);
 });

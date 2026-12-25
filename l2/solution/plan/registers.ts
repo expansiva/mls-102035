@@ -41,7 +41,10 @@ export type PlanRegisterMisfitReason =
 export interface PlanRegisterMisfit {
   entity: string;
   reason: PlanRegisterMisfitReason;
-  /** `<Entity>.<path>`, when one field stays out and the register goes on; absent = the whole register. */
+  /**
+   * `<Entity>.<path>`, when one field stays out and the register goes on; absent = the whole register, but for
+   * `contact`, where a contact kept as a link has no field and the register goes on.
+   */
   field?: string;
   /** The field that stayed out was required: the line of the log is an `error`, not a `warning`. */
   required?: true;
@@ -111,6 +114,7 @@ export function planRegisters(input: PlanRegistersInput): PlanRegisters {
         if (kind === 'crudDeactivate') operations.push('deactivate', 'reactivate');
         else operations.push('delete');
         if (hasReference(fields)) operations.push('options');
+        noteContact(entity, entities, misfits);
         const docId = keyOf('details.identification.docId');
         const sku = built.find(row => row.path.split('.').pop() === 'sku')?.out.key;
         registers.push({
@@ -149,6 +153,24 @@ function isV3(entity: Ns5OntologyAnyEntity): entity is Ns5OntologyEntityV3 {
   return 'record' in entity && !!entity.record?.fields;
 }
 
+/** A contact kept as a link or as a capability has no field: it is said once for the register all the same. */
+function noteContact(
+  entity: Ns5OntologyEntityV3,
+  entities: ReadonlyMap<string, Ns5OntologyEntityV3>,
+  misfits: PlanRegisterMisfit[],
+): void {
+  const links = Object.values(entity.relationships).filter(link => {
+    const target = entities.get(link.to);
+    return link.via === 'HasContact'
+      && (link.to === 'ContactChannel' || (target?.kind === 'role' && target.subtype === 'ContactChannel'));
+  });
+  if (!links.length && !('link.contact' in (entity.capabilities ?? {}))) return;
+  const required = links.some(link => link.required === true) ? { required: true as const } : {};
+  const said = misfits.find(row => row.entity === entity.entityId && row.reason === 'contact');
+  if (said) Object.assign(said, required);
+  else misfits.push({ entity: entity.entityId, reason: 'contact', ...required });
+}
+
 /** Where "in use" lives. A table of the module is always only of the module. */
 function inUseOf(moduleName: string, entity: Ns5OntologyEntityV3, step: Ns5JourneyStep): PlanRegisterInUse {
   const name = entity.entityId;
@@ -165,6 +187,9 @@ function skipped(moduleName: string, entity: Ns5OntologyEntityV3, path: string, 
   // A record of the MDM that stops for everyone has no mark of the module.
   if (entity.kind === 'role' && path === `details.${moduleName}.inUse`) return true;
   if (path === 'details.identification.tags' || path === 'details.identification.subtype') return true;
+  // The country says which document and law apply to a person or a company; the L1 writes the organization's on the others.
+  if (entity.kind === 'role' && path === 'details.identification.countryCode'
+    && entity.subtype !== 'Person' && entity.subtype !== 'Company') return true;
   return !!inUse && inUse.field === `${entity.entityId}.${path}`;
 }
 

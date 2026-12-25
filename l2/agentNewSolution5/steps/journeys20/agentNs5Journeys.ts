@@ -18,7 +18,7 @@ import {
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
-import { composeNs5SystemPrompt, readNs5MdmSkill } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
+import { composeNs5SystemPrompt, readNs5BaseRecordSkill, readNs5MdmSkill } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
 import {
   draftFile,
   journeyFile,
@@ -49,6 +49,7 @@ import {
   countNs5DecideSteps,
   ns5JourneyFromDraft,
   normalizeNs5JourneysPayload,
+  type Ns5BaseRecordName,
   type Ns5JourneyDraft,
 } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import {
@@ -122,8 +123,9 @@ export async function beforeNs5JourneysPromptStep(
     const actors = await readNs5Actors(moduleName);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
     const operationBlock = await readNs5OperationBlock(moduleName);
-    const [mdm, prompt, schema, previous] = await Promise.all([
+    const [mdm, baseRecord, prompt, schema, previous] = await Promise.all([
       readNs5MdmSkill(),
+      readNs5BaseRecordSkill(),
       readAgentText('steps/journeys20', 'prompt', '.md'),
       readAgentJson<Record<string, unknown>>('schemas', 'journey.schema', '.json'),
       moduleName ? readJson(draftFile(moduleName, 'journeys20')) : Promise.resolve(null),
@@ -137,7 +139,7 @@ export async function beforeNs5JourneysPromptStep(
       gateFeedback: parsed.gateFeedback,
       previousDraft: await partialDraft(moduleName, step.prompt, previous),
     });
-    return [promptReady(context, parentStep, hookSequential, args || String(step.prompt || ''), composeNs5SystemPrompt(mdm, prompt), humanPrompt, tool)];
+    return [promptReady(context, parentStep, hookSequential, args || String(step.prompt || ''), composeNs5SystemPrompt([mdm, baseRecord], prompt), humanPrompt, tool)];
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
@@ -178,13 +180,13 @@ export async function afterNs5JourneysPromptStep(
     let pipeline = await requirePipeline(moduleName);
     const grouped = await groupedJourneyLines(pipeline);
     const journeys = await withKeptJourneys(moduleName, step.prompt, answered.journeys, grouped);
-    const { normalizations } = answered;
+    const { normalizations, baseRecords } = answered;
     pipeline = await writeStepState(pipeline, {
       status: 'running',
       updatedAt: new Date().toISOString(),
     });
-    const draftPath = await writeJson(draftFile(moduleName, 'journeys20'), { journeys, normalizations });
-    const gate = validateNs5Journeys(journeys, { actors, moduleName });
+    const draftPath = await writeJson(draftFile(moduleName, 'journeys20'), { journeys, normalizations, baseRecords });
+    const gate = validateNs5Journeys(journeys, { actors, moduleName, baseRecords });
     if (!gate.ok) {
       const feedback = formatNs5JourneyGate(gate.issues);
       if (parsed.repairAttempt < MAX_REPAIRS) {
@@ -205,7 +207,7 @@ export async function afterNs5JourneysPromptStep(
     }
 
     const dropped = applyNs5InferredActorDrop(journeys, actors);
-    const { artifactPaths, compile } = await persistArtifacts(moduleName, dropped, grouped, pipeline, normalizations);
+    const { artifactPaths, compile } = await persistArtifacts(moduleName, dropped, grouped, pipeline, normalizations, baseRecords);
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
       if (parsed.repairAttempt < MAX_REPAIRS) {
@@ -313,6 +315,7 @@ async function persistArtifacts(
   grouped: Ns5JourneyIndexArtifact['journeys'],
   pipeline: Ns5PipelineState,
   normalizations: { kind: string; detail: string; journeyId?: string; stepId?: string }[] = [],
+  baseRecords: Ns5BaseRecordName[] = [],
 ): Promise<{ artifactPaths: string[]; compile: Ns5CompileRecord }> {
   const artifacts: Ns5JourneyArtifact[] = [];
   for (const draft of dropped.journeys) artifacts.push(ns5JourneyFromDraft(draft));
@@ -346,6 +349,7 @@ async function persistArtifacts(
     systemDecisions: dropped.systemDecisions,
     droppedActors: dropped.droppedActorIds,
     removedOrphans,
+    baseRecords,
     ...(normalizations.length ? { normalizations } : {}),
   });
   await writeStepState(pipeline, {

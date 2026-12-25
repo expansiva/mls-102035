@@ -96,18 +96,14 @@ function thePlan(): Ns5OntologyV3PlanDraft {
   }) as unknown as Ns5OntologyV3PlanDraft;
 }
 
-const step = (operation: string) => ({ operation, title: `${operation} item`, description: `o que ${operation}` });
 const keeper = (actorRef: string) => ({ actorRef, title: `Cadastros de ${actorRef}`, goal: 'manter', statement: 'mantido', evidence: ['lista atual'] });
 
+const OUT = { where: 'module', why: 'O historico fica.', confirm: 'Deixa de ser usado. Da para voltar.' };
 const FERRAMENTA = {
-  entityId: 'Ferramenta', actorRef: 'coordenadora',
-  steps: ['see', 'create', 'change', 'retire', 'restore'].map(step), without: [],
+  entityId: 'Ferramenta', actorRef: 'coordenadora', kind: 'crudDeactivate',
+  title: 'Ferramentas', description: 'O acervo.', deactivate: OUT,
 };
-const SOCIO = {
-  entityId: 'Socio', actorRef: 'atendente',
-  steps: ['see', 'change', 'retire', 'restore'].map(step),
-  without: [{ operation: 'create', why: 'E cadastrado no balcao.' }],
-};
+const SOCIO = { entityId: 'Socio', actorRef: 'atendente', kind: 'crud', title: 'Socios', description: 'Quem pega.', deactivate: null };
 
 function answer(
   records: unknown[] = [FERRAMENTA, SOCIO],
@@ -147,50 +143,34 @@ void test('l4_p4_443 s3: the records leave out external, ddm, inbound and series
   assert.match(parameters, /"enum":\["coordenadora","atendente"\]/);
 });
 
-void test('l4_p4_443 s3: two keepers give two journeys, marked CRUD per table, and restore is an update', () => {
+void test('l4_p4_464 s3: two keepers give two journeys, one register step per record', () => {
   const result = check(answer());
   assert.deepEqual(result.issues, []);
-  assert.deepEqual(result.journeys.map(journey => [journey.journeyId, journey.group, journey.business.actorRef]), [
-    ['settingsCoordenadora', 'settings', 'coordenadora'],
-    ['settingsAtendente', 'settings', 'atendente'],
+  assert.deepEqual(result.journeys.map(journey => [journey.journeyId, journey.group, journey.business.actorRef, journey.tables]), [
+    ['settingsCoordenadora', 'settings', 'coordenadora', undefined],
+    ['settingsAtendente', 'settings', 'atendente', undefined],
   ]);
-  assert.deepEqual(result.journeys[0].tables, [{ entity: 'Ferramenta', maintenance: 'CRUD' }]);
-  assert.deepEqual(result.journeys[1].tables, [
-    { entity: 'Socio', maintenance: 'CRUD', without: [{ operation: 'create', why: 'E cadastrado no balcao.' }] },
+  assert.deepEqual(result.journeys[0].business.steps, [
+    { stepId: 'keepFerramenta', kind: 'crudDeactivate', entity: 'Ferramenta', title: 'Ferramentas', description: 'O acervo.', deactivate: OUT },
   ]);
-  assert.deepEqual(result.journeys[0].business.steps.map(item => [item.stepId, item.kind, item.effect]), [
-    ['seeFerramenta', 'inspect', undefined],
-    ['createFerramenta', 'act', 'create'],
-    ['changeFerramenta', 'act', 'update'],
-    ['retireFerramenta', 'act', 'update'],
-    ['restoreFerramenta', 'act', 'update'],
-  ]);
-  const deleted = check(answer([{ ...FERRAMENTA, steps: ['see', 'create', 'change', 'delete'].map(step) }, SOCIO]));
-  assert.deepEqual(deleted.issues, []);
-  assert.equal(deleted.journeys[0].business.steps.at(-1)?.effect, 'delete');
+  assert.deepEqual(result.journeys[1].business.steps.map(item => [item.stepId, item.kind, item.deactivate]), [['keepSocio', 'crud', undefined]]);
 });
 
-void test('l4_p4_443 s3: the code checks the form and says what is missing', () => {
+void test('l4_p4_464 s3: the code checks the form and the infrastructure', () => {
   const issuesOf = (value: unknown) => check(value).issues.join('\n');
   assert.match(issuesOf(answer([FERRAMENTA])), /Socio is missing/);
   assert.match(issuesOf(answer(undefined, [{ entityId: 'Emprestimo', why: 'trabalho' }, { entityId: 'Socio', why: 'outra' }])), /Socio appears 2 times/);
   assert.match(issuesOf(answer(undefined, [{ entityId: 'Emprestimo', why: '' }])), /leftOut\.Emprestimo: write the reason/);
-  assert.match(issuesOf(answer([{ ...FERRAMENTA, steps: [step('create')] }, SOCIO])), /records\.Ferramenta: missing see, change, retire or delete\./);
-  assert.match(issuesOf(answer([{ ...FERRAMENTA, steps: ['see', 'create', 'change', 'retire'].map(step) }, SOCIO])), /records\.Ferramenta: missing restore\./);
-  assert.match(issuesOf(answer([{ ...FERRAMENTA, steps: ['create', 'change', 'delete'].map(step), without: [{ operation: 'see', why: 'Outra tela mostra.' }] }, SOCIO])),
-    /without\.see: seeing is never left out[\s\S]*records\.Ferramenta: missing see\./);
-  assert.match(issuesOf(answer([FERRAMENTA, { ...SOCIO, without: [{ operation: 'create', why: ' ' }] }])), /without\.create: write the reason/);
+  assert.match(issuesOf(answer([{ ...FERRAMENTA, kind: 'tables' }, SOCIO])), /kind is crud or crudDeactivate/);
+  assert.match(issuesOf(answer([{ ...FERRAMENTA, deactivate: null }, SOCIO])), /records\.Ferramenta: crudDeactivate has `deactivate`/);
+  assert.match(issuesOf(answer([{ ...FERRAMENTA, deactivate: { ...OUT, where: 'organization' } }, SOCIO])), /a table of the module stops being used in `module`/);
+  assert.match(issuesOf(answer([FERRAMENTA, { ...SOCIO, deactivate: OUT }])), /records\.Socio: crud has no `deactivate`/);
+  assert.match(issuesOf(answer([{ ...FERRAMENTA, title: ' ' }, SOCIO])), /write the title and the description/);
   assert.match(issuesOf(answer([{ ...FERRAMENTA, actorRef: 'relogio2' }, SOCIO])), /actorRef relogio2 is not an actor/);
   assert.match(issuesOf(answer(undefined, undefined, [keeper('atendente')])), /journeys: write one item for coordenadora, who keeps Ferramenta/);
-  // An empty text of a step is refused by the journeys20 gate, named by the keeper.
-  assert.match(issuesOf(answer([{ ...FERRAMENTA, steps: [{ ...step('see'), description: '' }, ...['create', 'change', 'delete'].map(step)] }, SOCIO])),
-    /NS5_JOURNEY_STEP_DESCRIPTION journeys\.coordenadora/);
-  const reasoned = check(answer([{
-    ...FERRAMENTA,
-    steps: ['see', 'create', 'change', 'retire'].map(step),
-    without: [{ operation: 'restore', why: 'Ferramenta baixada nao volta.' }],
-  }, SOCIO]));
-  assert.deepEqual(reasoned.issues, []);
+  const records = ns5SettingsRecords(thePlan(), BUSINESS).map(record => ({ ...record, owner: 'organization' as const }));
+  assert.match(checkNs5Settings(answer(), { records, actors: ACTORS, moduleName: MODULE }).issues.join('\n'),
+    /records\.Socio: a record of the organization is never deleted/);
 });
 
 void test('l4_p4_443 s3: nothing to configure is an answer', () => {
@@ -213,7 +193,7 @@ void test('l4_p4_443 s3: the writer follows the settings, and only that way', ()
   assert.equal(plan.entities[2].writer, 'crud');
 
   const daily = thePlan();
-  const member = check(answer([FERRAMENTA, { ...SOCIO, steps: ['see', 'create', 'change', 'retire', 'restore'].map(step), without: [] }])).journeys;
+  const member = check(answer()).journeys;
   applyNs5SettingsWriter(daily, BUSINESS, member);
   assert.equal(daily.entities[1].writer, undefined, 'a business journey creates it');
 });
@@ -254,7 +234,7 @@ function install(journeys: Ns5JourneyArtifact[] = BUSINESS): void {
   for (const name of ['ontology-settings.schema', 'ontology-plan-v3.schema', 'ontology-entity-v3.schema']) {
     entry(agentFile('schemas', name, '.json'), readFileSync(path.join(HERE, `../../schemas/${name}.json`), 'utf8'));
   }
-  for (const name of ['mdm', 'ontologyTable']) {
+  for (const name of ['mdm', 'ontologyTable', 'baseRecord']) {
     entry(agentFile('skills', name, '.md'), readFileSync(path.join(HERE, `../../skills/${name}.md`), 'utf8'));
   }
   entry(moduleFile(MODULE), defs(`${MODULE}Module`, {
@@ -334,14 +314,14 @@ void test('l4_p4_443 s3: the journeys are on disk before the detail, which reads
   assert.deepEqual(await journeyIds(), ['emprestar', 'associar', 'settingsCoordenadora', 'settingsAtendente']);
   const written = await readDefsJson<Ns5JourneyArtifact>(journeyFile(MODULE, 'settingsCoordenadora'));
   assert.equal(written?.group, 'settings');
-  assert.deepEqual(written?.tables, [{ entity: 'Ferramenta', maintenance: 'CRUD' }]);
+  assert.deepEqual(written?.business.steps.map(item => item.kind), ['crudDeactivate']);
   const plan = await readJson<Ns5OntologyV3PlanDraft>(draftFile(MODULE, 'ontology30-plan'));
   assert.equal(plan?.entities[0].writer, 'crud');
 
   const prompt = await detailPrompt('Ferramenta');
   const touching = prompt.slice(prompt.indexOf('## Journeys that touch this entity'), prompt.indexOf('## Process stages'));
   assert.match(touching, /### settingsCoordenadora \(coordenadora\)/);
-  assert.match(touching, /createFerramenta act Ferramenta effect=create/);
+  assert.match(touching, /keepFerramenta crudDeactivate Ferramenta/);
 
   // A later run of the stage replaces the settings journeys and leaves the business ones.
   const again = await after(answer([FERRAMENTA], [
@@ -440,3 +420,32 @@ void test('l4_p4_443 s3: in the host, the title comes between the list and the d
   assert.match(human, /### emprestar \(atendente\)/);
   assert.doesNotMatch(human, /settingsCoordenadora|settingsAtendente/);
 });
+
+void test('l4_p4_464 s7: the contact channel of the MDM is not a record of the settings', () => {
+  const plan = thePlan();
+  const base = { ...plan.entities[1], relationships: undefined };
+  plan.entities.push(
+    { ...base, entityId: 'Contato', title: 'Contato', kind: 'role', subtype: 'ContactChannel', writer: 'crud' },
+    { ...base, entityId: 'Parceiro', title: 'Parceiro', kind: 'role', subtype: 'Company', writer: 'crud' },
+  );
+  const ids = ns5SettingsRecords(plan, BUSINESS).map(record => record.entityId);
+  assert.ok(!ids.includes('Contato'), ids.join(','));
+  assert.ok(ids.includes('Parceiro'), ids.join(','));
+  // Nor does it point at the others.
+  plan.relationships.push(...['Contato', 'Parceiro'].map(from => (
+    { relationshipId: `of${from}`, from, to: plan.entities[0].entityId, type: 'manyToOne' as const, required: false, mode: 'mdmRelationship' as const, description: '' }
+  )));
+  const [first] = ns5SettingsRecords(plan, BUSINESS).filter(record => record.entityId === plan.entities[0].entityId);
+  assert.ok(first.pointedAtBy.some(row => row.startsWith('Parceiro')), first.pointedAtBy.join(','));
+  assert.ok(!first.pointedAtBy.some(row => row.startsWith('Contato')), first.pointedAtBy.join(','));
+});
+
+void test('l4_p4_464: an empty title, goal, outcome or evidence of a settings journey is refused, by the actor', () => {
+  for (const empty of [{ title: '' }, { goal: '' }, { statement: '' }, { evidence: [] as string[] }]) {
+    const result = check(answer(undefined, undefined, [{ ...keeper('coordenadora'), ...empty }, keeper('atendente')]));
+    assert.match(result.issues.join('\n'), /journeys\.coordenadora/, JSON.stringify(empty));
+    assert.doesNotMatch(result.issues.join('\n'), /journeys\.atendente|journeys\[/, JSON.stringify(empty));
+  }
+  assert.deepEqual(check(answer()).issues, []);
+});
+

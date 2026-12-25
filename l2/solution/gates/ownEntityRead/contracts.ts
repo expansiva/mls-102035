@@ -1,10 +1,12 @@
 /// <mls fileReference="_102035_/l2/solution/gates/ownEntityRead/contracts.ts" enhancement="_blank"/>
 
+import { ns5RegisterStepKind } from '/_102035_/l2/solution/types.js';
+
 /** A journey step as this check reads it. */
 export interface OwnEntityReadStepRow {
   journeyId: string;
   stepId: string;
-  /** `locate` and `inspect` read; `act` and `decide` do not. */
+  /** `locate`, `inspect` and a register step read; `act` and `decide` do not. */
   kind: string;
   entityId: string;
 }
@@ -45,7 +47,8 @@ export function checkOwnEntityReads(
   const own = new Set(entities.filter(entity => entity.kind === 'entity' && entity.writer !== 'inbound').map(entity => entity.entityId));
   const readStep = new Map<string, OwnEntityReadStepRow>();
   for (const step of steps) {
-    if ((step.kind === 'locate' || step.kind === 'inspect') && own.has(step.entityId)) {
+    // A register step lists the record too.
+    if ((step.kind === 'locate' || step.kind === 'inspect' || ns5RegisterStepKind(step)) && own.has(step.entityId)) {
       readStep.set(`${step.journeyId}.${step.stepId}`, step);
     }
   }

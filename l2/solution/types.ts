@@ -212,6 +212,11 @@ export interface Ns5JourneyStep {
   deactivate?: { where: 'module' | 'organization'; why: string; confirm: string };
 }
 
+/** The kind of a register step of a settings journey, or nothing for any other step. */
+export function ns5RegisterStepKind(step: { kind?: unknown }): 'crud' | 'crudDeactivate' | undefined {
+  return step.kind === 'crud' || step.kind === 'crudDeactivate' ? step.kind : undefined;
+}
+
 /** Set by code. Absent means a business journey. */
 export type Ns5JourneyGroup = 'settings' | 'about';
 

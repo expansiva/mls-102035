@@ -15,6 +15,7 @@ import type {
   MdmOntology,
   MdmSubtypeName,
 } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
+import { ns5InUsePath, ns5InUseRepeats } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
 import { isEngineOwned } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import {
   isNs5OntologyV3Version,
@@ -535,6 +536,7 @@ export function validateNs5OntologyEntityV3(
   // of the connection (integration70). A table catalog would be asked of a model that was not shown it.
   if (entity.kind !== 'external') issues.push(...checkCapabilities(entity, family, context, path));
   issues.push(...checkRules(entity, context, path));
+  issues.push(...checkInUseRepeats(entity, context, path));
   issues.push(...checkDecideBranching(entity, context, path));
   issues.push(...checkEntityRelationships(entity, plan, path));
   issues.push(...checkChoiceFields(entity.record.fields, `${path}.record.fields`));
@@ -1101,7 +1103,8 @@ function checkRoleRecord(
   for (const [key, branch] of Object.entries(branches)) {
     const where = `${path}.record.fields.details.${key}`;
     if (key === namespaceKey) {
-      issues.push(...checkNamespace(branch, ownedByPlatform, context, where));
+      issues.push(...checkNamespace(branch, ownedByPlatform, context, where,
+        ns5InUsePath(entity, context) === `details.${key}.inUse` ? 'inUse' : undefined));
       continue;
     }
     const platformFields: MdmDefFields | undefined = key === subtypeKey
@@ -1201,11 +1204,25 @@ function checkPlatformChildren(
   });
 }
 
+/** l4_p4_464: the code writes "in use"; the model does not say it again. */
+function checkInUseRepeats(entity: Ns5OntologyEntityV3, context: Ns5OntologyV3GateContext, path: string): Ns5OntologyV3Issue[] {
+  const kept = ns5InUsePath(entity, context);
+  return ns5InUseRepeats(entity, context).map(repeat => ({
+    severity: 'error' as const,
+    code: 'NS5_ONTOLOGY_IN_USE_REPEATED',
+    message: `The ${repeat.kind} '${repeat.id}' only says whether ${entity.entityId} is in use, and that is '${kept}', which the code writes: remove it. A situation that the work itself changes is not this and stays.`,
+    path: repeat.kind === 'field' ? `${path}.record.fields.${repeat.id}`
+      : `${path}.${repeat.kind === 'state' ? 'lifecycleStates' : 'transitions'}.${repeat.id}`,
+  }));
+}
+
 function checkNamespace(
   branch: Ns5OntologyFieldV3,
   ownedByPlatform: ReadonlySet<string>,
   context: Ns5OntologyV3GateContext,
   where: string,
+  /** The in-use field the code writes there: nothing in the request has to ask for it. */
+  written?: string,
 ): Ns5OntologyV3Issue[] {
   const issues: Ns5OntologyV3Issue[] = [];
   const fields = branch.fields ?? {};
@@ -1232,7 +1249,7 @@ function checkNamespace(
       });
       continue;
     }
-    if (evidence && !hasTrace(id, field, evidence)) {
+    if (evidence && id !== written && !hasTrace(id, field, evidence)) {
       issues.push({
         severity: 'warning',
         code: 'NS5_ONTOLOGY_NAMESPACE_WITHOUT_TRACE',

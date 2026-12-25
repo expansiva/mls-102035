@@ -3,6 +3,7 @@
 import type { Ns5FinalizeReport, Ns5OracleSources } from '/_102035_/l2/solution/gates/finalize80/contracts.js';
 import type { Ns5OntologyV3PlanDraft } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { validateNs5ModuleArtifact } from '/_102035_/l2/solution/gates/module10/gate.js';
+import { ns5JourneyDraftOfArtifact } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { validateNs5Journeys } from '/_102035_/l2/solution/gates/journeys20/gate.js';
 import { validateNs5OntologyAssembly } from '/_102035_/l2/solution/gates/ontology30/gate.js';
 import { validateNs5Rules } from '/_102035_/l2/solution/gates/rules40/gate.js';
@@ -83,7 +84,7 @@ export async function validateNs5Overlay(
   if (module) { pushGate(issues, 'module.defs.ts', validateNs5ModuleArtifact(module, { fixedModuleName: module.moduleName, actors: access?.actors }).issues); checked('module'); }
   if (module && journeys.length) {
     pushGate(issues, 'journeys/index.defs.ts', validateNs5Journeys(
-      journeys.map(journey => ({ journeyId: journey.journeyId, business: journey.business })),
+      journeys.map(ns5JourneyDraftOfArtifact),
       { actors: access?.actors || context?.pipeline?.steps.module10?.actors || [], moduleName: module.moduleName },
     ).issues);
     if (journeys.length === sources.journeys.length && journeyIndex) checked('journeys');

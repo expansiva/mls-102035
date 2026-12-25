@@ -26,11 +26,13 @@ import {
   ns5SourceSccStates,
 } from '/_102035_/l2/solution/gates/ontology30/contracts.js';
 import {
+  ns5RegisterCapabilities,
   ns5ResolveEntityWriter,
   ns5WrittenOutsideJourneys,
   ns5WriterPlanOfOntology,
   ns5WriterViewOfEntity,
 } from '/_102035_/l2/solution/entityWriter.js';
+import { ns5RegisterStepKind } from '/_102035_/l2/solution/types.js';
 import { ns5RuleEntries, ns5RuleIds } from '/_102035_/l2/solution/rulesView.js';
 import {
   ns5FieldRefExists,
@@ -306,6 +308,32 @@ function checkI1(sources: Ns5OracleSources, error: IssueFn): void {
   }
 }
 
+/** What a register step needs of its record. An unknown or outside record is charged elsewhere. */
+function checkRegisterRecord(
+  step: Ns5OracleSources['journeys'][number]['business']['steps'][number],
+  entity: Ns5OracleSources['entities'][number] | undefined,
+  path: string,
+  error: IssueFn,
+): void {
+  if (!entity || entity.kind === 'external') return;
+  const organization = entity.kind === 'mdm';
+  if (organization && step.kind === 'crud') {
+    error('I2', path, `${step.stepId}: ${step.entity} is a record of the organization and is never deleted, another module may be using it; the step is crudDeactivate.`);
+    return;
+  }
+  if (!organization && step.deactivate?.where === 'organization') {
+    error('I2', path, `${step.stepId}: ${step.entity} is a table of the module and stops being used in module.`);
+  }
+  const source = entity.source;
+  const declared = source && typeof source === 'object' && 'capabilities' in source
+    ? source.capabilities as Record<string, unknown> | undefined
+    : undefined;
+  const missing = ns5RegisterCapabilities(step, organization).filter(id => !(declared && id in declared));
+  if (missing.length) {
+    error('I2', path, `${step.kind} ${step.stepId} on ${step.entity} needs the capabilities ${missing.join(', ')}.`);
+  }
+}
+
 function checkI2(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): void {
   // l4_p4_140 s3c: the state a new record starts in is said once on the entity, or derived when it is unambiguous.
   for (const issue of ns5InitialStateIssues(sources.entities)) error('I2', issue.path, issue.message, NS5_INITIAL_STATE);
@@ -331,6 +359,10 @@ function checkI2(sources: Ns5OracleSources, error: IssueFn, warning: IssueFn): v
             `decide ${step.stepId} on ${step.entity} needs at least two transitions from the same origin state. ${NS5_LIFECYCLE_ON_ENTITY}`,
           );
         }
+        return;
+      }
+      if (ns5RegisterStepKind(step)) {
+        checkRegisterRecord(step, entityById.get(step.entity), path, error);
         return;
       }
       if (step.kind !== 'act' || !step.entity) return;

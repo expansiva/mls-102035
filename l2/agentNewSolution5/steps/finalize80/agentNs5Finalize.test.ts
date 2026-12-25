@@ -1535,3 +1535,20 @@ void test('l4_p4_439 s2: a removeDir that throws leaves the module approved and 
     disk.restore();
   }
 });
+
+void test('I2 charges a register step with the capabilities of its kind and place (l4_p4_464)', () => {
+  const sources = clone(loadSources('comandaRestaurante.json'));
+  const table = sources.entities.find(entity => entity.kind !== 'mdm' && entity.kind !== 'external');
+  assert.ok(table);
+  table.source = { capabilities: { create: 'c' } } as unknown as typeof table.source;
+  const journey = sources.journeys[0];
+  journey.business.steps = [{
+    stepId: 'keepRecord', kind: 'crudDeactivate', entity: table.entityId, title: 'Keep', description: 'Keep.',
+    deactivate: { where: 'organization', why: 'w', confirm: 'c' },
+  }];
+  sources.journeys = [journey];
+  const messages = i2Issues(runNs5Oracle(sources), 'errors').map(issue => issue.message).filter(message => message.includes('keepRecord'));
+  assert.equal(messages.length, 2);
+  assert.match(messages[0], /table of the module and stops being used in module/);
+  assert.match(messages[1], /needs the capabilities update\./);
+});

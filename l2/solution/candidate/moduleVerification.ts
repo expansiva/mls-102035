@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/moduleVerification.ts" enhancement="_blank" />
 
 /** One candidate check for the Studio screen and the text-order agent. */
+import { ns5JourneyDraftOfArtifact } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { validateNs5Journeys } from '/_102035_/l2/solution/gates/journeys20/gate.js';
 import { validateNs5Rules } from '/_102035_/l2/solution/gates/rules40/gate.js';
 import { validateNs5Workflows } from '/_102035_/l2/solution/gates/workflows50/gate.js';
@@ -112,7 +113,7 @@ export function verifyCandidateModule(
 
 /** Every property a journey step can carry. A key outside this list is read by no gate and no generator. */
 export const JOURNEY_STEP_KEYS = [
-  'stepId', 'kind', 'entity', 'affects', 'effect', 'transitionRef', 'title', 'description', 'handoffTo', 'icon', 'decisionRef',
+  'stepId', 'kind', 'entity', 'affects', 'effect', 'transitionRef', 'title', 'description', 'handoffTo', 'icon', 'decisionRef', 'deactivate',
 ] as const satisfies readonly (keyof Ns5JourneyStep)[];
 
 /** A key old model answers carry on a step and the journeys normalizer already drops; refusing it would only add friction. */
@@ -282,7 +283,7 @@ function gateIssuesForKind(
     if (kind === 'journeys') {
       const actors = artifacts.access.actors || [];
       return mapIssues(kind, validateNs5Journeys(
-        artifacts.journeys.map(journey => ({ journeyId: journey.journeyId, business: journey.business })),
+        artifacts.journeys.map(ns5JourneyDraftOfArtifact),
         { actors, moduleName: artifacts.module.moduleName },
       ).issues);
     }

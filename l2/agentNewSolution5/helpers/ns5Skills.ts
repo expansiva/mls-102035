@@ -14,6 +14,11 @@ export async function readNs5MdmSkill(): Promise<string> {
   return readAgentText('skills', 'mdm', '.md');
 }
 
+/** What a base record is and what the work is: in front of the journeys and of the settings. */
+export async function readNs5BaseRecordSkill(): Promise<string> {
+  return readAgentText('skills', 'baseRecord', '.md');
+}
+
 /**
  * The form of a v3 entity, in prose. Injected alongside `mdm.md` in the three ontology30 passes
  * (ns5_42 T1), so the step prompts stay short and the form lives in one place.

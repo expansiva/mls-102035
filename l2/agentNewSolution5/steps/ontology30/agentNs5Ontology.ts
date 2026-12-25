@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.ts" enhancement="_blank"/>
 
+import { normalizeNs5BaseRecords, type Ns5BaseRecordName } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { withNs5LifecycleForm } from '/_102035_/l2/solution/helpers/ontologyLifecycleForm.js';
 import {
   joinNs5FlatEntity,
@@ -32,6 +33,7 @@ import {
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Core.js';
 import {
   composeNs5SystemPrompt,
+  readNs5BaseRecordSkill,
   readNs5MdmSkill,
   readNs5OntologyTableSkill,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
@@ -121,6 +123,7 @@ import {
   ns5SettingsToolSchema,
   type Ns5SettingsRecord,
 } from '/_102035_/l2/agentNewSolution5/steps/ontology30/ontologySettings.js';
+import { ns5RegisterStepOf, removeNs5InUseRepeats } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
 
 export function buildNs5OntologyPlanTool(
   schema: Record<string, unknown>,
@@ -237,7 +240,18 @@ interface OntologyArgs {
   entityFeedback: Record<string, string>;
 }
 
+/** The base records journeys20 named, as they came. Empty on a module recorded before them. */
+async function readBaseRecords(moduleName: string): Promise<Ns5BaseRecordName[]> {
+  const draft = await readJson<{ baseRecords?: unknown }>(draftFile(moduleName, 'journeys20'));
+  return normalizeNs5BaseRecords(draft?.baseRecords);
+}
+
+function formatBaseRecords(records: readonly Ns5BaseRecordName[] | undefined): string {
+  return records?.length ? ['## Base records', ...records.map(record => `- ${record.name}: ${record.why}`)].join('\n') : '';
+}
+
 export function buildNs5OntologyPlanHumanPrompt(input: {
+  baseRecords?: Ns5BaseRecordName[];
   sourcePrompt: string;
   operationBlock?: string;
   userLanguage: string;
@@ -266,6 +280,8 @@ export function buildNs5OntologyPlanHumanPrompt(input: {
     '## Journeys (business)',
     formatJourneys(input.journeys),
     '',
+    formatBaseRecords(input.baseRecords),
+    '',
     formatNs5PersonalScopeActors(collectNs5PersonalScopeActors(input.actors, input.journeys)),
     '',
     '## Entities the process stages write',
@@ -281,6 +297,24 @@ export function buildNs5OntologyPlanHumanPrompt(input: {
   ].filter(Boolean).join('\n');
 }
 
+/** l4_p4_464: the field of a register that is deactivated already exists; the model does not write another. */
+function formatInUse(
+  plan: Ns5OntologyV3PlanDraft,
+  journeys: Ns5JourneyArtifact[],
+  moduleName: string,
+  entityId: string,
+): string {
+  const step = ns5RegisterStepOf(journeys, entityId);
+  if (!step || step.kind !== 'crudDeactivate') return '';
+  const role = plan.entities.find(item => item.entityId === entityId)?.kind === 'role';
+  const field = !role ? '`inUse` (boolean column)'
+    : step.deactivate?.where === 'organization' ? '`details.identification.status` (platform field, keep it)'
+      : `\`details.${moduleName}.inUse\` (boolean)`;
+  return ['## In use',
+    `The code writes ${field}: whether the record is in use; the settings screen takes it out of use and brings it back. Do not create another field for this, and activating or deactivating is not a transition nor a state. A situation that the work itself changes is not this and stays.`,
+  ].join('\n');
+}
+
 export function buildNs5OntologyEntityHumanPrompt(input: {
   sourcePrompt: string;
   operationBlock?: string;
@@ -291,6 +325,8 @@ export function buildNs5OntologyEntityHumanPrompt(input: {
   workflows?: Ns5WorkflowsArtifact | null;
   plan: Ns5OntologyV3PlanDraft;
   entityId: string;
+  /** The id of the module: with it, a register that is deactivated is told its in-use field. */
+  moduleName?: string;
   /** The catalog of the entity's family: the platform record on a role, `tdm`/`ddm` on a table. */
   startingPoint?: string;
   platformCatalog: string;
@@ -323,6 +359,8 @@ export function buildNs5OntologyEntityHumanPrompt(input: {
     '',
     '## Frozen entity',
     JSON.stringify(entity, null, 2),
+    '',
+    input.moduleName ? formatInUse(input.plan, input.journeys, input.moduleName, input.entityId) : '',
     '',
     '## Links this entity reads (relationshipId is frozen)',
     JSON.stringify(touching, null, 2),
@@ -467,6 +505,7 @@ async function buildPlanPrompt(
     journeys,
     workflows,
     platformCatalog: formatNs5PlatformCatalog(mdm),
+    baseRecords: await readBaseRecords(parsed.moduleName),
     siblingsText: formatNs5Siblings(siblings),
     siblingSystems,
     gateFeedback: parsed.gateFeedback,
@@ -509,6 +548,7 @@ async function buildEntityPrompt(
     workflows,
     plan,
     entityId,
+    moduleName: parsed.moduleName,
     startingPoint: startingPointFor(frozen, parsed.moduleName),
     platformCatalog: formatNs5PlatformCatalog(mdm),
     externalCatalogFields: await externalCatalogFieldsFor(frozen),
@@ -645,6 +685,10 @@ export interface Ns5SettingsRequestInput {
   systemPrompt: string;
   /** `schemas/ontology-settings.schema.json`. */
   schema: Record<string, unknown>;
+  /** `skills/baseRecord.md`, in front of the system prompt. */
+  baseRecordSkill?: string;
+  /** The base records journeys20 named. */
+  baseRecords?: Ns5BaseRecordName[];
   gateFeedback?: string;
   previousDraft?: unknown;
 }
@@ -679,6 +723,8 @@ export function buildNs5SettingsRequest(input: Ns5SettingsRequestInput): Ns5Sett
     '## Journeys (business)',
     formatJourneys(ns5BusinessJourneys(input.journeys)),
     '',
+    formatBaseRecords(input.baseRecords),
+    '',
     '## Records',
     formatNs5SettingsRecords(records),
     input.gateFeedback ? `## Deterministic repair required\n${input.gateFeedback}` : '',
@@ -686,14 +732,14 @@ export function buildNs5SettingsRequest(input: Ns5SettingsRequestInput): Ns5Sett
   ].filter(Boolean).join('\n');
   const tool = createStrictArtifactTool(
     'submitNs5Settings',
-    'Submit the settings of the module: who keeps each record and with which steps, or why a record is left out.',
+    'Submit the settings of the module: who keeps each record and how it leaves, or why a record is left out.',
     ns5SettingsToolSchema(input.schema, records, actors),
   );
   const marker = (name: string) => new RegExp(`<!--\\s*${name}:\\s*(\\w+)\\s*-->`).exec(input.systemPrompt)?.[1] || '';
   return {
     records,
     actors,
-    systemPrompt: input.systemPrompt,
+    systemPrompt: composeNs5SystemPrompt(input.baseRecordSkill || '', input.systemPrompt),
     humanPrompt,
     tool,
     modelType: marker('modelType'),
@@ -763,6 +809,8 @@ async function buildSettingsPrompt(
     plan,
     systemPrompt: prompt,
     schema,
+    baseRecordSkill: await readNs5BaseRecordSkill(),
+    baseRecords: await readBaseRecords(parsed.moduleName),
     gateFeedback: parsed.gateFeedback,
     previousDraft: parsed.gateFeedback ? previous?.response : undefined,
   });
@@ -820,7 +868,7 @@ async function handleSettingsResult(
     }
     return skip(feedback);
   }
-  const note = check.journeys.map(journey => `${journey.journeyId} (${journey.tables?.map(table => table.entity).join(', ')})`).join(', ');
+  const note = check.journeys.map(journey => `${journey.journeyId} (${journey.business.steps.map(step => step.entity).join(', ')})`).join(', ');
   return concludeSettings(context, mutationParent, step, hookSequential, parsed.moduleName, check.journeys, note || 'nothing to configure');
 }
 
@@ -918,6 +966,7 @@ async function handleEntityResult(
     plan,
     journeys,
     workflows,
+    userLanguage: moduleArtifact.userLanguage,
   }, normalizations);
   if (!entity) {
     return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} is not in the plan; finalizer will repair it.${joinNote}`)];
@@ -1003,6 +1052,7 @@ async function finalizeOntology(
   const entityFeedback: Record<string, string> = {};
   const entities: Ns5OntologyEntityV3[] = [];
   const normalizations: Ns5OntologyV3Normalization[] = [];
+  let removedNotice = '';
   const openIssues: Ns5PipelineOpenIssue[] = [];
   // Only the last round of this step's own budget concludes. A round judge35 schedules (round >= 10)
   // is the repair of that very defect: still open there, it fails as before, never approved.
@@ -1012,6 +1062,15 @@ async function finalizeOntology(
       entityDraftFile(parsed.moduleName, planned.entityId),
     );
     const entity = saved?.entity;
+    // What only says "in use" again is sent back once; if it comes again, the code takes it out.
+    const repeated = entity && parsed.entityRepairRound > 0 ? removeNs5InUseRepeats(entity, gateContext) : [];
+    if (repeated.length) {
+      const what = repeated.map(item => `${item.kind} ${item.id}`).join(', ');
+      saved!.normalizations = [...(saved!.normalizations || []),
+        { kind: 'inUseRepeatedRemoved', entityId: planned.entityId, detail: `WARNING: removed ${what}` }];
+      await writeJson(entityDraftFile(parsed.moduleName, planned.entityId), saved);
+      removedNotice += ` | WARNING: entity ${planned.entityId}: the code removed ${what}, which only said "in use" again`;
+    }
     const gate = entity ? validateNs5OntologyEntityV3(entity, plan, gateContext) : null;
     const decideOnly = entity && gate && !gate.ok && lastOwnRound ? decideOnlyErrors(gate.issues) : [];
     if (decideOnly.length) {
@@ -1153,7 +1212,7 @@ async function finalizeOntology(
     intents.push(doneAnchor(context, mutationParent, parsed.moduleName, artifactPaths));
   }
   const openNotice = stillOpen.map(issue => ` | entity ${issue.entityId} concluded with ${issue.code} for judge35 to repair: ${issue.message}`).join('');
-  intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}${openNotice}${statusNotice}`));
+  intents.push(updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 approved: ${artifactPaths.join(', ')}${openNotice}${statusNotice}${removedNotice}`));
   return intents;
 }
 

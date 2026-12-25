@@ -24,6 +24,9 @@ import type {
 } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { isEngineOwned } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import { platformOntologyPath } from '/_102035_/l2/solution/lib.js';
+import { ns5RegisterCapabilities } from '/_102035_/l2/solution/entityWriter.js';
+import { ns5InUsePath, ns5RegisterStepOf } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
+import { planRegisterTexts } from '/_102035_/l2/solution/plan/registerTexts.js';
 import { ns5LowerCamelId } from '/_102035_/l2/solution/lowerCamelId.js';
 import {
   collectNs5CitedProcessStages,
@@ -41,6 +44,7 @@ import {
   type Ns5OntologyRelationshipV3,
   type Ns5OntologyDetail,
   type Ns5OntologyValueV3,
+  ns5RegisterStepKind,
 } from '/_102035_/l2/solution/types.js';
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
@@ -212,7 +216,11 @@ export type Ns5OntologyV3NormalizationKind =
   /** l4_p4_435: no repair round left and no `status` column: the code writes it from `lifecycleStates`. */
   | 'statusColumnFromLifecycle'
   /** l4_p4_445: no `status`, and one `enum` column holds the states: it takes the name. */
-  | 'statusColumnFromEnum';
+  | 'statusColumnFromEnum'
+  /** l4_p4_464: the code wrote the in-use field of a register, or a capability its step asks for. */
+  | 'registerFromSettings'
+  /** l4_p4_464: WARNING: what only said "in use" again was sent back once, came again, and was removed. */
+  | 'inUseRepeatedRemoved';
 
 export interface Ns5OntologyV3Normalization {
   kind: Ns5OntologyV3NormalizationKind;
@@ -706,6 +714,7 @@ export type Ns5OntologyV3JourneyView = {
       stepId?: string;
       effect?: Ns5JourneyStep['effect'];
       transitionRef?: string;
+      deactivate?: Ns5JourneyStep['deactivate'];
     }>;
   };
 };
@@ -719,6 +728,8 @@ export interface Ns5OntologyV3EntityContext {
   plan: Ns5OntologyV3PlanDraft;
   /** ns5_49: who cited each transition. A journey act gives it an actor; a process stage owns it. */
   journeys?: readonly Ns5OntologyV3JourneyView[];
+  /** The language of what the code itself writes on a record; none is English. */
+  userLanguage?: string;
   /** ns5_49: workflows50 runs before this step; its mechanical/llm stages declare what to honour. */
   workflows?: { processes: ReadonlyArray<{ processId?: string; tasks: ReadonlyArray<{ taskId?: string; kind: string; entityRef?: string; effect?: 'create' | 'update' | 'transition'; transitionRef?: string }> }> } | null;
 }
@@ -818,7 +829,56 @@ export function normalizeNs5OntologyEntityV3(
   fillStatusByModule(built, normalizations);
   writeUnplannedRecordAsString(built, context, normalizations);
   requireKeyedLinks(built, normalizations);
+  writeRegisterSupport(built, family, context, normalizations);
   return built;
+}
+
+/**
+ * l4_p4_464 s4: what a register step needs of its record is written by code: the in-use field of a
+ * `crudDeactivate`, in its fixed place, and the capabilities of the kind.
+ */
+function writeRegisterSupport(
+  entity: Ns5OntologyEntityV3,
+  family: Ns5OntologyV3Family,
+  context: Ns5OntologyV3EntityContext,
+  normalizations: Ns5OntologyV3Normalization[],
+): void {
+  const step = ns5RegisterStepOf(context.journeys ?? [], entity.entityId);
+  if (!step || entity.kind === 'external') return;
+  const wrote = (detail: string) => normalizations.push({ kind: 'registerFromSettings', entityId: entity.entityId, detail });
+  const path = ns5InUsePath(entity, context);
+  const texts = planRegisterTexts(context.userLanguage ?? '');
+  const mark: FieldDraftV3 = {
+    type: 'boolean', filledBy: 'module', default: true, title: texts.inUseTitle, description: texts.inUseDescription,
+  };
+  if (path && entity.kind === 'entity') {
+    entity.record = { fields: closeFields({ ...entity.record.fields, inUse: { ...mark, indexed: true } }) };
+    wrote(`record.fields.${path}`);
+  } else if (path && entity.kind === 'role') {
+    const details = entity.record.fields.details!;
+    const [, branch, id] = path.split('.');
+    const group = details.fields![branch];
+    // "In use" of the organization is the platform's own field: it is only copied when the model dropped it.
+    const field = id === 'status'
+      ? group.fields?.status ?? closeFields({ status: fromPlatform(context.mdm.groups.identification.fields?.status) }).status
+      : closeFields({ mark }).mark;
+    const empty = group.description === NS5_NAMESPACE_EMPTY_DESCRIPTION;
+    entity.record = { fields: { ...entity.record.fields, details: { ...details, fields: { ...details.fields, [branch]: {
+      ...group,
+      ...(empty ? { description: context.mdm.groups['<moduleId>'].description } : {}),
+      fields: { ...group.fields, [id]: field },
+    } } } } };
+    wrote(`record.fields.${path}`);
+  }
+  const catalog = (family === 'mdm' ? context.mdm : context.tdm)?.capabilities;
+  const capabilities: Record<string, string | undefined> = { ...entity.capabilities };
+  for (const id of ns5RegisterCapabilities(step, entity.kind === 'role')) {
+    if (id in capabilities) continue;
+    const entry = catalog?.[id];
+    capabilities[id] = (typeof entry === 'string' ? entry : text(record(entry).sentence)) || step.kind;
+    wrote(`capabilities += ${id}`);
+  }
+  entity.capabilities = capabilities;
 }
 
 /**
@@ -888,6 +948,12 @@ function clearChosenLinks(
   const chosen = new Set<string>();
   for (const journey of context.journeys ?? []) {
     const located: string[] = [];
+    // In a register the person chooses the links to the other records she keeps or has open there.
+    if (journey.business.steps.some(step => ns5RegisterStepKind(step) && step.entity === entity.entityId)) {
+      for (const step of journey.business.steps) {
+        if (step.entity !== entity.entityId && (ns5RegisterStepKind(step) || step.kind === 'locate' || step.kind === 'inspect')) chosen.add(step.entity);
+      }
+    }
     for (const step of journey.business.steps) {
       if (step.kind === 'locate' || step.kind === 'inspect') located.push(step.entity);
       if (step.kind === 'act' && step.effect === 'create' && step.entity === entity.entityId) {
@@ -1709,6 +1775,7 @@ export function liftNs5AggregateOnlyEntitiesV3(
   const written = new Set<string>();
   for (const journey of journeys) {
     for (const step of journey.business.steps) {
+      if (ns5RegisterStepKind(step) && step.entity) written.add(step.entity.split('.')[0]);
       if (step.kind !== 'act') continue;
       if (step.entity) written.add(step.entity.split('.')[0]);
       for (const affect of step.affects ?? []) if (affect) written.add(affect.split('.')[0]);

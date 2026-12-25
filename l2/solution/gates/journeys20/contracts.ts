@@ -8,6 +8,7 @@ import {
   type Ns5JourneyGroup,
   type Ns5JourneyIndexArtifact,
   NS5_JOURNEY_TABLE_OPERATIONS,
+  ns5RegisterStepKind,
   type Ns5JourneySettingsTable,
   type Ns5JourneySettingsTableDraft,
   type Ns5JourneyTableOperation,
@@ -52,6 +53,24 @@ export interface Ns5JourneysFormNormalization {
 export interface Ns5JourneysNormalization {
   journeys: Ns5JourneyDraft[];
   normalizations: Ns5JourneysFormNormalization[];
+  baseRecords: Ns5BaseRecordName[];
+}
+
+/** l4_p4_464: a base record the journeys step named. It goes to the ontology and settings requests, not to the L4. */
+export interface Ns5BaseRecordName {
+  name: string;
+  why: string;
+}
+
+/** Each named base record once; a row without a name is nothing. */
+export function normalizeNs5BaseRecords(value: unknown): Ns5BaseRecordName[] {
+  const out = new Map<string, Ns5BaseRecordName>();
+  for (const item of list(value)) {
+    const row = record(item);
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    if (name && !out.has(name)) out.set(name, { name, why: typeof row.why === 'string' ? row.why.trim() : '' });
+  }
+  return [...out.values()];
 }
 
 export function normalizeNs5JourneysPayload(value: unknown): Ns5JourneysNormalization {
@@ -60,7 +79,7 @@ export function normalizeNs5JourneysPayload(value: unknown): Ns5JourneysNormaliz
   const journeys = list(root.journeys)
     .map(item => normalizeJourney(item, normalizations))
     .filter(journey => journey.journeyId || journey.business.title);
-  return { journeys, normalizations };
+  return { journeys, normalizations, baseRecords: normalizeNs5BaseRecords(root.baseRecords) };
 }
 
 export function ns5JourneyFromDraft(draft: Ns5JourneyDraft): Ns5JourneyArtifact {
@@ -77,6 +96,22 @@ export function ns5JourneyFromDraft(draft: Ns5JourneyDraft): Ns5JourneyArtifact 
         return kept;
       }),
     },
+  };
+}
+
+/**
+ * A journey on disk as the gate reads it. `group` and `tables` go only with a register step, which is valid
+ * only under `settings`: a journey without one is read as it always was.
+ */
+export function ns5JourneyDraftOfArtifact(artifact: Ns5JourneyArtifact): Ns5JourneyDraft {
+  // A malformed file has no list of steps; the gate charges it.
+  const steps = artifact.business?.steps;
+  const register = Array.isArray(steps) && steps.some(step => ns5RegisterStepKind(step));
+  return {
+    journeyId: artifact.journeyId,
+    ...(register && artifact.group ? { group: artifact.group } : {}),
+    ...(register && artifact.tables ? { tables: artifact.tables } : {}),
+    business: artifact.business,
   };
 }
 
@@ -196,6 +231,7 @@ function normalizeStep(
   const icon = optionalIcon(step.icon, journeyId, stepId, normalizations);
   const decisionRaw = text(step.decisionRef);
   const decisionRef = decisionRaw ? memberId(decisionRaw, decisionRaw) : '';
+  const deactivate = ns5RegisterStepKind({ kind }) && step.deactivate ? readDeactivate(step.deactivate) : undefined;
   return {
     stepId,
     kind,
@@ -209,6 +245,7 @@ function normalizeStep(
     ...(handoffTo ? { handoffTo } : {}),
     ...(icon ? { icon } : {}),
     ...(decisionRef ? { decisionRef } : {}),
+    ...(deactivate ? { deactivate } : {}),
   };
 }
 
@@ -239,6 +276,16 @@ function actEffect(value: unknown): Ns5JourneyActEffect | { rejected: string } |
   const name = value.trim();
   if (!name) return undefined;
   return (NS5_JOURNEY_ACT_EFFECTS as readonly string[]).includes(name) ? name as Ns5JourneyActEffect : { rejected: name };
+}
+
+/** Kept as written, so the gate can refuse an incomplete one by name. */
+function readDeactivate(value: unknown): NonNullable<Ns5JourneyStep['deactivate']> {
+  const out = record(value);
+  return {
+    where: text(out.where) as NonNullable<Ns5JourneyStep['deactivate']>['where'],
+    why: text(out.why),
+    confirm: text(out.confirm),
+  };
 }
 
 function readGroup(value: unknown): { group?: Ns5JourneyGroup; rejectedGroup?: string } {

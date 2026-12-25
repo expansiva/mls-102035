@@ -2,13 +2,13 @@
 
 import type { Ns5JourneyDraft } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { ns5JourneyOperationKey } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
-import { NS5_JOURNEY_TABLE_OPERATIONS, type Ns5ModuleActor, type Ns5SystemDecision } from '/_102035_/l2/solution/types.js';
+import { NS5_JOURNEY_TABLE_OPERATIONS, ns5RegisterStepKind, type Ns5ModuleActor, type Ns5SystemDecision } from '/_102035_/l2/solution/types.js';
 
 const MEMBER_ID = /^[a-z][A-Za-z0-9]*$/;
 const ENTITY_ID = /^[A-Z][A-Za-z0-9]*$/;
 /** ns5_43 T1: an entity, or a path into an embedded child of it (`Entity.details.items`). */
 const ENTITY_REF = /^[A-Z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/;
-const STEP_KINDS = new Set(['locate', 'inspect', 'act', 'decide', 'handoff', 'explain']);
+const STEP_KINDS = new Set(['locate', 'inspect', 'act', 'decide', 'handoff', 'explain', 'crud', 'crudDeactivate']);
 const ENTRY_MODES = new Set(['coldStart', 'contextOrLookup', 'fromNotification']);
 
 export const NS5_JOURNEY_DROP_CHOICE = 'drop' as const;
@@ -29,6 +29,8 @@ export interface Ns5JourneyGateResult {
 export interface Ns5JourneyGateContext {
   actors: readonly Ns5ModuleActor[];
   moduleName?: string;
+  /** The base records the same answer named: with them, no journey of work is valid. */
+  baseRecords?: ReadonlyArray<{ name: string }>;
 }
 
 export interface Ns5InferredActorDrop {
@@ -45,11 +47,14 @@ export function validateNs5Journeys(
   const issues: Ns5JourneyGateIssue[] = [];
   const actorIds = new Set(context.actors.map(actor => actor.actorId).filter(Boolean));
 
-  if (!journeys.length) {
+  // A module of base records only has no journey of work.
+  if (!journeys.length && !context.baseRecords?.length) {
     error(issues, 'NS5_JOURNEY_NONE', 'At least one business journey is required.', 'journeys');
   }
 
   const journeyIds = new Set<string>();
+  // Each record has one register in the whole module: where the first one is.
+  const registers = new Map<string, string>();
   journeys.forEach((journey, journeyPosition) => {
     const base = `journeys[${journeyPosition}]`;
     if (!MEMBER_ID.test(journey.journeyId)) {
@@ -102,6 +107,15 @@ export function validateNs5Journeys(
       if (step.kind === 'decide' && step.stepId) decideIds.add(step.stepId);
       if (!STEP_KINDS.has(step.kind)) {
         error(issues, 'NS5_JOURNEY_STEP_KIND', `Unknown step kind ${step.kind || '(empty)'}. Use locate, inspect, act, decide, handoff or explain.`, `${path}.kind`);
+      }
+      checkRegisterStep(journey, step, stepPosition, path, issues);
+      if (ns5RegisterStepKind(step) && step.entity) {
+        const first = registers.get(step.entity);
+        if (first) {
+          error(issues, 'NS5_JOURNEY_REGISTER_DUPLICATE', `${step.entity} already has its register in journey ${first}; one register step per record in the module. Registering it in the middle of a work is an act step with effect create.`, `${path}.kind`);
+        } else {
+          registers.set(step.entity, journey.journeyId);
+        }
       }
       if (!step.entity) {
         error(issues, 'NS5_JOURNEY_STEP_ENTITY', 'Every step names the business record it operates on.', `${path}.entity`);
@@ -319,6 +333,31 @@ function pascalActor(actorId: string): string {
   return `${actorId.charAt(0).toUpperCase()}${actorId.slice(1)}`;
 }
 
+/**
+ * A register step belongs to the settings, and only `crudDeactivate` says how the record is taken out of use.
+ * Whether the record may be deleted depends on where it lives, which finalize80 knows.
+ */
+function checkRegisterStep(
+  journey: Ns5JourneyDraft,
+  step: Ns5JourneyDraft['business']['steps'][number],
+  position: number,
+  path: string,
+  issues: Ns5JourneyGateIssue[],
+): void {
+  const kind = ns5RegisterStepKind(step);
+  if (!kind) return;
+  const stepName = step.stepId || `index ${position}`;
+  if (journey.group !== 'settings') {
+    error(issues, 'NS5_JOURNEY_STEP_KIND', `Step ${stepName}: kind ${kind} belongs only on a journey whose group is settings.`, `${path}.kind`);
+  }
+  const out = step.deactivate;
+  if (kind === 'crud') {
+    if (out) error(issues, 'NS5_JOURNEY_DEACTIVATE', `Step ${stepName}: crud has no deactivate.`, `${path}.deactivate`);
+  } else if (!out || (out.where !== 'module' && out.where !== 'organization') || !out.why || !out.confirm) {
+    error(issues, 'NS5_JOURNEY_DEACTIVATE', `Step ${stepName}: crudDeactivate has deactivate with where (module or organization), why and confirm.`, `${path}.deactivate`);
+  }
+}
+
 function checkJourneyGroup(journey: Ns5JourneyDraft, base: string, issues: Ns5JourneyGateIssue[]): void {
   if (journey.rejectedGroup) {
     error(
@@ -338,6 +377,8 @@ function checkJourneyGroup(journey: Ns5JourneyDraft, base: string, issues: Ns5Jo
     error(issues, 'NS5_JOURNEY_TABLES', journey.tablesProblem, `${base}.tables`);
   }
   if (!journey.tables?.length) {
+    // A register step names its record itself; the list of tables is the form of the modules before it.
+    if (journey.business.steps.some(step => ns5RegisterStepKind(step))) return;
     error(issues, 'NS5_JOURNEY_TABLES', 'A settings journey names each table it keeps.', `${base}.tables`);
     return;
   }
