@@ -17,9 +17,19 @@ import {
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
+import {
+  ns5CompileEntry,
+  ns5GateEntries,
+  ns5InReviewRepair,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import { composeNs5SystemPrompt, readNs5BaseRecordSkill, readNs5MdmSkill } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
 import {
+  displayPath,
   draftFile,
   journeyFile,
   journeyIndexFile,
@@ -120,6 +130,7 @@ export async function beforeNs5JourneysPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     const moduleArtifact = await readModule(moduleName);
+    await ns5LogBegin(context, moduleName);
     const actors = await readNs5Actors(moduleName);
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
     const operationBlock = await readNs5OperationBlock(moduleName);
@@ -143,9 +154,10 @@ export async function beforeNs5JourneysPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'journeys', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -162,7 +174,11 @@ export async function afterNs5JourneysPromptStep(
     const parsed = resolveArgs(context, step.prompt);
     moduleName = parsed.moduleName;
     const mutationParent = findMutableParent(context, parentStep);
-    const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    let payload: unknown = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    const repair = ns5InReviewRepair(step.prompt);
+    const where = displayPath(journeyIndexFile(moduleName));
+    const pending: Ns5LogEntry[] = [];
+    let unreadable = false;
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'journeys20 returned no usable journeys artifact.');
       if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
@@ -171,15 +187,20 @@ export async function afterNs5JourneysPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `journeys20 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
         ];
       }
-      throw new Error(failure);
+      // l4_p4_463: the last readable draft; without one there is no L4 to go on with.
+      const draft = repair ? null : await readJson<{ journeys?: unknown[] }>(draftFile(moduleName, 'journeys20'));
+      if (!draft?.journeys?.length) throw new Error(failure);
+      unreadable = true;
+      payload = draft;
+      pending.push({ item: 'journeys', type: 'error', what: 'problem', where, why: `No readable answer in ${MAX_TRANSPORT_RETRIES + 1} attempts.`, todo: 'l4' });
     }
 
     const moduleArtifact = await readModule(moduleName);
     const actors = await readNs5Actors(moduleName);
-    const answered = normalizeNs5JourneysPayload(payload);
+    const answered = normalizeNs5JourneysPayload(payload as Record<string, unknown>);
     let pipeline = await requirePipeline(moduleName);
     const grouped = await groupedJourneyLines(pipeline);
-    const journeys = await withKeptJourneys(moduleName, step.prompt, answered.journeys, grouped);
+    let journeys = await withKeptJourneys(moduleName, step.prompt, answered.journeys, grouped);
     const { normalizations, baseRecords } = answered;
     pipeline = await writeStepState(pipeline, {
       status: 'running',
@@ -189,35 +210,49 @@ export async function afterNs5JourneysPromptStep(
     const gate = validateNs5Journeys(journeys, { actors, moduleName, baseRecords });
     if (!gate.ok) {
       const feedback = formatNs5JourneyGate(gate.issues);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('journeys20', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `journeys20 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      const codes = ns5IssueCodes(gate.issues);
-      await writeStepState(pipeline, {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: feedback,
-        ...ns5CodesField(codes),
-        artifactPaths: [draftPath],
-      });
-      throw ns5CheckFailure(feedback, codes);
+      // A journey with no usable id, or a second one with the same id, has no file of its own.
+      const ids = new Set<string>();
+      const written = journeys.filter(journey => /^[a-z][A-Za-z0-9]*$/.test(journey.journeyId)
+        && !ids.has(journey.journeyId) && !!ids.add(journey.journeyId));
+      if (repair || !written.length) {
+        const codes = ns5IssueCodes(gate.issues);
+        await writeStepState(pipeline, {
+          status: 'failed',
+          updatedAt: new Date().toISOString(),
+          error: feedback,
+          ...ns5CodesField(codes),
+          artifactPaths: [draftPath],
+        });
+        throw ns5CheckFailure(feedback, codes);
+      }
+      pending.push(...ns5GateEntries('journeys', gate.issues, where, path => {
+        const index = /^journeys\[(\d+)\]/.exec(path)?.[1];
+        return index === undefined ? '' : journeys[Number(index)]?.journeyId || index;
+      }));
+      journeys = written;
     }
 
     const dropped = applyNs5InferredActorDrop(journeys, actors);
-    const { artifactPaths, compile } = await persistArtifacts(moduleName, dropped, grouped, pipeline, normalizations, baseRecords);
+    let { artifactPaths, compile } = await persistArtifacts(moduleName, dropped, grouped, pipeline, normalizations, baseRecords);
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('journeys20', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `journeys20 compile scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      throw new Error(feedback);
+      if (repair) throw new Error(feedback);
+      pending.push(ns5CompileEntry('journeys', where, compile.errors));
+      ({ artifactPaths } = await persistArtifacts(moduleName, dropped, grouped, pipeline, normalizations, baseRecords, true));
     }
+    await ns5LogConclude(context, moduleName, 'journeys', pending);
     // Nested repair from judge35 must not emit a second journeys20-done: planIds are unique in the task.
     const intents: mls.msg.AgentIntent[] = [];
     if (!hasPlanId(context, 'journeys20-done')) {
@@ -228,9 +263,10 @@ export async function afterNs5JourneysPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'journeys', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -316,6 +352,7 @@ async function persistArtifacts(
   pipeline: Ns5PipelineState,
   normalizations: { kind: string; detail: string; journeyId?: string; stepId?: string }[] = [],
   baseRecords: Ns5BaseRecordName[] = [],
+  acceptErrors = false,
 ): Promise<{ artifactPaths: string[]; compile: Ns5CompileRecord }> {
   const artifacts: Ns5JourneyArtifact[] = [];
   for (const draft of dropped.journeys) artifacts.push(ns5JourneyFromDraft(draft));
@@ -335,7 +372,7 @@ async function persistArtifacts(
     ...artifacts.map(artifact => journeyFile(moduleName, artifact.journeyId)),
     journeyIndexFile(moduleName),
   ]);
-  if (compile.status === 'errors') {
+  if (compile.status === 'errors' && !acceptErrors) {
     await writeStepState(pipeline, { status: 'running', updatedAt: new Date().toISOString(), artifactPaths, compile });
     return { artifactPaths, compile };
   }

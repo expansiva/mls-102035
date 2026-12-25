@@ -5,6 +5,7 @@
 // l4_p4_445: before that, the one `enum` column that already holds the states becomes `status`.
 // The module is invented.
 
+import { readLog } from '/_102035_/l2/solution/log/store.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -63,6 +64,12 @@ function install(options: Case = {}): void {
     [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
   mls.stor.getKeyToFile = keyOf as typeof mls.stor.getKeyToFile;
   mls.stor.files = files as unknown as typeof mls.stor.files;
+  // l4_p4_463: the step writes log.json, a file that is not there before the run.
+  mls.stor.addOrUpdateFile = (async (info: Parameters<typeof keyOf>[0]) => {
+    const file = { ...info, content: '' as unknown, status: 'new', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
+    (files as Record<string, unknown>)[keyOf(info)] = file;
+    return file;
+  }) as unknown as typeof mls.stor.addOrUpdateFile;
   mls.stor.localStor = {
     async setContent(file, payload) { (file as unknown as { content: string }).content = String(payload?.content ?? ''); },
   } as typeof mls.stor.localStor;
@@ -155,14 +162,14 @@ function repairOf(intents: mls.msg.AgentIntent[]): Record<string, string> {
   return (JSON.parse(String(repair.step.prompt)) as { entityFeedback: Record<string, string> }).entityFeedback;
 }
 
-/** The step fails with the gate lines, schedules nothing and approves nothing. */
-async function assertStops(round: number, error: RegExp): Promise<void> {
+/** l4_p4_463: no round or nothing to repair: approved, nothing scheduled again, and the gate lines in the log. */
+async function assertPending(round: number, error: RegExp): Promise<void> {
   const intents = await runFinalize(round);
-  assert.equal(intents.some(intent => intent.type === 'add-step'), false);
   const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
-  assert.equal(status?.status, 'failed');
-  assert.match(String(status?.traceMsg), error);
-  assert.notEqual((await ontologyState())?.status, 'approved');
+  assert.equal(status?.status, 'completed', status?.traceMsg);
+  assert.equal((await ontologyState())?.status, 'approved');
+  const log = await readLog(mls.actualProject || 0, MODULE, 'l4');
+  assert.match((log?.lines || []).map(line => line.why).join('\n'), error);
 }
 
 async function ontologyState() {
@@ -246,20 +253,20 @@ void test('l4_p4_435: an assembly error of one entity goes back to that entity o
   assert.match(repairOf(await runFinalize(0)).Conserto, /NS5_ONTOLOGY_TRANSITION_ACTOR_UNKNOWN entities\.Conserto\.transitions\.concluir\.by/);
 });
 
-void test('l4_p4_435: an error of the index, alone or with an entity one, stops', async () => {
+void test('l4_p4_435: an error of the index, alone or with an entity one, is a line', async () => {
   const valid = { type: 'enum', required: true, indexed: true, values: ['recebido', 'pronto'] };
   for (const [status, round] of [[valid, 0], [undefined, 0], [undefined, 2]] as const) {
     install({ badLink: true, status });
-    await assertStops(round, /NS5_ONTOLOGY_RELATIONSHIP_ENDPOINT relationships\.fornecedorPeca\.from/);
+    await assertPending(round, /NS5_ONTOLOGY_RELATIONSHIP_ENDPOINT relationships\.fornecedorPeca\.from/);
   }
 });
 
-void test('l4_p4_435: no round left, another entity error stops, and a missing state is not invented', async () => {
+void test('l4_p4_435: no round left, another entity error is a line, and a missing state is not invented', async () => {
   for (const options of [{ actor: 'cliente' }, { arrivesAt: 'entregue' }]) {
     // 10: a round judge35 scheduled; it has no budget of its own either.
     for (const round of [2, 10]) {
       install(options);
-      await assertStops(round, /NS5_ONTOLOGY_TRANSITION_/);
+      await assertPending(round, /NS5_ONTOLOGY_TRANSITION_/);
     }
   }
 });

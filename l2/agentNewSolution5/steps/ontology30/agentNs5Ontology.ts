@@ -17,7 +17,7 @@ import { resolvePlatformEntity } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import type { MdmSubtypeName } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { readNs5Actors } from '/_102035_/l2/agentNewSolution5/helpers/ns5Actors.js';
 import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
-import { formatNs5Siblings, readNs5Siblings, readSiblingSystems } from '/_102035_/l2/solution/ns5Siblings.js';
+import { formatNs5Siblings, readNs5SiblingSystems, readNs5Siblings } from '/_102035_/l2/solution/ns5Siblings.js';
 import { ns5ConnectionCatalogs, readNs5ConnectionSources } from '/_102035_/l2/solution/helpers/connectionCatalog.js';
 import { formatNs5ExternalCatalogFields } from '/_102035_/l2/solution/helpers/externalCatalogFields.js';
 import {
@@ -42,6 +42,16 @@ import {
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
+import {
+  ns5CompileEntry,
+  ns5GateEntries,
+  ns5InReviewRepair,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  ns5SiblingEntries,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import {
   accessFile,
@@ -121,6 +131,7 @@ import {
   ns5SettingsActors,
   ns5SettingsRecords,
   ns5SettingsToolSchema,
+  salvageNs5Settings,
   type Ns5SettingsRecord,
 } from '/_102035_/l2/agentNewSolution5/steps/ontology30/ontologySettings.js';
 import { ns5RegisterStepOf, removeNs5InUseRepeats } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
@@ -408,6 +419,7 @@ export async function beforeNs5OntologyPromptStep(
     const parsed = entityId ? ns5OntologyChildArgs(context, parentStep.prompt) : resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     if (entityId) return [await buildEntityPrompt(context, parentStep, hookSequential, args || String(step.prompt || ''), parsed, entityId)];
+    if (parsed.stage !== 'judge') await ns5LogBegin(context, moduleName);
     if (parsed.stage === 'judge') {
       return await openJudgeFan(context, parentStep, step, hookSequential, parsed);
     }
@@ -425,9 +437,10 @@ export async function beforeNs5OntologyPromptStep(
       return [updateStatus(context, parentStep, step, hookSequential, 'completed', `Entity ${named} ${judgeId ? 'judge' : 'prompt'} failed; finalizer will repair it. | ${message}`)];
     }
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'ontology', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -462,9 +475,10 @@ export async function afterNs5OntologyPromptStep(
       return [updateStatus(context, parentStep, step, hookSequential, 'completed', `Entity ${entityId} failed; finalizer will repair it. | ${message}`)];
     }
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'ontology', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -493,7 +507,8 @@ async function buildPlanPrompt(
     readJson(draftFile(parsed.moduleName, 'ontology30-plan')),
     readNs5Siblings(parsed.moduleName),
   ]);
-  const siblingSystems = await readSiblingSystems(siblings);
+  // Another module's file that cannot be read is left out; finalize writes the warning.
+  const siblingSystems = (await readNs5SiblingSystems(siblings)).groups.filter(group => group.systems.length > 0);
   const sourcePrompt = await readSourcePrompt(context, parsed.moduleName, moduleArtifact);
   const operationBlock = await readNs5OperationBlock(parsed.moduleName);
   const tool = buildNs5OntologyPlanV3Tool(schema, createStrictArtifactTool);
@@ -625,7 +640,10 @@ async function handlePlanResult(
   hookSequential: number,
   parsed: OntologyArgs,
 ): Promise<mls.msg.AgentIntent[]> {
-  const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+  let payload: unknown = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+  const where = displayPath(ontologyIndexFile(parsed.moduleName));
+  const pending: Ns5LogEntry[] = [];
+  let unreadable = false;
   if (!isRecord(payload)) {
     const failure = readPromptFailure(step, 'ontology30 returned no usable plan artifact.');
     if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
@@ -634,12 +652,17 @@ async function handlePlanResult(
         updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
       ];
     }
-    throw new Error(failure);
+    // l4_p4_463: the last readable list; without one there is no L4 to go on with.
+    const draft = await readJson<Ns5OntologyV3PlanDraft>(draftFile(parsed.moduleName, 'ontology30-plan'));
+    if (!draft?.entities?.length) throw new Error(failure);
+    unreadable = true;
+    payload = draft;
+    pending.push({ item: 'ontology', type: 'error', what: 'problem', where, why: `No readable answer in ${MAX_TRANSPORT_RETRIES + 1} attempts.`, todo: 'l4' });
   }
   await readModule(parsed.moduleName);
   const journeys = ns5BusinessJourneys(await readJourneys(parsed.moduleName));
   const workflows = await readWorkflows(parsed.moduleName);
-  const plan = normalizeNs5OntologyPlanV3(payload, parsed.moduleName);
+  const plan = normalizeNs5OntologyPlanV3(payload as Record<string, unknown>, parsed.moduleName);
   plan.moduleName = parsed.moduleName;
   let pipeline = await requirePipeline(parsed.moduleName);
   pipeline = await writeStepState(pipeline, { status: 'running', updatedAt: new Date().toISOString() });
@@ -649,21 +672,33 @@ async function handlePlanResult(
   });
   if (!gate.ok) {
     const feedback = formatNs5OntologyV3Gate(gate.issues);
-    if (parsed.repairAttempt < MAX_REPAIRS) {
+    if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
       return [
         addStep(context, mutationParent, createNs5RetryStep('ontology30', parsed.moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
         updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 plan gate scheduled repair ${parsed.repairAttempt + 1}.`),
       ];
     }
-    const codes = ns5IssueCodes(gate.issues);
-    await writeStepState(pipeline, {
-      status: 'failed',
-      updatedAt: new Date().toISOString(),
-      error: feedback,
-      ...ns5CodesField(codes),
-    });
-    throw ns5CheckFailure(feedback, codes);
+    pending.push(...ns5GateEntries('ontology', gate.issues, where, path => /^entities\.([A-Za-z0-9]+)/.exec(path)?.[1] || ''));
+    // An entity with no usable id, or a second one with the same id, has no file of its own.
+    const ids = new Set<string>();
+    plan.entities = plan.entities.filter(entity => /^[A-Z][A-Za-z0-9]*$/.test(entity.entityId)
+      && !ids.has(entity.entityId) && !!ids.add(entity.entityId));
+    plan.relationships = plan.relationships.filter(row => ids.has(row.from) && ids.has(row.to));
+    if (!plan.entities.length) {
+      const codes = ns5IssueCodes(gate.issues);
+      await writeStepState(pipeline, {
+        status: 'failed',
+        updatedAt: new Date().toISOString(),
+        error: feedback,
+        ...ns5CodesField(codes),
+      });
+      throw ns5CheckFailure(feedback, codes);
+    }
+    await writeJson(draftFile(parsed.moduleName, 'ontology30-plan'), plan);
   }
+  // Kept for finalize, which writes the lines of the step.
+  if (pending.length) await writeJson(draftFile(parsed.moduleName, PLAN_PENDING_DRAFT), { entries: pending });
+  else await removeDraft(draftFile(parsed.moduleName, PLAN_PENDING_DRAFT));
   return [
     addStep(context, mutationParent, settingsStep(parsed.moduleName)),
     updateStatus(context, mutationParent, step, hookSequential, 'completed', `ontology30 overview ready: ${plan.entities.length} entities; settings next.`),
@@ -671,6 +706,7 @@ async function handlePlanResult(
 }
 
 const SETTINGS_DRAFT = 'ontology30-settings';
+const PLAN_PENDING_DRAFT = 'ontology30-plan-pending';
 
 export interface Ns5SettingsRequestInput {
   sourcePrompt: string;
@@ -836,9 +872,11 @@ async function handleSettingsResult(
     })),
     updateStatus(context, mutationParent, step, hookSequential, 'completed', trace),
   ];
+  const where = displayPath(journeyIndexFile(parsed.moduleName));
   const skip = (reason: string): Promise<mls.msg.AgentIntent[]> => concludeSettings(
     context, mutationParent, step, hookSequential, parsed.moduleName, [],
     `WARNING: skipped, the module has no settings journey: ${reason}`,
+    { settings: [{ item: 'settings', type: 'error', what: 'missing', where, why: reason, todo: 'again' }] },
   );
 
   const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
@@ -850,11 +888,12 @@ async function handleSettingsResult(
     return skip(failure);
   }
   const plan = await readPlanDraft(parsed.moduleName);
-  const check = checkNs5Settings(payload, {
+  const settingsContext = {
     records: ns5SettingsRecords(plan, await readJourneys(parsed.moduleName)),
     actors: ns5SettingsActors(await readNs5Actors(parsed.moduleName)),
     moduleName: parsed.moduleName,
-  });
+  };
+  const check = checkNs5Settings(payload, settingsContext);
   await writeJson(draftFile(parsed.moduleName, SETTINGS_DRAFT), {
     response: payload,
     leftOut: check.leftOut,
@@ -866,7 +905,15 @@ async function handleSettingsResult(
     if (parsed.repairAttempt < MAX_REPAIRS) {
       return retry('repair', feedback, `ontology30 settings gate scheduled repair ${parsed.repairAttempt + 1}: ${feedback}`);
     }
-    return skip(feedback);
+    const saved = salvageNs5Settings(payload, settingsContext, (await readModule(parsed.moduleName)).userLanguage);
+    if (!saved.readable) return skip(feedback);
+    return concludeSettings(context, mutationParent, step, hookSequential, parsed.moduleName, saved.journeys,
+      `WARNING: ${saved.problems.length} records left out: ${saved.problems.map(item => item.entityId).join(', ') || '(none)'}`,
+      {
+        register: saved.problems.map(item => ({
+          item: `register:${item.entityId}`, type: 'error', what: 'missing', name: item.entityId, where, why: item.why, todo: 'again',
+        })),
+      });
   }
   const note = check.journeys.map(journey => `${journey.journeyId} (${journey.business.steps.map(step => step.entity).join(', ')})`).join(', ');
   return concludeSettings(context, mutationParent, step, hookSequential, parsed.moduleName, check.journeys, note || 'nothing to configure');
@@ -881,10 +928,17 @@ async function concludeSettings(
   moduleName: string,
   settings: Ns5JourneyArtifact[],
   note: string,
+  lines: { settings?: Ns5LogEntry[]; register?: Ns5LogEntry[] } = {},
 ): Promise<mls.msg.AgentIntent[]> {
   const plan = await readPlanDraft(moduleName);
   const business = ns5BusinessJourneys(await readJourneys(moduleName));
-  await persistSettingsJourneys(moduleName, settings);
+  const compileErrors = await persistSettingsJourneys(moduleName, settings);
+  const settingsLines = [...(lines.settings || [])];
+  if (compileErrors) {
+    settingsLines.push(ns5CompileEntry('settings', displayPath(journeyIndexFile(moduleName)), compileErrors));
+  }
+  await ns5LogConclude(context, moduleName, 'settings', settingsLines);
+  await ns5LogConclude(context, moduleName, 'register', lines.register || []);
   if (applyNs5SettingsWriter(plan, business, settings)) await writeJson(draftFile(moduleName, 'ontology30-plan'), plan);
   return [
     ...await scheduleOntologyWave(context, mutationParent, plan, 0),
@@ -893,7 +947,7 @@ async function concludeSettings(
 }
 
 /** These replace the settings journeys on disk; the other journeys and their index lines stay as they are. */
-async function persistSettingsJourneys(moduleName: string, settings: Ns5JourneyArtifact[]): Promise<void> {
+async function persistSettingsJourneys(moduleName: string, settings: Ns5JourneyArtifact[]): Promise<string[] | undefined> {
   const index = await readDefsJson<Ns5JourneyIndexArtifact>(journeyIndexFile(moduleName));
   if (!index) throw new Error(`journeys/index.defs.ts is missing for ${moduleName}; journeys20 must run first.`);
   const others: Ns5JourneyIndexArtifact['journeys'] = [];
@@ -901,7 +955,7 @@ async function persistSettingsJourneys(moduleName: string, settings: Ns5JourneyA
     const artifact = await readDefsJson<Ns5JourneyArtifact>(journeyFile(moduleName, entry.journeyId));
     if (artifact?.group !== 'settings') others.push(entry);
   }
-  if (others.length === index.journeys.length && !settings.length) return;
+  if (others.length === index.journeys.length && !settings.length) return undefined;
   const taken = new Set(others.map(entry => entry.journeyId));
   for (const journey of settings) {
     // A business journey is never overwritten by a settings one of the same name.
@@ -924,7 +978,7 @@ async function persistSettingsJourneys(moduleName: string, settings: Ns5JourneyA
     journeyIndexFile(moduleName),
   ]);
   // The model only writes strings into these files: a compile error here is a generator defect.
-  if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
+  return compile.status === 'errors' ? compile.errors || [] : undefined;
 }
 
 async function handleEntityResult(
@@ -1040,6 +1094,14 @@ async function finalizeOntology(
   const mutationParent = findMutableParent(context, parentStep);
   const plan = await readPlanDraft(parsed.moduleName);
   const moduleArtifact = await readModule(parsed.moduleName);
+  // In a review repair a failure undoes the repair, as before; else what is missing goes to the log.
+  const repair = ns5InReviewRepair(step.prompt);
+  const where = displayPath(ontologyIndexFile(parsed.moduleName));
+  const pending: Ns5LogEntry[] = [
+    ...(await readJson<{ entries?: Ns5LogEntry[] }>(draftFile(parsed.moduleName, PLAN_PENDING_DRAFT)))?.entries || [],
+    ...ns5SiblingEntries('ontology', (await readNs5SiblingSystems(await readNs5Siblings(parsed.moduleName))).errors),
+  ];
+  const missing: string[] = [];
   const [journeys, workflows, actors] = await Promise.all([
     readJourneys(parsed.moduleName),
     readWorkflows(parsed.moduleName),
@@ -1081,6 +1143,18 @@ async function finalizeOntology(
       continue;
     }
     if (!entity || !gate?.ok) {
+      // l4_p4_463: with no round left the entity is written as it is; with no draft it leaves the list.
+      if (parsed.entityRepairRound >= MAX_ENTITY_REPAIR_ROUNDS && !repair) {
+        if (entity && gate) {
+          entities.push(entity);
+          normalizations.push(...(saved?.normalizations || []));
+          pending.push(...ns5GateEntries('ontology', gate.issues, displayPath(ontologyEntityFile(parsed.moduleName, planned.entityId)), () => planned.entityId));
+        } else {
+          missing.push(planned.entityId);
+          pending.push({ item: `ontology:${planned.entityId}`, type: 'error', what: 'missing', name: planned.entityId, where, why: `No readable draft of ${planned.entityId} after the repairs.`, todo: 'l4' });
+        }
+        continue;
+      }
       invalid.push(planned.entityId);
       if (gate) invalidCodes.push(...ns5IssueCodes(gate.issues));
       // ns5_58: without this the repair round reran the entity blind — the model never saw the issue.
@@ -1112,6 +1186,12 @@ async function finalizeOntology(
       `ontology30 entities remain invalid after repair: ${remaining.join(', ')}.`,
       ns5IssueCodes(invalidCodes.map(code => ({ code }))),
     );
+  }
+  if (missing.length) {
+    if (!entities.length) throw new Error(`ontology30 has no readable entity: ${missing.join(', ')}.`);
+    plan.entities = plan.entities.filter(item => !missing.includes(item.entityId));
+    plan.relationships = plan.relationships.filter(row => !missing.includes(row.from) && !missing.includes(row.to));
+    await writeJson(draftFile(parsed.moduleName, 'ontology30-plan'), plan);
   }
   // l4_p4_445: before the assembly asks for `status`, a column that already is the state takes that name.
   const renamed: Array<[entityId: string, column: string]> = [];
@@ -1164,7 +1244,10 @@ async function finalizeOntology(
       }
       assembly = validateNs5OntologyAssemblyV3(index, lift.entities, gateContext);
     }
-    if (!assembly.ok) throw ns5CheckFailure(formatNs5OntologyV3Gate(assembly.issues), ns5IssueCodes(assembly.issues));
+    if (!assembly.ok) {
+      if (repair) throw ns5CheckFailure(formatNs5OntologyV3Gate(assembly.issues), ns5IssueCodes(assembly.issues));
+      pending.push(...ns5GateEntries('ontology', assembly.issues, where, path => /^entities\.([A-Za-z0-9]+)/.exec(path)?.[1] || ''));
+    }
   }
   if (lift.liftedEntityIds.length) {
     await writeJson(draftFile(parsed.moduleName, 'ontology30-plan'), lift.plan);
@@ -1178,7 +1261,7 @@ async function finalizeOntology(
   const pipeline = await requirePipeline(parsed.moduleName);
   // An entity the lift took out of the ontology has no record left to repair.
   const stillOpen = openIssues.filter(issue => lift.entities.some(entity => entity.entityId === issue.entityId));
-  const { artifactPaths, compile } = await persistArtifacts(
+  const persist = (acceptErrors: boolean) => persistArtifacts(
     parsed.moduleName,
     lift.plan,
     index,
@@ -1188,7 +1271,9 @@ async function finalizeOntology(
     journeys,
     lift.liftedEntityIds,
     stillOpen,
+    acceptErrors,
   );
+  let { artifactPaths, compile } = await persist(false);
   if (compile.status === 'errors') {
     // p4_20: a compile error of an entity file goes to that entity's targeted repair, same budget as
     // the gate. An error outside the entity files (index, lifted module) has no LLM to repair it.
@@ -1204,9 +1289,16 @@ async function finalizeOntology(
     if (failedIds.length && attributed.length === errors.length && parsed.entityRepairRound < MAX_ENTITY_REPAIR_ROUNDS) {
       return repairEntities(failedIds, compileFeedback, 'failed the Studio compile');
     }
-    throw new Error(formatNs5CompileFeedback(compile));
+    if (repair) throw new Error(formatNs5CompileFeedback(compile));
+    pending.push(ns5CompileEntry('ontology', where, errors));
+    ({ artifactPaths } = await persist(true));
   }
-  await renameCitedColumns(parsed.moduleName, renamed);
+  const citedErrors = await renameCitedColumns(parsed.moduleName, renamed);
+  if (citedErrors) {
+    if (repair) throw new Error(citedErrors.join('\n'));
+    pending.push(ns5CompileEntry('ontology', where, citedErrors));
+  }
+  await ns5LogConclude(context, parsed.moduleName, 'ontology', pending);
   const intents: mls.msg.AgentIntent[] = [];
   if (!hasPlanId(context, 'ontology30-done')) {
     intents.push(doneAnchor(context, mutationParent, parsed.moduleName, artifactPaths));
@@ -1251,8 +1343,8 @@ function renameStatusColumn(entity: Ns5OntologyEntityV3, normalizations: Ns5Onto
  * In a repair, access and integration already exist and cite `Entity.<column>` by the old name: the files, and
  * the drafts `access60` and `integration70` start their own repair from.
  */
-async function renameCitedColumns(moduleName: string, renamed: ReadonlyArray<readonly [string, string]>): Promise<void> {
-  if (!renamed.length) return;
+async function renameCitedColumns(moduleName: string, renamed: ReadonlyArray<readonly [string, string]>): Promise<string[] | undefined> {
+  if (!renamed.length) return undefined;
   const names = new Map(renamed.map(([entityId, column]) => [`${entityId}.${column}`, `${entityId}.status`]));
   let cited = false;
   const cite = (ref: string): string => {
@@ -1292,9 +1384,9 @@ async function renameCitedColumns(moduleName: string, renamed: ReadonlyArray<rea
   if (citeGrants(accessDraft)) await writeJson(draftFile(moduleName, 'access60'), accessDraft);
   const integrationDraft = await readJson<Ns5IntegrationArtifact>(draftFile(moduleName, 'integration70'));
   if (citeRows(integrationDraft)) await writeJson(draftFile(moduleName, 'integration70'), integrationDraft);
-  if (!written.length) return;
+  if (!written.length) return undefined;
   const compile = await compileNs5Defs(written);
-  if (compile.status === 'errors') throw new Error(formatNs5CompileFeedback(compile));
+  return compile.status === 'errors' ? compile.errors || [] : undefined;
 }
 
 /**
@@ -1396,6 +1488,7 @@ async function persistArtifacts(
   journeys: Ns5JourneyArtifact[],
   liftedAggregateEntities: string[] = [],
   openIssues: Ns5PipelineOpenIssue[] = [],
+  acceptErrors = false,
 ): Promise<{ artifactPaths: string[]; compile: Ns5CompileRecord }> {
   const artifactPaths: string[] = [];
   for (const entity of entities) {
@@ -1417,7 +1510,7 @@ async function persistArtifacts(
     ontologyIndexFile(moduleName),
     ...(liftedAggregateEntities.length ? [moduleFile(moduleName)] : []),
   ]);
-  if (compile.status === 'errors') {
+  if (compile.status === 'errors' && !acceptErrors) {
     await writeStepState(pipeline, { status: 'running', updatedAt: new Date().toISOString(), artifactPaths, compile });
     return { artifactPaths, compile };
   }

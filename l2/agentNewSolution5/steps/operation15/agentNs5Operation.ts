@@ -13,6 +13,13 @@ import {
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
+import {
+  ns5CompileEntry,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import { composeNs5SystemPrompt } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
 import {
   displayPath,
@@ -138,6 +145,7 @@ export async function beforeNs5OperationPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     await requireModule10(moduleName);
+    await ns5LogBegin(context, moduleName);
     const sourcePrompt = await readSourcePrompt(context, moduleName);
     const [prompt, schema] = await Promise.all([
       readAgentText('steps/operation15', 'prompt', '.md'),
@@ -209,6 +217,12 @@ export async function afterNs5OperationPromptStep(
     await writeSourceText(markdownFile, renderNs5OperationMarkdown(draft));
     const markdownPath = displayPath(markdownFile);
     const { modulePath, compile } = await writeModuleResearch(moduleName, draft);
+    if (compile.status === 'errors') {
+      // The text before is back on disk: the module goes on without the research.
+      return approveSkipped(context, mutationParent, step, hookSequential, moduleName, formatNs5CompileFeedback(compile),
+        ns5CompileEntry('operation', modulePath, compile.errors));
+    }
+    await ns5LogConclude(context, moduleName, 'operation');
     const artifactPaths = [draftPath, markdownPath, modulePath];
     await writeStepState(pipeline, {
       status: 'approved',
@@ -230,7 +244,7 @@ export async function afterNs5OperationPromptStep(
 /**
  * The research goes into `module.defs.ts`, whole, so it outlives `pipeline/`. No NS5 prompt reads it
  * there: the steps keep reading the draft (`readNs5OperationBlock`). Text the compiler rejects is put
- * back and fails the step: there is no value for the LLM to repair.
+ * back and the step is skipped: there is no value for the LLM to repair.
  */
 async function writeModuleResearch(
   moduleName: string,
@@ -249,7 +263,6 @@ async function writeModuleResearch(
   if (compile.status === 'errors') {
     await writeSourceText(file, before);
     await compileNs5Defs([file]);
-    throw new Error(formatNs5CompileFeedback(compile));
   }
   return { modulePath, compile };
 }
@@ -299,6 +312,7 @@ async function failStep(
   } catch (writeError) {
     trace = `${message} (pipeline write failed: ${errorMessage(writeError)})`;
   }
+  trace = `${trace}${await ns5LogStop(context, moduleName, 'operation', message)}`;
   return [
     ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
     updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
@@ -331,6 +345,7 @@ async function approveSkipped(
   hookSequential: number,
   moduleName: string,
   reason: string,
+  line?: Ns5LogEntry,
 ): Promise<mls.msg.AgentIntent[]> {
   const markdownFile = operationMarkdownFile(moduleName);
   await writeSourceText(markdownFile, renderNs5OperationSkipMarkdown(reason));
@@ -343,6 +358,9 @@ async function approveSkipped(
     artifactPaths: [markdownPath],
     skipReason: reason,
   });
+  await ns5LogConclude(context, moduleName, 'operation', [line ?? {
+    item: 'operation', type: 'warning', what: 'unchecked', where: markdownPath, why: reason, todo: 'again',
+  }]);
   return [
     doneAnchor(context, parentStep, moduleName, [markdownPath]),
     updateStatus(context, parentStep, step, hookSequential, 'completed', `operation15 skipped: ${reason}`),

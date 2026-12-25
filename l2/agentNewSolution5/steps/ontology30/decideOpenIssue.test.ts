@@ -18,6 +18,7 @@ import {
   draftFile, journeyFile, journeyIndexFile, moduleFile, ontologyEntityFile, ontologyIndexFile, pipelineFile,
   readJson, workflowsFile,
 } from '/_102035_/l2/solution/fs.js';
+import { readLog } from '/_102035_/l2/solution/log/store.js';
 import type { Ns5PipelineState } from '/_102035_/l2/solution/types.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,12 @@ function installFinanceiroStor(edit: (entityId: string, text: string) => string 
     [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
   mls.stor.getKeyToFile = keyOf as typeof mls.stor.getKeyToFile;
   mls.stor.files = files as unknown as typeof mls.stor.files;
+  // l4_p4_463: the step writes log.json, a file that is not there before the run.
+  mls.stor.addOrUpdateFile = (async (info: Parameters<typeof keyOf>[0]) => {
+    const file = { ...info, content: '' as unknown, status: 'new', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
+    (files as Record<string, unknown>)[keyOf(info)] = file;
+    return file;
+  }) as unknown as typeof mls.stor.addOrUpdateFile;
   mls.stor.localStor = {
     async setContent(file, payload) { (file as unknown as Stored).content = String(payload?.content ?? ''); },
   } as typeof mls.stor.localStor;
@@ -139,53 +146,44 @@ void test('l4_p4_265 s2a: a clean ontology records no open issue', async () => {
   const pipeline = await readJson<Ns5PipelineState>(pipelineFile(MODULE));
   assert.equal(pipeline?.steps.ontology30?.status, 'approved');
   assert.equal(pipeline?.steps.ontology30?.openIssues, undefined);
+  assert.deepEqual((await readLog(mls.actualProject || 0, MODULE, 'l4'))?.lines, [], 'a clean run leaves no line');
 });
 
-/** The step failed: the status is `failed` with the message, and the step state is `failed` with no open issue. */
-async function assertFails(round: number, message: RegExp): Promise<void> {
+/** l4_p4_463: the step goes on: approved, and `log.json` says each entity that is not right. */
+async function assertPending(round: number, items: string[]): Promise<void> {
   const { intents } = await runFinalize(round);
   const status = statusOf(intents);
-  assert.equal(status.status, 'failed');
-  assert.match(String(status.traceMsg), message);
+  assert.equal(status.status, 'completed', status.traceMsg);
   const state = (await readJson<Ns5PipelineState>(pipelineFile(MODULE)))?.steps.ontology30;
-  assert.equal(state?.status, 'failed');
-  assert.match(String(state?.error), message);
-  assert.equal(state?.openIssues, undefined);
+  assert.equal(state?.status, 'approved');
+  const log = await readLog(mls.actualProject || 0, MODULE, 'l4');
+  assert.deepEqual((log?.lines || []).map(line => `${line.item} ${line.type}`).sort(), items.map(item => `${item} error`).sort());
 }
 
-void test('l4_p4_265 s2a: another error on the same entity keeps the step failing', async () => {
+void test('l4_p4_265 s2a: another error on the same entity is a line and the run goes on', async () => {
   installFinanceiroStor((entityId, text) => entityId === 'Recebimento' ? breakDisplayField(text) : text);
-  await assertFails(2, /^ontology30 entities remain invalid after repair: Recebimento\.$/);
+  await assertPending(2, ['ontology:Recebimento']);
 });
 
-void test('l4_p4_265 s2a: another error on another entity keeps the step failing and names both', async () => {
+void test('l4_p4_265 s2a: another error on another entity gives one line for each', async () => {
   installFinanceiroStor((entityId, text) => entityId === 'TituloReceber' ? breakDisplayField(text) : text);
-  await assertFails(2, /^ontology30 entities remain invalid after repair: TituloReceber, Recebimento\.$/);
+  // Recebimento has only the DECIDE: it stays an open issue for judge35, not a line.
+  await assertPending(2, ['ontology:TituloReceber']);
 });
 
-void test('l4_p4_265 s2a: a round judge35 schedules does not conclude with the DECIDE open', async () => {
+void test('l4_p4_265 s2a: a round judge35 schedules writes the DECIDE as a line', async () => {
   installFinanceiroStor();
-  await assertFails(10, /^ontology30 entities remain invalid after repair: Recebimento\.$/);
+  await assertPending(10, ['ontology:Recebimento']);
 });
 
-void test('l4_p4_265 s2a: a missing draft at the last round still fails', async () => {
+void test('l4_p4_463: an entity with no readable draft at the last round leaves the list, with a line', async () => {
   installFinanceiroStor((entityId, text) => entityId === 'Pagador' ? '' : text);
-  await assertFails(2, /^ontology30 entities remain invalid after repair: Pagador, Recebimento\.$/);
-});
-
-// l4_p4_265 s3: the failure record carries the codes of the entity checks that rejected, next to the message.
-void test('l4_p4_265 s3: judge35 round 10 with the DECIDE open fails with codes [DECIDE] and the same message', async () => {
-  installFinanceiroStor();
-  await assertFails(10, /^ontology30 entities remain invalid after repair: Recebimento\.$/);
-  const state = (await readJson<Ns5PipelineState>(pipelineFile(MODULE)))?.steps.ontology30;
-  assert.deepEqual(state?.codes, [DECIDE]);
-});
-
-void test('l4_p4_265 s3: an entity whose draft is missing adds no code; the DECIDE of the other one stays', async () => {
-  installFinanceiroStor((entityId, text) => entityId === 'Pagador' ? '' : text);
-  await assertFails(2, /^ontology30 entities remain invalid after repair: Pagador, Recebimento\.$/);
-  const state = (await readJson<Ns5PipelineState>(pipelineFile(MODULE)))?.steps.ontology30;
-  assert.deepEqual(state?.codes, [DECIDE]);
+  const { intents } = await runFinalize(2);
+  assert.equal(statusOf(intents).status, 'completed', statusOf(intents).traceMsg);
+  const draft = await readJson<{ entities: Array<{ entityId: string }> }>(draftFile(MODULE, 'ontology30'));
+  assert.equal(draft?.entities.some(entity => entity.entityId === 'Pagador'), false);
+  const log = await readLog(mls.actualProject || 0, MODULE, 'l4');
+  assert.ok(log?.lines.some(line => line.item === 'ontology:Pagador' && line.type === 'error'));
 });
 
 void test('l4_p4_265 s3: a failure with no check behind it (plan draft missing) records no codes', async () => {

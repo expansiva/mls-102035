@@ -2,6 +2,7 @@
 
 // l4_p4_443 s3: the settings stage, between the table list and the detail. No model.
 
+import { readLog } from '/_102035_/l2/solution/log/store.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -332,7 +333,7 @@ void test('l4_p4_443 s3: the journeys are on disk before the detail, which reads
   assert.equal(mls.stor.files[mls.stor.getKeyToFile(journeyFile(MODULE, 'settingsAtendente'))]?.status ?? 'deleted', 'deleted');
 });
 
-void test('l4_p4_443 s3: a refused answer goes back with the reason, then the module goes on without settings', async () => {
+void test('l4_p4_443 s3: a refused answer goes back with the reason, then the records that pass are written', async () => {
   install();
   const first = await after(answer([FERRAMENTA]));
   const repair = agentStepOf(first);
@@ -347,8 +348,10 @@ void test('l4_p4_443 s3: a refused answer goes back with the reason, then the mo
 
   const last = await after(answer([FERRAMENTA]), { repairAttempt: 2 });
   assert.deepEqual(titles(last), ['Ontology · detail {{completed}}/{{total}}', 'Ontology · judge']);
-  assert.match(String(statusOf(last).traceMsg), /WARNING: skipped, the module has no settings journey: Socio is missing/);
-  assert.deepEqual(await journeyIds(), ['emprestar', 'associar']);
+  assert.match(String(statusOf(last).traceMsg), /WARNING: 1 records left out: Socio/);
+  assert.equal((await journeyIds()).length, 3, 'the settings journey of the record that passed');
+  const log = await readLog(mls.actualProject || 0, MODULE, 'l4');
+  assert.deepEqual(log?.lines.map(line => `${line.item} ${line.type}`), ['register:Socio error']);
 });
 
 void test('l4_p4_443 s3: a call that fails is retried once, then the module goes on without settings', async () => {

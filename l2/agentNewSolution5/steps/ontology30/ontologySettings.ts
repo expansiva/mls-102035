@@ -240,6 +240,66 @@ export function checkNs5Settings(
   return { issues, journeys: built, leftOut: out };
 }
 
+type Ns5SettingsContext = Parameters<typeof checkNs5Settings>[1];
+
+const DEFAULT_JOURNEY_TEXT = {
+  en: { title: 'Registers', goal: 'Keep the registers of the module.', statement: 'The registers are up to date.', evidence: 'Records saved' },
+  pt: { title: 'Cadastros', goal: 'Manter os cadastros do módulo.', statement: 'Os cadastros estão atualizados.', evidence: 'Registros salvos' },
+  es: { title: 'Catálogos', goal: 'Mantener los catálogos del módulo.', statement: 'Los catálogos están al día.', evidence: 'Registros guardados' },
+};
+
+/**
+ * l4_p4_463: an answer still refused after the repairs. Each record is checked on its own: the ones that pass
+ * are kept and an empty text of the journey gets the standard one. `readable` is false with no three lists.
+ */
+export function salvageNs5Settings(
+  value: unknown,
+  context: Ns5SettingsContext,
+  userLanguage: string,
+): { readable: boolean; journeys: Ns5JourneyArtifact[]; problems: Array<{ entityId: string; why: string }> } {
+  const root = isRecord(value) ? value : {};
+  const { records, leftOut, journeys } = root;
+  if (!Array.isArray(records) || !Array.isArray(leftOut) || !Array.isArray(journeys)) {
+    return { readable: false, journeys: [], problems: [] };
+  }
+  const tag = userLanguage.trim().toLowerCase().split('-')[0];
+  const fallback = DEFAULT_JOURNEY_TEXT[tag === 'pt' || tag === 'es' ? tag : 'en'];
+  const texts = context.actors.map(actor => {
+    const said = journeys.find(item => isRecord(item) && text(item.actorRef) === actor.actorId);
+    const row = isRecord(said) ? said : {};
+    const evidence = (Array.isArray(row.evidence) ? row.evidence : []).map(text).filter(Boolean);
+    return {
+      actorRef: actor.actorId,
+      title: text(row.title) || fallback.title,
+      goal: text(row.goal) || fallback.goal,
+      statement: text(row.statement) || fallback.statement,
+      evidence: evidence.length ? evidence : [fallback.evidence],
+    };
+  });
+  const rowsOf = (list: unknown[], entityId: string) => list.filter(item => isRecord(item) && text(item.entityId) === entityId);
+  const problems: Array<{ entityId: string; why: string }> = [];
+  const passed: Ns5SettingsRecord[] = [];
+  for (const record of context.records) {
+    const check = checkNs5Settings(
+      { records: rowsOf(records, record.entityId), leftOut: rowsOf(leftOut, record.entityId), journeys: texts },
+      { ...context, records: [record] },
+    );
+    if (check.issues.length) problems.push({ entityId: record.entityId, why: check.issues.join('\n') });
+    else passed.push(record);
+  }
+  const kept = checkNs5Settings({
+    records: passed.flatMap(record => rowsOf(records, record.entityId)),
+    leftOut: passed.flatMap(record => rowsOf(leftOut, record.entityId)),
+    journeys: texts,
+  }, { ...context, records: passed });
+  // Each record passed alone; what the whole still refuses is said for each of them, and none is written.
+  if (kept.issues.length) {
+    problems.push(...passed.map(record => ({ entityId: record.entityId, why: kept.issues.join('\n') })));
+    return { readable: true, journeys: [], problems };
+  }
+  return { readable: true, journeys: kept.journeys, problems };
+}
+
 /**
  * The `writer` follows the settings: a record the settings creates and no business journey creates is `crud`
  * on the plan. Nothing else moves: a record outside the settings keeps the value of the list.

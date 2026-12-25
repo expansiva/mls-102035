@@ -1,5 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.test.ts" enhancement="_blank"/>
 
+import { readLog } from '/_102035_/l2/solution/log/store.js';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -1369,6 +1370,12 @@ function installInscricaoStor(moduleName: string): void {
     [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
   mls.stor.getKeyToFile = keyOf as typeof mls.stor.getKeyToFile;
   mls.stor.files = files as unknown as typeof mls.stor.files;
+  // l4_p4_463: the step writes log.json, a file that is not there before the run.
+  mls.stor.addOrUpdateFile = (async (info: Parameters<typeof keyOf>[0]) => {
+    const file = { ...info, content: '' as unknown, status: 'new', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
+    (files as Record<string, unknown>)[keyOf(info)] = file;
+    return file;
+  }) as unknown as typeof mls.stor.addOrUpdateFile;
   mls.stor.localStor = {
     async setContent(file, payload) { (file as unknown as Stored).content = String(payload?.content ?? ''); },
   } as typeof mls.stor.localStor;
@@ -1445,17 +1452,15 @@ void test('l4_p4_265 s1: with the missing grant added the same draft is approved
 });
 
 // l4_p4_265 s3: a failed step records the codes of the check that failed, next to the message.
-void test('l4_p4_265 s3: access60 exhausted on the I3 records codes [ENTITY_WITHOUT_GRANT] in pipeline.json, message unchanged', async () => {
+void test('l4_p4_463: access60 exhausted on the I3 writes the grants, is approved and says it in the log', async () => {
   const draft = JSON.parse(readInscricao('access60-draft.json')) as { grants: unknown };
   const { intents, retry } = await runInscricaoAccess(draft.grants, 2);
   assert.equal(retry, undefined, 'no repair is left');
   const status = intents.find((intent): intent is mls.msg.AgentIntentUpdateStatus => intent.type === 'update-status');
-  assert.equal(status?.status, 'failed');
-  assert.match(String(status?.traceMsg), /^ENTITY_WITHOUT_GRANT access\.grants: Actor publico works on Evento/);
-  const state = (await readPipeline('inscricaoEvento'))?.steps.access60;
-  assert.equal(state?.status, 'failed');
-  assert.deepEqual(state?.codes, ['ENTITY_WITHOUT_GRANT']);
-  assert.equal(state?.error, status?.traceMsg, 'the message is the one the task carries');
+  assert.equal(status?.status, 'completed', status?.traceMsg);
+  assert.equal((await readPipeline('inscricaoEvento'))?.steps.access60?.status, 'approved');
+  const log = await readLog(mls.actualProject || 0, 'inscricaoEvento', 'l4');
+  assert.ok(log?.lines.some(line => line.type === 'error' && line.item.startsWith('access') && line.why.includes('ENTITY_WITHOUT_GRANT')), JSON.stringify(log?.lines));
 });
 
 void test('l4_p4_265 s3: a failure with no check behind it (no access draft from the model) records no codes', async () => {

@@ -9,10 +9,10 @@ import { addLogLines, closeLog, logPendingCount, openLog, readLog, type ModuleLo
 import type { ModuleLog, ModuleLogLineType, ModuleLogTodo } from '/_102035_/l2/solution/log/types.js';
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 
-export type Ns5LogStep = 'rules' | 'workflows' | 'integration' | 'judge' | 'review' | 'assumptions' | 'onboarding' | 'finalize';
+export type Ns5LogStep = 'module' | 'operation' | 'journeys' | 'ontology' | 'settings' | 'register' | 'access' | 'rules' | 'workflows' | 'integration' | 'judge' | 'review' | 'assumptions' | 'onboarding' | 'finalize';
 
 /** `missing`: nothing came out; `problem`: written with a defect; `unchecked`: a check did not run. */
-export type Ns5LogWhat = 'missing' | 'problem' | 'unchecked' | 'stopped' | 'notCompiled' | 'check' | 'registry' | 'sibling' | 'undone';
+export type Ns5LogWhat = 'missing' | 'problem' | 'unchecked' | 'stopped' | 'notCompiled' | 'check' | 'registry' | 'sibling' | 'undone' | 'accessClosed';
 
 export interface Ns5LogEntry {
   item: string;
@@ -28,9 +28,9 @@ export interface Ns5LogEntry {
 type Language = 'en' | 'pt' | 'es';
 
 const STEP_NAMES: Readonly<Record<Language, Record<Ns5LogStep, string>>> = {
-  en: { rules: 'rules', workflows: 'processes', integration: 'integrations', judge: 'journey check', review: 'design review', assumptions: 'assumptions', onboarding: 'presentation of the module', finalize: 'final check' },
-  pt: { rules: 'regras', workflows: 'processos', integration: 'integrações', judge: 'conferência das jornadas', review: 'revisão do desenho', assumptions: 'suposições', onboarding: 'apresentação do módulo', finalize: 'conferência final' },
-  es: { rules: 'reglas', workflows: 'procesos', integration: 'integraciones', judge: 'comprobación de los recorridos', review: 'revisión del diseño', assumptions: 'supuestos', onboarding: 'presentación del módulo', finalize: 'comprobación final' },
+  en: { module: 'module', operation: 'research on the request', journeys: 'journeys', ontology: 'records of the module', settings: 'register screens', register: 'register', access: 'access', rules: 'rules', workflows: 'processes', integration: 'integrations', judge: 'journey check', review: 'design review', assumptions: 'assumptions', onboarding: 'presentation of the module', finalize: 'final check' },
+  pt: { module: 'módulo', operation: 'pesquisa sobre o pedido', journeys: 'jornadas', ontology: 'registros do módulo', settings: 'cadastros', register: 'cadastro', access: 'acesso', rules: 'regras', workflows: 'processos', integration: 'integrações', judge: 'conferência das jornadas', review: 'revisão do desenho', assumptions: 'suposições', onboarding: 'apresentação do módulo', finalize: 'conferência final' },
+  es: { module: 'módulo', operation: 'investigación del pedido', journeys: 'recorridos', ontology: 'registros del módulo', settings: 'catálogos', register: 'catálogo', access: 'acceso', rules: 'reglas', workflows: 'procesos', integration: 'integraciones', judge: 'comprobación de los recorridos', review: 'revisión del diseño', assumptions: 'supuestos', onboarding: 'presentación del módulo', finalize: 'comprobación final' },
 };
 
 const WHAT: Readonly<Record<Language, Record<Ns5LogWhat, (name: string) => string>>> = {
@@ -44,6 +44,7 @@ const WHAT: Readonly<Record<Language, Record<Ns5LogWhat, (name: string) => strin
     registry: name => `The module was not recorded in the list of the organization: ${name}.`,
     sibling: name => `The systems declared by another module could not be read: ${name}.`,
     undone: name => `A correction of the review was not applied: ${name}.`,
+    accessClosed: name => `Access was taken away for safety: ${name}.`,
   },
   pt: {
     missing: name => `Não foi escrito: ${name}.`,
@@ -55,6 +56,7 @@ const WHAT: Readonly<Record<Language, Record<Ns5LogWhat, (name: string) => strin
     registry: name => `O módulo não entrou na lista da organização: ${name}.`,
     sibling: name => `Não foi possível ler os sistemas declarados por outro módulo: ${name}.`,
     undone: name => `Uma correção da revisão não foi aplicada: ${name}.`,
+    accessClosed: name => `Um acesso foi retirado por segurança: ${name}.`,
   },
   es: {
     missing: name => `No se escribió: ${name}.`,
@@ -66,6 +68,7 @@ const WHAT: Readonly<Record<Language, Record<Ns5LogWhat, (name: string) => strin
     registry: name => `El módulo no quedó en la lista de la organización: ${name}.`,
     sibling: name => `No se pudieron leer los sistemas declarados por otro módulo: ${name}.`,
     undone: name => `No se aplicó una corrección de la revisión: ${name}.`,
+    accessClosed: name => `Se retiró un acceso por seguridad: ${name}.`,
   },
 };
 
@@ -161,6 +164,20 @@ export async function ns5LogStop(
     console.warn(`[agentNewSolution5] log of ${moduleName} could not be written.`, error);
     return ` (log write failed: ${message})`;
   }
+}
+
+/** True while this task has the run open in the log. */
+export async function ns5LogRunning(context: mls.msg.ExecutionContext, moduleName: string): Promise<boolean> {
+  const log = await readLog(project(), moduleName, 'l4');
+  return !!log?.running.some(run => run.agent === NS5_AGENT_NAME && run.taskId === taskId(context));
+}
+
+/** Another module's file that cannot be read is not this module's failure. */
+export function ns5SiblingEntries(step: Ns5LogStep, errors: ReadonlyArray<{ path: string; message: string }>): Ns5LogEntry[] {
+  return errors.map(error => ({
+    item: `${step}:sibling:${error.path.split('/')[1]}`, type: 'warning', what: 'sibling', name: error.path.split('/')[1],
+    where: error.path, why: error.message, todo: 'l4',
+  }));
 }
 
 /** Ends the run; returns the sentence of what stays pending, '' when nothing does. */

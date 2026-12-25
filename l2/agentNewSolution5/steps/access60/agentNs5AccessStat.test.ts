@@ -38,6 +38,12 @@ function installStor(): Record<string, Stored> {
     [info.project, info.level, info.folder, info.shortName, info.extension].join('|');
   mls.stor.getKeyToFile = keyOf as typeof mls.stor.getKeyToFile;
   mls.stor.files = files as unknown as typeof mls.stor.files;
+  // l4_p4_463: the step writes log.json, a file that is not there before the run.
+  mls.stor.addOrUpdateFile = (async (info: Parameters<typeof keyOf>[0]) => {
+    const file = { ...info, content: '' as unknown, status: 'new', getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content };
+    (files as Record<string, unknown>)[keyOf(info)] = file;
+    return file;
+  }) as unknown as typeof mls.stor.addOrUpdateFile;
   mls.stor.localStor = {
     async setContent(file, payload) { (file as unknown as Stored).content = String(payload?.content ?? ''); },
   } as typeof mls.stor.localStor;

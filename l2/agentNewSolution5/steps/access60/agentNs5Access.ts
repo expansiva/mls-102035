@@ -16,11 +16,22 @@ import {
   drainWaitingSiblings,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
+import {
+  ns5CompileEntry,
+  ns5GateEntries,
+  ns5InReviewRepair,
+  ns5LogAdd,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import { readNs5OperationBlock } from '/_102035_/l2/solution/operationBlock.js';
 import { composeNs5SystemPrompt, readNs5MdmSkill } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
 import {
   accessFile,
+  displayPath,
   draftFile,
   journeyFile,
   journeyIndexFile,
@@ -71,6 +82,7 @@ import {
   formatNs5AccessGate,
   validateNs5Access,
 } from '/_102035_/l2/solution/gates/access60/gate.js';
+import { closeNs5Access } from '/_102035_/l2/solution/gates/access60/closeAccess.js';
 import { runNs5AccessStat } from '/_102035_/l2/solution/gates/accessStat/run.js';
 import {
   buildNs5AccessStatHumanPrompt,
@@ -161,6 +173,7 @@ export async function beforeNs5AccessPromptStep(
     const parsed = resolveArgs(context, args || step.prompt);
     moduleName = parsed.moduleName;
     const moduleArtifact = await readModule(moduleName);
+    await ns5LogBegin(context, moduleName);
     if (parsed.statAttempt >= 1) {
       const [journeys, ontology, actors, draft] = await Promise.all([
         readJourneys(moduleName),
@@ -215,9 +228,10 @@ export async function beforeNs5AccessPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'access', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -237,7 +251,11 @@ export async function afterNs5AccessPromptStep(
     if (parsed.statAttempt >= 1) {
       return finishStatisticsJudge(context, mutationParent, step, hookSequential, moduleName);
     }
-    const payload = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    let payload: unknown = unwrapArtifactPayload(step.interaction?.payload?.[0]);
+    const repair = ns5InReviewRepair(step.prompt);
+    const where = displayPath(accessFile(moduleName));
+    const pending: Ns5LogEntry[] = [];
+    let unreadable = false;
     if (!isRecord(payload)) {
       const failure = readPromptFailure(step, 'access60 returned no usable access artifact.');
       if (parsed.transportAttempt < MAX_TRANSPORT_RETRIES) {
@@ -246,10 +264,15 @@ export async function afterNs5AccessPromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 transport retry ${parsed.transportAttempt + 1} scheduled: ${failure}`),
         ];
       }
-      throw new Error(failure);
+      // l4_p4_463: the last readable draft; without one there is no L4 to go on with.
+      const draft = repair ? null : await readJson<{ grants?: unknown[] }>(draftFile(moduleName, 'access60'));
+      if (!draft?.grants?.length) throw new Error(failure);
+      unreadable = true;
+      payload = draft;
+      pending.push({ item: 'access', type: 'error', what: 'problem', where, why: `No readable answer in ${MAX_TRANSPORT_RETRIES + 1} attempts.`, todo: 'l4' });
     }
 
-    const { grants: rawGrants, actorPersons } = normalizeNs5AccessPayload(payload);
+    const { grants: rawGrants, actorPersons } = normalizeNs5AccessPayload(payload as Record<string, unknown>);
     await readModule(moduleName);
     const [journeys, ontology, pipelineActors] = await Promise.all([
       readJourneys(moduleName),
@@ -257,57 +280,101 @@ export async function afterNs5AccessPromptStep(
       readNs5Actors(moduleName),
     ]);
     const merged = mergeNs5AccessActors(pipelineActors, actorPersons);
-    const { grants, normalizations: formNormalizations } = applyNs5AccessFormNormalizations(
+    const { grants: formGrants, normalizations: formNormalizations } = applyNs5AccessFormNormalizations(
       rawGrants,
       ontology.entities,
       merged.actors,
     );
     const normalizations = [...merged.normalizations, ...formNormalizations];
+    // What is written: the grants as answered, or closed when the attempts are over and some are refused.
+    let grants = formGrants;
     let pipeline = await requirePipeline(moduleName);
     pipeline = await writeStepState(pipeline, {
       status: 'running',
       updatedAt: new Date().toISOString(),
     });
     const draftPath = await writeJson(draftFile(moduleName, 'access60'), { grants, normalizations });
-    const gate = validateNs5Access(grants, {
+    const gateContext = {
       moduleName,
       actors: merged.actors,
       entities: ontology.entities,
       relationships: ontology.relationships,
       journeys,
-    });
+    };
+    const gate = validateNs5Access(grants, gateContext);
     // l4_p4_265 s1: the I3 that finalize80 keeps as a net runs here too, where the repair is.
-    const grantIssues = checkJourneyEntityGrants(journeys, grants, ontology.relationships, merged.actors)
+    const missingGrants = checkJourneyEntityGrants(journeys, grants, ontology.relationships, merged.actors);
+    const grantIssues = missingGrants
       .map(issue => `${ENTITY_WITHOUT_GRANT} ${issue.path}: ${issue.message}`);
     if (!gate.ok || grantIssues.length) {
       const feedback = [...(gate.ok ? [] : [formatNs5AccessGate(gate.issues)]), ...grantIssues].join('\n');
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('access60', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 gate scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      const codes = [...ns5IssueCodes(gate.issues), ...(grantIssues.length ? [ENTITY_WITHOUT_GRANT] : [])];
-      await writeStepState(pipeline, {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: feedback,
-        ...ns5CodesField(codes),
-        artifactPaths: [draftPath],
-      });
-      throw ns5CheckFailure(feedback, codes);
+      if (repair) {
+        const codes = [...ns5IssueCodes(gate.issues), ...(grantIssues.length ? [ENTITY_WITHOUT_GRANT] : [])];
+        await writeStepState(pipeline, {
+          status: 'failed',
+          updatedAt: new Date().toISOString(),
+          error: feedback,
+          ...ns5CodesField(codes),
+          artifactPaths: [draftPath],
+        });
+        throw ns5CheckFailure(feedback, codes);
+      }
+      // A defect in access closes, it never opens (l4_p4_463).
+      const closed = closeNs5Access(grants, gateContext);
+      if (!closed.grants.length) throw new Error(`No valid grant is left.\n${feedback}`);
+      grants = closed.grants;
+      merged.actors = closed.actors;
+      const actorTitle = new Map(merged.actors.map(actor => [actor.actorId, actor.title]));
+      const entityTitle = new Map(ontology.entities.map(entity => [entity.entityId, entity.source?.title || entity.entityId]));
+      pending.push(...closed.closed.map((row): Ns5LogEntry => ({
+        item: `access:${row.grantId}`,
+        type: 'error',
+        what: 'accessClosed',
+        name: `${actorTitle.get(row.actorRef) || row.actorRef}: ${[...row.entities.map(id => entityTitle.get(id) || id), ...row.fields].join(', ')}`,
+        where,
+        why: `${row.removed ? 'grant removed' : 'grant cut'}: ${row.codes.join(', ')}`,
+        todo: 'l4',
+      })));
+      pending.push(...ns5GateEntries('access', closed.issues, where, path => {
+        const index = /^grants\[(\d+)\]/.exec(path)?.[1];
+        return index === undefined ? '' : grants[Number(index)]?.grantId || index;
+      }));
+      pending.push(...ns5GateEntries('access', checkJourneyEntityGrants(journeys, grants, ontology.relationships, merged.actors)
+        .map(issue => ({ ...issue, severity: 'error', code: ENTITY_WITHOUT_GRANT })), where, path => path));
     }
 
     const { compile } = await persistArtifacts(moduleName, merged.actors, grants, pipeline, normalizations, { approve: false });
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
-      if (parsed.repairAttempt < MAX_REPAIRS) {
+      if (!unreadable && parsed.repairAttempt < MAX_REPAIRS) {
         return [
           addStep(context, mutationParent, createNs5RetryStep('access60', moduleName, 'repair', parsed.repairAttempt + 1, { gateFeedback: feedback })),
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 compile scheduled repair ${parsed.repairAttempt + 1}.`),
         ];
       }
-      throw new Error(feedback);
+      if (repair) throw new Error(feedback);
+      pending.push(ns5CompileEntry('access', where, compile.errors));
+    }
+    await ns5LogConclude(context, moduleName, 'access', pending);
+    if (pending.length) {
+      // With something already pending the statistics judge does not run over it, and the log says so.
+      await ns5LogAdd(moduleName, 'access', [{
+        item: 'access:statistics', type: 'warning', what: 'unchecked', where,
+        why: 'the statistics judge does not run while the grants have pending items', todo: 'again',
+      }]);
+      pipeline = await requirePipeline(moduleName);
+      const state = pipeline.steps.access60;
+      if (state) await writeStepState(pipeline, { ...state, status: 'approved', updatedAt: new Date().toISOString() });
+      return [
+        ...doneAnchor(context, mutationParent, moduleName, [where]),
+        updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 approved: ${where}`),
+      ];
     }
     await writeJson(draftFile(moduleName, 'access60'), { grants, normalizations, actors: merged.actors });
     return [
@@ -317,9 +384,10 @@ export async function afterNs5AccessPromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = ns5InReviewRepair(step.prompt) ? message : `${message}${await ns5LogStop(context, moduleName, 'access', message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -378,6 +446,7 @@ async function finishStatisticsJudge(
     const { artifactPath } = await persistArtifacts(moduleName, actors, grants, pipeline, normalizations, {
       statJudge: { added: [], discarded: [], error: failure },
     });
+    await ns5LogAdd(moduleName, 'access', [{ item: 'access:statistics', type: 'warning', what: 'unchecked', where: artifactPath, why: failure, todo: 'again' }]);
     return [
       ...doneAnchor(context, mutationParent, moduleName, [artifactPath]),
       updateStatus(context, mutationParent, step, hookSequential, 'completed', `access60 approved: ${artifactPath}`),

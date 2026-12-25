@@ -23,9 +23,19 @@ import {
   ns5StatusMessage,
   updateStatus,
 } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
+import {
+  ns5CompileEntry,
+  ns5GateEntries,
+  ns5LogBegin,
+  ns5LogConclude,
+  ns5LogRunning,
+  ns5LogStop,
+  type Ns5LogEntry,
+} from '/_102035_/l2/agentNewSolution5/helpers/ns5Log.js';
 import { compileNs5Defs, formatNs5CompileFeedback } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
 import { composeNs5SystemPrompt, readNs5MdmSkill } from '/_102035_/l2/agentNewSolution5/helpers/ns5Skills.js';
 import {
+  displayPath,
   draftFile,
   fileExists,
   moduleFile,
@@ -134,9 +144,10 @@ export async function beforeNs5ModulePromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = `${message}${await logStop(context, moduleName, message)}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', message),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -200,20 +211,31 @@ export async function afterNs5ModulePromptStep(
       const { removalNote: note } = await startNs5Pipeline(moduleName, sourcePrompt, invocation, true, context.message.threadId);
       if (note) removalNote = `\n${note}`;
     }
-    await assertModuleWritable(moduleName, invocation.rebuildAll || ownCompileRepair);
+    const refusal = await moduleWritableRefusal(moduleName, invocation.rebuildAll || ownCompileRepair);
+    if (refusal) {
+      return [
+        ns5StatusMessage(agent, context, refusal),
+        ...drainWaitingSiblings(context, step, hookSequential, 'stopped: the module already exists.'),
+        updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 refused: ${refusal}`),
+      ];
+    }
 
     let pipeline = await ensurePipeline(moduleName, sourcePrompt, invocation);
     pipeline = await writeStepState(pipeline, 'module10', {
       status: 'running',
       updatedAt: new Date().toISOString(),
     });
-    const draftPath = await writeJson(draftFile(moduleName, 'module10'), {
+    // l4_p4_463: the log of the run opens here, after `/rebuild all` removed the module.
+    await ns5LogBegin(context, moduleName);
+    await writeJson(draftFile(moduleName, 'module10'), {
       ...artifact,
       actors,
       ...(normalizations.length ? { normalizations } : {}),
       ...(systemDecisions.length ? { systemDecisions } : {}),
     });
     const gate = validateNs5ModuleArtifact(artifact, { fixedModuleName, actors, newTitle: true });
+    const where = displayPath(moduleFile(moduleName));
+    const pending: Ns5LogEntry[] = [];
     if (!gate.ok) {
       // The drop of a `kind: system` actor can be what leaves the list without a person. Saying so
       // is the difference between a repair that adds the missing internal actor and one that sends
@@ -227,15 +249,8 @@ export async function afterNs5ModulePromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 gate scheduled repair ${parsed.repairAttempt + 1}.${removalNote}`),
         ];
       }
-      const codes = ns5IssueCodes(gate.issues);
-      await writeStepState(pipeline, 'module10', {
-        status: 'failed',
-        updatedAt: new Date().toISOString(),
-        error: feedback,
-        ...ns5CodesField(codes),
-        artifactPaths: [draftPath],
-      });
-      throw ns5CheckFailure(feedback, codes);
+      // l4_p4_463: the last answer is written; what the gate refused stays in the log.
+      pending.push(...ns5GateEntries('module', gate.issues, where, path => /^actors(?:\[\d+\]|\.[A-Za-z0-9]+)?/.exec(path)?.[0] || ''));
     }
 
     const { artifactPath, compile } = await persistArtifact(moduleName, artifact, actors, invocation, normalizations, systemDecisions, ownCompileRepair);
@@ -247,8 +262,10 @@ export async function afterNs5ModulePromptStep(
           updateStatus(context, mutationParent, step, hookSequential, 'completed', `module10 compile scheduled repair ${parsed.repairAttempt + 1}.${removalNote}`),
         ];
       }
-      throw new Error(feedback);
+      pending.push(ns5CompileEntry('module', where, compile.errors));
+      await approveWithPending(moduleName);
     }
+    await ns5LogConclude(context, moduleName, 'module', pending);
     const warningNote = i18nWarnings.map(item => `\nwarning: ${item}`).join('');
     return [
       doneAnchor(context, mutationParent, moduleName, artifactPath),
@@ -257,9 +274,10 @@ export async function afterNs5ModulePromptStep(
   } catch (error) {
     const message = errorMessage(error);
     await recordFailure(moduleName, message, ns5ErrorCodes(error));
+    const trace = `${message}${await logStop(context, moduleName, message)}${removalNote}`;
     return [
       ...drainWaitingSiblings(context, step, hookSequential, `stopped: ${message}`),
-      updateStatus(context, parentStep, step, hookSequential, 'failed', `${message}${removalNote}`),
+      updateStatus(context, parentStep, step, hookSequential, 'failed', trace),
     ];
   }
 }
@@ -283,7 +301,8 @@ async function persistArtifact(
   systemDecisions: Ns5SystemDecision[],
   ownCompileRepair = false,
 ): Promise<{ artifactPath: string; compile: Ns5CompileRecord }> {
-  await assertModuleWritable(moduleName, invocation.rebuildAll || ownCompileRepair);
+  const refusal = await moduleWritableRefusal(moduleName, invocation.rebuildAll || ownCompileRepair);
+  if (refusal) throw new Error(refusal);
   const artifactPath = await writeDefs(moduleFile(moduleName), `${moduleName}Module`, artifact, 'Ns5ModuleArtifact');
   const pipeline = await ensurePipeline(moduleName, artifact.sourcePrompt, invocation);
   // p4_20: the compiler is the last gate; errors go back to this step's repair, never approved.
@@ -301,16 +320,35 @@ async function persistArtifact(
   return { artifactPath, compile };
 }
 
-async function assertModuleWritable(moduleName: string, rebuildAll: boolean): Promise<void> {
-  if (rebuildAll) return;
+/** An existing module is refused: nothing was written, so it is not a failure. */
+async function moduleWritableRefusal(moduleName: string, rebuildAll: boolean): Promise<string> {
+  if (rebuildAll) return '';
   if (fileExists(moduleFile(moduleName))) {
-    throw new Error(`Module "${moduleName}" already exists. To regenerate, use "@@newSolution5 ${moduleName} /rebuild all". Nothing was changed.`);
+    return `Module "${moduleName}" already exists. To regenerate, use "@@newSolution5 ${moduleName} /rebuild all". Nothing was changed.`;
   }
   const collision = existingModuleName(moduleName);
-  if (!collision) return;
+  if (!collision) return '';
   const existing = await readPipeline(collision);
-  if (existing?.flowId === 'agentNewSolution5') return;
-  throw new Error(`Module "${collision}" already exists. To regenerate, use "@@newSolution5 ${collision} /rebuild all". Nothing was changed.`);
+  if (existing?.flowId === 'agentNewSolution5') return '';
+  return `Module "${collision}" already exists. To regenerate, use "@@newSolution5 ${collision} /rebuild all". Nothing was changed.`;
+}
+
+async function approveWithPending(moduleName: string): Promise<void> {
+  const pipeline = await readPipeline(moduleName);
+  const state = pipeline?.steps.module10;
+  if (pipeline && state) await writeStepState(pipeline, 'module10', { ...state, status: 'approved', updatedAt: new Date().toISOString() });
+}
+
+/** Only a run that already wrote the module has a log: a stop before that must leave no folder in l4/. */
+async function logStop(context: mls.msg.ExecutionContext, moduleName: string, reason: string): Promise<string> {
+  if (!moduleName) return '';
+  try {
+    if (!await ns5LogRunning(context, moduleName)) return '';
+  } catch (error) {
+    console.warn(`[agentNewSolution5] log of ${moduleName} could not be read.`, error);
+    return ` (log read failed: ${errorMessage(error)})`;
+  }
+  return ns5LogStop(context, moduleName, 'module', reason);
 }
 
 async function ensurePipeline(
