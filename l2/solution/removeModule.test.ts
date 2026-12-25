@@ -458,3 +458,21 @@ void test('a removeDir that throws stops the removal before any write', async ()
     }
   }
 });
+
+void test('l4_p4_463: the removal that /rebuild all runs takes the three module logs', async () => {
+  const files = twoModuleFiles();
+  const logs = ['log', 'log_l2', 'log_l1'].map(shortName => fileOf(
+    { project: PROJECT, level: 4, folder: 'venda', shortName, extension: '.json' }, shortName,
+  ));
+  for (const file of logs) files[keyOf(file)] = file;
+  const harness = await loadRemove(files);
+  try {
+    const result = await harness.removeModule('venda');
+    for (const file of logs) {
+      assert.ok(result.deleted.includes(displayOf(file)));
+      assert.equal(files[keyOf(file)], undefined);
+    }
+  } finally {
+    harness.restore();
+  }
+});

@@ -6,6 +6,7 @@ import {
   resolveL4Folders, withModuleWriter,
 } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { improveNotesInfo, type ImproveNotesLayer } from '/_102035_/l2/solution/improve/notes.js';
+import { moduleLogFile } from '/_102035_/l2/solution/log/store.js';
 
 export const MODULE_LAYERS_SCHEMA = '2026-11-06-module-layers-v2' as const;
 const LEGACY_LAYERS_SCHEMA = '2026-10-08-module-layers-v1' as const;
@@ -291,6 +292,10 @@ function onlyModuleList(value: Record<string, unknown>, documentName: L5ModuleEn
 
 async function legacyApplicationFiles(project: number, moduleName: string, includeHistory = true): Promise<ApplicationFile[]> {
   const result: ApplicationFile[] = [];
+  const logs = new Set((['l4', 'l2', 'l1'] as const).map(layer => {
+    const info = moduleLogFile(project, moduleName, layer);
+    return `${info.shortName}${info.extension}`;
+  }));
   for (const file of Object.values(mls.stor.files)) {
     if (!file || file.project !== project || file.status === 'deleted') continue;
     const level = Number(file.level);
@@ -302,6 +307,8 @@ async function legacyApplicationFiles(project: number, moduleName: string, inclu
     if (level === 4 && path.startsWith('pipeline/application/')) continue;
     // What was closed is history: an undo neither saves it nor takes it back.
     if (level === 4 && path.startsWith('releases/')) continue;
+    // The logs tell what is open now: an undo does not bring an old one back.
+    if (level === 4 && logs.has(path)) continue;
     if (!includeHistory && level === 4
       && ['pipeline/changes/', 'pipeline/releases/'].some(prefix => path.startsWith(prefix))) continue;
     result.push({ level, path, content: await readSourceText(file) });

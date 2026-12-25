@@ -294,3 +294,19 @@ test('p4_447: a module with the Improve notebooks seals the same as one without 
   assert.deepEqual(await seal(true), without);
   assert.deepEqual(without.files.map(file => file.path), ['usecases/item.defs.ts', 'web/item.defs.ts']);
 });
+
+test('l4_p4_463: an undo neither saves nor takes back the module logs', async () => {
+  const fixture = installStorFixture();
+  const names = ['log.json', 'log_l2.json', 'log_l1.json'];
+  fixture.add(1, 'sample/code.ts', 'before');
+  for (const name of names) fixture.add(4, `sample/${name}`, 'old log');
+  const seal = await sealModuleApplication(102047, 'sample', 'change-1', 'revision-1');
+  assert.deepEqual(seal.files.map(file => file.path), ['code.ts']);
+  fixture.add(1, 'sample/code.ts', 'after');
+  for (const name of names) fixture.add(4, `sample/${name}`, 'new log');
+  await compactModuleApplication(102047, 'sample', 'change-1', 'revision-1');
+  for (const name of names) fixture.add(4, `sample/${name}`, 'newer log');
+  await restoreModuleApplication(102047, 'sample', 'change-1', 'revision-1');
+  assert.equal(fixture.contents.get('102047:1:sample:code.ts'), 'before');
+  for (const name of names) assert.equal(fixture.contents.get(`102047:4:sample:${name}`), 'newer log');
+});
