@@ -8,6 +8,7 @@ import {
   improveSectionChars,
 } from '/_102035_/l2/agentImproveSolution/helpers/context.js';
 import { loadImproveNotes } from '/_102035_/l2/agentImproveSolution/helpers/notebooks.js';
+import { improveNoteMarks } from '/_102035_/l2/agentImproveSolution/steps/notes25/subjects.js';
 import { createNotes25Step } from '/_102035_/l2/agentImproveSolution/steps/notes25/notes25.js';
 import { createResearch20Step } from '/_102035_/l2/agentImproveSolution/steps/research20/research20.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
@@ -58,7 +59,7 @@ export async function beforeImproveContextStep(
       )
       : undefined;
     const noteIds = invocation.mode === 'notes'
-      ? (await loadImproveNotes(project, invocation.moduleName, artifacts.baseRevision ?? '')).map(note => note.noteId)
+      ? improveNoteMarks(await loadImproveNotes(project, invocation.moduleName, artifacts.baseRevision ?? ''))
       : undefined;
     const result: ImproveContextResult = {
       moduleName: invocation.moduleName,

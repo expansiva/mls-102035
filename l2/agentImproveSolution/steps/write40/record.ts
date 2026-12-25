@@ -120,12 +120,12 @@ export interface ImproveNotesWrites {
   decidedKeys: string[];
 }
 
-/** The layer and `where` of each note behind a subject, without repetition, in the order of the notes. */
+/** The layer and `where` of each layer note behind a subject, without repetition, in the order of the notes. A plan note is of no layer. */
 function originsOf(notes: readonly ImproveListedNote[], noteIds: readonly string[]): ImproveOrigin[] {
   const wanted = new Set(noteIds);
   const origins = new Map<string, ImproveOrigin>();
   for (const note of notes) {
-    if (!wanted.has(note.noteId)) continue;
+    if (!wanted.has(note.noteId) || note.noteId.startsWith('P')) continue;
     const layer = note.noteId.startsWith('L1:') ? 1 : 2;
     origins.set(`${layer}:${note.where}`, { layer, where: note.where });
   }

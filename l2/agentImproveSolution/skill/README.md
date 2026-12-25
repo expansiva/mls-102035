@@ -1,6 +1,6 @@
 # agentImproveSolution: o que o agente é, para quem não leu o código
 
-É o agente da **Evolução Contínua do Módulo**. Ao construir um módulo, cada camada decide o que o L4 deixou vago e anota. O Improve junta as anotações, mede contra o L4 e monta a lista. Só o obrigatório pode entrar sem ninguém escolher, e uma vez só; o resto espera a pessoa. Esse é o modo cadernos. Há também o modo ideias, em que uma pessoa pede sugestões.
+É o agente da **Evolução Contínua do Módulo**. Ao construir um módulo, o plano e cada camada decidem o que o L4 deixou vago e anota. O Improve junta as anotações, mede contra o L4 e monta a lista. Só o obrigatório pode entrar sem ninguém escolher, e uma vez só; o resto espera a pessoa. Esse é o modo cadernos. Há também o modo ideias, em que uma pessoa pede sugestões.
 
 Documentação para pessoas e para agentes de outras filas. **Nenhum código lê este arquivo.** O contrato de quem mexe no código (comando, passos, contexto, modelos, esquemas, conferências, arquivos e falhas) está em [`../readme.md`](../readme.md), em inglês.
 
@@ -40,11 +40,11 @@ Arquivo vazio quer dizer que não há o que enviar.
 
 **As duas marcas do relato.** Classe: `moduleGap` (falta na definição do módulo), `generatorDefect` (defeito de gerador, exige dono) ou `unclassified`. Medida: `verified`, `blocked`, `notMeasured` ou `contradicted`. As marcas são a palavra de quem escreve: **o agente não reconfere se a falta existe.**
 
-**Caderno (`l<camada>/<módulo>/improve.defs.ts`).** Onde uma camada (L1 ou L2) anota o que o L4 deixou vago e o que ela decidiu. Cada uma escreve o seu. O Improve, no modo cadernos, lê os dois e **apaga** depois de conferir que a lista do L4 tem o que a rodada trouxe; anotação que não virou sugestão também sai, porque está no recibo. Se a gravação falhar, os cadernos ficam. Uma anotação de importância `none` serve à camada e não vai ao modelo.
+**Caderno (`l<camada>/<módulo>/improve.defs.ts`).** Onde uma camada (L1 ou L2) anota o que o L4 deixou vago e o que ela decidiu. Cada uma escreve o seu. O Improve, no modo cadernos, lê os dois e, num módulo com os quatro arquivos do plano, as notas (`notes`) de `tobe_frontend.json` e `tobe_backend.json`; **apaga** os cadernos e marca cada nota do plano lida (`readByImprove`, e não a lê de novo; ela sai no fecho da versão) depois de conferir que a lista do L4 tem o que a rodada trouxe; anotação que não virou sugestão também sai, porque está no recibo. Se a gravação falhar, ou um desses arquivos mudar durante a rodada, tudo fica. Uma anotação de importância `none` serve à camada e não vai ao modelo.
 
 **Sugestão.** Uma proposta de mudança no L4, com prioridade `must`, `should`, `could` ou `wont`. Só nasce de um relato `moduleGap` + `verified`, ou de uma ideia sem relato. *Não é* decisão: a decisão fica no histórico.
 
-**Origem (`origins`).** A sugestão nascida de anotações guarda, na lista do L4, a camada (1 ou 2) e o `where` de cada anotação do assunto, sem repetição e na ordem das anotações. Quem lê é o New Release do L1, para refazer os casos por trás dela: o caderno já foi apagado. Sugestão do modo ideias não tem o campo; uma contribuição sem ele não apaga o que havia; a tela não mostra.
+**Origem (`origins`).** A sugestão nascida de anotações guarda, na lista do L4, a camada (1 ou 2) e o `where` de cada anotação do assunto, sem repetição e na ordem das anotações. Quem lê é o New Release do L1, para refazer os casos por trás dela: o caderno já foi apagado. Sugestão do modo ideias, ou só de notas do plano, não tem o campo; uma contribuição sem ele não apaga o que havia; a tela não mostra.
 
 **Obrigatória (`must`).** Uma definição só, nos dois modos: algo que a pessoa pediu no pedido não funciona, ou sai errado, sem a mudança. No modo ideias um `must` vem com `basis: request`, e `essential` é no máximo `should`. A importância de uma anotação é a opinião de uma camada, não a resposta. A regra está no prompt e no esquema; o código não a confere.
 
@@ -64,7 +64,7 @@ Modo cadernos: `entry10 → context10 → notes25 → write40`. Modo ideias: `en
 |---|---|---|
 | `entry10` | confere o comando e que o módulo existe | código |
 | `context10` | monta o que o modelo vai ler: o pedido original, os pedidos seguintes (vale o mais novo), o L4 e o que a lista já tem | código |
-| `notes25` | (cadernos) junta as anotações por assunto, diz o que o L4 já diz, o que não é do L4 e o que vira sugestão, e reavalia as sugestões abertas. Sem anotação e sem sugestão a reavaliar, conclui sem modelo. Quando dois trechos do L4 se contradizem, fica o mais próximo do pedido | modelo |
+| `notes25` | (cadernos) junta as anotações (cadernos e plano) por assunto, diz o que o L4 já diz, o que não é do L4 e o que vira sugestão, e reavalia as sugestões abertas. Sem anotação e sem sugestão a reavaliar, conclui sem modelo. Quando dois trechos do L4 se contradizem, fica o mais próximo do pedido | modelo |
 | `research20` | (ideias) notas curtas sobre o que sistemas desse tipo costumam ter; pede busca na web, o que não prova que houve busca | modelo |
 | `moscow30` | (ideias) compara pedido, notas e módulo; devolve até 10 sugestões com prioridade | modelo |
 | `write40` | grava a análise e as sugestões, escreve o pedido; apaga os cadernos (modo cadernos) e fecha a rodada sem obrigatório | código |

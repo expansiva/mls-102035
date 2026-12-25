@@ -11,11 +11,12 @@ import type {
 } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
 import type { ImproveNote, ImproveNotesFile, ImproveNotesLayer } from '/_102035_/l2/solution/improve/notes.js';
 import type { ImproveArtifact } from '/_102035_/l2/solution/improve/types.js';
+import type { PlanNote } from '/_102035_/l2/solution/plan/types.js';
 
 /** A note as the model reads it. */
 export interface ImproveListedNote extends Pick<ImproveNote,
   'where' | 'subject' | 'l4Names' | 'l4Says' | 'decided' | 'ifWrong' | 'l4ShouldSay' | 'importance'> {
-  /** Layer and note number, as `L1:n7`. */
+  /** Layer and note number, as `L1:n7`; plan side and position in its `tobe_` file, as `PF:n2` or `PB:n1`. */
   noteId: string;
   /** False when the L4 changed after the note was written. */
   writtenForCurrentL4: boolean;
@@ -25,6 +26,13 @@ export interface ImproveNotebook {
   layer: ImproveNotesLayer;
   /** Null when the layer has no notebook. */
   file: ImproveNotesFile | null;
+}
+
+/** The notes of one `tobe_` file of the module plan: `PF` is the screens, `PB` the server. */
+export interface ImprovePlanNotes {
+  side: 'PF' | 'PB';
+  fileName: 'tobe_frontend.json' | 'tobe_backend.json';
+  notes: readonly PlanNote[];
 }
 
 /** Why a note was left without a destination that holds. */
@@ -55,8 +63,13 @@ export interface ImproveNotesSettled extends Omit<ImproveNotesCheck, 'failures' 
   fallback: ImproveNoteFailure[];
 }
 
-export function listImproveNotes(notebooks: readonly ImproveNotebook[], currentRevision: string): ImproveListedNote[] {
-  return notebooks.flatMap(({ layer, file }) => (file?.notes ?? [])
+/** A plan note marked `readByImprove` is left out; the others keep the position of the file. The plan notes come after the layers'. The plan is made again when the L4 changes, so they are of the current one. */
+export function listImproveNotes(
+  notebooks: readonly ImproveNotebook[],
+  currentRevision: string,
+  plans: readonly ImprovePlanNotes[] = [],
+): ImproveListedNote[] {
+  const layerNotes = notebooks.flatMap(({ layer, file }) => (file?.notes ?? [])
     .filter(note => note.importance !== 'none')
     .map(note => ({
       noteId: `L${layer}:${note.id}`,
@@ -70,6 +83,34 @@ export function listImproveNotes(notebooks: readonly ImproveNotebook[], currentR
       l4ShouldSay: note.l4ShouldSay,
       importance: note.importance,
     })));
+  const planNotes = plans.flatMap(({ side, fileName, notes }) => notes
+    .map((note, index) => ({ note, index }))
+    .filter(({ note }) => !note.readByImprove && note.importance !== 'none')
+    .map(({ note, index }): ImproveListedNote => ({
+      noteId: `${side}:n${index + 1}`,
+      writtenForCurrentL4: true,
+      where: note.item ?? fileName,
+      subject: note.subject,
+      l4Names: note.l4Names,
+      l4Says: note.l4Says,
+      decided: note.decided,
+      ifWrong: note.ifWrong,
+      l4ShouldSay: note.l4ShouldSay,
+      importance: note.importance,
+    })));
+  return [...layerNotes, ...planNotes];
+}
+
+/** A plan note is named by its position, which another plan uses again: this tells its text apart (FNV-1a). */
+function planNoteHash(note: ImproveListedNote): string {
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(note)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+/** What context10 keeps of each note: the id, and for a plan note its text too. */
+export function improveNoteMarks(notes: readonly ImproveListedNote[]): string[] {
+  return notes.map(note => note.noteId.startsWith('P') ? `${note.noteId}@${planNoteHash(note)}` : note.noteId);
 }
 
 /** Open suggestions nobody touched: proposed, not `wont` and with no history entry. */
@@ -206,7 +247,8 @@ export function settleImproveNotes(check: ImproveNotesCheck, notes: readonly Imp
       reason: '',
       outcome: 'suggestion',
       // A note number is never reused inside one notebook, so with the layer the key is stable and belongs to this note only.
-      key: `note${noteId.replace(':', '')}`,
+      // A position in a plan is reused by the next plan, so the key of a plan note also carries its text.
+      key: `note${noteId.replace(':', '')}${noteId.startsWith('P') ? planNoteHash(note) : ''}`,
       title: note.subject.trim(),
       motivation: note.ifWrong.trim(),
       change: note.l4ShouldSay.trim() || note.decided.trim(),

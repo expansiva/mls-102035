@@ -102,6 +102,10 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
   file with no import and no `.ts` next to it. This agent brings them together and deletes them in
   `write40`. Notes with `importance: none` are not sent. A notebook that exists and
   cannot be read fails the run, with its path.
+- A module with the four plan files also brings the `notes` of `l4/<mod>/tobe_frontend.json` and
+  `tobe_backend.json`, as `PF:n<i>` and `PB:n<i>` (`i` = position in the file, from 1), with `where` = the
+  `item` of the note or the file name. A note marked `readByImprove` is not read again. They count as written for the current L4, have no `origins`, and the
+  key of one that becomes a `could` by code also carries its text. A `tobe_` that cannot be read fails the run.
 - The model is called only when there is a note to bring or an open suggestion to review (proposed,
   not `wont`, no history entry). Otherwise the run ends with an empty result.
 - Tool `submitImproveNotes`, schema `schemas/notes.schema.json`: `subjects` (note ids, quotes, reason,
@@ -112,15 +116,17 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
   One repair turn; what still fails becomes a `could` with the text of the note, never a `must`.
 - The step writes no file: the result stays in the `notes25-done` anchor.
 
-### Notebooks deleted (write40, `notes` mode only)
+### Notebooks deleted and plan notes marked (write40, `notes` mode only)
 
 After the list and the request are written, `write40` rereads `l4/<mod>/improve.defs.ts` and checks
 that it holds each suggestion of the run, with the same proposed change, and each review (a review of
 a suggestion with history is not applied, so it is not expected). Then, under the module writer, it
-checks that each notebook still holds the notes of the receipt and deletes both.
+checks that each notebook and each `tobe_` still holds the notes of the receipt, deletes both notebooks
+and marks each plan note it read with `readByImprove: true`. The plan notes stay, for the layers that read them,
+until the version is closed.
 
 - Not recorded, or the write failed: the notebooks stay and the step fails.
-- A notebook changed during the run: none is deleted, and the step message says which.
+- A notebook or a `tobe_` changed during the run: nothing is deleted or marked, and the step message says which.
 - One deletion failed: the list stands, and the message says which notebook stayed.
 - Notes that brought no suggestion are deleted too: they were read and are in the receipt.
 - A repeat of the step finds no notebook and ends well. Ideas mode deletes nothing.

@@ -1,5 +1,10 @@
 # agentImproveSolution
 
+## 2026-12-25 (l4_p4_465 s1)
+
+- `notes` mode also reads the `notes` of the two `tobe_` of a module with the four plan files (`PF:n<i>`, `PB:n<i>`), and, after recording the suggestions, `write40` deletes the notebooks and marks each plan note it read with `PlanNote.readByImprove`, which is not read again. The plan notes leave when the version is closed. A changed file keeps everything. `context10` keeps a mark of the text of each plan note.
+- The `notes25` prompt says the notes also come from the plan. No schema or gate changed.
+
 ## 2026-12-24 (l4_p4_451 s3)
 
 - Texts only: `readme.md` (code contract) and `skill/README.md` (what the agent is) start with Module Continuous Evolution ; detail that was in both stays in one and the other points to it. No code, prompt or schema changed.

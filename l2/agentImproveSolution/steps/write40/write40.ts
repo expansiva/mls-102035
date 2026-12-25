@@ -188,8 +188,9 @@ async function runNotes(
 
 function notebooksTrace(removal: ImproveNotebooksRemoval): string {
   return (removal.deleted.length ? ` Notebooks deleted: ${removal.deleted.join(', ')}.` : '')
-    + (removal.changed.length ? ` No notebook deleted: ${removal.changed.join(', ')} changed during the run.` : '')
-    + (removal.failed.length ? ` Recorded, but not deleted: ${removal.failed.join(', ')}.` : '');
+    + (removal.marked.length ? ` Plan notes marked as read: ${removal.marked.join(', ')}.` : '')
+    + (removal.changed.length ? ` No notebook deleted and no plan note marked: ${removal.changed.join(', ')} changed during the run.` : '')
+    + (removal.failed.length ? ` Recorded, but not deleted or marked: ${removal.failed.join(', ')}.` : '');
 }
 
 interface ImproveCleanup {
@@ -367,7 +368,7 @@ export async function beforeImproveWriteStep(
       musts = written.musts;
       staleBase = written.staleBase;
     }
-    let notebooks: ImproveNotebooksRemoval = { deleted: [], changed: [], failed: [] };
+    let notebooks: ImproveNotebooksRemoval = { deleted: [], marked: [], changed: [], failed: [] };
     // The notebooks leave only after what they brought is in the artifact and in the request.
     if (noteWrites && saved.raw.notes && saved.consolidation) {
       const missing = improveNotesNotRecorded(noteWrites, await readImproveStore(project, moduleName));
