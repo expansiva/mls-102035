@@ -373,8 +373,23 @@ function pointedAtBy(
       const target = link.direction === 'to' ? entity.entityId : link.to;
       if (target === name && entities.has(holder)) found.set(link.via, { entity: holder, field: link.via });
     }
+    // A field may point by its own `to` with no relationship; an id already said by one is said once.
+    if (entity.kind === 'external') continue;
+    for (const path of pointing(entity.record.fields, name, '')) {
+      const field = `${entity.entityId}.${path}`;
+      found.set(field, { entity: entity.entityId, field });
+    }
   }
   return [...found.values()].sort((a, b) => a.field.localeCompare(b.field));
+}
+
+/** The paths, at any depth and inside lists too, of the fields that are written and point at `name`. */
+function pointing(fields: Ns5OntologyFieldsV3, name: string, prefix: string): string[] {
+  return Object.entries(fields).flatMap(([key, field]): string[] => {
+    if (field.derived) return [];
+    const path = prefix ? `${prefix}.${key}` : key;
+    return [...(field.to?.includes(name) ? [path] : []), ...pointing(field.fields ?? {}, name, path)];
+  });
 }
 
 function hasReference(fields: readonly PlanRegisterField[]): boolean {

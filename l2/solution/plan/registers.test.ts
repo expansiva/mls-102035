@@ -318,3 +318,21 @@ test('a contact kept only as a link or a capability is said once for the registe
     { phones: { type: 'object', of: 'ContactSummary' } });
   assert.deepEqual(both, [{ entity: 'Patient', reason: 'contact', field: 'Patient.details.shop.phones', title: 'phones', required: true }]);
 });
+
+test('a field that points by its own `to` stops a delete too, with no relationship', () => {
+  const ref = (...to: string[]): Raw => ({ type: 'record', to });
+  const notes = table('Note', {
+    planRef: ref('Plan'),
+    other: ref('Teacher'),
+    extra: { type: 'object', fields: { planRef: ref('Plan') } },
+    lines: { type: 'object', collection: true, fields: { planRef: ref('Plan') } },
+    any: ref('Teacher', 'Plan'),
+    copied: { ...ref('Plan'), derived: true },
+    totals: { type: 'object', derived: true, fields: { planRef: ref('Plan') } },
+  });
+  const outside = table('Feed', { planRef: ref('Plan') }, { kind: 'external' });
+  const result = build([settings('manager', [step('keepPlan', 'crudDeactivate', 'Plan')])],
+    [PLAN, ENROLLMENT, notes, outside]);
+  assert.deepEqual(only(result).pointedAtBy, ['Enrollment.planId', 'Note.any', 'Note.extra.planRef',
+    'Note.lines.planRef', 'Note.planRef'].map(field => ({ entity: field.split('.')[0], field })));
+});
