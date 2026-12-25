@@ -89,6 +89,7 @@ const KEYS: Record<string, Record<string, KeyEntry>> = {
     handoffTo: { reader: 'solution/gates/journeys20/gate.ts, solution/gates/workflows50/contracts.ts, finalize80 I6', since: '2026-09-10' },
     icon: { reader: 'solution/poolPlan.ts (L4_TEXT_ATTRIBUTES), newRelease screen', since: '2026-10-27' },
     decisionRef: { reader: 'solution/gates/journeys20/gate.ts (branch of a decide step)', since: '2026-10-27' },
+    deactivate: { reader: 'the code that writes the in-use field and PlanRegister.inUse from it (register form; not written yet)', since: '2026-12-25' },
   },
   Ns5JourneyArtifact: {
     schemaVersion: { reader: 'solution/candidate/moduleRevision.ts (mapSchemas)', since: '2026-09-10' },

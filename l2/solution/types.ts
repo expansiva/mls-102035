@@ -174,7 +174,7 @@ export interface Ns5JourneyStep {
    * `explain` only explains: it reads and writes nothing. Its description is the
    * intention (what the person needs to understand), not the final text.
    */
-  kind: 'locate' | 'inspect' | 'act' | 'decide' | 'handoff' | 'explain';
+  kind: 'locate' | 'inspect' | 'act' | 'decide' | 'handoff' | 'explain' | 'crud' | 'crudDeactivate';
   /** ontology30 must declare this UpperCamel id; finalize80 checks it exists. */
   entity: string;
   /** ontology30 must declare each extra entity the step also changes. */
@@ -205,6 +205,11 @@ export interface Ns5JourneyStep {
    * A later step without `decisionRef` is the continuation. journeys20 rejects an unknown or non-decide target.
    */
   decisionRef?: string;
+  /**
+   * Always on `kind: crudDeactivate`, never on `crud`. `module`: only this module stops using the record;
+   * `organization`: it stops for everyone. `confirm` is what the person reads before confirming.
+   */
+  deactivate?: { where: 'module' | 'organization'; why: string; confirm: string };
 }
 
 /** Set by code. Absent means a business journey. */

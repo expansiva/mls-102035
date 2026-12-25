@@ -73,8 +73,22 @@ export interface PlanPageDraft {
   does: PlanAction[];
 }
 
+/** A register a Settings page shows, with its texts; the register itself is in `backend.json`. */
+export interface PlanPageRegister {
+  entity: string;
+  /** Plural, as the section is named. */
+  title: string;
+  /** The title of the entity, for the button that adds one. */
+  singular: string;
+  explain: string;
+  /** The question asked before deactivating or deleting. */
+  confirm: string;
+}
+
 export interface PlanPage extends PlanPageDraft {
   contract: string;
+  /** In the order of the screen; absent on a page without registers. */
+  registers?: PlanPageRegister[];
 }
 
 /** A writing capability, transition or journey step that no action uses, with the reason. */
@@ -166,6 +180,176 @@ export interface PlanOperation {
   refuses: PlanRefusal[];
   reads: string[];
   writes: string[];
+  /**
+   * Set by code, only when the operation ONLY creates a record of a register (`writes` has that entity and no
+   * other): it uses the register's `create`.
+   */
+  register?: { entity: string; operation: 'create' };
+}
+
+/** `crud` deletes the record; `crudDeactivate` never does. */
+export type PlanRegisterKind = 'crud' | 'crudDeactivate';
+
+export type PlanRegisterOperationName = 'list' | 'create' | 'update' | 'deactivate' | 'reactivate' | 'delete' | 'options';
+
+export type PlanRegisterStore =
+  | { in: 'module'; table: string }
+  | { in: 'mdm'; subtype: string; roleTag: string };
+
+export interface PlanRegisterField {
+  /** Short name, unique in the register: the one of the contract and of the screen. */
+  key: string;
+  /** `<Entity>.<path in the ontology>`: where it is saved. */
+  field: string;
+  title: string;
+  /** The one of the ontology. */
+  type: string;
+  required: boolean;
+  /** Several values. */
+  list?: true;
+  values?: { value: string; title: string }[];
+  min?: number;
+  max?: number;
+  maxLength?: number;
+  pattern?: string;
+  default?: string | number | boolean;
+  /** Points at another record: the screen offers a choice. */
+  refersTo?: { entity: string; display: string };
+  /** An object inside the record. */
+  fields?: PlanRegisterField[];
+}
+
+/** Where "in use" lives; written by code. */
+export interface PlanRegisterInUse {
+  field: string;
+  on: string | boolean;
+  off: string | boolean;
+  where: 'module' | 'organization';
+}
+
+/** A rule of its own: the only part of a register a model writes. */
+export interface PlanRegisterRule {
+  /** The id of the L4 rule, when it came from one; otherwise a short name, unique in the register. */
+  ruleId: string;
+  on: ('create' | 'update' | 'deactivate' | 'reactivate' | 'delete')[];
+  when: string;
+  says: string;
+}
+
+/** The rules of one register, as the backend side delivers them. */
+export interface PlanRegisterOwnRules {
+  entity: string;
+  rules: PlanRegisterRule[];
+  /** As the notes of an operation: what the L4 does not say and the rules had to decide. */
+  notes?: ImproveNoteDraft[];
+}
+
+/** One register, whole: what the server and the screen need. */
+export interface PlanRegister {
+  entity: string;
+  kind: PlanRegisterKind;
+  /** The Settings page. */
+  pageId: string;
+  /** `<journeyId>.<stepId>`; the actor comes from it. */
+  step: string;
+  store: PlanRegisterStore;
+  /** `key` of the field that identifies the record to the person. */
+  display: string;
+  /** What the person fills in, in the order of the ontology. */
+  fields: PlanRegisterField[];
+  /** Saved, and the person only sees it. */
+  readOnly: PlanRegisterField[];
+  /** Null on `crud`. */
+  inUse: PlanRegisterInUse | null;
+  /** Keys that do not repeat. */
+  unique: string[][];
+  /** MDM only: how to know it already exists in the organization. */
+  matchBy: string[][];
+  /** Who stops a delete (`crud`). */
+  pointedAtBy: { entity: string; field: string }[];
+  /** Keys the typed text searches. */
+  search: string[];
+  /** Keys that filter, by equality. */
+  filters: string[];
+  /** Keys of the order. */
+  order: string[];
+  rules: PlanRegisterRule[];
+  /** Ties a contract route to the operation. */
+  operations: { name: PlanRegisterOperationName; operationId: string; route: string }[];
+}
+
+/** A value of a register row, as JSON: money is decimal text, a date `YYYY-MM-DD`, a date-time ISO. */
+export type RegisterValue = string | number | boolean | null | RegisterValue[] | { [key: string]: RegisterValue };
+
+export type RegisterInUseFilter = 'all' | 'inUse' | 'notInUse';
+export type RegisterValues = { [key: string]: RegisterValue };
+
+/** A record of a register, as the server answers it. */
+export interface RegisterRow {
+  id: string;
+  version: number;
+  /** Only on `crudDeactivate`. */
+  inUse?: boolean;
+  /** Every `fields` and every `readOnly`. */
+  values: RegisterValues;
+  /** The names of the records `refersTo` points at. */
+  labels?: { [key: string]: string };
+}
+
+export interface RegisterListInput {
+  search?: string;
+  /** By `key` of `filters`, by equality. */
+  filters?: RegisterValues;
+  /** Only on `crudDeactivate`; absent is `all`. */
+  inUse?: RegisterInUseFilter;
+  /** From 1. */
+  page: number;
+  pageSize: number;
+}
+export interface RegisterListOutput {
+  items: RegisterRow[];
+  page: number;
+  pageSize: number;
+  /** Counted after the search and the filters. */
+  total: number;
+  /** Only when a field is `money` and the organization has a currency: its ISO code. */
+  currency?: string;
+}
+/** Every `fields`; an empty optional one is null. */
+export interface RegisterCreateInput { values: RegisterValues }
+/** `reused`: the record was already in the organization and only gained the role of this module. */
+export interface RegisterCreateOutput { item: RegisterRow; reused: boolean }
+/** A key that does not come stays as it is; null clears it. */
+export interface RegisterUpdateInput { id: string; version: number; values: RegisterValues }
+/** Of `deactivate`, `reactivate` and `delete`. */
+export interface RegisterRecordInput { id: string; version: number }
+/** Of `update`, `deactivate` and `reactivate`. */
+export interface RegisterItemOutput { item: RegisterRow }
+export interface RegisterDeleteOutput { id: string }
+export interface RegisterOptionsInput { key: string; search?: string }
+/** Only records in use. */
+export interface RegisterOptionsOutput { items: { id: string; label: string }[] }
+
+/** The standard refusals of a register, the same codes on both sides. */
+export const REGISTER_ERROR_CODES = [
+  'REGISTER_REQUIRED',
+  'REGISTER_INVALID',
+  'REGISTER_DUPLICATE',
+  'REGISTER_CHANGED',
+  'REGISTER_NOT_FOUND',
+  'REGISTER_POINTED_AT',
+  'REGISTER_ALREADY_HERE',
+  'REGISTER_RULE',
+] as const;
+export type RegisterErrorCode = typeof REGISTER_ERROR_CODES[number];
+
+export interface RegisterRefusal {
+  code: RegisterErrorCode;
+  message: string;
+  /** The field, when the refusal is of one. */
+  key?: string;
+  /** Only on `REGISTER_ALREADY_HERE`: the whole record, so that the screen can offer to bring it back. */
+  item?: RegisterRow;
 }
 
 /** The definition of the server. */
@@ -174,12 +358,14 @@ export interface BackendPlanFile {
   moduleName: string;
   operations: PlanOperation[];
   tables: PlanTable[];
+  /** Absent on an older module: the sides read the plan as before. */
+  registers?: PlanRegister[];
 }
 
 export type PlanTaskDo = 'create' | 'change' | 'remove';
 
 export interface PlanTask {
-  /** `page:<pageId>`, `menu`, `operation:<operationId>` or `table:<Entity>`. */
+  /** `page:<pageId>`, `menu`, `operation:<operationId>`, `table:<Entity>` or `register:<Entity>`. */
   item: string;
   do: PlanTaskDo;
   /** Written by code. */
@@ -228,8 +414,13 @@ export function planTableItem(entity: string): string {
   return `table:${entity}`;
 }
 
+export function planRegisterItem(entity: string): string {
+  return `register:${entity}`;
+}
+
 /** An answer the backend side could not give, and the cause of its last attempt. */
 export interface PlanUnanswered {
+  /** An `answerId`, or `register:<Entity>` when the rules of a register did not come. */
   answerId: string;
   /** What `failed` says of it, in the language of the module (`marks.ts`); absent reads as `noAnswer`. */
   cause: 'callFailed' | 'noAnswer' | 'repeated' | 'refused';
@@ -250,6 +441,8 @@ export interface PlanConversationEnd {
   answers: PlanAnswer[];
   tables: PlanTable[];
   unanswered: PlanUnanswered[];
+  /** `registers` of the same file of the backend side. */
+  registers?: PlanRegisterOwnRules[];
 }
 
 /*
@@ -351,6 +544,8 @@ export interface PlanBackendRound {
   /** The whole plan of answers, the ones kept from earlier rounds included. */
   answers: PlanAnswer[];
   tables: PlanTable[];
+  /** Only the rules of each register: there is no answer per register operation. */
+  registers?: PlanRegisterOwnRules[];
   answered: string[];
   unanswered: PlanUnanswered[];
   doubts: PlanDoubt[];

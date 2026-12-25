@@ -12,8 +12,18 @@ export const JOURNEY_ENTRY_MODES: Ns5JourneyArtifact['business']['entry']['mode'
 ];
 
 export const JOURNEY_STEP_KINDS: Ns5JourneyArtifact['business']['steps'][number]['kind'][] = [
-  'locate', 'inspect', 'explain', 'act', 'decide', 'handoff',
+  'locate', 'inspect', 'explain', 'act', 'decide', 'handoff', 'crud', 'crudDeactivate',
 ];
+
+/**
+ * The kinds the editor offers for a step. A register kind shows only on a step that already is of it: a
+ * register belongs to Settings, and is not to be put in a journey of work.
+ */
+export function journeyStepKindOptions(
+  current: Ns5JourneyArtifact['business']['steps'][number]['kind'],
+): Ns5JourneyArtifact['business']['steps'][number]['kind'][] {
+  return JOURNEY_STEP_KINDS.filter(kind => (kind !== 'crud' && kind !== 'crudDeactivate') || kind === current);
+}
 
 export function orderedJourneys(
   index: Ns5JourneyIndexArtifact | null,

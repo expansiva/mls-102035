@@ -7,7 +7,8 @@ import ts from 'typescript';
 import type { Ns5JourneyArtifact, Ns5JourneyIndexArtifact, Ns5OntologyEntityArtifact } from '../../../solution/types.js';
 import { createNewReleaseTranslator, loadNewReleaseMessages } from '../../helpers/i18n.js';
 import { JOURNEY_ICON_DEFAULTS, resolveNewReleaseIcon, withNewReleaseIcon } from '../shared/iconModel.js';
-import { JOURNEY_STEP_KINDS, journeyStepGroups, validNewJourneyStepId, journeyTransitions, moveJourney, moveJourneyStep, orderedJourneys, syncJourneyIndex } from './journeysModel.js';
+import { JOURNEY_STEP_KINDS,
+  journeyStepKindOptions, journeyStepGroups, validNewJourneyStepId, journeyTransitions, moveJourney, moveJourneyStep, orderedJourneys, syncJourneyIndex } from './journeysModel.js';
 
 const journey = (journeyId: string, actorRef = 'buyer'): Ns5JourneyArtifact => ({
   schemaVersion: '2026-09-10-ns5-journey-v1', journeyId,
@@ -157,4 +158,11 @@ test('legacy steps remain sequential and explicit decision branches share one vi
   const groups = journeyStepGroups(source);
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0].branches.map(step => step.stepId), ['second', 'other']);
+});
+
+test('a register kind is offered only on a step that already is of it', () => {
+  const business = ['locate', 'inspect', 'explain', 'act', 'decide', 'handoff'];
+  assert.deepEqual(journeyStepKindOptions('act'), business);
+  assert.deepEqual(journeyStepKindOptions('crud'), [...business, 'crud']);
+  assert.deepEqual(journeyStepKindOptions('crudDeactivate'), [...business, 'crudDeactivate']);
 });

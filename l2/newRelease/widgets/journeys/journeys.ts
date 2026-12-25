@@ -26,7 +26,7 @@ import {
   validNewJourneyStepId,
   journeyReadsAsProse,
   journeyStepGroups,
-  JOURNEY_STEP_KINDS,
+  journeyStepKindOptions,
   journeyIssues,
   journeyPath,
   journeyTransitions,
@@ -380,7 +380,7 @@ export class NewReleaseJourneys102035 extends StateLitElement implements NewRele
       }}></new-release--widgets--icon-picker-102035>
       <label><span>${this.t('journeys.decisionRef')}</span><select .value=${step.decisionRef || ''} @change=${(event: Event) => this.updateStep(step.stepId, { decisionRef: (event.currentTarget as HTMLSelectElement).value || undefined })}><option value="" ?selected=${!step.decisionRef}>${this.t('journeys.noDecisionRef')}</option>${(this.journeyDraft?.business.steps || []).filter(item => item.kind === 'decide' && item.stepId !== step.stepId).map(item => html`<option value=${item.stepId} ?selected=${step.decisionRef === item.stepId}>${item.title}</option>`)}</select></label>
       <label><span>${this.t('journeys.stepTitle')}</span><input .value=${step.title} @input=${(event: Event) => this.updateStep(step.stepId, { title: (event.currentTarget as HTMLInputElement).value })}></label>
-      <label><span>${this.t('journeys.kind')}</span><select .value=${step.kind} @change=${(event: Event) => this.updateStep(step.stepId, { kind: (event.currentTarget as HTMLSelectElement).value as Ns5JourneyStep['kind'] })}>${JOURNEY_STEP_KINDS.map(kind => html`<option value=${kind} ?selected=${step.kind === kind}>${this.t(`journeys.kind.${kind}`)}</option>`)}</select></label>
+      <label><span>${this.t('journeys.kind')}</span><select .value=${step.kind} @change=${(event: Event) => this.updateStep(step.stepId, { kind: (event.currentTarget as HTMLSelectElement).value as Ns5JourneyStep['kind'] })}>${journeyStepKindOptions(step.kind).map(kind => html`<option value=${kind} ?selected=${step.kind === kind}>${this.t(`journeys.kind.${kind}`)}</option>`)}</select></label>
       <label><span>${this.t('journeys.entity')}</span><select .value=${step.entity} @change=${(event: Event) => this.updateStep(step.stepId, { entity: (event.currentTarget as HTMLSelectElement).value })}>${this.entities().map(entity => html`<option value=${entity.entityId} ?selected=${step.entity === entity.entityId}>${entity.title}</option>`)}</select></label>
       <label class="is-wide"><span>${this.t('journeys.stepDescription')}</span><textarea .value=${step.description} @input=${(event: Event) => this.updateStep(step.stepId, { description: (event.currentTarget as HTMLTextAreaElement).value })}></textarea></label>
       ${step.kind === 'act' ? html`<label><span>${this.t('journeys.effect')}</span><select .value=${step.effect || 'update'} @change=${(event: Event) => this.updateStep(step.stepId, { effect: (event.currentTarget as HTMLSelectElement).value as Ns5JourneyStep['effect'] })}><option value="create" ?selected=${step.effect === 'create'}>${this.t('journeys.effect.create')}</option><option value="update" ?selected=${!step.effect || step.effect === 'update'}>${this.t('journeys.effect.update')}</option><option value="transition" ?selected=${step.effect === 'transition'}>${this.t('journeys.effect.transition')}</option><option value="delete" ?selected=${step.effect === 'delete'}>${this.t('journeys.effect.delete')}</option></select></label>
