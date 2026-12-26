@@ -90,6 +90,31 @@ void test('ns5_47: a shared organization record is a role; the module table is n
   assert.doesNotMatch(prompt, /A patient, a professional/);
 });
 
+void test('mdm skill names each session.person field declared by the platform', () => {
+  const skill = readFileSync(path.join(AGENT_ROOT, 'skills', 'mdm.md'), 'utf8');
+  const defs = readFileSync(
+    path.resolve(AGENT_ROOT, '../../../mls-102034/l4/ontology/platform.defs.ts'),
+    'utf8',
+  );
+  const declared = defs.match(/session\.person:\s*\{([^}]+)\}/);
+  assert.ok(declared, 'platform.defs.ts declares session.person');
+  const fields = declared[1].split(',').map((part) => part.trim()).filter((part) => part.length > 0);
+  // Each platform field is named by one phrase in the session sentence. A field the platform adds, drops or renames fails the key check.
+  const phraseByField: Record<string, RegExp> = {
+    mdmId: /id of her MDM record/,
+    email: /her login e-mail/,
+    name: /name, which may be missing/,
+  };
+  const start = skill.indexOf('The platform resolves the session');
+  const end = skill.indexOf('Nothing about permissions is stored in the MDM');
+  assert.ok(start >= 0 && end > start);
+  const sentence = skill.slice(start, end);
+  assert.deepEqual([...fields].sort(), Object.keys(phraseByField).sort());
+  for (const field of fields) {
+    assert.match(sentence, phraseByField[field], field);
+  }
+});
+
 void test('the injected ontology table skill teaches the v3 grammar, not origin/layer', () => {
   const skill = readFileSync(path.join(AGENT_ROOT, 'skills', 'ontologyTable.md'), 'utf8');
   assert.match(skill, /`indexed: true` says so and a column without it is refused/);

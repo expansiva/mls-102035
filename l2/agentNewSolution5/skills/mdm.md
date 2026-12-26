@@ -47,7 +47,12 @@ never asked on a form: the login is created by the platform invitation (`invite.
 The JWT says **who** (login e-mail) and **what she may do** (authorities `<moduleId>:<actorId>`). The MDM
 says **where she exists**: the role tags `<moduleId>.<EntityId>` on her record list every module she takes
 part in, and `details[<moduleId>]` holds that module's data about her. The platform resolves the session
-person (`sessionContext.person`); a module never does. Nothing about permissions is stored in the MDM;
+person (`sessionContext.person`) and gives the module the id of her MDM record, her login e-mail and her
+name, which may be missing; a module never looks her up to know who is acting. A field that keeps who did
+something keeps that id and its description says so: it points at the person's `role` when the plan has one
+and is a `string` when it has none. It never keeps a copy of the name or of the e-mail. Whoever reads it
+sees the name or, when there is none, the login e-mail, which the platform gives by that id. No capability
+is declared for it: `read.mdmRecord` reads only the record a `record` field of the table points at. Nothing about permissions is stored in the MDM;
 nothing about identity is stored in a module table.
 
 Registering a person who will sign in is a write by an internal actor — an `act` on that person entity,

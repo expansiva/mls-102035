@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-26 (l4_p4_473 s1)
+
+- `skills/mdm.md`: the session person carries the id of her MDM record, her login e-mail and her name, which may be missing. A field that keeps who did something keeps that id (a `role` when the plan has one, a `string` when it has none), never a copy of the name or the e-mail. The reader sees the name or the login e-mail from that id. No capability is declared; `read.mdmRecord` reads only the record a `record` field points at.
+
 ## 2026-12-23 (l4_p4_445 s3 to s6)
 
 - `ontology30`: the one `enum` column that holds the lifecycle states becomes `status`; a link to a record the creating journey inspects is filled by the person; a table repair shows the current table in the shape of the tool; the reread's table repair is titled `Ontology · fix (review)`. Details in `steps/ontology30/CHANGELOG.md`.
