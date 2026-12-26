@@ -3,6 +3,7 @@
 import type { ImproveSuggestion } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
 import type { ImproveNoteSubject, ImproveReviewedSuggestion } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
 import type { ImproveListedNote, ImproveNoteFailure } from '/_102035_/l2/agentImproveSolution/steps/notes25/subjects.js';
+import type { ImprovePracticeAnswer } from '/_102035_/l2/agentImproveSolution/steps/practices27/gate.js';
 import { IMPROVE_RUN_SCHEMA_VERSION } from '/_102035_/l2/solution/improve/analysisRun.js';
 import { improveIdeaSuggestionId, type ImproveReview } from '/_102035_/l2/solution/improve/model.js';
 import type {
@@ -57,6 +58,15 @@ export interface ImproveRunRecord {
   suggestions: ImproveSuggestion[];
   /** `notes` mode only; the research and suggestion fields above are then empty. */
   notes?: ImproveRunNotes;
+  /** `practices` mode only; the research and suggestion fields above are then empty. */
+  practices?: ImproveRunPractices;
+}
+
+/** The `practices` mode part of a receipt: every answer, with reason and evidence, and the trace lines. */
+export interface ImproveRunPractices {
+  producer: 'practices27';
+  answers: ImprovePracticeAnswer[];
+  calls: string[];
 }
 
 /** A line break would split a Must into two lines. Everything else stays as the model wrote it. */
@@ -105,6 +115,39 @@ export function improveRunObservations(
         producer: 'moscow30',
         layer: 'L4',
         code: ideaKey,
+        authorId: 'agentImproveSolution',
+        evidenceRefs: [input.receiptRef],
+        proposedChange: item.change,
+      },
+    };
+  });
+}
+
+/**
+ * One idea per practice that fits. The key is the practice name. Priority is always `could`: a practice is never
+ * mandatory and never enters the automatic request. The reason is today, matters and effect.
+ * The same record and inputs always return the same list.
+ */
+export function improvePracticesObservations(
+  record: ImproveRunRecord,
+  input: { baseRevision: string; receiptRef: string; seenAt: string },
+): ImproveContribution[] {
+  return (record.practices?.answers ?? []).filter(item => item.fits).map(item => {
+    const motivation = [item.today, item.matters, item.effect].filter(part => part !== '').join(' ');
+    return {
+      moduleName: record.moduleName,
+      baseRevision: input.baseRevision,
+      seenAt: input.seenAt,
+      ideaKey: item.practice,
+      title: item.title,
+      motivation,
+      priority: 'could',
+      basis: 'idea',
+      proposedChange: item.change,
+      source: {
+        producer: 'practices27',
+        layer: 'L4',
+        code: item.practice,
         authorId: 'agentImproveSolution',
         evidenceRefs: [input.receiptRef],
         proposedChange: item.change,

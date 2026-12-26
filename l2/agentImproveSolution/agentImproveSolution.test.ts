@@ -9,32 +9,36 @@ import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { afterPromptStep, beforePromptStep, createAgent } from '/_102035_/l2/agentImproveSolution/agentImproveSolution.js';
 
 interface FlowStep {
-  id: string; dependsOn: string[]; dependsOnNotes?: string[]; doneAnchor: string; kind: string; modelAlias: string | null;
+  id: string; dependsOn: string[]; dependsOnNotes?: string[]; dependsOnPractices?: string[];
+  doneAnchor: string; kind: string; modelAlias: string | null;
 }
 
 const FLOW = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'docs/flow.json'), 'utf8')) as {
-  flowId: string; modes: { ideas: string[]; notes: string[] }; executableSteps: FlowStep[];
+  flowId: string; modes: { ideas: string[]; notes: string[]; practices: string[] }; executableSteps: FlowStep[];
 };
 
 void test('flow.json names the agent and the steps of each mode, each waiting for the previous anchor', () => {
   assert.equal(FLOW.flowId, createAgent().agentName);
-  assert.deepEqual(FLOW.executableSteps.map(step => step.id), ['entry10', 'context10', 'research20', 'moscow30', 'notes25', 'write40']);
+  assert.deepEqual(FLOW.executableSteps.map(step => step.id), ['entry10', 'context10', 'research20', 'moscow30', 'notes25', 'practices27', 'write40']);
   assert.deepEqual(FLOW.modes, {
     ideas: ['entry10', 'context10', 'research20', 'moscow30', 'write40'],
     notes: ['entry10', 'context10', 'notes25', 'write40'],
+    practices: ['entry10', 'context10', 'practices27', 'write40'],
   });
   const byId = new Map(FLOW.executableSteps.map(step => [step.id, step]));
   for (const [mode, ids] of Object.entries(FLOW.modes)) {
     ids.forEach((id, index) => {
       const step = byId.get(id);
       assert.ok(step, id);
-      const dependsOn = mode === 'notes' ? step.dependsOnNotes ?? step.dependsOn : step.dependsOn;
+      const dependsOn = mode === 'notes' ? step.dependsOnNotes ?? step.dependsOn
+        : mode === 'practices' ? step.dependsOnPractices ?? step.dependsOn
+          : step.dependsOn;
       assert.deepEqual(dependsOn, index === 0 ? [] : [`${ids[index - 1]}-done`], `${mode} ${id}`);
     });
   }
   for (const step of FLOW.executableSteps) {
     assert.equal(step.doneAnchor, `${step.id}-done`);
-    const model = step.id === 'research20' || step.id === 'moscow30' || step.id === 'notes25';
+    const model = step.id === 'research20' || step.id === 'moscow30' || step.id === 'notes25' || step.id === 'practices27';
     assert.equal(step.kind, model ? 'model' : 'deterministic');
     assert.equal(step.modelAlias, model ? 'reasoning_max' : null);
   }

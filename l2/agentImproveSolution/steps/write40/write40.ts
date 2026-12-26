@@ -11,15 +11,19 @@ import {
 import { readImproveSuggestions } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
 import { readImproveNotesAnswer } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
 import type { ImproveNotesResult } from '/_102035_/l2/agentImproveSolution/steps/notes25/notes25.js';
+import { readImprovePracticesAnswer } from '/_102035_/l2/agentImproveSolution/steps/practices27/gate.js';
+import type { ImprovePracticesResult } from '/_102035_/l2/agentImproveSolution/steps/practices27/practices27.js';
 import {
   IMPROVE_RUN_SCHEMA_VERSION,
   deriveImproveRunId,
   improveNotesNotRecorded,
   improveNotesWrites,
+  improvePracticesObservations,
   improveRunObservations,
   type ImproveNotesWrites,
   type ImproveReviewedBefore,
   type ImproveRunNotes,
+  type ImproveRunPractices,
   type ImproveRunRecord,
 } from '/_102035_/l2/agentImproveSolution/steps/write40/record.js';
 import { readActiveL4Change, readCurrentL4ReleaseId, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
@@ -40,7 +44,7 @@ export { improveRunFiles } from '/_102035_/l2/solution/improve/analysisRun.js';
 
 export function createWrite40Step(
   prompt: string,
-  doneAnchor: 'moscow30-done' | 'notes25-done' = 'moscow30-done',
+  doneAnchor: 'moscow30-done' | 'notes25-done' | 'practices27-done' = 'moscow30-done',
 ): mls.msg.AIAgentStep {
   return {
     type: 'agent',
@@ -67,6 +71,9 @@ function assertRunReceipt(data: unknown, moduleName: string, runId: string): Imp
   if (data.schemaVersion !== IMPROVE_RUN_SCHEMA_VERSION) throw new Error('write40 receipt schema is not the current one.');
   if (data.moduleName !== moduleName || data.runId !== runId) throw new Error('write40 receipt is outside this run scope.');
   if (!readImproveSuggestions(data).ok) throw new Error('write40 receipt has no valid suggestion list.');
+  if (data.practices !== undefined && !isImproveRunPractices(data.practices)) {
+    throw new Error('write40 receipt practices are not valid.');
+  }
   if (data.notes !== undefined && (!readImproveNotesAnswer(data.notes).ok || !isRecord(data.notes)
     || !(data.notes.reviewed as unknown[]).every(item => isRecord(item) && isRecord(item.before)))) {
     throw new Error('write40 receipt notes are not valid.');
@@ -144,6 +151,36 @@ function ideasAnalysis(context: mls.msg.ExecutionContext): RunAnalysis {
     },
     suggestions: read.suggestions,
   };
+}
+
+function isImproveRunPractices(value: unknown): value is ImproveRunPractices {
+  if (!isRecord(value) || value.producer !== 'practices27' || !Array.isArray(value.calls)
+    || value.calls.some(line => typeof line !== 'string')) return false;
+  return readImprovePracticesAnswer(value).ok;
+}
+
+function practicesDone(context: mls.msg.ExecutionContext): ImprovePracticesResult {
+  const done = readAnchorResult(context, 'practices27-done');
+  const read = readImprovePracticesAnswer(done);
+  if (!done || done.producer !== 'practices27' || !read.ok) {
+    throw new Error(done && !read.ok ? read.message : 'write40 needs the practices27-done anchor and it is missing or unreadable.');
+  }
+  return { ...(done as unknown as ImprovePracticesResult), answers: read.answers };
+}
+
+function emptyAnalysis(userLanguage: string): RunAnalysis {
+  return {
+    userLanguage,
+    modelCalls: { research20: [], moscow30: [] },
+    web: { requested: false, usedReportedByModel: null },
+    suggestions: [],
+  };
+}
+
+function suggestionCount(raw: ImproveRunRecord): number {
+  if (raw.practices) return raw.practices.answers.filter(item => item.fits).length;
+  if (raw.notes) return raw.notes.subjects.filter(item => item.outcome === 'suggestion').length;
+  return raw.suggestions.length;
 }
 
 function notesDone(context: mls.msg.ExecutionContext): ImproveNotesResult {
@@ -229,7 +266,7 @@ function closedRunIntents(
   closed: { path: string; raw: Record<string, unknown> },
 ): mls.msg.AgentIntent[] {
   const raw = assertRunReceipt(closed.raw, moduleName, runId);
-  const suggestions = raw.notes ? raw.notes.subjects.filter(item => item.outcome === 'suggestion').length : raw.suggestions.length;
+  const suggestions = suggestionCount(raw);
   const analysisInputs = isImproveAnalysisInputs(raw.analysisInputs) ? raw.analysisInputs : undefined;
   const savedIdentity = isImproveAnalysisRunIdentity(raw.runIdentity) ? raw.runIdentity : undefined;
   return [
@@ -259,16 +296,14 @@ export async function beforeImproveWriteStep(
   try {
     const project = mls.actualProject || 0;
     const invocation = parseImproveInvocation(String(step.prompt || ''), project);
+    const practiced = invocation.mode === 'practices' ? practicesDone(context) : undefined;
     const noted = invocation.mode === 'notes' ? notesDone(context) : undefined;
-    // A notes run has no research and no suggestion list: those fields of the receipt stay empty.
-    const analysis: RunAnalysis = noted
-      ? {
-        userLanguage: noted.userLanguage,
-        modelCalls: { research20: [], moscow30: [] },
-        web: { requested: false, usedReportedByModel: null },
-        suggestions: [],
-      }
-      : ideasAnalysis(context);
+    // A notes or practices run has no research and no suggestion list: those fields of the receipt stay empty.
+    const analysis: RunAnalysis = practiced
+      ? emptyAnalysis(practiced.userLanguage)
+      : noted
+        ? emptyAnalysis(noted.userLanguage)
+        : ideasAnalysis(context);
     const contextDone = readAnchorResult(context, 'context10-done');
     let capturedInputs: ImproveAnalysisInputs | undefined;
     if (contextDone && Object.prototype.hasOwnProperty.call(contextDone, 'analysisInputs')) {
@@ -318,6 +353,9 @@ export async function beforeImproveWriteStep(
         const raw = {
           ...record,
           ...(noted ? { notes: await runNotes(context, project, moduleName, baseRevision, noted) } : {}),
+          ...(practiced ? {
+            practices: { producer: 'practices27' as const, answers: practiced.answers, calls: practiced.calls },
+          } : {}),
           consolidation: { baseRevision, seenAt: context.message.orderAt },
           ...(capturedInputs ? { analysisInputs: capturedInputs } : {}),
           ...(runIdentity ? { runIdentity } : {}),
@@ -354,7 +392,11 @@ export async function beforeImproveWriteStep(
       noteWrites = saved.raw.notes
         ? improveNotesWrites(moduleName, saved.raw.notes, await readImproveStore(project, moduleName), input)
         : undefined;
-      const contributions = noteWrites ? noteWrites.contributions : improveRunObservations(saved.raw, input);
+      const contributions = noteWrites
+        ? noteWrites.contributions
+        : saved.raw.practices
+          ? improvePracticesObservations(saved.raw, input)
+          : improveRunObservations(saved.raw, input);
       if (contributions.length) await writeImproveContribution(project, moduleName, contributions);
       if (noteWrites?.reviews.length) await writeImproveReviews(project, moduleName, noteWrites.reviews);
       decidedKeys = noteWrites?.decidedKeys ?? [];
@@ -377,16 +419,16 @@ export async function beforeImproveWriteStep(
       }
       notebooks = await removeReadImproveNotebooks(project, moduleName, saved.consolidation.baseRevision, saved.raw.notes.notes);
     }
-    const suggestions = saved.raw.notes
-      ? saved.raw.notes.subjects.filter(item => item.outcome === 'suggestion').length
-      : saved.raw.suggestions.length;
+    const suggestions = suggestionCount(saved.raw);
     const jsonPath = displayPath(files.json);
     const requestPath = displayPath(files.request);
     let cleanup: ImproveCleanup = { archived: '', said: '' };
     if (saved.consolidation && musts === 0 && hasL4Plan(project, moduleName)) {
       const artifact = await readImproveStore(project, moduleName);
       const listed = new Set(artifact.suggestions.map(item => item.id));
-      const missing = noteWrites ? [] : improveRunObservations(saved.raw, { ...saved.consolidation, receiptRef: jsonPath })
+      const missing = noteWrites ? [] : (saved.raw.practices
+        ? improvePracticesObservations(saved.raw, { ...saved.consolidation, receiptRef: jsonPath })
+        : improveRunObservations(saved.raw, { ...saved.consolidation, receiptRef: jsonPath }))
         .map(item => improveIdeaSuggestionId(moduleName, item.ideaKey ?? '')).filter(id => !listed.has(id));
       cleanup = missing.length
         ? { archived: '', said: ` pipeline/improve/ stays: not in the list: ${missing.join(', ')}.` }

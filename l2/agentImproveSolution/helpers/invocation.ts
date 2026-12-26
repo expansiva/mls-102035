@@ -13,7 +13,7 @@ export const IMPROVE_DIRECTION_MAX = 2_000;
 
 export interface ImproveInvocation extends ImproveAnalysisCommandInput {
   project: number;
-  /** The free-text direction; `IMPROVE_DEFAULT_DIRECTION` when the invocation gives none; empty in `notes` mode. */
+  /** The free-text direction; `IMPROVE_DEFAULT_DIRECTION` when the invocation gives none; empty when a mode is set. */
   direction: string;
 }
 
@@ -44,9 +44,11 @@ export function parseImproveInvocation(value: string | unknown, project: number)
   const moduleName = raw.moduleName;
   if (typeof moduleName !== 'string' || !MODULE.test(moduleName)) throw new Error('moduleName must be lowerCamel.');
   const mode = raw.mode;
-  if (mode !== undefined && mode !== 'notes') throw new Error('mode accepts only "notes".');
+  if (mode !== undefined && mode !== 'notes' && mode !== 'practices') {
+    throw new Error('mode accepts only "notes" or "practices".');
+  }
   const given = raw.direction;
-  if (mode !== undefined && given !== undefined) throw new Error('direction is not accepted with mode "notes".');
+  if (mode !== undefined && given !== undefined) throw new Error(`direction is not accepted with mode "${mode}".`);
   if (given !== undefined && typeof given !== 'string') throw new Error('direction must be text.');
   const direction = (given ?? '').trim();
   if (direction.length > IMPROVE_DIRECTION_MAX) {

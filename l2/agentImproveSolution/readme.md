@@ -4,7 +4,9 @@ The agent of **Module Continuous Evolution**. While a module is built, each laye
 left vague and writes it down. Improve brings those notes together, measures them against the L4 and
 builds the list. Only what is mandatory (`must`) may go in without a person choosing it, once per
 module; the rest waits for the person. That is `notes` mode. The ideas mode, where a person asks for
-suggestions (market research), is the other way in.
+suggestions (market research), is the other way in. `practices` mode says which practices in
+`practices/` would make a working module better. Each `.md` file in that folder is one practice in
+use; no other text lives there. A practice is never mandatory.
 
 This file is the contract for whoever changes the code. What the agent is, its concepts (`must`,
 automatic-eligible, notebook, history) and how the Must items are sent are in
@@ -18,14 +20,15 @@ The agent never changes the module definition and never calls the New Release. I
 
 ```
 @@agentImproveSolution {"moduleName":"<mod>","mode":"notes"}
+@@agentImproveSolution {"moduleName":"<mod>","mode":"practices"}
 @@agentImproveSolution {"moduleName":"<mod>","direction":"<optional text>"}
 ```
 
 - The project comes from `mls.actualProject`.
 - `moduleName` is lowerCamel. Without `mode` the run looks for ideas: `direction` is optional (at most
   2000 characters); missing or blank means "make the module complete".
-- `mode` accepts only `notes`, and `direction` is refused with it. The mode is never guessed from a
-  missing direction. Any unknown key is refused.
+- `mode` accepts only `notes` or `practices`, and `direction` is refused with it. The mode is never
+  guessed from a missing direction. Any unknown key is refused.
 - The agent reads the canonical `l4/<mod>/` folder, never `tobe/plan`.
 
 ## Steps
@@ -34,12 +37,13 @@ The agent never changes the module definition and never calls the New Release. I
 
 | Step | Mode | Model | What it does |
 |---|---|---|---|
-| `entry10` | both | none | Checks the invocation and that `module.defs.ts` exists. Reads only. |
-| `context10` | both | none | Builds the analysis context in code and records its size. Plants `research20`, or `notes25` in `notes` mode. |
+| `entry10` | all | none | Checks the invocation and that `module.defs.ts` exists. Reads only. |
+| `context10` | all | none | Builds the analysis context in code and records its size. Plants `research20`, `notes25` in `notes` mode, or `practices27` in `practices` mode. |
 | `research20` | ideas | `reasoning_max`, web search asked | Short working notes (English, no product, brand or company name) on what market systems of this kind have that matters for the request. It reads the original request, the later ones of the module (`laterRequests`, the latest wins) and the direction. |
 | `moscow30` | ideas | `reasoning_max`, tool `submitImproveSuggestions`, strict | Compares request, market notes and module; returns at most 10 suggestions. |
 | `notes25` | notes | `reasoning_max`, tool `submitImproveNotes`, strict | Brings the layer notes together by subject, measures them against the L4 and the request, and reviews the open suggestions. |
-| `write40` | both | none | Writes the two files of the run and the run's suggestions in `improve.defs.ts`; in `notes` mode deletes the notebooks; with no Must may close the run. Plants no further step. |
+| `practices27` | practices | `reasoning_max`, tool `submitImprovePractices`, strict | Reads the L4 against the `.md` files in `practices/` and says which fit. Each file there is one practice in use. One call, no repair. |
+| `write40` | all | none | Writes the two files of the run and the run's suggestions in `improve.defs.ts`; in `notes` mode deletes the notebooks; in `practices` mode records each fit as a `could`; with no Must may close the run. Plants no further step. |
 
 ### Context (context10)
 
@@ -148,7 +152,15 @@ result.
   (`requested`, `usedReportedByModel`) and the whole list in the order the model gave. In `notes` mode
   those research and suggestion fields are empty and `notes` holds the numbered notes, the subjects,
   the reviews with the text each suggestion had before, what fell back to `could`, what was dropped and
-  the trace lines. It is where the origin of each suggestion is kept.
+  the trace lines. It is where the origin of each suggestion is kept. In `practices` mode those
+  research and suggestion fields are empty and `practices` holds every answer (`reason` and `evidence`),
+  the trace lines and `producer` `practices27`.
+- In `practices` mode each answer with `fits: true` is an idea keyed by the practice name, `basis: idea`,
+  an empty request quote and priority `could` (the code sets it: a practice is never a must and never
+  enters the automatic request). The motivation is `today`, `matters` and `effect`. One that does not
+  fit leaves the list as it is and keeps its reason on the receipt. A dismissed suggestion with that
+  key stays dismissed. A missing answer, or a fit with an empty `title`, `today`, `matters` or `change`,
+  fails the step and writes nothing.
 - In `notes` mode a suggested subject is an idea keyed by its `key`, on the current base. A review that
   does not stand sets `wont` with its reason; one that stands is written only when priority or base
   changed. A review changes the suggestion only: its report is what the layer saw and is never

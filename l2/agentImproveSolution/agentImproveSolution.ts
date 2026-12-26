@@ -14,6 +14,10 @@ import {
   beforeImproveNotesStep,
 } from '/_102035_/l2/agentImproveSolution/steps/notes25/notes25.js';
 import {
+  afterImprovePracticesStep,
+  beforeImprovePracticesStep,
+} from '/_102035_/l2/agentImproveSolution/steps/practices27/practices27.js';
+import {
   afterImproveResearchStep,
   beforeImproveResearchStep,
 } from '/_102035_/l2/agentImproveSolution/steps/research20/research20.js';
@@ -50,7 +54,11 @@ export async function beforePromptImplicit(
         action: 'addMessageAI', agentName: agent.agentName,
         inputAI: [
           { type: 'system', content: 'agentImproveSolution deterministic entry; root LLM is skipped.' },
-          { type: 'human', content: invocation.mode === 'notes' ? 'Bring the layer notebooks together.' : invocation.direction },
+          { type: 'human', content: invocation.mode === 'notes'
+            ? 'Bring the layer notebooks together.'
+            : invocation.mode === 'practices'
+              ? 'Say which practices fit the module.'
+              : invocation.direction },
         ],
         taskTitle: `Improve ${invocation.moduleName}`,
         threadId: context.message.threadId,
@@ -98,6 +106,7 @@ async function runBeforePromptStep(
   if (step.planning?.planId === 'research20') return beforeImproveResearchStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'moscow30') return beforeImproveMoscowStep(context, parentStep, step, hookSequential);
   if (isNotesStep(step)) return beforeImproveNotesStep(context, parentStep, step, hookSequential);
+  if (step.planning?.planId === 'practices27') return beforeImprovePracticesStep(context, parentStep, step, hookSequential);
   if (step.planning?.planId === 'write40') return beforeImproveWriteStep(context, parentStep, step, hookSequential);
   if (!step.planning?.planId) {
     return [update(context, parentStep, step, hookSequential, 'completed', 'Root bootstrap completed without LLM.')];
@@ -110,7 +119,7 @@ function isNotesStep(step: mls.msg.AIAgentStep): boolean {
   return step.planning?.planId === 'notes25' || step.planning?.planId === 'notes25-repair-1';
 }
 
-/** Only the model steps have an after hook: research20, moscow30 and notes25. write40 has no model and works in its before hook. */
+/** Only the model steps have an after hook: research20, moscow30, notes25 and practices27. write40 has no model and works in its before hook. */
 export function afterPromptStep(
   _agent: IAgentMeta,
   context: mls.msg.ExecutionContext,
@@ -122,6 +131,7 @@ export function afterPromptStep(
     if (step.planning?.planId === 'research20') return afterImproveResearchStep(context, parentStep, step, hookSequential);
     if (step.planning?.planId === 'moscow30') return afterImproveMoscowStep(context, parentStep, step, hookSequential);
     if (isNotesStep(step)) return afterImproveNotesStep(context, parentStep, step, hookSequential);
+    if (step.planning?.planId === 'practices27') return afterImprovePracticesStep(context, parentStep, step, hookSequential);
     return [];
   });
 }

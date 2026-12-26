@@ -1,19 +1,20 @@
 {
   "flowId": "agentImproveSolution",
-  "schemaVersion": "2026-12-22-improve-flow-v5",
-  "status": "ideas: entry10-context10-research20-moscow30-write40; notes: entry10-context10-notes25-write40",
+  "schemaVersion": "2026-12-26-improve-flow-v6",
+  "status": "ideas: entry10-context10-research20-moscow30-write40; notes: entry10-context10-notes25-write40; practices: entry10-context10-practices27-write40",
   "visibility": "private",
-  "description": "Read a generated module and suggest prioritized improvements (MoSCoW). Ideas mode researches what market systems of its kind have; notes mode brings together the notes the L1 and L2 layers wrote and measures them against the L4. Writes the analysis, the suggestions and the text of a New Release request with the Must items. In notes mode it deletes the two notebooks after recording what they brought. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
+  "description": "Read a generated module and suggest prioritized improvements (MoSCoW). Ideas mode researches what market systems of its kind have; notes mode brings together the notes the L1 and L2 layers wrote and measures them against the L4; practices mode says which of a fixed list of practices fits. Writes the analysis, the suggestions and the text of a New Release request with the Must items. In notes mode it deletes the two notebooks after recording what they brought. The agent never changes the L4 and never calls the New Release: sending the request is a separate `send`, which makes its own task.",
   "invocation": {
-    "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"} or @@agentImproveSolution {\"moduleName\":\"...\",\"mode\":\"notes\"}",
+    "cli": "@@agentImproveSolution {\"moduleName\":\"...\",\"direction\":\"...\"} or @@agentImproveSolution {\"moduleName\":\"...\",\"mode\":\"notes\"} or @@agentImproveSolution {\"moduleName\":\"...\",\"mode\":\"practices\"}",
     "project": "Required from mls.actualProject",
-    "mode": "Optional. Only \"notes\". Without it the analysis looks for ideas. The mode is said in the command, never guessed from a missing direction.",
+    "mode": "Optional. \"notes\" or \"practices\". Without it the analysis looks for ideas. The mode is said in the command, never guessed from a missing direction.",
     "direction": "Optional text, ideas mode only. Missing or blank means: make the module complete. Refused together with mode.",
     "readRoot": "l4/<module>, the canonical folder. The agent never reads tobe/plan. Notes mode also reads l1/<module>/improve.defs.ts and l2/<module>/improve.defs.ts, and write40 deletes them. The only files it writes are the ones of write40."
   },
   "modes": {
     "ideas": ["entry10", "context10", "research20", "moscow30", "write40"],
-    "notes": ["entry10", "context10", "notes25", "write40"]
+    "notes": ["entry10", "context10", "notes25", "write40"],
+    "practices": ["entry10", "context10", "practices27", "write40"]
   },
   "contextRule": {
     "whole": [
@@ -62,7 +63,7 @@
       "writes": [
         "the measure of the context in the step result; in notes mode, the noteIds of the notebooks"
       ],
-      "goal": "Build the analysis context in code, record its size and plant the next step of the mode: research20, or notes25."
+      "goal": "Build the analysis context in code, record its size and plant the next step of the mode: research20, notes25, or practices27."
     },
     {
       "id": "research20",
@@ -135,6 +136,27 @@
       "goal": "Bring the notes together by subject, measure each subject against the L4 and the request, review the open suggestions and add no subject of its own. With no note and nothing to review, it completes without a model call."
     },
     {
+      "id": "practices27",
+      "agentName": "agentImproveSolution",
+      "kind": "model",
+      "modelAlias": "reasoning_max",
+      "dependsOn": [
+        "context10-done"
+      ],
+      "doneAnchor": "practices27-done",
+      "prompt": "steps/practices27/prompt.md",
+      "reads": [
+        "the practice files in practices/",
+        "the L4 context"
+      ],
+      "writes": [
+        "no file",
+        "the practices27-done anchor: answers, userLanguage, producer, calls",
+        "plants write40"
+      ],
+      "goal": "Say which practices fit. One call, no repair. A practice that does not fit is a normal answer."
+    },
+    {
       "id": "write40",
       "agentName": "agentImproveSolution",
       "kind": "deterministic",
@@ -145,10 +167,14 @@
       "dependsOnNotes": [
         "notes25-done"
       ],
+      "dependsOnPractices": [
+        "practices27-done"
+      ],
       "doneAnchor": "write40-done",
       "reads": [
         "ideas mode: the moscow30-done and research20-done anchors",
         "notes mode: the notes25-done anchor and the two notebooks",
+        "practices mode: the practices27-done anchor",
         "l4/<module>/improve.defs.ts"
       ],
       "writes": [
@@ -225,12 +251,14 @@
         "modelCalls{research20[],moscow30[]} (the trace lines of the done anchors: provider, model, alias, fallback)",
         "web{requested,usedReportedByModel}",
         "suggestions (the whole list, as accepted, in the order of the model)",
-        "notes (notes mode only: the numbered notes, the subjects with quotes and reason, the reviews with the text the suggestion had before, fallback, dropped, ignoredIds, calls; it is where the origin of each suggestion is kept). The research and suggestion fields above are then empty."
+        "notes (notes mode only: the numbered notes, the subjects with quotes and reason, the reviews with the text the suggestion had before, fallback, dropped, ignoredIds, calls; it is where the origin of each suggestion is kept). The research and suggestion fields above are then empty.",
+        "practices (practices mode only: producer practices27, every answer with reason and evidence, and the trace lines). The research and suggestion fields above are then empty."
       ]
     },
     "suggestions": {
       "ideas": "One idea per item of the list, keyed by its key.",
-      "notes": "One idea per suggested subject, keyed by its key, on the current base, basis request when it has a requestQuote. A review that does not stand sets wont with its reason; one that stands is written only when priority or base changed. A review changes the suggestion only, never its report. A suggestion with any history entry is left alone; a suggested subject that falls on one is not written, and the write40 trace line says how many and their keys. The writes come from the receipt, so a replay changes nothing."
+      "notes": "One idea per suggested subject, keyed by its key, on the current base, basis request when it has a requestQuote. A review that does not stand sets wont with its reason; one that stands is written only when priority or base changed. A review changes the suggestion only, never its report. A suggestion with any history entry is left alone; a suggested subject that falls on one is not written, and the write40 trace line says how many and their keys. The writes come from the receipt, so a replay changes nothing.",
+      "practices": "One idea per practice that fits, keyed by the practice name, basis idea, request quote empty. Priority is always could, set by code: a practice is never a must and never enters the automatic request alone. The motivation is today, matters and effect. A practice that does not fit writes nothing and keeps its reason on the receipt. A dismissed or implemented suggestion with that key stays dismissed or implemented. The writes come from the receipt, so a replay changes nothing. A missing answer, or a fit with an empty title, today, matters or change, fails the step and writes nothing."
     },
     "request": {
       "file": "<runId>.request.txt (shortName <runId>, extension .request.txt: a compound extension, like .defs.ts, so the shortName keeps no dot)",

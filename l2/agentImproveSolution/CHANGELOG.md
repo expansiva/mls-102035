@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-26 (l4_p4_472 s2)
+
+- `practices` mode records in `write40` like the ideas mode. Each practice that fits becomes one suggestion keyed by its name, `basis: idea`, priority always `could` (never a Must and never in the automatic request). The receipt gains `practices` (every answer, with reason and evidence, and the trace lines; `producer` is `practices27`). Research and the other steps' calls stay empty. A practice that does not fit leaves the list as it is. A dismissed key stays dismissed. A missing answer, or a fit with an empty title, today, matters or change, fails the step and writes nothing.
+
 ## 2026-12-25 (l4_p4_465 s1)
 
 - `notes` mode also reads the `notes` of the two `tobe_` of a module with the four plan files (`PF:n<i>`, `PB:n<i>`), and, after recording the suggestions, `write40` deletes the notebooks and marks each plan note it read with `PlanNote.readByImprove`, which is not read again. The plan notes leave when the version is closed. A changed file keeps everything. `context10` keeps a mark of the text of each plan note.

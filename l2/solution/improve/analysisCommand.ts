@@ -10,12 +10,12 @@ export function isImproveAnalysisReservationId(value: unknown): value is string 
   return typeof value === 'string' && RESERVATION_ID.test(value);
 }
 
-/** `notes` brings the layer notebooks together. Without a mode the analysis looks for ideas. */
-export type ImproveAnalysisMode = 'notes';
+/** `notes` brings the layer notebooks together. `practices` reads the L4 against a fixed list. Without a mode the analysis looks for ideas. */
+export type ImproveAnalysisMode = 'notes' | 'practices';
 
 export interface ImproveAnalysisCommandInput {
   moduleName: string;
-  /** Empty in `notes` mode, which has no direction. */
+  /** Empty when a mode is set. A mode has no direction. */
   direction: string;
   mode?: ImproveAnalysisMode;
   analysisReservationId?: string;

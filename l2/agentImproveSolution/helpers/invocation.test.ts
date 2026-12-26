@@ -89,6 +89,18 @@ void test('mode notes has no direction and travels between the steps', () => {
   assert.deepEqual(parseImproveInvocation(serializeImproveInvocation(invocation), PROJECT), invocation);
 });
 
+void test('mode practices has no direction and travels between the steps', () => {
+  const invocation = parseImproveInvocation('@@agentImproveSolution {"moduleName":"stockControl","mode":"practices"}', PROJECT);
+  assert.equal(invocation.mode, 'practices');
+  assert.equal(invocation.direction, '');
+  assert.equal(serializeImproveInvocation(invocation), '{"moduleName":"stockControl","mode":"practices"}');
+  assert.deepEqual(parseImproveInvocation(serializeImproveInvocation(invocation), PROJECT), invocation);
+  assert.throws(
+    () => parseImproveInvocation('{"moduleName":"stockControl","mode":"practices","direction":"more"}', PROJECT),
+    /direction is not accepted/u,
+  );
+});
+
 void test('mode with a direction, or with another value, is refused', () => {
   for (const given of ['"more"', '""']) {
     assert.throws(() => parseImproveInvocation(`{"moduleName":"stockControl","mode":"notes","direction":${given}}`, PROJECT), /direction is not accepted/u);

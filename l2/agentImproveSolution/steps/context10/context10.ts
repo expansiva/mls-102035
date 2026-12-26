@@ -10,6 +10,7 @@ import {
 import { loadImproveNotes } from '/_102035_/l2/agentImproveSolution/helpers/notebooks.js';
 import { improveNoteMarks } from '/_102035_/l2/agentImproveSolution/steps/notes25/subjects.js';
 import { createNotes25Step } from '/_102035_/l2/agentImproveSolution/steps/notes25/notes25.js';
+import { createPractices27Step } from '/_102035_/l2/agentImproveSolution/steps/practices27/practices27.js';
 import { createResearch20Step } from '/_102035_/l2/agentImproveSolution/steps/research20/research20.js';
 import { setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import { fingerprintImproveAnalysis, type ImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
@@ -73,7 +74,11 @@ export async function beforeImproveContextStep(
       ...(analysisInputs ? { analysisInputs } : {}),
       ...(noteIds ? { noteIds } : {}),
     };
-    const nextStep = invocation.mode === 'notes' ? createNotes25Step : createResearch20Step;
+    const nextStep = invocation.mode === 'notes'
+      ? createNotes25Step
+      : invocation.mode === 'practices'
+        ? createPractices27Step
+        : createResearch20Step;
     return [
       {
         type: 'add-step', ...base, step: {

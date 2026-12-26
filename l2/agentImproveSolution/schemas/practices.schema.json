@@ -1,0 +1,57 @@
+{
+  "$id": "https://collab.codes/schemas/agentImproveSolution/practices/2026-12-26-improve-practices-answer-v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answers"],
+  "properties": {
+    "answers": {
+      "type": "array",
+      "description": "One item for each practice received, once each.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["practice", "fits", "evidence", "reason", "title", "today", "matters", "effect", "change"],
+        "properties": {
+          "practice": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The name of the practice, as received."
+          },
+          "fits": {
+            "type": "boolean",
+            "description": "True only when the L4 shows what When it fits describes and nothing of When it does not fit applies. False when the module already works that way."
+          },
+          "evidence": {
+            "type": "string",
+            "description": "The passage of the L4 that shows the situation, copied word for word. Empty string when the practice does not fit."
+          },
+          "reason": {
+            "type": "string",
+            "description": "One sentence on why it fits or not, in the userLanguage of the module."
+          },
+          "title": {
+            "type": "string",
+            "description": "What the person gets, in a few words, in the userLanguage of the module. Empty string when the practice does not fit."
+          },
+          "today": {
+            "type": "string",
+            "description": "How the module does it now, in the userLanguage of the module. Empty string when the practice does not fit."
+          },
+          "matters": {
+            "type": "string",
+            "description": "In which use it makes a difference, and in which it does not, in the userLanguage of the module. Empty string when the practice does not fit."
+          },
+          "effect": {
+            "type": "string",
+            "description": "What gets better and what stays as it is, in the userLanguage of the module. Empty string when the practice does not fit."
+          },
+          "change": {
+            "type": "string",
+            "description": "What the L4 should state, with the ids of the context. Empty string when the practice does not fit."
+          }
+        }
+      }
+    }
+  }
+}

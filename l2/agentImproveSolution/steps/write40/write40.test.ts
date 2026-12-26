@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { afterPromptStep, beforePromptStep } from '/_102035_/l2/agentImproveSolution/agentImproveSolution.js';
-import { MODULE, installImproveHost, recordedAnswer, storWrites, storedText } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
+import { MODULE, installImproveHost, recordedAnswer, storWrites, storedText, type Stored } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
 import { createMoscow30Step } from '/_102035_/l2/agentImproveSolution/steps/moscow30/moscow30.js';
 import type { ImproveSuggestion } from '/_102035_/l2/agentImproveSolution/steps/moscow30/gate.js';
 import {
@@ -22,6 +22,7 @@ import { moduleFile, setModuleRoot, writeJson, writeSourceText } from '/_102035_
 
 import type { ImproveContribution } from '/_102035_/l2/solution/improve/types.js';
 import { mergeImproveContributions } from '/_102035_/l2/solution/improve/model.js';
+import { improveAutomaticEligibleIds, improveIdeaSuggestionId, l4SelectionBlock } from '/_102035_/l2/solution/improve/model.js';
 import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { prepareL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
@@ -608,6 +609,130 @@ void test('a receipt that is not written to releases/ removes nothing and the me
   assert.match(String(lastStatus(intents).traceMsg), /nothing was removed: release\.write_not_verified/u);
   assert.equal(inFolder(files, 'pipeline/improve/').length, 2);
   assert.equal(storWrites.some(line => line.startsWith('delete ')), false);
+});
+
+const PRACTICES = JSON.stringify({ moduleName: MODULE, mode: 'practices' });
+const PRACTICE_CALLS = ['provider: collab-llm model:model-p alias:reasoning_max inputTokens:20 outputTokens:8 cost:$0.0020 llmTime: 1s'];
+
+function practiceAnswer(fits: boolean): Record<string, unknown> {
+  return {
+    practice: 'storedBalance', fits, evidence: fits ? 'sum of every entry' : '',
+    reason: fits ? 'the total is rebuilt on each read' : 'the sum is one closed order',
+    title: fits ? 'A kept total' : '', today: fits ? 'The total is added on each read.' : '',
+    matters: fits ? 'It matters when the history grows.' : '', effect: fits ? 'What people see stays.' : '',
+    change: fits ? 'State one stored total per owner.' : '',
+  };
+}
+
+function practicesAnchor(answers: readonly unknown[]): unknown {
+  return anchor('practices27-done', {
+    moduleName: MODULE, userLanguage: 'pt-BR', producer: 'practices27', answers, calls: PRACTICE_CALLS,
+  });
+}
+
+function practicesStep(): mls.msg.AIAgentStep {
+  return { ...createWrite40Step(PRACTICES, 'practices27-done'), stepId: 9 };
+}
+
+const runPractices = (answers: readonly unknown[]) =>
+  beforePromptStep(META, taskContext([practicesAnchor(answers)]), parent(), practicesStep(), 6);
+
+void test('a practice that fits becomes one could suggestion, selectable and outside the automatic request', async () => {
+  const files = installImproveHost();
+  const intents = await runPractices([practiceAnswer(true)]);
+  assert.equal(lastStatus(intents).status, 'completed');
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const record = JSON.parse(storedText(files, jsonInfo(runId))) as ImproveRunRecord;
+  assert.equal(record.direction, '');
+  assert.deepEqual(record.suggestions, []);
+  assert.deepEqual(record.modelCalls, { research20: [], moscow30: [] });
+  assert.deepEqual(record.web, { requested: false, usedReportedByModel: null });
+  assert.equal(record.practices?.producer, 'practices27');
+  assert.deepEqual(record.practices?.calls, PRACTICE_CALLS);
+  assert.equal(record.practices?.answers[0].reason, 'the total is rebuilt on each read');
+  assert.equal(storedText(files, requestInfo(runId)), '');
+  const artifact = await readImproveStore(PROJECT, MODULE);
+  assert.equal(artifact.suggestions.length, 1);
+  const suggestion = artifact.suggestions[0];
+  assert.equal(suggestion.id, improveIdeaSuggestionId(MODULE, 'storedBalance'));
+  assert.equal(suggestion.priority, 'could');
+  assert.equal(suggestion.basis, 'idea');
+  assert.deepEqual(suggestion.reportIds, []);
+  assert.equal(suggestion.proposedChange, 'State one stored total per owner.');
+  assert.equal(suggestion.motivation, 'The total is added on each read. It matters when the history grows. What people see stays.');
+  assert.equal(l4SelectionBlock(artifact, suggestion), undefined);
+  assert.deepEqual(improveAutomaticEligibleIds(artifact), []);
+});
+
+void test('a practice that does not fit leaves the list as it is and keeps the reason on the receipt', async () => {
+  const files = installImproveHost();
+  const intents = await runPractices([practiceAnswer(false)]);
+  assert.equal(lastStatus(intents).status, 'completed');
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const record = JSON.parse(storedText(files, jsonInfo(runId))) as ImproveRunRecord;
+  assert.equal(record.practices?.answers.length, 1);
+  assert.equal(record.practices?.answers[0].fits, false);
+  assert.equal(record.practices?.answers[0].reason, 'the sum is one closed order');
+  assert.equal(record.practices?.answers[0].evidence, '');
+  const artifact = await readImproveStore(PROJECT, MODULE);
+  assert.deepEqual(artifact.suggestions, []);
+  assert.equal(storedText(files, requestInfo(runId)), '');
+  assert.match(String(lastStatus(intents).traceMsg), /0 suggestions, 0 must/u);
+});
+
+void test('a dismissed practice does not come back, and repeating the step writes the same result', async () => {
+  const files = installImproveHost();
+  const baseRevision = await readCurrentL4ReleaseId(PROJECT, MODULE);
+  const id = improveIdeaSuggestionId(MODULE, 'storedBalance');
+  await writeImproveContribution(PROJECT, MODULE, [{
+    moduleName: MODULE, baseRevision, seenAt: '2026-12-03T09:00:00.000Z', ideaKey: 'storedBalance',
+    title: 'Old total', motivation: 'old', priority: 'could', basis: 'idea', proposedChange: 'Old change.',
+    source: { producer: 'practices27', layer: 'L4', code: 'storedBalance', authorId: 'agentImproveSolution', evidenceRefs: [], proposedChange: 'Old change.' },
+  }]);
+  await writeImproveDecision(PROJECT, MODULE, {
+    id: 'dismiss-balance', suggestionId: id, action: 'dismissed', revisionRef: baseRevision, baseRevision,
+    origin: 'human', actorId: 'tester', occurredAt: '2026-12-03T09:01:00.000Z',
+  });
+  const first = await runPractices([practiceAnswer(true)]);
+  assert.equal(lastStatus(first).status, 'completed');
+  const after = await readImproveStore(PROJECT, MODULE);
+  assert.equal(after.suggestions.length, 1);
+  assert.equal(after.suggestions[0].status, 'dismissed');
+  assert.equal(after.suggestions[0].id, id);
+  assert.deepEqual(improveAutomaticEligibleIds(after), []);
+  const runId = deriveImproveRunId(TASK_PK, '');
+  const receipt = storedText(files, jsonInfo(runId));
+  const again = await runPractices([practiceAnswer(true)]);
+  assert.equal(lastStatus(again).status, 'completed');
+  assert.equal(storedText(files, jsonInfo(runId)), receipt);
+  const repeated = await readImproveStore(PROJECT, MODULE);
+  assert.equal(repeated.suggestions[0].status, 'dismissed');
+  assert.equal(repeated.suggestions.length, 1);
+});
+
+void test('a receipt with fewer practices than the folder still records', async () => {
+  const files = installImproveHost();
+  const extra = {
+    project: 102035, level: 2, folder: 'agentImproveSolution/practices', shortName: 'alphaWay', extension: '.md',
+    status: 'changed', versionRef: '1', content: '# alphaWay\n',
+  } as Stored;
+  extra.getValueInfo = async () => ({ content: extra.content });
+  extra.getContent = async () => extra.content;
+  files['102035_2_agentImproveSolution/practices/alphaWay.md'] = extra;
+  const intents = await runPractices([practiceAnswer(true)]);
+  assert.equal(lastStatus(intents).status, 'completed');
+  const artifact = await readImproveStore(PROJECT, MODULE);
+  assert.equal(artifact.suggestions.length, 1);
+  assert.equal(artifact.suggestions[0].id, improveIdeaSuggestionId(MODULE, 'storedBalance'));
+});
+
+void test('a practice answer that does not read fails before anything is written', async () => {
+  const files = installImproveHost();
+  const before = Object.keys(files).sort();
+  const intents = await runPractices([{ ...practiceAnswer(true), title: '  ' }]);
+  assert.equal(lastStatus(intents).status, 'failed');
+  assert.match(String(lastStatus(intents).traceMsg), /title, today, matters or change/u);
+  assert.deepEqual(Object.keys(files).sort(), before);
 });
 
 void test('a module of the previous way keeps its pipeline/improve/', async () => {

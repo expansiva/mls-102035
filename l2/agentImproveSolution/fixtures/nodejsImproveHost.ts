@@ -68,8 +68,12 @@ export function installImproveHost(): Record<string, Stored> {
   storWrites.length = 0;
   seedL4(files, FIXTURE);
   for (const rel of ['steps/research20/prompt.md', 'steps/moscow30/prompt.md', 'schemas/suggestions.schema.json',
-    'steps/notes25/prompt.md', 'schemas/notes.schema.json']) {
+    'steps/notes25/prompt.md', 'schemas/notes.schema.json',
+    'steps/practices27/prompt.md', 'schemas/practices.schema.json']) {
     seedAgentFile(files, rel);
+  }
+  for (const name of readdirSync(join(AGENT_DIR, 'practices'))) {
+    if (name.endsWith('.md')) seedAgentFile(files, `practices/${name}`);
   }
   const stor = {
     files,
