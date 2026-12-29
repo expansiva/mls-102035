@@ -23,13 +23,13 @@ Write a rule only when the source request or a journey names a constraint, a lim
 a transition, or a calculated value that must hold. Do not invent a rule that has no basis in the
 request or a journey. An empty catalog is valid when neither names a constraint.
 
-If a transition in the ontology already lists `ruleRefs`, those ids must appear in this catalog.
+If a transition in the ontology already lists `ruleRefs`, those ids must appear in this catalog, as a `ruleId` or in a `replaces`.
 Platform rules already defined by the platform — cite them, never restate or rename them.
 
 Do not add scope, source references, triggers, conditions, authorities, error codes, frontend
 messages, acceptance cases, implementation advice or technical fields.
 
-Two decisions are two rules. Do not duplicate a rule because several journeys or entities use it. An
+Two decisions are two rules. Do not duplicate a rule because several journeys or entities use it. When two cited ids state the same decision, write one rule and put the other id in its `replaces`. Never give a cited id another decision just to keep it. An
 exception is a rule of its own, and its sentence names the `ruleId` it is an exception to.
 
 ## Language

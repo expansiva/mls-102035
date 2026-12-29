@@ -514,7 +514,7 @@ void test('probe: the namespace may not redeclare what the platform owns, and wa
 void test('probe: a role may only tighten, and never invent a field on a platform branch', () => {
   const plan = formPlan();
   const widened = clone(PACIENTE);
-  widened.record.fields.details!.fields!.identification.fields!.docType.values = ['CPF', 'Passport', 'Sticker'];
+  widened.record.fields.details!.fields!.person.fields!.gender.values = ['Male', 'Female', 'NonBinary', 'NotDisclosed', 'Sticker'];
   const wide = validateNs5OntologyEntityV3(widened, plan, gateContext);
   assert.equal(wide.ok, false);
   const loosened = wide.issues.find(issue => issue.code === 'NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED');
@@ -598,8 +598,10 @@ void test('normalize builds the five branches and fills in the platform structur
         { id: 'details', type: 'object', fields: [
           { id: 'identification', type: 'object', fields: [
             { id: 'name', type: 'enum', required: true, title: 'Nome completo', values: ['Clinic'] },
-            { id: 'docType', type: 'enum', required: true, title: 'Tipo', values: [{ value: 'CPF', title: 'CPF' }] },
             { id: 'status', type: 'enum', required: true, title: 'Situacao' },
+          ] },
+          { id: 'person', type: 'object', fields: [
+            { id: 'gender', type: 'enum', required: true, title: 'Sexo', values: [{ value: 'Male', title: 'Masculino' }] },
           ] },
         ] },
       ],
@@ -628,8 +630,8 @@ void test('normalize builds the five branches and fills in the platform structur
   assert.equal(status.indexed, true);
   assert.deepEqual(status.values, ['Active', 'Inactive', 'Merged', 'Blocked']);
   // The domain the module narrowed is kept and recorded.
-  assert.deepEqual(built.record.fields.details!.fields!.identification.fields!.docType.values, [{ value: 'CPF', title: 'CPF' }]);
-  assert.ok(normalizations.some(item => item.kind === 'tightened' && item.detail.endsWith('docType.values')));
+  assert.deepEqual(built.record.fields.details!.fields!.person.fields!.gender.values, [{ value: 'Male', title: 'Masculino' }]);
+  assert.ok(normalizations.some(item => item.kind === 'tightened' && item.detail.endsWith('gender.values')));
   // `general` stays open and the module namespace is empty with the fixed text.
   assert.equal(built.record.fields.details!.fields!.general.open, true);
   assert.equal(built.record.fields.details!.fields!.agendaClinica.owner, 'module');
@@ -643,8 +645,8 @@ void test('normalize builds the five branches and fills in the platform structur
     record: {
       fields: [
         { id: 'details', type: 'object', fields: [
-          { id: 'identification', type: 'object', fields: [
-            { id: 'docType', type: 'enum', values: [{ value: 'CPF', title: 'CPF' }, { value: 'Sticker', title: 'Sticker' }] },
+          { id: 'person', type: 'object', fields: [
+            { id: 'gender', type: 'enum', values: [{ value: 'Male', title: 'Male' }, { value: 'Sticker', title: 'Sticker' }] },
           ] },
         ] },
       ],
@@ -653,9 +655,9 @@ void test('normalize builds the five branches and fills in the platform structur
     capabilities: [],
     rules: [],
   }, 'Paciente', { moduleName: 'agendaClinica', mdm, plan }, [])!;
-  const docType = outside.record.fields.details!.fields!.identification.fields!.docType;
-  assert.equal(JSON.stringify(docType.values).includes('Sticker'), false);
-  assert.ok((docType.values ?? []).length > 1);
+  const gender = outside.record.fields.details!.fields!.person.fields!.gender;
+  assert.equal(JSON.stringify(gender.values).includes('Sticker'), false);
+  assert.ok((gender.values ?? []).length > 1);
 });
 
 void test('normalize indexes a foreign key and writes id and version of a table', () => {

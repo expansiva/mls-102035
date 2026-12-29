@@ -36,6 +36,10 @@ export interface Ns5RulesNormalization {
    * `root.governs` on a map payload. Not written into `rules.defs.ts`.
    */
   governs: Record<string, string>;
+  /** Cited id that was folded → the rule id that stayed. Empty when nothing was replaced. */
+  replaced: Record<string, string>;
+  /** Keeper id → the cited ids folded into it. What the draft stores and the tool shows back. */
+  replaces: Record<string, string[]>;
 }
 
 export interface Ns5RulesRefCatalog {
@@ -113,8 +117,9 @@ export function normalizeNs5RulesPayload(
   const duplicateRuleIds: string[] = [];
   const normalizations: Ns5PipelineNormalization[] = [];
   const itemGoverns: Record<string, string> = {};
+  const replacesIn: Record<string, string[]> = {};
   const fromList = Array.isArray(root.rules);
-  for (const rule of rulePairs(root.rules)) {
+  for (const rule of rulePairs(root.rules, root.replaces)) {
     if (!rule.ruleId && !rule.description) continue;
     let ruleId = rule.ruleId;
     const platformId = ruleId ? platformRuleIdOf(ruleId) : undefined;
@@ -138,6 +143,11 @@ export function normalizeNs5RulesPayload(
     }
     rules[ruleId] = rule.description;
     if (fromList && rule.entityId && ENTITY_ID.test(rule.entityId)) itemGoverns[ruleId] = rule.entityId;
+    if (rule.replaces.length) {
+      const list = replacesIn[ruleId] || [];
+      for (const id of rule.replaces) if (!list.includes(id)) list.push(id);
+      replacesIn[ruleId] = list;
+    }
   }
   const governs: Record<string, string> = {};
   if (fromList) {
@@ -151,7 +161,8 @@ export function normalizeNs5RulesPayload(
       if (entityId && ENTITY_ID.test(entityId)) governs[ruleId] = entityId;
     }
   }
-  return { rules, duplicateRuleIds, normalizations, governs };
+  const folded = foldReplaces(rules, governs, replacesIn, citedByCase, citedRuleIds, normalizations);
+  return { rules, duplicateRuleIds, normalizations, governs, replaced: folded.replaced, replaces: folded.replaces };
 }
 
 function foldRuleId(id: string): string {
@@ -164,13 +175,15 @@ function foldRuleId(id: string): string {
  * shows the previous draft and then asks the model to submit it again with the fix, so what it is shown
  * has to be submittable — since ns5_45 the draft on disk is the artifact, i.e. a map.
  */
-export function ns5RulesToolPayload(draft: unknown): { rules: Array<Ns5Rule & { entityId: string }> } {
+export function ns5RulesToolPayload(draft: unknown): { rules: Array<Ns5Rule & { entityId: string; replaces: string[] }> } {
   const { rules, governs } = normalizeNs5RulesPayload(draft);
+  const stored = replacesFromDraft(draft);
   return {
     rules: Object.entries(rules).map(([ruleId, description]) => ({
       ruleId,
       description,
       entityId: governs[ruleId] || '',
+      replaces: stored[ruleId] || [],
     })),
   };
 }
@@ -262,22 +275,151 @@ export function splitTransitionRef(ref: string): { entityId: string; transitionI
 }
 
 /** The payload's rules as ordered pairs, whether it came as an array of items or already as a map. */
-function rulePairs(value: unknown): Array<Ns5Rule & { entityId: string }> {
+function rulePairs(value: unknown, replacesRoot: unknown): Array<Ns5Rule & { entityId: string; replaces: string[] }> {
   if (Array.isArray(value)) return value.map(normalizeRule);
+  const stored = replacesFromMap(replacesRoot);
   return Object.entries(record(value)).map(([ruleId, description]) => ({
     ruleId: memberId(text(ruleId), ''),
     description: text(description),
     entityId: '',
+    replaces: stored[ruleId] || [],
   }));
 }
 
-function normalizeRule(value: unknown): Ns5Rule & { entityId: string } {
+function normalizeRule(value: unknown): Ns5Rule & { entityId: string; replaces: string[] } {
   const source = record(value);
   return {
     ruleId: memberId(text(source.ruleId) || text(source.id), ''),
     description: text(source.description),
     entityId: text(source.entityId),
+    replaces: idList(source.replaces),
   };
+}
+
+function replacesFromDraft(draft: unknown): Record<string, string[]> {
+  const root = record(draft);
+  const stored = replacesFromMap(root.replaces);
+  if (Object.keys(stored).length) return stored;
+  const out: Record<string, string[]> = {};
+  if (!Array.isArray(root.rules)) return out;
+  for (const item of root.rules) {
+    const row = record(item);
+    const ruleId = text(row.ruleId);
+    const ids = idList(row.replaces);
+    if (ruleId && ids.length) out[ruleId] = ids;
+  }
+  return out;
+}
+
+function replacesFromMap(value: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [ruleId, ids] of Object.entries(record(value))) {
+    const list = idList(ids);
+    if (list.length) out[ruleId] = list;
+  }
+  return out;
+}
+
+function idList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    const id = text(item);
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/**
+ * One cited id, one decision. A `replaces` entry counts only when the id was cited, is not a platform
+ * rule, and is not a rule this answer also keeps. A chain (a→b→c) follows to the rule that stays;
+ * a cycle is ignored. The catalog then holds only the rule that stayed.
+ */
+function foldReplaces(
+  rules: Record<string, string>,
+  governs: Record<string, string>,
+  replacesIn: Readonly<Record<string, string[]>>,
+  citedByCase: ReadonlyMap<string, string>,
+  citedRuleIds: readonly string[],
+  normalizations: Ns5PipelineNormalization[],
+): { replaced: Record<string, string>; replaces: Record<string, string[]> } {
+  const cited = new Set(citedRuleIds.filter(id => MEMBER_ID.test(id)));
+  const ruleIds = new Set(Object.keys(rules));
+  const edge = new Map<string, string>();
+  for (const [keeper, ids] of Object.entries(replacesIn)) {
+    if (!ruleIds.has(keeper)) continue;
+    for (const raw of ids) {
+      const spelled = citedByCase.get(raw.toLowerCase());
+      const id = spelled || raw;
+      if (id === keeper) {
+        normalizations.push({ kind: 'replacesIgnored', detail: `${id} -> ${keeper}: the rule itself` });
+        continue;
+      }
+      if (platformRuleIdOf(id)) {
+        normalizations.push({ kind: 'replacesIgnored', detail: `${id} -> ${keeper}: platform` });
+        continue;
+      }
+      if (!MEMBER_ID.test(id)) {
+        normalizations.push({ kind: 'replacesIgnored', detail: `${id} -> ${keeper}: not an id` });
+        continue;
+      }
+      if (!cited.has(id)) {
+        normalizations.push({ kind: 'replacesIgnored', detail: `${id} -> ${keeper}: not cited` });
+        continue;
+      }
+      const previous = edge.get(id);
+      if (previous && previous !== keeper) {
+        normalizations.push({ kind: 'replacesIgnored', detail: `${id} -> ${keeper}: already replaced by ${previous}` });
+        continue;
+      }
+      edge.set(id, keeper);
+    }
+  }
+  const follow = (start: string): { end: string; cycle: boolean } => {
+    const seen = new Set<string>();
+    let current = start;
+    while (edge.has(current)) {
+      if (seen.has(current)) return { end: start, cycle: true };
+      seen.add(current);
+      current = edge.get(current) as string;
+    }
+    return { end: current, cycle: false };
+  };
+  const cyclic = new Set<string>();
+  for (const from of edge.keys()) {
+    if (follow(from).cycle) cyclic.add(from);
+  }
+  for (const from of cyclic) {
+    normalizations.push({ kind: 'replacesIgnored', detail: `${from} -> ${edge.get(from)}: cycle` });
+    edge.delete(from);
+  }
+  const pointsOnward = (ruleId: string): boolean => {
+    for (const dest of edge.values()) if (dest === ruleId) return true;
+    return false;
+  };
+  for (const from of [...edge.keys()]) {
+    if (!ruleIds.has(from) || pointsOnward(from)) continue;
+    normalizations.push({ kind: 'replacesIgnored', detail: `${from} -> ${edge.get(from)}: also a rule` });
+    edge.delete(from);
+  }
+  const replaced: Record<string, string> = {};
+  const replaces: Record<string, string[]> = {};
+  for (const from of edge.keys()) {
+    const { end, cycle } = follow(from);
+    if (cycle || end === from || !ruleIds.has(end)) {
+      normalizations.push({ kind: 'replacesIgnored', detail: `${from} -> ${edge.get(from)}: not a rule` });
+      continue;
+    }
+    replaced[from] = end;
+    const list = replaces[end] || [];
+    list.push(from);
+    replaces[end] = list;
+  }
+  for (const oldId of Object.keys(replaced)) {
+    delete rules[oldId];
+    delete governs[oldId];
+  }
+  return { replaced, replaces };
 }
 
 function memberId(value: string, fallback: string): string {

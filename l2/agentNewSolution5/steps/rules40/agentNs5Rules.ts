@@ -111,14 +111,29 @@ export function buildNs5RulesHumanPrompt(input: {
    * only the rest are produced. finalize80 I4 still checks `transitions[].ruleRefs`.
    */
   citedRules?: readonly string[];
+  /** Rule ids each entity cites on itself, beside the `ruleRefs` of its transitions. */
+  entityRules?: ReadonlyArray<{ entityId: string; rules: readonly string[] }>;
   gateFeedback?: string;
   previousDraft?: unknown;
 }): string {
   const citedRuleIds = [...new Set([
     ...input.entities.flatMap(entity => entity.transitions.flatMap(transition => transition.ruleRefs || [])),
+    ...(input.entityRules || []).flatMap(row => row.rules),
     ...(input.citedRules || []),
   ])].filter(Boolean);
   const partitioned = partitionCitedRules(citedRuleIds);
+  const placeOf = (id: string): string => {
+    const places: string[] = [];
+    for (const row of input.entityRules || []) {
+      if (row.rules.includes(id)) places.push(row.entityId);
+    }
+    for (const entity of input.entities) {
+      for (const transition of entity.transitions) {
+        if ((transition.ruleRefs || []).includes(id)) places.push(`${entity.entityId}.${transition.transitionId}`);
+      }
+    }
+    return places.length ? `- ${id}: ${places.join(', ')}` : `- ${id}`;
+  };
   return [
     '## Source request',
     input.sourcePrompt,
@@ -136,7 +151,7 @@ export function buildNs5RulesHumanPrompt(input: {
       ? `## platform rules already defined by the platform — cite them, never restate or rename them\n${partitioned.platform.map(id => `- ${id}`).join('\n')}`
       : '',
     partitioned.module.length
-      ? `## rules the ontology cited; keep these ids\n${partitioned.module.map(id => `- ${id}`).join('\n')}`
+      ? `## rules the ontology cited; keep these ids, or name them in \`replaces\`\n${partitioned.module.map(placeOf).join('\n')}`
       : '',
     input.gateFeedback ? `## Deterministic repair required\n${input.gateFeedback}` : '',
     // Shown in the TOOL's shape, not the artifact's: the model is about to submit this back (ns5_45).
@@ -160,6 +175,7 @@ export async function beforeNs5RulesPromptStep(
     const moduleArtifact = await readModule(moduleName);
     await ns5LogBegin(context, moduleName);
     const [journeys, entities] = await Promise.all([readJourneys(moduleName), readEntities(moduleName)]);
+    const rawEntities = await readRawEntities(moduleName);
     // ns5_43 T2: ontology30 records every rule id its entities cited, the platform ones included.
     const citedRules = (await readPipeline(moduleName))?.steps.ontology30?.citedRules || [];
     const sourcePrompt = await readSourcePrompt(context, moduleName, moduleArtifact);
@@ -177,6 +193,7 @@ export async function beforeNs5RulesPromptStep(
       journeys,
       entities,
       citedRules,
+      entityRules: rawEntities.filter(isNs5OntologyEntityV3).map(entity => ({ entityId: entity.entityId, rules: entity.rules })),
       gateFeedback: parsed.gateFeedback,
       previousDraft: previous,
     });
@@ -228,7 +245,7 @@ export async function afterNs5RulesPromptStep(
     // ns5_56: the ids ontology30 cited are read BEFORE the normalize — an id this step received
     // cited is the citator's, so a payload that only changed its case adopts the cited spelling.
     let pipeline = await requirePipeline(moduleName);
-    let { rules, duplicateRuleIds, normalizations, governs } = normalizeNs5RulesPayload(
+    let { rules, duplicateRuleIds, normalizations, governs, replaced, replaces } = normalizeNs5RulesPayload(
       payload,
       pipeline.steps.ontology30?.citedRules || [],
     );
@@ -238,9 +255,13 @@ export async function afterNs5RulesPromptStep(
     });
     const entities = await readRawEntities(moduleName);
     const v3 = entities.filter(isNs5OntologyEntityV3);
-    const citedRuleIds = collectNs5CitedRulesV3(v3);
+    const citedRuleIds = remapNs5RuleIds(collectNs5CitedRulesV3(v3), replaced);
     const entityIds = v3.map(entity => entity.entityId);
-    const draftPath = await writeJson(draftFile(moduleName, 'rules40'), { rules, governs });
+    const draftPath = await writeJson(draftFile(moduleName, 'rules40'), {
+      rules,
+      governs,
+      ...(Object.keys(replaces).length ? { replaces } : {}),
+    });
     const gate = validateNs5Rules(rules, {
       moduleName,
       duplicateRuleIds,
@@ -279,6 +300,8 @@ export async function afterNs5RulesPromptStep(
       governs,
       entities,
       citedRuleIds,
+      replaced,
+      replaces,
     );
     if (compile.status === 'errors') {
       const feedback = formatNs5CompileFeedback(compile);
@@ -330,6 +353,53 @@ export function citeNs5NewRulesOnV3Entities(
   return [...changed.values()];
 }
 
+/** First-seen order. A replaced id becomes the id that stayed; a repeat of that id is dropped. */
+export function remapNs5RuleIds(ids: readonly string[], replaced: Readonly<Record<string, string>>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    const next = replaced[id] || id;
+    if (!next || seen.has(next)) continue;
+    seen.add(next);
+    out.push(next);
+  }
+  return out;
+}
+
+/** The same replacement on `rules` and on `transitions[].ruleRefs`, before a new citation is added. */
+export function applyNs5ReplacedRuleIds(
+  entities: readonly Ns5OntologyAnyEntity[],
+  replaced: Readonly<Record<string, string>>,
+): Ns5OntologyAnyEntity[] {
+  if (!Object.keys(replaced).length) return [...entities];
+  return entities.map(entity => {
+    if (!isNs5OntologyEntityV3(entity)) return entity;
+    const rules = remapNs5RuleIds(entity.rules, replaced);
+    const previous = entity.transitions ?? [];
+    const transitions = previous.map(transition => {
+      if (!transition.ruleRefs?.length) return transition;
+      const ruleRefs = remapNs5RuleIds(transition.ruleRefs, replaced);
+      const same = ruleRefs.length === transition.ruleRefs.length
+        && ruleRefs.every((id, index) => id === transition.ruleRefs?.[index]);
+      return same ? transition : { ...transition, ruleRefs };
+    });
+    const rulesSame = rules.length === entity.rules.length && rules.every((id, index) => id === entity.rules[index]);
+    const transitionsSame = transitions.length === previous.length && transitions.every((transition, index) => transition === previous[index]);
+    if (rulesSame && transitionsSame) return entity;
+    return { ...entity, rules, transitions };
+  });
+}
+
+function rewriteCitedRules(pipeline: Ns5PipelineState, replaced: Readonly<Record<string, string>>): Ns5PipelineState {
+  const ontology = pipeline.steps.ontology30;
+  const cited = ontology?.citedRules;
+  if (!ontology || !cited?.length || !Object.keys(replaced).length) return pipeline;
+  return {
+    ...pipeline,
+    steps: { ...pipeline.steps, ontology30: { ...ontology, citedRules: remapNs5RuleIds(cited, replaced) } },
+  };
+}
+
 async function persistArtifacts(
   moduleName: string,
   rules: Record<string, string>,
@@ -338,13 +408,25 @@ async function persistArtifacts(
   governs: Record<string, string>,
   entities: readonly Ns5OntologyAnyEntity[],
   citedRuleIds: readonly string[],
+  replaced: Readonly<Record<string, string>> = {},
+  replaces: Readonly<Record<string, string[]>> = {},
 ): Promise<{ artifactPath: string; compile: Ns5CompileRecord }> {
   const artifact = buildNs5RulesArtifactV2(moduleName, rules);
   const artifactPath = await writeDefs(rulesFile(moduleName), `${moduleName}Rules`, artifact, 'Ns5RulesArtifactV2');
-  await writeJson(draftFile(moduleName, 'rules40'), { ...artifact, governs });
-  const rewritten = citeNs5NewRulesOnV3Entities(entities, governs);
+  await writeJson(draftFile(moduleName, 'rules40'), {
+    ...artifact,
+    governs,
+    ...(Object.keys(replaces).length ? { replaces } : {}),
+  });
+  const swapped = applyNs5ReplacedRuleIds(entities, replaced);
+  const rewritten = citeNs5NewRulesOnV3Entities(swapped, governs);
+  const byId = new Map(swapped.map(entity => [entity.entityId, entity]));
+  for (const entity of rewritten) byId.set(entity.entityId, entity);
+  const original = new Map(entities.map(entity => [entity.entityId, entity]));
+  const toWrite = [...byId.values()].filter(entity => entity !== original.get(entity.entityId) && isNs5OntologyEntityV3(entity));
+  pipeline = rewriteCitedRules(pipeline, replaced);
   const entityPaths: string[] = [];
-  for (const entity of rewritten) {
+  for (const entity of toWrite) {
     entityPaths.push(await writeDefs(
       ontologyEntityFile(moduleName, entity.entityId),
       `${moduleName}Entity${entity.entityId}`,
@@ -353,7 +435,7 @@ async function persistArtifacts(
     ));
   }
   // p4_20: the compiler is the last gate; errors go back to this step's repair, never approved.
-  const compile = await compileNs5Defs([rulesFile(moduleName), ...rewritten.map(entity => ontologyEntityFile(moduleName, entity.entityId))]);
+  const compile = await compileNs5Defs([rulesFile(moduleName), ...toWrite.map(entity => ontologyEntityFile(moduleName, entity.entityId))]);
   await writeStepState(pipeline, {
     status: compile.status === 'errors' ? 'running' : 'approved',
     updatedAt: new Date().toISOString(),

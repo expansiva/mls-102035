@@ -14,4 +14,5 @@ test('the ontology30 prompt keeps the lifecycle form only as a placeholder and e
   assert.ok(expanded.includes(NS5_LIFECYCLE_FORM));
   assert.ok(!expanded.includes(NS5_LIFECYCLE_FORM_PLACEHOLDER));
   assert.match(NS5_LIFECYCLE_FORM, /`\{ transitionId, from, to, by, description, payload\?, ruleRefs\? \}`/);
+  assert.match(NS5_LIFECYCLE_FORM, /`ruleRefs` names only rules that allow, refuse or calculate something in this very move/);
 });

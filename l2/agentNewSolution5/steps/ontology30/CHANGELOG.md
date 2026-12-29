@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-29 (l4_p4_478 s5)
+
+- `promptEntity.md`, rule 2: the one exception (a platform `string` may become an `enum` with this module's own values) is written in parentheses.
+
 ## 2026-12-29 (l4_p4_478 s3)
 
 - `promptEntity.md`, rule 2: a platform `string` may become an `enum` with this module's own values. No other type change.

@@ -1,5 +1,10 @@
 # rules40
 
+## 2026-12-29 (l4_p4_478 s5)
+
+- Two cited ids that state the same decision become one rule. The other id goes in `replaces` and is written back onto the entities and onto `citedRules`. A `replaces` entry that was not cited, that names a platform rule, that names a rule this answer also keeps, or that loops, is ignored.
+- The request lists each cited id with the entity and the transition that cite it.
+
 ## 2026-12-28 (l4_p4_475 s1)
 
 - `prompt`: a description states one decision. Two decisions are two rules. An exception is a rule of its own, and its sentence names the `ruleId` it is an exception to.

@@ -17,11 +17,15 @@
     "rule": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ruleId", "description", "entityId"],
+      "required": ["ruleId", "description", "entityId", "replaces"],
       "properties": {
         "ruleId": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
         "description": { "type": "string", "minLength": 1 },
-        "entityId": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
+        "entityId": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+        "replaces": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" }
+        }
       }
     }
   }

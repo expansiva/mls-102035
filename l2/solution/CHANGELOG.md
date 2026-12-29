@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-29 (l4_p4_478 s5)
+
+- `rules40`: reading a catalog returns the map of a cited id to the rule id that stayed. `ruleRefs` names only a rule that allows, refuses or calculates something in that move.
+
 ## 2026-12-29 (l4_p4_478 s6)
 
 - The level-1 catalog no longer carries `docTypes`. The platform dropped that list.

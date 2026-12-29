@@ -1,5 +1,10 @@
 # agentNewSolution5
 
+## 2026-12-29 (l4_p4_478 s5)
+
+- `schemas/rules.schema.json`: each rule requires `replaces`, a list of ids, which may be empty.
+- `skills/mdm.md`, "Only tighten": the one exception (a platform `string` may become an `enum` with this module's own values) is written in parentheses.
+
 ## 2026-12-29 (l4_p4_478 s4)
 
 - `schemas/ontology-entity-v3.schema.json`, `fieldPlain`: optional integer `precision`. Decimal places a number or money value keeps. `skills/ontologyTable.md` already names it.

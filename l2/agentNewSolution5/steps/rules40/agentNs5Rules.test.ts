@@ -22,9 +22,11 @@ import {
   type Ns5Rule,
 } from '/_102035_/l2/solution/types.js';
 import {
+  applyNs5ReplacedRuleIds,
   buildNs5RulesHumanPrompt,
   buildNs5RulesTool,
   citeNs5NewRulesOnV3Entities,
+  remapNs5RuleIds,
 } from '/_102035_/l2/agentNewSolution5/steps/rules40/agentNs5Rules.js';
 import { collectNs5CitedRulesV3 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import {
@@ -291,7 +293,7 @@ void test('the repair prompt shows the saved draft in the shape the tool takes b
   const block = human.slice(human.indexOf('## Current draft'));
   const shown = JSON.parse(block.slice(block.indexOf('{'))) as { rules: unknown };
   assert.ok(Array.isArray(shown.rules), 'the draft is shown as a list, like the tool asks for');
-  assert.deepEqual(shown, { rules: [{ ...validRule(), entityId: '' }] });
+  assert.deepEqual(shown, { rules: [{ ...validRule(), entityId: '', replaces: [] }] });
   assert.doesNotMatch(block, /schemaVersion/);
   // And what is shown normalizes straight back to what was saved.
   assert.deepEqual(normalizeNs5RulesPayload(shown).rules, saved.rules);
@@ -573,6 +575,7 @@ void test('l4_p4_136 s1a: map-form draft restores entityId via governs', () => {
     ruleId: 'discountWithinTotal',
     description: 'The discount cannot exceed the total.',
     entityId: 'Comanda',
+    replaces: [],
   }]);
 });
 
@@ -596,4 +599,124 @@ void test('l4_p4_427: a rule the ontology cites on one entity and rules40 gives 
   assert.deepEqual(rewritten.map(entity => [entity.entityId, entity.rules]), [['Line', ['inactiveStaysOut']]]);
   assert.deepEqual(a.rules, ['inactiveStaysOut']);
   assert.deepEqual(citeNs5NewRulesOnV3Entities([a, ...rewritten], { inactiveStaysOut: 'Line' }), []);
+});
+
+void test('l4_p4_478 s5: one decision keeps one id and the other cited id is replaced', () => {
+  const cited = ['closeWhenPaid', 'settleTheBill'];
+  const folded = normalizeNs5RulesPayload({
+    rules: [{
+      ruleId: 'closeWhenPaid',
+      description: 'A record closes when it is paid.',
+      entityId: 'Order',
+      replaces: ['settleTheBill'],
+    }],
+  }, cited);
+  assert.deepEqual(folded.rules, { closeWhenPaid: 'A record closes when it is paid.' });
+  assert.deepEqual(folded.replaced, { settleTheBill: 'closeWhenPaid' });
+  const entity = tableV3({
+    entityId: 'Order',
+    rules: ['settleTheBill', 'closeWhenPaid'],
+    transitions: [{
+      transitionId: 'close',
+      from: ['open'],
+      to: 'closed',
+      by: ['clerk'],
+      description: 'Close.',
+      ruleRefs: ['settleTheBill', 'closeWhenPaid'],
+    }],
+  });
+  const [next] = applyNs5ReplacedRuleIds([entity], folded.replaced) as Ns5OntologyEntityV3[];
+  assert.deepEqual(next.rules, ['closeWhenPaid']);
+  assert.deepEqual(next.transitions[0].ruleRefs, ['closeWhenPaid']);
+  assert.deepEqual(remapNs5RuleIds(cited, folded.replaced), ['closeWhenPaid']);
+
+  const again = normalizeNs5RulesPayload({
+    rules: [{
+      ruleId: 'closeWhenPaid',
+      description: 'A record closes when it is paid.',
+      entityId: 'Order',
+      replaces: [],
+    }],
+  }, remapNs5RuleIds(cited, folded.replaced));
+  assert.deepEqual(again.rules, folded.rules);
+  assert.deepEqual(again.replaced, {});
+
+  const empty = normalizeNs5RulesPayload({
+    rules: [{ ruleId: 'closeWhenPaid', description: 'A record closes when it is paid.', entityId: 'Order', replaces: [] }],
+  }, cited);
+  const missing = normalizeNs5RulesPayload({
+    rules: [{ ruleId: 'closeWhenPaid', description: 'A record closes when it is paid.', entityId: 'Order' }],
+  }, cited);
+  assert.deepEqual(empty.rules, missing.rules);
+  assert.deepEqual(empty.replaced, {});
+
+  const ignored = normalizeNs5RulesPayload({
+    rules: [
+      { ruleId: 'keepOpen', description: 'Stay open.', entityId: 'Order', replaces: ['rule-person-privacy-consent-required-br-eu', 'notCited'] },
+      { ruleId: 'otherRule', description: 'Another decision.', entityId: 'Order', replaces: ['keepOpen'] },
+    ],
+  }, ['keepOpen', 'otherRule', 'rule-person-privacy-consent-required-br-eu']);
+  assert.deepEqual(Object.keys(ignored.rules).sort(), ['keepOpen', 'otherRule']);
+  assert.deepEqual(ignored.replaced, {});
+  assert.ok(ignored.normalizations.some(item => item.kind === 'replacesIgnored' && item.detail.includes('platform')));
+  assert.ok(ignored.normalizations.some(item => item.kind === 'replacesIgnored' && item.detail.includes('not cited')));
+  assert.ok(ignored.normalizations.some(item => item.kind === 'replacesIgnored' && item.detail.includes('also a rule')));
+
+  const chain = normalizeNs5RulesPayload({
+    rules: [
+      { ruleId: 'midRule', description: 'Same decision.', entityId: 'Order', replaces: ['firstRule'] },
+      { ruleId: 'lastRule', description: 'Same decision.', entityId: 'Order', replaces: ['midRule'] },
+    ],
+  }, ['firstRule', 'midRule', 'lastRule']);
+  assert.deepEqual(chain.rules, { lastRule: 'Same decision.' });
+  assert.deepEqual(chain.replaced, { firstRule: 'lastRule', midRule: 'lastRule' });
+
+  const cycle = normalizeNs5RulesPayload({
+    rules: [
+      { ruleId: 'leftRule', description: 'Left.', entityId: 'Order', replaces: ['rightRule'] },
+      { ruleId: 'rightRule', description: 'Right.', entityId: 'Order', replaces: ['leftRule'] },
+    ],
+  }, ['leftRule', 'rightRule']);
+  assert.deepEqual(Object.keys(cycle.rules).sort(), ['leftRule', 'rightRule']);
+  assert.deepEqual(cycle.replaced, {});
+  assert.ok(cycle.normalizations.some(item => item.kind === 'replacesIgnored' && item.detail.includes('cycle')));
+
+  const shown = ns5RulesToolPayload({
+    schemaVersion: '2026-09-16-ns5-rules-v2',
+    rules: { closeWhenPaid: 'A record closes when it is paid.' },
+    governs: { closeWhenPaid: 'Order' },
+    replaces: { closeWhenPaid: ['settleTheBill'] },
+  });
+  assert.deepEqual(shown.rules[0].replaces, ['settleTheBill']);
+
+  const view = ns5OntologyEntityViews([tableV3({
+    rules: ['closeWhenPaid'],
+    transitions: [{
+      transitionId: 'close',
+      from: ['open'],
+      to: 'closed',
+      by: ['clerk'],
+      description: 'Close.',
+      ruleRefs: ['settleTheBill'],
+    }],
+  })])[0];
+  const human = buildNs5RulesHumanPrompt({
+    sourcePrompt: 'Close a paid record.',
+    userLanguage: 'en',
+    journeys: [],
+    entities: [view],
+    entityRules: [{ entityId: 'Comanda', rules: ['closeWhenPaid'] }],
+    citedRules: ['closeWhenPaid', 'settleTheBill'],
+  });
+  assert.match(human, /## rules the ontology cited; keep these ids, or name them in `replaces`/);
+  assert.match(human, /- closeWhenPaid: Comanda$/m);
+  assert.match(human, /- settleTheBill: Comanda.close/);
+  const prompt = readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
+  assert.match(prompt, /as a `ruleId` or in a `replaces`/);
+  assert.match(prompt, /Never give a cited id another decision just to keep it/);
+  const source = readFileSync(path.join(HERE, 'agentNs5Rules.ts'), 'utf8');
+  const persist = source.slice(source.indexOf('async function persistArtifacts'));
+  assert.ok(persist.indexOf('applyNs5ReplacedRuleIds') < persist.indexOf('citeNs5NewRulesOnV3Entities'));
+  assert.match(source, /ontology30: \{ \.\.\.ontology, citedRules: remapNs5RuleIds/);
+  assert.match(source, /remapNs5RuleIds\(collectNs5CitedRulesV3/);
 });
