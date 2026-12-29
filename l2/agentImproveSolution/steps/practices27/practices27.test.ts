@@ -8,6 +8,7 @@ import { afterPromptStep, beforePromptStep } from '/_102035_/l2/agentImproveSolu
 import { MODULE, installImproveHost, type Stored } from '/_102035_/l2/agentImproveSolution/fixtures/nodejsImproveHost.js';
 import { createContext10Step } from '/_102035_/l2/agentImproveSolution/steps/entry10/entry10.js';
 import { readImprovePracticesAnswer, type ImprovePracticeAnswer } from '/_102035_/l2/agentImproveSolution/steps/practices27/gate.js';
+import { listImprovePracticeNames } from '/_102035_/l2/agentImproveSolution/steps/practices27/practices27.js';
 
 const KNOWN = ['storedBalance'];
 
@@ -160,13 +161,14 @@ void test('practices mode reaches practices27-done and plants write40', async ()
   assert.equal(ready.humanPrompt.includes('make the module complete'), false);
   assert.equal(ready.tools?.[0]?.function.name, 'submitImprovePractices');
 
-  await run.after({ answers: [answer(), answer({ practice: 'otherWay' })] });
+  const names = listImprovePracticeNames();
+  await run.after({ answers: [...names.map(practice => answer({ practice })), answer({ practice: 'otherWay' })] });
   assert.equal(run.status?.status, 'completed');
   assert.deepEqual(run.plans(), ['context10-done', 'practices27', 'practices27-done', 'write40']);
   assert.deepEqual(run.plan('write40').planning?.dependsOn, ['practices27-done']);
   const done = run.result('practices27-done');
   assert.equal(done.producer, 'practices27');
-  assert.equal((done.answers as ImprovePracticeAnswer[]).length, 1);
+  assert.equal((done.answers as ImprovePracticeAnswer[]).length, names.length);
   assert.ok((done.calls as string[]).some(line => line.includes('alias:reasoning_max')));
 });
 
@@ -181,7 +183,10 @@ void test('a practice file that exists only in the test is asked, listed and req
   const parameters = ready.tools?.[0]?.function.parameters as {
     properties: { result: { properties: { answers: { items: { properties: { practice: { enum: string[] } } } } } } };
   };
-  assert.deepEqual(parameters.properties.result.properties.answers.items.properties.practice.enum, ['alphaWay', 'storedBalance']);
+  const names = listImprovePracticeNames();
+  assert.ok(names.includes('alphaWay'));
+  assert.ok(names.includes('storedBalance'));
+  assert.deepEqual(parameters.properties.result.properties.answers.items.properties.practice.enum, names);
   await run.after({ answers: [answer()] });
   assert.equal(run.status?.status, 'failed');
   assert.match(String(run.status?.traceMsg), /alphaWay has no answer/u);

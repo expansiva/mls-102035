@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-29 (l4_p4_479 s1)
+
+- Three practices in `practices/`: `identityDocument`, `generatedNumber` and `reversalLimit`, in the same form as `storedBalance`. No code, prompt or schema changed.
+
 ## 2026-12-26 (l4_p4_472 s2)
 
 - `practices` mode records in `write40` like the ideas mode. Each practice that fits becomes one suggestion keyed by its name, `basis: idea`, priority always `could` (never a Must and never in the automatic request). The receipt gains `practices` (every answer, with reason and evidence, and the trace lines; `producer` is `practices27`). Research and the other steps' calls stay empty. A practice that does not fit leaves the list as it is. A dismissed key stays dismissed. A missing answer, or a fit with an empty title, today, matters or change, fails the step and writes nothing.
