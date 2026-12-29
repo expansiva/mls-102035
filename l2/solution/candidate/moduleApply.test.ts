@@ -17,7 +17,7 @@ const sha = (source: string) => `sha256:${createHash('sha256').update(source).di
 const defs = (value: unknown) => `export const fixture = ${JSON.stringify(value)} as const;\n`;
 
 /** A module with one change: the base, the edited version, a sealed revision, its effort and its result. */
-async function install(effort: { status?: string; structural?: boolean; creates?: boolean } = {}) {
+async function install(effort: { status?: string; structural?: boolean; creates?: boolean; role?: boolean } = {}) {
   const previous = (globalThis as any).mls;
   const files: Record<string, any> = {};
   const contents = new Map<string, string>();
@@ -55,6 +55,14 @@ async function install(effort: { status?: string; structural?: boolean; creates?
     ['access.defs.ts', plain],
     ['integration.defs.ts', plain],
   ];
+  if (effort.role) {
+    const index = values.find(([path]) => path === 'ontology/index.defs.ts');
+    if (index) index[1] = { schemaVersion: 'fixture', entities: ['Member'] };
+    values.push(['ontology/Member.defs.ts', {
+      schemaVersion: 'fixture', kind: 'role', entityId: 'Member', subtype: 'Person',
+      record: { fields: { details: { fields: { identification: { fields: { docType: { type: 'enum', values: ['Cpf'] } } } } } } },
+    }]);
+  }
   const before = values.map(([path, value]) => ({ path, source: defs(value) }));
   const manifestFiles = Object.fromEntries(before.map(item => [item.path, sha(item.source)]));
   const schemas = Object.fromEntries(values.map(([path, value]) => [path, (value as { schemaVersion: string }).schemaVersion]));
@@ -290,5 +298,40 @@ void test('l4_p4_418 s4: a base without the plan record leaves the four alone', 
     const before = plans(fixture);
     await restoreModuleFromSeals(project, moduleName, 'base1');
     assert.deepEqual(plans(fixture), before);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_480 s3: after the version is accepted, document codes of the applied role join the project list', async () => {
+  const fixture = await install({ role: true });
+  try {
+    const info = { project, level: 5 as const, folder: '', shortName: 'project', extension: '.json' };
+    fixture.add(info, JSON.stringify({ modules: [moduleName], keep: true }));
+    const result = await applyL4Revision(project, moduleName, 'wagner@example.test');
+    assert.equal('sharedTypesNotWritten' in result, false);
+    assert.equal(result.completed, true);
+    const written = JSON.parse(fixture.contents.get(fixture.keyOf(info)) || '{}');
+    assert.equal(written.keep, true);
+    assert.deepEqual(written.sharedTypes.document, ['CPF']);
+    assert.deepEqual(written.sharedTypes.contact, ['PHONE', 'WHATSAPP', 'EMAIL', 'OTHER']);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_480 s3: a project.json that cannot be written leaves the change applied and says why', async () => {
+  const fixture = await install({ role: true });
+  try {
+    const info = { project, level: 5 as const, folder: '', shortName: 'project', extension: '.json' };
+    const original = JSON.stringify({ modules: [moduleName] });
+    fixture.add(info, original);
+    const stor = (globalThis as { mls: { stor: { localStor: { setContent: (file: { shortName?: string }, value: { content: string }) => Promise<void> } } } }).mls.stor;
+    const setContent = stor.localStor.setContent;
+    stor.localStor.setContent = async (file, value) => {
+      if (file.shortName === 'project') throw new Error('disk full');
+      return setContent(file, value);
+    };
+    const result = await applyL4Revision(project, moduleName, 'wagner@example.test');
+    assert.equal(result.completed, true);
+    assert.equal(result.sharedTypesNotWritten, 'disk full');
+    assert.equal(fixture.canonical('rules.defs.ts'), fixture.rulesAfter);
+    assert.equal(fixture.contents.get(fixture.keyOf(info)), original);
   } finally { fixture.restore(); }
 });

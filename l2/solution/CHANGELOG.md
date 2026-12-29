@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-29 (l4_p4_480 s3)
+
+- `applyL4Revision`: after the version is accepted, document codes of the applied L4 are merged into `l5/project.json`. A write that fails leaves the change applied and is reported on the result.
+
 ## 2026-12-29 (l4_p4_480 s1)
 
 - `sharedTypes`: read, spell and merge the project document and contact codes in `l5/project.json`. A role's `docType` enum takes the list spelling. A code the format cannot hold stays as it came.

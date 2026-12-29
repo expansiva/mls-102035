@@ -5,6 +5,7 @@ import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
 import { tdm } from '/_102034_/l4/ontology/tdm.defs.js';
 import { normalizeNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { deriveOntologyPlan } from '/_102035_/l2/solution/candidate/ontologyPlanDerive.js';
+import { adoptSharedTypes, readSharedTypes, type SharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
 import type { Ns5OntologyEntityV3, Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
 import type { Ns5OntologyV3Kind } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { NS5_WORKFLOW_RECEIVES_FORM } from '/_102035_/l2/solution/helpers/workflowReceivesForm.js';
@@ -13,6 +14,7 @@ import { NS5_STEP_WRITES_FORM } from '/_102035_/l2/solution/helpers/journeyStepF
 import { ns5JourneyStepOperation } from '/_102035_/l2/solution/gates/journeys20/contracts.js';
 import { NRP_AGENT_NAME, NRP_CANDIDATE_REL, parseNrpInvocation } from '/_102035_/l2/agentNewReleasePrompt/helpers/invocation.js';
 import { loadNrpArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/artifacts.js';
+import { readL5Project } from '/_102035_/l2/solution/lib.js';
 import { applyNrpMechanical, nrpFreeTextHits, nrpModelKinds, type NrpTextMark } from '/_102035_/l2/agentNewReleasePrompt/helpers/mechanical.js';
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import type { NrpAppliedEdit } from '/_102035_/l2/agentNewReleasePrompt/helpers/releaseGate.js';
@@ -160,6 +162,8 @@ export function buildNrpEditHumanPrompt(
   occupied: readonly NrpEditFile[] | null = null,
   mapsSection = '',
   userLanguage?: string | null,
+  /** Document codes of the project. Absent: the request stays as it was. */
+  docCodes: readonly string[] | null = null,
 ): string {
   const marked = textMarks.filter(mark => mark.kind === kind);
   const lines = [
@@ -186,6 +190,10 @@ export function buildNrpEditHumanPrompt(
   if (kind === 'integration') lines.push(NRP_INTEGRATION_SHAPE);
   if (kind === 'integration' && mapsSection) lines.push(mapsSection);
   if (kind === 'ontology') lines.push(`${NRP_LIFECYCLE_INTRO}\n${NS5_LIFECYCLE_FORM}`);
+  if (kind === 'ontology' && docCodes) {
+    const sharedSection = nrpSharedTypesSection(files, docCodes);
+    if (sharedSection) lines.push(sharedSection);
+  }
   if (kind === 'journeys') lines.push(NS5_STEP_WRITES_FORM);
   if (kind === 'workflows') lines.push(NS5_WORKFLOW_RECEIVES_FORM, NRP_WORKFLOW_EFFECTS_SHAPE);
   // The form of the objects this change creates (l4_p4_295): only when the triage listed a new id of this kind.
@@ -483,7 +491,7 @@ export function normalizeNrpEdit(
   kind: NrpArtifactKind,
   value: unknown,
   scope: NrpFileScope,
-  options: { wholeFile?: boolean; triage?: Pick<NrpTriage, 'newIds' | 'artifacts'>; language?: string | null } = {},
+  options: { wholeFile?: boolean; triage?: Pick<NrpTriage, 'newIds' | 'artifacts'>; language?: string | null; shared?: SharedTypes } = {},
 ): { files: NrpEditFile[]; reasons: string[] } {
   try {
     const { operations, foreign } = splitForeignCreates(kind, readOperations(value), options.triage);
@@ -501,6 +509,7 @@ export function normalizeNrpEdit(
       const before = scope.files.find(file => file.id === id);
       if (kind === 'ontology') dropFalseRequired(item.artifact, before?.artifact);
       if (!item.created && before && sameJson(before.artifact, item.artifact)) continue;
+      if (kind === 'ontology' && options.shared) item.artifact = adoptSharedTypes(item.artifact, options.shared);
       if (kind === 'integration' && isRecord(item.artifact)) {
         assertIntegrationSystemKeys(item.artifact, before?.artifact);
         refreshIntegrationSchemaVersion(item.artifact);
@@ -1046,6 +1055,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+const NRP_SHARED_ROLE_SUBTYPES = new Set(['Person', 'Company']);
+
+/** The same project-types section the ontology step sends, when one file is a person or company role. */
+function nrpSharedTypesSection(files: readonly NrpEditFile[], docCodes: readonly string[]): string {
+  for (const file of files) {
+    if (!isRecord(file.artifact) || file.artifact.kind !== 'role') continue;
+    const subtype = file.artifact.subtype;
+    if (typeof subtype !== 'string' || !NRP_SHARED_ROLE_SUBTYPES.has(subtype)) continue;
+    const list = docCodes.length ? docCodes.join(', ') : '(none yet)';
+    return ['## Types shared by the project', `document: ${list}`].join('\n');
+  }
+  return '';
+}
+
+/** Project types for an ontology edit. A read that fails leaves the edit as it was. */
+async function projectTypesForEdit(kind: NrpArtifactKind | null): Promise<SharedTypes | undefined> {
+  if (kind !== 'ontology') return undefined;
+  try {
+    return readSharedTypes(await readL5Project());
+  } catch (error) {
+    console.error('[agentNewReleasePrompt] edit30 could not read the project types', error);
+    return undefined;
+  }
+}
+
 function ontologyScope(
   artifacts: NrpModuleArtifacts,
   triage: NrpTriage,
@@ -1234,6 +1268,7 @@ export async function beforeNrpEditStep(
       ? edited.artifacts.journeys.map(journey => ({ id: journey.journeyId, artifact: journey }))
       : null;
     const mapsSection = kind === 'integration' ? await integrationMapsSection(parsed.moduleName, parsed.request, edited.artifacts) : '';
+    const shared = await projectTypesForEdit(kind);
     return [{
       type: 'prompt_ready',
       args: String(step.prompt || ''),
@@ -1245,7 +1280,7 @@ export async function beforeNrpEditStep(
       systemPrompt: NRP_EDIT_SYSTEM_PROMPT,
       humanPrompt: buildNrpEditHumanPrompt(
         parsed.request, parsed.order.triage, kind, scope.files, edited.textMarks, scope.creates, parsed.order.editErrors || [], reference, occupied, mapsSection,
-        edited.artifacts.module.userLanguage,
+        edited.artifacts.module.userLanguage, shared ? shared['document'] : null,
       ),
       tools: [tool],
       toolChoice: { type: 'function', function: { name: tool.function.name } },
@@ -1290,6 +1325,7 @@ export async function afterNrpEditStep(
     const scope = nrpFileScope(loaded.artifacts, parsed.order.kind, parsed.order.triage, loaded.textMarks, parsed.order.pendingCreates || []);
     const artifact = normalizeNrpEdit(parsed.order.kind, payload, scope, {
       triage: parsed.order.triage, language: loaded.artifacts.module.userLanguage,
+      shared: await projectTypesForEdit(parsed.order.kind),
     });
     const gaps = nrpIndexFileGaps(parsed.order.kind, scope, artifact.files);
     if (gaps.messages.length) {

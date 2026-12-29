@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-29 (l4_p4_480 s3)
+
+- `edit30`: an ontology request carries the project document list when a file is a person or company role, the same section the ontology step sends. A role the edit creates or changes takes that spelling. Skill unchanged: the step line still says it applies the mechanical edits and asks the model for the rest.
+
 ## 2026-12-29 (l4_p4_478 s5)
 
 - The shared lifecycle text, sent with every ontology edit, now says that `ruleRefs` names only rules that allow, refuse or calculate something in that move. The tests that count or compare the prompt bytes include the sentence.

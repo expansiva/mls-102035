@@ -7,7 +7,10 @@ import { L4_PLAN_FILES, l4PlanFileInfo, promoteL4Revision, readActiveL4Change } 
 import { archiveAppliedVersions, hasL4Plan, type ClosedRelease } from '/_102035_/l2/solution/candidate/releaseArchive.js';
 import { completeL4Implementation } from '/_102035_/l2/solution/candidate/tobeCompletion.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
-import { fileExists, readSourceText } from '/_102035_/l2/solution/fs.js';
+import { fileExists, ontologyEntityFile, ontologyIndexFile, readDefsJson, readOntologyEntityAny, readSourceText, writeJson } from '/_102035_/l2/solution/fs.js';
+import { mergeSharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
+import { readL5Project } from '/_102035_/l2/solution/lib.js';
+import { ns5OntologyEntityIds, type Ns5OntologyAnyIndex } from '/_102035_/l2/solution/ontologyView.js';
 import { closeConfirmedImproveRound } from '/_102035_/l2/solution/improve/closeConfirmed.js';
 import { listPoolBoxForProject } from '/_102035_/l2/solution/pool.js';
 
@@ -21,6 +24,8 @@ export interface ApplyL4Result {
   completed: boolean;
   /** The change is applied and completed, but its Improve round did not close; why. */
   improveRoundNotClosed?: string;
+  /** The change is applied, but `l5/project.json` did not receive the shared types; why. */
+  sharedTypesNotWritten?: string;
   /** The files written in `releases/` when the version was closed. */
   release?: ClosedRelease;
   /** Why the applied version was not closed: nothing was cleaned, or the message says what stayed. */
@@ -101,6 +106,25 @@ export async function applyL4Revision(project: number, moduleName: string, accep
     }
     throw error;
   }
+  let sharedTypesNotWritten = '';
+  try {
+    const index = await readDefsJson<Ns5OntologyAnyIndex>({ ...ontologyIndexFile(moduleName), project });
+    const entities = [];
+    for (const id of index ? ns5OntologyEntityIds(index) : []) {
+      const entity = await readOntologyEntityAny({ ...ontologyEntityFile(moduleName, id), project });
+      if (entity) entities.push(entity);
+    }
+    const projectJson = await readL5Project(project);
+    const merged = mergeSharedTypes(projectJson ?? {}, entities);
+    if (merged.changed) {
+      // The studio owns project.json: it is read and written in the same project, and never created here.
+      if (!projectJson) throw new Error('l5/project.json is missing');
+      await writeJson({ project, level: 5, folder: '', shortName: 'project', extension: '.json' }, merged.projectJson);
+    }
+  } catch (error) {
+    console.error('[moduleApply] the change is applied; shared types were not written', error);
+    sharedTypesNotWritten = error instanceof Error ? error.message : String(error);
+  }
   const pendingCommands = implementationCommands(record, project, moduleName).length;
   let improveRoundNotClosed = '';
   let release: ClosedRelease | null = null;
@@ -128,6 +152,7 @@ export async function applyL4Revision(project: number, moduleName: string, accep
   return {
     changeId, revisionId, baseId, acceptedBy, pendingCommands, completed: !pendingCommands,
     ...(improveRoundNotClosed ? { improveRoundNotClosed } : {}),
+    ...(sharedTypesNotWritten ? { sharedTypesNotWritten } : {}),
     ...(release ? { release } : {}),
     ...(releaseNotClosed ? { releaseNotClosed } : {}),
   };
