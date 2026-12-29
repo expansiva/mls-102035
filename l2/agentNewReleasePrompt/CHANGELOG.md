@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-29 (l4_p4_478 s5)
+
+- The shared lifecycle text, sent with every ontology edit, now says that `ruleRefs` names only rules that allow, refuse or calculate something in that move. The tests that count or compare the prompt bytes include the sentence.
+
 ## 2026-12-23 (l4_p4_434 s1c)
 
 - `edit30`: the ontology request says that `required: true` means no record is created without the field, and that a field only a transition asks for goes in its `payload`, not `required`. Text only, no check. Skill unchanged: it describes the steps and what is checked, not the sentences of the prompt.
