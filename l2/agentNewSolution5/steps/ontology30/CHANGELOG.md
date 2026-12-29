@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-29 (l4_p4_478 s3)
+
+- `promptEntity.md`, rule 2: a platform `string` may become an `enum` with this module's own values. No other type change.
+
 ## 2026-12-24 (l4_p4_456)
 
 - The platform starting point of a role says which value a default is and lists the fields inside each value type (`of`) the module writes. Prompt text only.

@@ -1147,7 +1147,10 @@ function checkTightening(
   // Onboarding kept `privacyConsent` (of PrivacyConsent) and invented `acceptedAt` and `method` inside it, so the
   // contract wrote keys the engine does not read (`consentedAt`, `channel`).
   issues.push(...checkPlatformChildren(mine, platform, where, mdm));
-  if (mine.type !== platform.type) {
+  const enumOverString = platform.type === 'string'
+    && mine.type === 'enum'
+    && valueCodes(mine.values).length > 0;
+  if (mine.type !== platform.type && !enumOverString) {
     issues.push({
       severity: 'error',
       code: 'NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED',

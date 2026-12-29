@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-29 (l4_p4_478 s3)
+
+- `skills/mdm.md`, "Only tighten": a platform `string` may become an `enum` with this module's own values. No other type change.
+
 ## 2026-12-26 (l4_p4_473 s1)
 
 - `skills/mdm.md`: the session person carries the id of her MDM record, her login e-mail and her name, which may be missing. A field that keeps who did something keeps that id (a `role` when the plan has one, a `string` when it has none), never a copy of the name or the e-mail. The reader sees the name or the login e-mail from that id. No capability is declared; `read.mdmRecord` reads only the record a `record` field points at.

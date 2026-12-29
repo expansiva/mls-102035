@@ -19,7 +19,7 @@ record, one line per field. **Copy and personalise it**:
 
 1. Keep the fields this role actually uses, in the branch they already live in. Drop the rest.
 2. **Only tighten**: `required` false to true, a subset of `values`, a stricter `pattern` or
-   `maxLength`. Never loosen, never rename, never change a type, never mark a derived field writable,
+   `maxLength`. Never loosen, never rename, never change a type, the one exception: a platform `string` may become an `enum` with this module's own values, never mark a derived field writable,
    never add a field the platform does not declare on a platform branch.
 3. Write `title` and `description` in the user language, saying what the field means **in this module**.
 4. Keep every branch the starting point shows — `identification`, `base`, the subtype branch, `general`

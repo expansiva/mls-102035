@@ -525,6 +525,21 @@ void test('probe: a role may only tighten, and never invent a field on a platfor
   delete derived.record.fields.details!.fields!.identification.fields!.status.derived;
   assert.ok(codes(validateNs5OntologyEntityV3(derived, plan, gateContext).issues).includes('NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED'));
 
+  const listed = clone(PACIENTE);
+  const name = listed.record.fields.details!.fields!.identification.fields!.name;
+  name.type = 'enum';
+  name.values = ['Clinic', 'Hospital'];
+  assert.equal(
+    codes(validateNs5OntologyEntityV3(listed, plan, gateContext).issues).includes('NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED'),
+    false,
+  );
+
+  const asInteger = clone(PACIENTE);
+  asInteger.record.fields.details!.fields!.identification.fields!.name.type = 'integer';
+  const integerGate = validateNs5OntologyEntityV3(asInteger, plan, gateContext);
+  assert.ok(codes(integerGate.issues).includes('NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED'));
+  assert.match(integerGate.issues.find(issue => issue.path?.endsWith('.name.type'))?.message ?? '', /integer/);
+
   const invented = clone(PACIENTE);
   invented.record.fields.details!.fields!.person.fields!.prontuario = { type: 'string' } as never;
   const red = validateNs5OntologyEntityV3(invented, plan, gateContext);
@@ -582,7 +597,7 @@ void test('normalize builds the five branches and fills in the platform structur
       fields: [
         { id: 'details', type: 'object', fields: [
           { id: 'identification', type: 'object', fields: [
-            { id: 'name', type: 'string', required: true, title: 'Nome completo' },
+            { id: 'name', type: 'enum', required: true, title: 'Nome completo', values: ['Clinic'] },
             { id: 'docType', type: 'enum', required: true, title: 'Tipo', values: [{ value: 'CPF', title: 'CPF' }] },
             { id: 'status', type: 'enum', required: true, title: 'Situacao' },
           ] },
@@ -604,6 +619,9 @@ void test('normalize builds the five branches and fills in the platform structur
     ['identification', 'base', 'person', 'general', 'agendaClinica'],
   );
   // The platform structure is restored whatever the model wrote or omitted.
+  const name = built.record.fields.details!.fields!.identification.fields!.name;
+  assert.equal(name.type, 'enum', 'a platform string with this module\'s values is stored as enum');
+  assert.deepEqual(name.values, ['Clinic']);
   const status = built.record.fields.details!.fields!.identification.fields!.status;
   assert.equal(status.filledBy, 'platform');
   assert.equal(status.derived, undefined);
@@ -619,6 +637,25 @@ void test('normalize builds the five branches and fills in the platform structur
   assert.equal(built.relationships.consultas.via, 'Consulta.pacienteId');
   assert.equal(built.relationships.consultas.mode, 'fk');
   assert.equal((built as Ns5OntologyRoleV3).roleTag, 'agendaClinica.Paciente');
+
+  const outside = normalizeNs5OntologyEntityV3({
+    entityId: 'Paciente',
+    record: {
+      fields: [
+        { id: 'details', type: 'object', fields: [
+          { id: 'identification', type: 'object', fields: [
+            { id: 'docType', type: 'enum', values: [{ value: 'CPF', title: 'CPF' }, { value: 'Sticker', title: 'Sticker' }] },
+          ] },
+        ] },
+      ],
+    },
+    relationships: [],
+    capabilities: [],
+    rules: [],
+  }, 'Paciente', { moduleName: 'agendaClinica', mdm, plan }, [])!;
+  const docType = outside.record.fields.details!.fields!.identification.fields!.docType;
+  assert.equal(JSON.stringify(docType.values).includes('Sticker'), false);
+  assert.ok((docType.values ?? []).length > 1);
 });
 
 void test('normalize indexes a foreign key and writes id and version of a table', () => {

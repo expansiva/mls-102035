@@ -1528,6 +1528,7 @@ function fromPlatform(field: MdmDefField | undefined): FieldDraftV3 {
  * only TIGHTEN: `required` false to true, a subset of `values`, a stricter `pattern` or `maxLength`.
  * Structure (`type`, `collection`, `of`, `derived`, `filledBy`, `writePrecondition`, `indexed`, `unique`) is the platform's and is
  * restored whatever the model wrote — a module cannot make a derived field writable by omitting a flag.
+ * The one exception: a platform `string` that this module gives its own values is stored as `enum`.
  * A platform `filledBy` (today the word `system`) is restored as `platform`.
  */
 function mergeWithPlatform(
@@ -1555,6 +1556,7 @@ function mergeWithPlatform(
     normalizations.push({ kind: 'formFixed', entityId, detail: `NS5_ONTOLOGY_PLATFORM_FIELD_LOOSENED: ${path}.values back to the platform domain` });
   } else if (mine.values?.length) {
     out.values = mine.values;
+    if (platform.type === 'string') out.type = 'enum';
     const narrower = mine.values.length < wider.size
       && mine.values.every(item => wider.has(typeof item === 'string' ? item : item.value));
     if (narrower) {
