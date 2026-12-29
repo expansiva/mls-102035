@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-29 (l4_p4_480 s1)
+
+- `sharedTypes`: read, spell and merge the project document and contact codes in `l5/project.json`. A role's `docType` enum takes the list spelling.
+
 ## 2026-12-29 (l4_p4_478 s5)
 
 - `rules40`: reading a catalog returns the map of a cited id to the rule id that stayed. `ruleRefs` names only a rule that allows, refuses or calculates something in that move.
