@@ -386,7 +386,8 @@ export function applyNs5ReplacedRuleIds(
     const rulesSame = rules.length === entity.rules.length && rules.every((id, index) => id === entity.rules[index]);
     const transitionsSame = transitions.length === previous.length && transitions.every((transition, index) => transition === previous[index]);
     if (rulesSame && transitionsSame) return entity;
-    return { ...entity, rules, transitions };
+    // A role or a table without states has no `transitions` key, and does not gain one.
+    return { ...entity, rules, ...(entity.transitions ? { transitions } : {}) };
   });
 }
 

@@ -720,3 +720,11 @@ void test('l4_p4_478 s5: one decision keeps one id and the other cited id is rep
   assert.match(source, /ontology30: \{ \.\.\.ontology, citedRules: remapNs5RuleIds/);
   assert.match(source, /remapNs5RuleIds\(collectNs5CitedRulesV3/);
 });
+
+void test('an entity without transitions keeps no transitions key when a rule is replaced', () => {
+  const role = { schemaVersion: '2026-09-17-ns5-ontology-v3.1', entityId: 'Member', kind: 'role', rules: ['oldRule'] };
+  const table = { schemaVersion: '2026-09-17-ns5-ontology-v3.1', entityId: 'Desk', kind: 'entity', rules: ['oldRule', 'newRule'] };
+  const out = applyNs5ReplacedRuleIds([role, table] as never, { oldRule: 'newRule' }) as unknown as Record<string, unknown>[];
+  assert.deepEqual(out.map(entity => entity.rules), [['newRule'], ['newRule']]);
+  for (const entity of out) assert.equal('transitions' in entity, false);
+});
