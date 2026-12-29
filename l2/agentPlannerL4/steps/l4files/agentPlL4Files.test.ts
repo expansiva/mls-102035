@@ -196,7 +196,7 @@ function page(pageId: string, actionIds: string[], change: Record<string, unknow
 const plan = (...pages: Draft[]): FrontendPlanDraft => ({ pages, withoutScreen: [{ from: 'Shelf.create', why: 'Kept elsewhere.' }] });
 const FIRST = plan(page('books', ['add', 'fix']), page('loans', ['lend']));
 
-const base = (answerId: string) => ({ answerId, kind: 'do' as const, basis: [], does: 'Does it.', refuses: [], reads: [], writes: ['Book'] });
+const base = (answerId: string) => ({ answerId, kind: 'do' as const, basis: [], does: 'Does it.', reads: [], writes: ['Book'] });
 const can = (answerId: string): PlanAnswer => ({ ...base(answerId), answer: 'can' });
 const cannot = (answerId: string): PlanAnswer =>
   ({ ...base(answerId), answer: 'cannot', missing: { what: `no field for ${answerId}`, where: 'l4', nearest: 'Book', whyNot: 'No field.' } });
@@ -491,7 +491,7 @@ void test('a conversation that closes on the first round writes the four files i
   assert.deepEqual(frontendDef().pages.map(row => row.contract), ['books', 'loans'].map(id => planContractPath(MODULE, 'web', id)));
   assert.equal(backendDef().schemaVersion, BACKEND_PLAN_SCHEMA_VERSION);
   assert.deepEqual(backendDef().operations[0], {
-    operationId: 'web.books.add', kind: 'do', basis: [], does: 'Does it.', refuses: [], reads: [], writes: ['Book'],
+    operationId: 'web.books.add', kind: 'do', basis: [], does: 'Does it.', reads: [], writes: ['Book'],
   });
   assert.deepEqual(backendDef().tables, [{ entity: 'Book' }]);
   assert.deepEqual(screenTasks(), {

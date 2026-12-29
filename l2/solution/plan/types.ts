@@ -75,7 +75,7 @@ export interface PlanPageDraft {
   registers?: PlanPageRegister[];
 }
 
-/** A register a Settings page shows, with its texts; the register itself is in `backend.json`. */
+/** A register a Settings page shows, with its texts; `planRegisters` builds the register itself from the L4. */
 export interface PlanPageRegister {
   entity: string;
   /** Plural, as the section is named. */
@@ -103,13 +103,8 @@ export interface FrontendPlanDraft {
   withoutScreen: PlanWithoutScreen[];
 }
 
-export interface PlanRefusal {
-  when: string;
-  says: string;
-}
-
 export interface PlanCondition {
-  /** A condition is something the screen has to change; what the backend enforces goes in `does` or `refuses`. */
+  /** A condition is something the screen has to change. */
   owner: 'screen';
   text: string;
 }
@@ -138,7 +133,6 @@ export interface PlanAnswerBase {
   /** `journeys.`, `ontology.`, `rules.`, `access.`, `workflows.` or `integration.` plus the place. */
   basis: string[];
   does: string;
-  refuses: PlanRefusal[];
   reads: string[];
   writes: string[];
   offers?: PlanOffer[];
@@ -177,7 +171,6 @@ export interface PlanOperation {
   basis: string[];
   /** Only what the step does not say; may be empty. */
   does: string;
-  refuses: PlanRefusal[];
   reads: string[];
   writes: string[];
   /**

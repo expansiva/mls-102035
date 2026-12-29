@@ -226,7 +226,7 @@ const answerIds = [
 ];
 
 function answer(answerId: string, basis: string[] = ['ontology.Book.capabilities.create']): PlanAnswer {
-  return { answerId, kind: 'do', answer: 'can', basis, does: 'Does it.', refuses: [], reads: ['Book', 'Member'], writes: [] };
+  return { answerId, kind: 'do', answer: 'can', basis, does: 'Does it.', reads: ['Book', 'Member'], writes: [] };
 }
 
 function backend(answers: PlanAnswer[]): L4PlanIssue[] {
@@ -950,9 +950,7 @@ void test('the refusal of a repeated value rests on the uniqueKeys of an entity 
   const refusing = (basis: string): L4PlanIssue[] => checkBackendPlan({
     frontend: 'web',
     pages: good().pages,
-    answers: answerIds.map(id => id === 'web.books.addBook'
-      ? { ...answer(id, [basis]), refuses: [{ when: 'The title is taken', says: 'There is a book with this title.' }] }
-      : answer(id)),
+    answers: answerIds.map(id => id === 'web.books.addBook' ? answer(id, [basis]) : answer(id)),
   }, sources([keyed, member]));
   assert.deepEqual(refusing('ontology.Book.uniqueKeys'), []);
   const none = refusing('ontology.Member.uniqueKeys');

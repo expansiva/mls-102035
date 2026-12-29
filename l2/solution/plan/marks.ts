@@ -380,8 +380,8 @@ function planTask(item: string, what: PlanTaskDo, why: string, failed?: string):
 }
 
 function operationOf(answer: PlanAnswer): PlanOperation {
-  const { answerId, kind, basis, does, refuses, reads, writes } = answer;
-  return { operationId: answerId, kind, basis, does, refuses, reads, writes };
+  const { answerId, kind, basis, does, reads, writes } = answer;
+  return { operationId: answerId, kind, basis, does, reads, writes };
 }
 
 /**

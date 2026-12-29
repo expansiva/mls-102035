@@ -87,7 +87,7 @@ void test('a connection operation is a place, and an answer is reached by the fr
   assert.deepEqual(reached([change('connection', 'payments.charge')], calls), ['changed connection:payments.charge']);
   const answer: PlanAnswer = {
     answerId: 'web.loans.lend', kind: 'do', answer: 'can', basis: ['workflows.remind.send', 'ontology.Book.title'],
-    does: 'It.', refuses: [], reads: [], writes: [],
+    does: 'It.', reads: [], writes: [],
   };
   const changes = [change('process', 'remind'), change('field', 'Book.title', { entity: 'Book' }), change('entity', 'Loan', { entity: 'Loan' })];
   assert.deepEqual(planTouchedBy(planAnswerCites(answer), changes, SOURCES), ['changed process:remind', 'changed field:Book.title']);
@@ -108,7 +108,7 @@ const CLUB = {
 } as unknown as L4PlanSources;
 
 function clubAnswer(answerId: string, reads: string[], writes: string[], basis: string[] = []): PlanAnswer {
-  return { answerId, kind: 'do', answer: 'can', basis, does: 'It.', refuses: [], reads, writes };
+  return { answerId, kind: 'do', answer: 'can', basis, does: 'It.', reads, writes };
 }
 
 function clubScreen(pageId: string, shows: string[], from: string[]): PlanPageDraft {

@@ -95,7 +95,7 @@ const built = (journeys?: Ns5JourneyArtifact[], ready: PlanPageDraft[] = []): Pl
   planRegisters({ moduleName: 'shop', sources: sources(journeys), ready }).registers;
 
 const can: PlanAnswer = {
-  answerId: 'web.desk.sell', kind: 'do', answer: 'can', basis: [], does: '', refuses: [], reads: [], writes: ['Sale'],
+  answerId: 'web.desk.sell', kind: 'do', answer: 'can', basis: [], does: '', reads: [], writes: ['Sale'],
 };
 
 function ending(pages: PlanPageDraft[], more: Partial<PlanConversationEnd> = {}): PlanConversationEnd {

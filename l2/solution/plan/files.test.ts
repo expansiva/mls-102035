@@ -152,7 +152,7 @@ const loans = (): PlanPageDraft => screen('loans', ['clerk'], [action('lend', 'l
   [{ entity: 'Tool', maintenance: 'CRUD', fields: ['Tool.name'] }]);
 
 function can(answerId: string, more: Partial<PlanAnswer> = {}): PlanAnswer {
-  return { answerId, kind: 'do', answer: 'can', basis: [], does: '', refuses: [], reads: [], writes: ['Tool'], ...more } as PlanAnswer;
+  return { answerId, kind: 'do', answer: 'can', basis: [], does: '', reads: [], writes: ['Tool'], ...more } as PlanAnswer;
 }
 
 const IDS = ['web.loans.lend', 'web.settingsCoordinator.listTools', 'web.settingsCoordinator.retireTool', 'web.settingsClerk.listMembers'];
@@ -182,7 +182,7 @@ void test('each of the four files goes and comes back as written', async () => {
   };
   const backend: BackendPlanFile = {
     schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE,
-    operations: [{ operationId: 'web.loans.lend', kind: 'do', basis: [], does: '', refuses: [], reads: [], writes: ['Loan'] }],
+    operations: [{ operationId: 'web.loans.lend', kind: 'do', basis: [], does: '', reads: [], writes: ['Loan'] }],
     tables: [{ entity: 'Loan' }],
   };
   const tobeFrontend: TobeFrontendFile = {
@@ -204,6 +204,25 @@ void test('each of the four files goes and comes back as written', async () => {
   assert.deepEqual(await plan.readTobeFrontendPlan(MODULE), tobeFrontend);
   assert.deepEqual(await plan.readTobeBackendPlan(MODULE), tobeBackend);
   for (const name of FOUR) assert.equal(has(`${MODULE}/${name}.json`), true, name);
+});
+
+void test('a backend.json of this version that still writes refuses on an operation is read', async () => {
+  reset();
+  put(`${MODULE}/backend.json`, {
+    schemaVersion: BACKEND_PLAN_SCHEMA_VERSION,
+    moduleName: MODULE,
+    operations: [{
+      operationId: 'web.loans.lend', kind: 'do', basis: ['rules.oneAtATime'], does: '',
+      refuses: [{ when: 'The tool is out', says: 'It is out.' }],
+      reads: [], writes: ['Loan'],
+    }],
+    tables: [{ entity: 'Loan' }],
+  });
+  assert.deepEqual((await plan.readBackendPlan(MODULE))?.operations[0], {
+    operationId: 'web.loans.lend', kind: 'do', basis: ['rules.oneAtATime'], does: '',
+    refuses: [{ when: 'The tool is out', says: 'It is out.' }],
+    reads: [], writes: ['Loan'],
+  });
 });
 
 void test('an empty tobe_ is written and never deleted', async () => {
@@ -285,7 +304,7 @@ void test('closing writes the two tobe_ first, then the two definitions, and eve
   assert.deepEqual(frontend.pages[1].does[1].order, ['Tool.name']);
 
   const backend = (await plan.readBackendPlan(MODULE))!;
-  assert.deepEqual(backend.operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: '', refuses: [], reads: [], writes: ['Tool'] });
+  assert.deepEqual(backend.operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: '', reads: [], writes: ['Tool'] });
   const tobeFrontend = await plan.readTobeFrontendPlan(MODULE);
   const tobeBackend = await plan.readTobeBackendPlan(MODULE);
   assert.deepEqual(tasksOf(tobeFrontend), ['create page:loans', 'create page:settingsCoordinator', 'create page:settingsClerk']);
@@ -316,7 +335,7 @@ void test('what each answer becomes at the end: can, open canIf, cannot and no a
   }));
 
   const operations = (await plan.readBackendPlan(MODULE))!.operations;
-  assert.deepEqual(operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: 'Lends.', refuses: [], reads: [], writes: ['Tool'] });
+  assert.deepEqual(operations[0], { operationId: IDS[0], kind: 'do', basis: [], does: 'Lends.', reads: [], writes: ['Tool'] });
   assert.deepEqual(operations.filter(row => row.operationId !== IDS[3]).slice(1), before.slice(1, 3));
   assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tasks, [
     { item: `operation:${IDS[0]}`, do: 'change', why: 'changed in the plan', failed: 'Ask for the return date.' },

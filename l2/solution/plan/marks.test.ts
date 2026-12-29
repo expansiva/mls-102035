@@ -41,7 +41,7 @@ function page(pageId: string, label = pageId): PlanPage {
 }
 
 function answer(answerId: string, does = 'Records it.'): PlanAnswer {
-  return { answerId, kind: 'do', answer: 'can', basis: [], does, refuses: [], reads: [], writes: ['Book'] };
+  return { answerId, kind: 'do', answer: 'can', basis: [], does, reads: [], writes: ['Book'] };
 }
 
 function readyFrontend(pages: PlanPage[]): FrontendPlanFile {

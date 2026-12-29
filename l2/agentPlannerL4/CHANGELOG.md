@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-28 (l4_p4_476 s1)
+
+- A backend operation no longer carries a written refusal. The rule stays in one place and the plan cites it in `basis`. A `backend.json` of the current version that still has `refuses` on an operation is read as written.
+
 ## 2026-12-25 (l4_p4_462 s6, s7)
 
 - What a layer lacks no longer refuses `/implemented /confirm`: it stays pending (`pending` and `lines` in the
