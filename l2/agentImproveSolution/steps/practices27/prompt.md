@@ -22,8 +22,8 @@ When it fits, one answer covers every place of the module where it applies:
 - `title`: what the person gets, in a few words.
 - `today`: how the module does it now.
 - `matters`: in which use of the module it makes a difference, and in which it does not. The person decides by this sentence. Give no number that is not in the context.
-- `effect`: what gets better and what stays as it is.
-- `change`: what the L4 should state, with the ids of the context, complete enough to be sent alone as a change request.
+- `effect`: what gets better and what stays as it is. If you chose a format, show one example of it here.
+- `change`: what the L4 should state, with the ids of the context, complete enough to be sent alone as a change request. Never remove or replace a rule the module already has: add the new ones beside it.
 
 It is a choice, not a defect: nothing the person asked for is wrong without it.
 

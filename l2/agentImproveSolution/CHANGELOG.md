@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-29 (l4_p4_484 s1)
+
+- `practices27` prompt: when a practice fits, `effect` shows one example of a chosen format, and `change` adds the new rules beside the ones the module already has. No schema or practice file changed.
+
 ## 2026-12-29 (l4_p4_480 s2)
 
 - `practices/identityDocument.md`: the document type comes from the list shared by the project.
