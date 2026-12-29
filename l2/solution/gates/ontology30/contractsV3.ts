@@ -1361,8 +1361,35 @@ function normalizeTableRecord(
     foldDerived(fields, derivedItems, entityId, 'record.fields.details.fields', normalizations);
     out.details = { ...out.details, fields };
   }
+  // A document nobody stores is not required. A ddm row is written by the engine, so it stays required.
+  if (family !== 'ddm') releaseUnstoredRequired(out.details);
   if (family === 'ddm') markDerived(out, entityId, 'record.fields', normalizations);
   return closeFields(out);
+}
+
+/**
+ * A document (`details`, or the module namespace of a role) with nothing to store loses `required`, empty included.
+ * A group inside it does the same only when every part is calculated: an inner object without parts (a value type
+ * `of`, a free object) holds what is written in it, and a `derived` one is calculated whatever its parts say.
+ */
+function releaseUnstoredRequired(root: FieldDraftV3): void {
+  releaseUnstoredGroups(root);
+  if (root.type === 'object' && root.required === true && Object.values(root.fields ?? {}).every(storesNothing)) {
+    delete root.required;
+  }
+}
+
+function releaseUnstoredGroups(field: FieldDraftV3): void {
+  for (const child of Object.values(field.fields ?? {})) {
+    releaseUnstoredGroups(child);
+    if (child.type === 'object' && child.required === true && storesNothing(child)) delete child.required;
+  }
+}
+
+function storesNothing(field: FieldDraftV3): boolean {
+  if (field.derived === true) return true;
+  const parts = Object.values(field.fields ?? {});
+  return field.type === 'object' && parts.length > 0 && parts.every(storesNothing);
 }
 
 /** Every field of a derived table, and every field inside its document, is written by the engine. */
@@ -1457,6 +1484,8 @@ function normalizeRoleRecord(
     }
     branch.fields = fields;
     if (description) branch.description = description;
+    // The platform `details` of a role stays required. Only the module namespace follows the table rule.
+    if (isNamespace) releaseUnstoredRequired(branch);
     branches[key] = branch;
   }
 

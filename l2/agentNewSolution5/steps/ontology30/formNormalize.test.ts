@@ -166,7 +166,7 @@ test('RELATIONSHIP_UNKNOWN and RELATIONSHIP_SIDE: a link that is not of the plan
 });
 
 test('DETAILS_MISSING, COLUMN_IS_OBJECT and COLUMN_WITHOUT_INDEX', () => {
-  assert.deepEqual(build(fields(code)).entity.record.fields.details, { type: 'object', required: true, fields: {} });
+  assert.deepEqual(build(fields(code)).entity.record.fields.details, { type: 'object', fields: {} });
   const out = build(fields(code, { id: 'size', type: 'integer' }, { id: 'extra', type: 'object', indexed: true, fields: [text('a')] }));
   assert.equal(out.entity.record.fields.size.indexed, true);
   assert.equal('extra' in out.entity.record.fields, false);
