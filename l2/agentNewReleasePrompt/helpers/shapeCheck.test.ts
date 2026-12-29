@@ -273,6 +273,12 @@ void test('the trigger `from` of the repository run is refused, and a step of a 
   assert.deepEqual(nrpShapeIssues('journeys', 'j', journey), []);
 });
 
+void test('indexedIn on a field is accepted', () => {
+  const file = clone(ENTITY);
+  objectAt(file, 'record.fields.name').indexedIn = 'mdm_tag:Contact.{type}';
+  assert.deepEqual(nrpShapeIssues('ontology', 'Item', file), []);
+});
+
 void test('a field `type` outside the union is refused with the path, at any depth; every type of the union is accepted', () => {
   const entity = clone(ENTITY) as { record: { fields: Record<string, any> } };
   entity.record.fields.details.fields.note.type = 'json';

@@ -51,6 +51,14 @@ test('l4_p4_236: display is onRequest or never', () => {
   assert.deepEqual(entityShapeIssuesV3(other).map(item => item.path), ['record.fields.token.display']);
 });
 
+test('a field with indexedIn is accepted', () => {
+  const entity = {
+    ...timeSeries,
+    record: { fields: { botId: { type: 'text', indexedIn: 'mdm_tag:Contact.{type}' } } },
+  };
+  assert.deepEqual(entityShapeIssuesV3(entity), []);
+});
+
 test('never throws on non-objects', () => {
   for (const value of [null, undefined, 3, 'x', []]) assert.deepEqual(entityShapeIssuesV3(value), []);
 });

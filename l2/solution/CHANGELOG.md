@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-29 (l4_p4_486 s1)
+
+- A v3 field may carry `indexedIn`. The catalog line of a value type prints it among the marks (`indexedIn <target>`). A field without the mark prints the same line as before.
+
 ## 2026-12-29 (l4_p4_481 s2)
 
 - `formatNs5PlatformCatalog` and `formatNs5PlatformStartingPoint` leave out `ContactChannel` and `HasContact`. They stay valid for a module that already uses them. The gate is unchanged.

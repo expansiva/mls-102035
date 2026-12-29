@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { MdmDefField } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
+import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
 import {
   adoptSharedTypes,
   DEFAULT_CONTACT_TYPES,
@@ -163,7 +165,7 @@ function contactsOf(entity: Record<string, unknown>): {
   of?: string;
   fields: {
     type: { type: string; required?: boolean; title?: string; description?: string; values: unknown[] };
-    value: { type: string; required?: boolean; maxLength?: number; title?: string; description?: string };
+    value: { type: string; required?: boolean; maxLength?: number; title?: string; description?: string; indexedIn?: string };
     label: { type: string; description?: string };
   };
 } {
@@ -236,4 +238,74 @@ test('adoptSharedTypes: a missing label on contacts is filled in', () => {
   const contacts = contactsOf(adoptSharedTypes(roleEntity, { document: [], contact: ['PHONE'] }));
   assert.equal(contacts.fields.label.type, 'string');
   assert.equal(typeof contacts.fields.label.description, 'string');
+});
+
+const CONTACT_INDEX = 'mdm_tag:Contact.{type}';
+
+/** Puts the mark on the imported platform type and puts back whatever was there, including on failure. */
+function withContactIndex(check: () => void): void {
+  const field: MdmDefField = mdm.types.Contact.value;
+  const had = Object.hasOwn(field, 'indexedIn');
+  const previous = field.indexedIn;
+  try {
+    check();
+  } finally {
+    if (had) field.indexedIn = previous;
+    else delete field.indexedIn;
+  }
+}
+
+test('adoptSharedTypes: a role with contacts copies indexedIn onto value and nothing else changes', () => {
+  const source = { of: 'Contact', collection: true, title: 'Contacts', description: 'Kept' };
+  const shared = { document: [] as string[], contact: ['PHONE', 'EMAIL'] };
+  withContactIndex(() => {
+    const field: MdmDefField = mdm.types.Contact.value;
+    delete field.indexedIn;
+    const plain = JSON.stringify(adoptSharedTypes(personContacts(source), shared));
+    field.indexedIn = CONTACT_INDEX;
+    const marked = adoptSharedTypes(personContacts(source), shared);
+    const contacts = contactsOf(marked);
+    assert.equal(contacts.fields.value.indexedIn, CONTACT_INDEX);
+    delete contacts.fields.value.indexedIn;
+    assert.equal(JSON.stringify(marked), plain);
+  });
+});
+
+test('adoptSharedTypes: a wrong indexedIn on value returns to the platform, and a missing one comes back', () => {
+  withContactIndex(() => {
+    const field: MdmDefField = mdm.types.Contact.value;
+    field.indexedIn = CONTACT_INDEX;
+    const wrong = personContacts({
+      fields: {
+        type: { type: 'string', title: 'Kind' },
+        value: { type: 'string', title: 'Address', description: 'As sent', indexedIn: 'other-table' },
+      },
+    });
+    const replaced = contactsOf(adoptSharedTypes(wrong, { document: [], contact: ['PHONE'] }));
+    assert.equal(replaced.fields.value.indexedIn, CONTACT_INDEX);
+    assert.equal(replaced.fields.value.title, 'Address');
+    assert.equal(replaced.fields.value.description, 'As sent');
+    const erased = personContacts({
+      fields: {
+        type: { type: 'string' },
+        value: { type: 'string', title: 'Address' },
+      },
+    });
+    assert.equal(contactsOf(adoptSharedTypes(erased, { document: [], contact: ['PHONE'] })).fields.value.indexedIn, CONTACT_INDEX);
+  });
+});
+
+test('adoptSharedTypes: a role without contacts and a table stay the same object while the mark is on', () => {
+  withContactIndex(() => {
+    const field: MdmDefField = mdm.types.Contact.value;
+    field.indexedIn = CONTACT_INDEX;
+    const plain = { entityId: 'Place', kind: 'role', record: { fields: { details: { fields: {} } } } };
+    assert.equal(adoptSharedTypes(plain, { document: ['CPF'], contact: FOUR }), plain);
+    const table = {
+      entityId: 'Visit',
+      kind: 'entity',
+      record: { fields: { details: { fields: { base: { fields: { contacts: { type: 'object' } } } } } } },
+    };
+    assert.equal(adoptSharedTypes(table, { document: [], contact: FOUR }), table);
+  });
 });

@@ -2032,6 +2032,8 @@ export interface Ns5PlatformNodeView {
   /** Same three words as the platform field type: `platform`, `module`, or legacy `system`. */
   filledBy?: 'platform' | 'module' | 'system';
   indexed: boolean;
+  /** Target of an index that lives in another table, when the platform field declares one. */
+  indexedIn?: string;
   unique: boolean;
   of?: string;
   values?: readonly { value: string; title: string }[];
@@ -2204,6 +2206,7 @@ function valueTypeNode(id: string, field: MdmDefField): Ns5PlatformNodeView {
     derived: field.derived === true,
     filledBy: field.filledBy,
     indexed: field.indexed === true,
+    indexedIn: field.indexedIn,
     unique: field.unique === true,
     of: field.of,
     values: field.values?.map(value => ({ value, title: value })),
@@ -2239,6 +2242,7 @@ function fieldLine(node: Ns5PlatformNodeView, defaultValue: MdmDefField['default
   if (node.derived) marks.push('derived');
   if (node.filledBy) marks.push('filledBy platform');
   if (node.indexed) marks.push('indexed');
+  if (node.indexedIn) marks.push(`indexedIn ${node.indexedIn}`);
   if (node.unique) marks.push('unique');
   if (node.of) marks.push(`of ${node.of}`);
   if (marks.length) parts.push(marks.join('+'));

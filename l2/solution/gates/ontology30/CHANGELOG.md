@@ -1,5 +1,9 @@
 # ontology30
 
+## 2026-12-29 (l4_p4_486 s1)
+
+- `FIELD_V3_KEYS` accepts `indexedIn` on a v3 field. The platform field type is the one that declares it.
+
 ## 2026-12-29 (l4_p4_478 s4)
 
 - `precision` is an optional integer from 0 to 18 on a v3 `number` or `money` field (`Ns5OntologyFieldV3`). `normalizeField` and `mergeWithPlatform` keep it only then; any other type or an invalid number drops it, with no error. Absent means not declared. The platform field type does not gain it.

@@ -12,7 +12,7 @@ import { resolvePlatformEntity } from '/_102034_/l2/mdm/resolveMdmEntity.js';
 import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
 import { tdm } from '/_102034_/l4/ontology/tdm.defs.js';
 import { ddm } from '/_102034_/l4/ontology/ddm.defs.js';
-import type { MdmOntology, MdmSubtypeName } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
+import type { MdmDefField, MdmOntology, MdmSubtypeName } from '/_102034_/l1/mdm/defs/ontologyTypes.js';
 import { buildNs5OntologyEntityHumanPrompt } from '/_102035_/l2/agentNewSolution5/steps/ontology30/agentNs5Ontology.js';
 import {
   formatNs5PlatformCatalog,
@@ -100,6 +100,28 @@ void test('l4_p4_456: before and after in the entity prompt of two invented modu
     const before = `${head}${rest}`.replace(/fills it with \S+ when/gu, 'fills it when');
     assert.doesNotMatch(before, /consentVersion · |line1 · |with US/u, moduleName);
     assert.match(before, /countryCode · string · optional · the platform fills it when nobody sends it/u, moduleName);
+  }
+});
+
+void test('l4_p4_486: the catalog shows indexedIn on the value line and, without it, the line of today', () => {
+  const field: MdmDefField = mdm.types.Contact.value;
+  const had = Object.hasOwn(field, 'indexedIn');
+  const previous = field.indexedIn;
+  const today = '- value · string · required · The contact itself, stored as sent.';
+  try {
+    delete field.indexedIn;
+    const plain = typeLines(startingPoint(platform, 'Person'), 'Contact');
+    assert.equal(plain.find(line => line.startsWith('- value ')), today);
+    field.indexedIn = 'mdm_tag:Contact.{type}';
+    const marked = typeLines(startingPoint(platform, 'Person'), 'Contact');
+    assert.equal(
+      marked.find(line => line.startsWith('- value ')),
+      '- value · string · required · indexedIn mdm_tag:Contact.{type} · The contact itself, stored as sent.',
+    );
+    assert.deepEqual(marked.filter(line => !line.startsWith('- value ')), plain.filter(line => !line.startsWith('- value ')));
+  } finally {
+    if (had) field.indexedIn = previous;
+    else delete field.indexedIn;
   }
 });
 
