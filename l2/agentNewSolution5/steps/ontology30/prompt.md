@@ -81,5 +81,4 @@ Declare every link the journeys need, each with a `relationshipId` in lowerCamel
   declare it as an entity: it is an object collection inside the parent's `details`. Use it only when
   the child has no lifecycle and nothing outside the parent points at it.
 
-A phone, a WhatsApp handle or an e-mail is a `ContactChannel` record linked by `HasContact`, never a
-field and never a table of the module.
+A phone, a WhatsApp handle or an e-mail is data of the person or the company that holds it, never an entity, a link or a table of the module.

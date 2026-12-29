@@ -65,12 +65,12 @@ void test('T1 v3: a role resolves the whole tree of the master record, branches 
   ]) {
     assert.ok(paciente.includes(ref), `missing ${ref}`);
   }
-  // `derived` is a write-side mark and must NOT filter a disclosure: both of these are `derived: true`
-  // (Paciente.defs.ts:19-25 and :176-183) and both are required — by the IDS_ONLY case and by ns5_40 T4.
+  // `derived` is a write-side mark and must NOT filter a disclosure: `id` is derived
+  // (Paciente.defs.ts:19-25) and `contacts` is stored, and both are required — by the IDS_ONLY case and by ns5_40 T4.
   assert.ok(paciente.includes('Paciente.id'));
   assert.ok(paciente.includes('Paciente.details.base.contacts'));
   assert.equal(new Set(paciente).size, paciente.length, 'paths repeat');
-  assert.equal(resolvableFieldPaths(agendaClinicaEntityProfissional).length, 16);
+  assert.equal(resolvableFieldPaths(agendaClinicaEntityProfissional).length, 19);
   // What the platform never promised is absent.
   assert.equal(paciente.includes('Paciente.details.person.bloodType'), false);
 });

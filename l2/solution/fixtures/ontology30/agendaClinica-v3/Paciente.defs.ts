@@ -175,11 +175,28 @@ export const agendaClinicaEntityPaciente = {
               },
               "contacts": {
                 "type": "object",
-                "of": "ContactSummary",
+                "of": "Contact",
                 "collection": true,
-                "derived": true,
                 "title": "Canais de contato",
-                "description": "Referências aos registros ContactChannel ligados por HasContact (ver relationships.contatos). O motor preenche; para incluir um, capacidade link.contact."
+                "description": "Telefones, e-mails e outros contatos do paciente, guardados no próprio registro. O primeiro é o principal.",
+                "fields": {
+                  "type": {
+                    "type": "enum",
+                    "required": true,
+                    "description": "Contact code. The codes come from the project list; the platform does not check a list here.",
+                    "values": ["PHONE", "WHATSAPP", "EMAIL", "OTHER"]
+                  },
+                  "value": {
+                    "type": "string",
+                    "required": true,
+                    "maxLength": 254,
+                    "description": "The contact itself, stored as sent."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Short label. Examples: Work email, Mobile, Support line."
+                  }
+                }
               },
               "relationshipRefs": {
                 "type": "object",
@@ -342,12 +359,11 @@ export const agendaClinicaEntityPaciente = {
   "capabilities": {
     "locate.byName": "Recepção localiza o paciente pelo nome ou apelido ao agendar ou confirmar · busca por nome no índice · recepcionista",
     "locate.byDocument": "Recepção localiza pelo CPF antes de cadastrar, para não duplicar · docType+docId · recepcionista",
-    "locate.byContact": "Recepção descobre quem é o paciente pelo telefone de quem ligou · ContactChannel.value · recepcionista",
+    "locate.byContact": "Recepção descobre quem é o paciente pelo telefone de quem ligou · details.base.contacts · recepcionista",
     "register.createOrAttach": "Cadastrar paciente: cria a pessoa se o CPF não existe, ou só anexa o papel agendaClinica.Paciente · recepcionista",
     "edit.platformFields": "Recepção corrige nome, nascimento, endereço e consentimento · recepcionista",
     "edit.moduleNamespace": "Recepção mantém o convênio (details.agendaClinica) · recepcionista",
     "inactivate": "Recepção inativa o paciente que deixou a clínica; inativo não agenda · recepcionista",
-    "link.contact": "Recepção adiciona telefone, WhatsApp ou e-mail do paciente · recepcionista",
     "link": "Recepção registra responsável legal (GuardianOf), familiar e contato de emergência (Family) · recepcionista",
     "listLinks": "Tela do paciente mostra contatos, responsável, família · recepcionista, profissional",
     "attach.document": "Recepção guarda foto, carteirinha do convênio e laudo externo · categorias: foto, carteirinha, laudo · recepcionista, profissional",

@@ -59,7 +59,7 @@ export const mensalidadesAcademiaEntityPagamento = {
         "type": "record",
         "required": true,
         "indexed": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "to": [
           "Mensalidade"
         ],
@@ -73,7 +73,7 @@ export const mensalidadesAcademiaEntityPagamento = {
         "type": "date",
         "required": true,
         "indexed": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "title": "Data do pagamento",
         "description": "Data em que a academia recebeu o pagamento da mensalidade.",
         "maxLength": 0,
@@ -83,7 +83,7 @@ export const mensalidadesAcademiaEntityPagamento = {
       "details": {
         "type": "object",
         "required": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "title": "Dados do pagamento",
         "description": "Informações registradas pela recepção sobre o valor e a forma de recebimento.",
         "maxLength": 0,
@@ -93,7 +93,7 @@ export const mensalidadesAcademiaEntityPagamento = {
           "valor": {
             "type": "money",
             "required": true,
-            "of": "ContactSummary",
+            "of": "Contact",
             "title": "Valor pago",
             "description": "Valor efetivamente recebido para a mensalidade.",
             "maxLength": 0,
@@ -103,7 +103,7 @@ export const mensalidadesAcademiaEntityPagamento = {
           "formaPagamento": {
             "type": "enum",
             "required": true,
-            "of": "ContactSummary",
+            "of": "Contact",
             "values": [
               {
                 "value": "cash",

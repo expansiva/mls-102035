@@ -79,8 +79,8 @@ test('(b) every capability id is a platform id or lives in the module namespace'
       assert.ok(platformCapabilities.has(id), `${entity.entityId}.capabilities: ${id} is in no platform catalog`);
     }
   }
-  // Measured, and NOT the 16 the spec assumed: 13 platform ids + 2 of the module.
-  assert.equal(Object.keys(agendaClinicaEntityPaciente.capabilities).length, 15);
+  // Measured: 12 platform ids + 2 of the module. `link.contact` is not one of them.
+  assert.equal(Object.keys(agendaClinicaEntityPaciente.capabilities).length, 14);
 });
 
 test('(c) every rule id is a platform rule or a ruleId of the module rules.defs.ts', () => {

@@ -25,10 +25,10 @@ const ask = (entityId: string, sharedTypes = '') => buildNs5OntologyEntityHumanP
 });
 
 test('the request carries the project list on a person or company role, and not on a table', () => {
-  const listed = formatNs5SharedTypes(plan.entities.find(item => item.entityId === 'Student'), ['CPF', 'PASSPORT']);
-  assert.equal(listed, '## Types shared by the project\ndocument: CPF, PASSPORT');
-  assert.match(ask('Student', listed), /## Types shared by the project\ndocument: CPF, PASSPORT/);
-  assert.match(ask('Vendor', formatNs5SharedTypes(plan.entities.find(item => item.entityId === 'Vendor'), [])), /document: \(none yet\)/);
+  const listed = formatNs5SharedTypes(plan.entities.find(item => item.entityId === 'Student'), ['CPF', 'PASSPORT'], ['PHONE', 'EMAIL']);
+  assert.equal(listed, '## Types shared by the project\ndocument: CPF, PASSPORT\ncontact: PHONE, EMAIL');
+  assert.match(ask('Student', listed), /## Types shared by the project\ndocument: CPF, PASSPORT\ncontact: PHONE, EMAIL/);
+  assert.match(ask('Vendor', formatNs5SharedTypes(plan.entities.find(item => item.entityId === 'Vendor'), [])), /document: \(none yet\)\ncontact: \(none yet\)/);
   assert.equal(formatNs5SharedTypes(plan.entities.find(item => item.entityId === 'Place'), ['CPF']), '');
   assert.equal(formatNs5SharedTypes(plan.entities.find(item => item.entityId === 'Machine'), ['CPF']), '');
   assert.doesNotMatch(ask('Machine'), /## Types shared by the project/);

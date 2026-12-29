@@ -149,7 +149,7 @@ export const inscricaoEventoEntityParticipant = {
                 "type": "object",
                 "required": true,
                 "collection": true,
-                "of": "ContactSummary",
+                "of": "Contact",
                 "derived": true,
                 "description": "Resumo mantido pela plataforma dos canais associados à pessoa por HasContact; o e-mail da inscrição é um registro de contato, não um campo do participante.",
                 "title": "Resumo dos contatos"

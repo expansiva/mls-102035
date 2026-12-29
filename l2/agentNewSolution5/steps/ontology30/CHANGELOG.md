@@ -1,5 +1,13 @@
 # ontology30
 
+## 2026-12-29 (l4_p4_481 s2)
+
+- `prompt.md` and `promptEntity.md`: a phone, a WhatsApp handle or an e-mail is data of the person or the company (`details.base.contacts`), not a link. `promptEntity.md` also asks for `contacts.type` with every contact code, titled in the user language.
+
+## 2026-12-29 (l4_p4_481 s1)
+
+- The entity request of a person or company role lists `contact` under `## Types shared by the project`.
+
 ## 2026-12-29 (l4_p4_480 s2)
 
 - The entity request of a person or company role includes `## Types shared by the project`. After normalisation, `docType` enum codes take that spelling.

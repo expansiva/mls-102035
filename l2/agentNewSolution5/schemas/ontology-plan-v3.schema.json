@@ -67,7 +67,7 @@
     "subtype": {
       "type": "string",
       "enum": [
-        "Person", "Company", "ContactChannel", "Animal", "Product", "Service", "Location",
+        "Person", "Company", "Animal", "Product", "Service", "Location",
         "BankAccount", "Document", "AssetGeneric", "AssetVehicle", "AssetProperty", "AssetEquipment"
       ]
     }

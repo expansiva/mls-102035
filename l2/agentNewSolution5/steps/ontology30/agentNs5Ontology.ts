@@ -136,7 +136,7 @@ import {
 } from '/_102035_/l2/agentNewSolution5/steps/ontology30/ontologySettings.js';
 import { ns5RegisterStepOf, removeNs5InUseRepeats } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
 import { readL5Project } from '/_102035_/l2/solution/lib.js';
-import { adoptSharedTypes, readSharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
+import { adoptSharedTypes, formatSharedTypes, readSharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
 
 export function buildNs5OntologyPlanTool(
   schema: Record<string, unknown>,
@@ -316,10 +316,10 @@ const SHARED_ROLE_SUBTYPES = new Set(['Person', 'Company']);
 export function formatNs5SharedTypes(
   entity: { kind?: string; subtype?: string } | undefined,
   docCodes: readonly string[],
+  contactCodes: readonly string[] = [],
 ): string {
   if (!entity || entity.kind !== 'role' || !entity.subtype || !SHARED_ROLE_SUBTYPES.has(entity.subtype)) return '';
-  const list = docCodes.length ? docCodes.join(', ') : '(none yet)';
-  return ['## Types shared by the project', `document: ${list}`].join('\n');
+  return formatSharedTypes({ 'document': [...docCodes], contact: [...contactCodes] });
 }
 
 /** After the normaliser: enum codes of a role take the spelling of the project list. */
@@ -592,7 +592,7 @@ async function buildEntityPrompt(
     externalCatalogFields: await externalCatalogFieldsFor(frozen),
     gateFeedback: ns5EntityGateFeedback(parsed, entityId),
     previousDraft: flatRepairDraft(previous, entitySchema),
-    sharedTypes: formatNs5SharedTypes(frozen, shared['document']),
+    sharedTypes: formatNs5SharedTypes(frozen, shared['document'], shared.contact),
   });
   return promptReady(context, parentStep, hookSequential, args, await ontologySystemPrompt(prompt, 'entity'), humanPrompt, tool);
 }

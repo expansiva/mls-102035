@@ -84,7 +84,7 @@ export const mensalidadesAcademiaEntityMatricula = {
         "type": "record",
         "required": true,
         "indexed": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "to": [
           "Aluno"
         ],
@@ -98,7 +98,7 @@ export const mensalidadesAcademiaEntityMatricula = {
         "type": "record",
         "required": true,
         "indexed": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "to": [
           "Plano"
         ],
@@ -112,7 +112,7 @@ export const mensalidadesAcademiaEntityMatricula = {
         "type": "enum",
         "required": true,
         "indexed": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "values": [
           {
             "value": "active",
@@ -135,7 +135,7 @@ export const mensalidadesAcademiaEntityMatricula = {
         "type": "date",
         "required": true,
         "indexed": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "title": "Data de início",
         "description": "Data a partir da qual o aluno inicia a matrícula no plano e pode ter mensalidades geradas.",
         "maxLength": 0,
@@ -145,7 +145,7 @@ export const mensalidadesAcademiaEntityMatricula = {
       "details": {
         "type": "object",
         "required": true,
-        "of": "ContactSummary",
+        "of": "Contact",
         "title": "Dados da matrícula",
         "description": "Informações próprias da matrícula que não são usadas em filtros ou ordenações.",
         "maxLength": 0,
@@ -154,7 +154,7 @@ export const mensalidadesAcademiaEntityMatricula = {
         "fields": {
           "dataCancelamento": {
             "type": "date",
-            "of": "ContactSummary",
+            "of": "Contact",
             "title": "Data de cancelamento",
             "description": "Data em que o aluno cancelou esta matrícula.",
             "maxLength": 0,

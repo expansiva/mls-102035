@@ -22,7 +22,11 @@ test('readSharedTypes: missing key, non-text items, contact filled only when abs
     { document: ['CPF', 'CNPJ'], contact: ['EMAIL'] },
   );
   assert.deepEqual(readSharedTypes({ sharedTypes: { document: ['X'] } }).contact, FOUR);
-  assert.deepEqual(readSharedTypes({ sharedTypes: { contact: [] } }), { document: [], contact: [] });
+  assert.deepEqual(readSharedTypes({ sharedTypes: { contact: [] } }), { document: [], contact: FOUR });
+  assert.deepEqual(readSharedTypes({ sharedTypes: { contact: [3] } }).contact, FOUR);
+  const filled = mergeSharedTypes({ sharedTypes: { document: ['CPF'], contact: [] } }, [role('Member', ['CPF'])]);
+  assert.equal(filled.changed, true);
+  assert.deepEqual((filled.projectJson.sharedTypes as { contact: string[] }).contact, FOUR);
 });
 
 test('sharedTypeCode: list spelling, then capitals', () => {
@@ -143,4 +147,93 @@ test('mergeSharedTypes: append missing document codes, keep order and unknown ke
     other: 'stay',
     sharedTypes: { document: [], contact: FOUR },
   });
+});
+
+function personContacts(contacts: Record<string, unknown>): Record<string, unknown> {
+  return {
+    entityId: 'Person',
+    kind: 'role',
+    record: { fields: { details: { fields: { base: { fields: { contacts } } } } } },
+  };
+}
+
+function contactsOf(entity: Record<string, unknown>): {
+  title?: string;
+  description?: string;
+  of?: string;
+  fields: {
+    type: { type: string; required?: boolean; title?: string; description?: string; values: unknown[] };
+    value: { type: string; required?: boolean; maxLength?: number; title?: string; description?: string };
+    label: { type: string; description?: string };
+  };
+} {
+  let cursor: Record<string, unknown> = entity;
+  for (const key of ['record', 'fields', 'details', 'fields', 'base', 'fields', 'contacts']) {
+    cursor = cursor[key] as Record<string, unknown>;
+  }
+  return cursor as ReturnType<typeof contactsOf>;
+}
+
+test('adoptSharedTypes: a role with contacts and only of receives the three Contact fields', () => {
+  const roleEntity = personContacts({ of: 'Contact', collection: true, title: 'Contacts', description: 'Kept' });
+  const adopted = adoptSharedTypes(roleEntity, { document: [], contact: ['PHONE', 'EMAIL'] });
+  const contacts = contactsOf(adopted);
+  assert.equal(contacts.of, 'Contact');
+  assert.equal(contacts.title, 'Contacts');
+  assert.equal(contacts.description, 'Kept');
+  assert.equal(contacts.fields.type.type, 'enum');
+  assert.equal(contacts.fields.type.required, true);
+  assert.match(contacts.fields.type.description ?? '', /project list/);
+  assert.deepEqual(contacts.fields.type.values, [{ value: 'PHONE', title: 'PHONE' }, { value: 'EMAIL', title: 'EMAIL' }]);
+  assert.equal(contacts.fields.value.type, 'string');
+  assert.equal(contacts.fields.value.required, true);
+  assert.equal(contacts.fields.value.maxLength, 254);
+  assert.equal(contacts.fields.label.type, 'string');
+  assert.equal(roleEntity !== adopted, true);
+  assert.equal(adoptSharedTypes(adopted, { document: [], contact: ['PHONE', 'EMAIL'] }), adopted);
+});
+
+test('adoptSharedTypes: two of the four contact codes come out as four, with the titles given', () => {
+  const roleEntity = personContacts({
+    fields: {
+      type: {
+        type: 'string',
+        title: 'Kind',
+        description: 'Which contact',
+        values: [{ value: 'phone', title: 'Telephone' }, { value: 'EMAIL', title: 'Mail' }],
+      },
+      value: { type: 'string', title: 'Address', description: 'As sent' },
+    },
+  });
+  const contacts = contactsOf(adoptSharedTypes(roleEntity, { document: [], contact: FOUR }));
+  assert.equal(contacts.fields.type.title, 'Kind');
+  assert.equal(contacts.fields.type.description, 'Which contact');
+  assert.deepEqual(contacts.fields.type.values, [
+    { value: 'PHONE', title: 'Telephone' },
+    { value: 'WHATSAPP', title: 'WHATSAPP' },
+    { value: 'EMAIL', title: 'Mail' },
+    { value: 'OTHER', title: 'OTHER' },
+  ]);
+  assert.equal(contacts.fields.value.title, 'Address');
+  assert.equal(contacts.fields.value.description, 'As sent');
+  assert.equal(contacts.fields.value.maxLength, 254);
+  assert.equal(contacts.fields.label.type, 'string');
+  assert.match(contacts.fields.label.description ?? '', /Short label/);
+});
+
+test('adoptSharedTypes: a role without contacts stays the same object', () => {
+  const plain = { entityId: 'Place', kind: 'role', record: { fields: { details: { fields: {} } } } };
+  assert.equal(adoptSharedTypes(plain, { document: ['CPF'], contact: FOUR }), plain);
+});
+
+test('adoptSharedTypes: a missing label on contacts is filled in', () => {
+  const roleEntity = personContacts({
+    fields: {
+      type: { type: 'enum', values: ['PHONE'] },
+      value: { type: 'string', required: true },
+    },
+  });
+  const contacts = contactsOf(adoptSharedTypes(roleEntity, { document: [], contact: ['PHONE'] }));
+  assert.equal(contacts.fields.label.type, 'string');
+  assert.equal(typeof contacts.fields.label.description, 'string');
 });

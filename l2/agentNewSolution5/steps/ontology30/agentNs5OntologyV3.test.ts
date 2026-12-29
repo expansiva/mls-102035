@@ -139,10 +139,10 @@ void test('the form measured: branches, capabilities, rules, columns, resolvable
   const branches = Object.keys(PACIENTE.record.fields.details?.fields ?? {});
   assert.deepEqual(branches, ['identification', 'base', 'person', 'general', 'agendaClinica']);
   assert.deepEqual(Object.keys(PACIENTE.record.fields.details?.fields?.agendaClinica?.fields ?? {}), []);
-  assert.equal(Object.keys(PACIENTE.capabilities).length, 15);
+  assert.equal(Object.keys(PACIENTE.capabilities).length, 14);
   assert.equal(PACIENTE.rules.length, 6);
-  assert.equal(resolvableFieldPaths(PACIENTE).length, 35);
-  assert.equal(resolvableFieldPaths(PROFISSIONAL).length, 16);
+  assert.equal(resolvableFieldPaths(PACIENTE).length, 38);
+  assert.equal(resolvableFieldPaths(PROFISSIONAL).length, 19);
   assert.equal(resolvableFieldPaths(CONSULTA).length, 9);
 
   // Profissional: the namespace is NOT empty, because the prompt asked for medico|terapeuta.
@@ -800,7 +800,8 @@ void test('the plan prompt teaches the two kinds and the four modes, with no bus
   for (const mode of ['`fk`', '`mdmRelationship`', '`throughTable`', '`composition`']) {
     assert.ok(prompt.includes(mode), mode);
   }
-  assert.match(prompt, /never a\s+field and never a table of the module/);
+  assert.match(prompt, /never an entity, a link or a table of the module/);
+  assert.doesNotMatch(prompt, /ContactChannel|HasContact|link\.contact/);
   assert.doesNotMatch(prompt, /comanda|garcom|waiter|paciente|consulta/i);
 });
 
@@ -811,7 +812,8 @@ void test('the entity prompt teaches copy-and-tighten, the column rule and the e
   assert.match(prompt, /A column with no index is refused/);
   assert.match(prompt, /an empty namespace is the right answer/);
   assert.match(prompt, /`attach\.document`/);
-  assert.match(prompt, /`link\.contact`/);
+  assert.match(prompt, /an item of `details\.base\.contacts`/);
+  assert.doesNotMatch(prompt, /ContactChannel|HasContact|link\.contact/);
   assert.match(prompt, /prefix\s+`<moduleName>\.`/);
   assert.match(prompt, /A column whose value is calculated from other data when the row is read is `derived: true`/);
   assert.match(prompt, /the type and the `derived`\/`filledBy`\/`indexed`\s+flags of every platform field you keep/);
@@ -830,6 +832,7 @@ void test('the human prompts carry the platform catalog, the starting point and 
   assert.match(planPrompt, /- Person · Natural persons/);
   assert.match(planPrompt, /- GuardianOf · Person -> Person\|Animal · roles: parent\|guardian\|owner\|foster/);
   assert.match(planPrompt, /Uma clinica agenda consultas/);
+  assert.doesNotMatch(planPrompt, /ContactChannel|HasContact|link\.contact/);
 
   const startingPoint = formatNs5PlatformStartingPoint(resolvePlatformEntity(mdm, 'Person', 'agendaClinica'), 'Person', mdm);
   const entityPrompt = buildNs5OntologyEntityHumanPrompt({
@@ -846,6 +849,11 @@ void test('the human prompts carry the platform catalog, the starting point and 
   assert.match(entityPrompt, /details\.identification\.name · string · required · indexed/);
   assert.match(entityPrompt, /details\.agendaClinica · owner module/);
   assert.match(entityPrompt, /Cited transitions this entity must declare/);
+  assert.doesNotMatch(startingPoint, /ContactChannel|HasContact|link\.contact/);
+  assert.match(entityPrompt, /details\.base\.contacts · object\[\] · optional · of Contact · /);
+  assert.match(entityPrompt, /\n- Contact\n {2}- type · string · required · /);
+  assert.match(entityPrompt, /\n {2}- value · string · required · /);
+  assert.match(entityPrompt, /\n {2}- label · string · optional · /);
   // The links of this entity travel with the relationshipId frozen by the plan.
   assert.match(entityPrompt, /pacienteResponsavel/);
 });

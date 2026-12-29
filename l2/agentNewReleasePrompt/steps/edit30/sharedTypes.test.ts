@@ -22,12 +22,12 @@ const scope: NrpFileScope = { present: ['Member'], creates: [], files: [person] 
 void test('l4_p4_480 s3: an ontology request carries the project list when a file is a person or company role', () => {
   const place = { id: 'Place', artifact: { kind: 'role', subtype: 'Location', entityId: 'Place' } };
   const table = { id: 'Machine', artifact: { kind: 'entity', entityId: 'Machine' } };
-  const prompt = buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [person, place, table], [], [], [], null, null, '', null, ['CPF', 'PASSPORT']);
-  assert.match(prompt, /## Types shared by the project\ndocument: CPF, PASSPORT/);
-  assert.equal(buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [place], [], [], [], null, null, '', null, []).includes('## Types shared by the project'), false);
-  assert.equal(buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [table], [], [], [], null, null, '', null, ['CPF']).includes('## Types shared by the project'), false);
+  const prompt = buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [person, place, table], [], [], [], null, null, '', null, { document: ['CPF', 'PASSPORT'], contact: ['PHONE', 'EMAIL'] });
+  assert.match(prompt, /## Types shared by the project\ndocument: CPF, PASSPORT\ncontact: PHONE, EMAIL/);
+  assert.equal(buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [place], [], [], [], null, null, '', null, { document: [], contact: [] }).includes('## Types shared by the project'), false);
+  assert.equal(buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [table], [], [], [], null, null, '', null, { document: ['CPF'], contact: [] }).includes('## Types shared by the project'), false);
   assert.equal(buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [person]).includes('## Types shared by the project'), false);
-  assert.match(buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [person], [], [], [], null, null, '', null, []), /document: \(none yet\)/);
+  assert.match(buildNrpEditHumanPrompt('Rename it.', triage, 'ontology', [person], [], [], [], null, null, '', null, { document: [], contact: ['EMAIL'] }), /document: \(none yet\)\ncontact: EMAIL/);
 });
 
 void test('l4_p4_480 s3: a role the edit changes takes the project spelling; one it leaves does not', () => {

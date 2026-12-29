@@ -41,7 +41,7 @@ document, and a record that never signs in has no login row.
 When a screen shows a person's **login e-mail** (a member list, "my access"), the role declares it as one item
 of `derived`: id `loginEmail`, type `string`, a description saying it is read from the platform login and never
 typed nor stored, and the capability `locate.users` among the role's capabilities. Every grant that shows the
-person lists `loginEmail` among its fields. It is never a field the module writes, never a `ContactChannel`, and
+person lists `loginEmail` among its fields. It is never a field the module writes, never a contact, and
 never asked on a form: the login is created by the platform invitation (`invite.login`), not by the module.
 
 The JWT says **who** (login e-mail) and **what she may do** (authorities `<moduleId>:<actorId>`). The MDM
@@ -116,7 +116,7 @@ module (the actor id as entity name is fine); team and assignment are level-1 re
 
 Relationships between records are typed, versioned and live in the MDM (`link` / `unlink`), from the
 level-1 catalog: `Family`, `GuardianOf`, `CustomerOf`, `SupplierOf`, `Employs`, `MemberOf`, `Owns`,
-`LocatedAt`, `HasContact`… One person may be guardian of many, customer of many, member of many. Compact
+`LocatedAt`… One person may be guardian of many, customer of many, member of many. Compact
 keys (`family`, `guardians`, `customers`…) are kept on the record for fast reads.
 
 A module uses these instead of inventing a join entity when the fact is about two master records

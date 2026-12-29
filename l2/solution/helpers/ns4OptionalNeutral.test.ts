@@ -100,7 +100,7 @@ void test('l4_p4_247: the mounted tool gains "none" only on an optional for real
   // l4_p4_264: `of` sits on both variants of the field (an enum, and every other type), so it is widened once in each.
   // l4_p4_372: `fieldGroup` is a third field shape and carries `of` and `display` as well, so each list is widened once more.
   // The flat entity schema keeps `of` and `display` on the leaf and on the one group, so each list has three.
-  const ofWithNone = ['Address', 'GeoPoint', 'PrivacyConsent', 'ContactSummary', 'none'];
+  const ofWithNone = ['Address', 'GeoPoint', 'PrivacyConsent', 'Contact', 'none'];
   const displayValues = ['normal', 'onRequest', 'never'];
   assert.deepEqual(enumsNamed(entity, 'of'), [ofWithNone, ofWithNone, ofWithNone]);
   assert.deepEqual(enumsNamed(entity, 'display'), [displayValues, displayValues, displayValues]);

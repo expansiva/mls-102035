@@ -2,6 +2,8 @@
 // Project-wide document and contact codes live in l5/project.json `sharedTypes`.
 // Pure: the step that writes the file stays a thin layer.
 
+import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
+
 // `document` is quoted on purpose: the createAgent graph guard reads the bare word as the DOM global.
 export interface SharedTypes {
   'document': string[];
@@ -39,10 +41,18 @@ function canonicalCode(code: string): string {
 export function readSharedTypes(projectJson: unknown): SharedTypes {
   const shared = isRecord(projectJson) && isRecord(projectJson.sharedTypes) ? projectJson.sharedTypes : undefined;
   if (!shared) return { 'document': [], contact: [...DEFAULT_CONTACT_TYPES] };
+  const contact = textItems(shared.contact);
   return {
     'document': textItems(shared['document']),
-    contact: Array.isArray(shared.contact) ? textItems(shared.contact) : [...DEFAULT_CONTACT_TYPES],
+    // An empty list counts as absent: a contact type enum with no code would accept nothing.
+    contact: contact.length ? contact : [...DEFAULT_CONTACT_TYPES],
   };
+}
+
+/** The section the ontology requests carry, in the New Solution and in the New Release. */
+export function formatSharedTypes(shared: SharedTypes): string {
+  const line = (codes: readonly string[]): string => codes.length ? codes.join(', ') : '(none yet)';
+  return ['## Types shared by the project', `document: ${line(shared['document'])}`, `contact: ${line(shared.contact)}`].join('\n');
 }
 
 /** The list spelling when the code is already there; otherwise `^[A-Z][A-Z0-9_]*$`. */
@@ -107,6 +117,76 @@ function sameValues(before: unknown[], after: unknown[]): boolean {
   });
 }
 
+function contactsField(entity: Record<string, unknown>): Record<string, unknown> | undefined {
+  const record = entity.record;
+  if (!isRecord(record) || !isRecord(record.fields)) return undefined;
+  const details = record.fields.details;
+  if (!isRecord(details) || !isRecord(details.fields)) return undefined;
+  const base = details.fields.base;
+  if (!isRecord(base) || !isRecord(base.fields)) return undefined;
+  const contacts = base.fields.contacts;
+  return isRecord(contacts) ? contacts : undefined;
+}
+
+/** Every code of the project list. A title the role already wrote stays; without one, the code. */
+function contactEnumValues(current: Record<string, unknown>, codes: readonly string[]): unknown[] {
+  const given = new Map<string, Record<string, unknown>>();
+  if (Array.isArray(current.values)) {
+    for (const item of current.values) {
+      const raw = rawCode(item);
+      if (raw === undefined || !isRecord(item) || typeof item.title !== 'string' || item.title === '') continue;
+      const code = sharedTypeCode(raw, codes) || raw;
+      const key = fold(code) || code;
+      if (!given.has(key)) given.set(key, item);
+    }
+  }
+  return codes.map(code => {
+    const item = given.get(fold(code) || code);
+    return item ? { ...item, value: code } : { value: code, title: code };
+  });
+}
+
+/** The three fields of the platform type `Contact`, with the title and description the role wrote. */
+function contactFields(contacts: Record<string, unknown>, codes: readonly string[]): Record<string, unknown> {
+  const existing = isRecord(contacts.fields) ? contacts.fields : {};
+  const fields: Record<string, unknown> = {};
+  for (const [name, platform] of Object.entries(mdm.types.Contact)) {
+    const current = isRecord(existing[name]) ? existing[name] : {};
+    const written: Record<string, unknown> = {
+      ...(platform as Record<string, unknown>),
+      ...(typeof current.title === 'string' ? { title: current.title } : {}),
+      ...(typeof current.description === 'string' ? { description: current.description } : {}),
+    };
+    if (name === 'type') {
+      written.type = 'enum';
+      written.values = contactEnumValues(current, codes);
+    }
+    fields[name] = written;
+  }
+  return fields;
+}
+
+function sameJson(before: unknown, after: unknown): boolean {
+  return JSON.stringify(before) === JSON.stringify(after);
+}
+
+function withContactFields(entity: Record<string, unknown>, fields: Record<string, unknown>): Record<string, unknown> {
+  const record = { ...(entity.record as Record<string, unknown>) };
+  const recordFields = { ...(record.fields as Record<string, unknown>) };
+  const details = { ...(recordFields.details as Record<string, unknown>) };
+  const detailFields = { ...(details.fields as Record<string, unknown>) };
+  const base = { ...(detailFields.base as Record<string, unknown>) };
+  const baseFields = { ...(base.fields as Record<string, unknown>) };
+  const contacts = { ...(baseFields.contacts as Record<string, unknown>), fields };
+  baseFields.contacts = contacts;
+  base.fields = baseFields;
+  detailFields.base = base;
+  details.fields = detailFields;
+  recordFields.details = details;
+  record.fields = recordFields;
+  return { ...entity, record };
+}
+
 function withDocValues(entity: Record<string, unknown>, values: unknown[]): Record<string, unknown> {
   const record = { ...(entity.record as Record<string, unknown>) };
   const recordFields = { ...(record.fields as Record<string, unknown>) };
@@ -127,15 +207,25 @@ function withDocValues(entity: Record<string, unknown>, values: unknown[]): Reco
 /**
  * On a role, rewrite `details.identification.docType` enum values through `sharedTypeCode`.
  * A code that repeats after the rewrite is dropped. Title and description stay.
- * Any other entity is returned as the same object.
+ * A role with `details.base.contacts` receives the three fields of the platform type `Contact`:
+ * `type` is an enum of every `sharedTypes.contact` code. A title the role wrote stays; without one, the code.
+ * A role without `contacts` is left as it is. Any other entity is returned as the same object.
  */
 export function adoptSharedTypes<T>(entity: T, shared: SharedTypes): T {
   if (!isRecord(entity) || entity.kind !== 'role') return entity;
+  let next: Record<string, unknown> = entity;
   const docType = docTypeField(entity);
-  if (!docType || docType.type !== 'enum' || !Array.isArray(docType.values)) return entity;
-  const values = mappedValues(docType.values, shared['document']);
-  if (sameValues(docType.values, values)) return entity;
-  return withDocValues(entity, values) as T;
+  if (docType && docType.type === 'enum' && Array.isArray(docType.values)) {
+    const values = mappedValues(docType.values, shared['document']);
+    if (!sameValues(docType.values, values)) next = withDocValues(entity, values);
+  }
+  const contacts = contactsField(next);
+  if (contacts) {
+    const fields = contactFields(contacts, shared.contact);
+    const existing = isRecord(contacts.fields) ? contacts.fields : undefined;
+    if (!sameJson(existing, fields)) next = withContactFields(next, fields);
+  }
+  return (next === entity ? entity : next) as T;
 }
 
 function roleDocCodes(entity: unknown): string[] {
@@ -183,7 +273,7 @@ export function mergeSharedTypes(
     known.push(adopted);
     changed = true;
   }
-  if (!Array.isArray(previous.contact)) {
+  if (!textItems(previous.contact).length) {
     previous.contact = [...DEFAULT_CONTACT_TYPES];
     changed = true;
   }

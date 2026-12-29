@@ -241,7 +241,7 @@ export const agendaClinicaEntityPaciente = {
                 "type": "object",
                 "required": true,
                 "collection": true,
-                "of": "ContactSummary",
+                "of": "Contact",
                 "derived": true,
                 "description": "Resumo derivado dos canais de contato vinculados ao paciente, incluindo o telefone usado na confirmação de consultas.",
                 "title": "Contatos",

@@ -59,7 +59,7 @@ Constraints of the type live on the field. Business policy ("max 12 installments
 
 ## 3. Who writes each field
 
-The engine writes `id`, `version`, the status of a master record, `tags`, `relationshipRefs` and the derived contact list; a form never
+The engine writes `id`, `version`, the status of a master record, `tags`, `relationshipRefs`; a form never
 offers them and you never declare them. On a platform branch the whole structure -- type, `derived`, `indexed`, `unique`, `collection`,
 `of` -- is the platform's and is filled in for you: you say which fields you keep, how you tighten them, and what they mean here.
 
@@ -80,7 +80,7 @@ record.fields: [
   { id: 'id' }, { id: 'version' },                 // written for you
   { id: 'details', type: 'object', fields: [
     // identification — index columns of the platform (kept, tightened): name, docType, docId, countryCode, status, tags
-    // base — platform document: aliases, addresses (of Address), contacts (derived list of ContactChannel refs), relationshipRefs (derived)
+    // base — platform document: aliases, addresses (of Address), contacts (of Contact), relationshipRefs (derived)
     // <subtype> — platform document: birthDate, gender, privacyConsent (of PrivacyConsent) …
     { id: 'general', type: 'object' },             // promoted by the organization; you read it, you do not declare it
     { id: '<moduleId>', type: 'object', fields: [ … ] },  // THE MODULE NAMESPACE — one key, only this module writes it
@@ -91,7 +91,7 @@ record.fields: [
 fields: [
   { id: 'id' }, { id: 'version' },                 // written for you
   { id: 'details.identification.<field>', … },     // identification — index columns of the platform (kept, tightened): name, docType, docId, countryCode, status, tags
-  { id: 'details.base.<field>', … },               // base — platform document: aliases, addresses (of Address), contacts (derived list of ContactChannel refs), relationshipRefs (derived)
+  { id: 'details.base.<field>', … },               // base — platform document: aliases, addresses (of Address), contacts (of Contact), relationshipRefs (derived)
   { id: 'details.<subtype>.<field>', … },          // <subtype> — platform document: birthDate, gender, privacyConsent (of PrivacyConsent) …
   { id: 'details.general', type: 'object' },       // promoted by the organization; you read it, you do not declare it
   { id: 'details.<moduleId>', type: 'object' },    // THE MODULE NAMESPACE — one key, only this module writes it
@@ -111,8 +111,7 @@ fields: [
   It carries what the request or the journeys asked for about the record, and nothing else; when nothing was asked for it stays **empty**,
   which is the right answer and not a gap to fill.
 - **`general`** holds fields the organization promoted because two modules needed them. You read it; you do not declare it here.
-- **Contacts are records, not fields.** A phone, WhatsApp or e-mail is a `ContactChannel` linked by `HasContact`; the person's document carries
-  only the derived reference list. Declare the link in `relationships`, and the capability `vincular.contato` — never a `phone` field.
+- **Contacts are data of the record.** A phone, WhatsApp or e-mail is an item of `details.base.contacts`, kept whole: type, value and label. Adding, correcting or removing one is `edit.platformFields`; never a `phone` field of your own.
 - **Kinship and function are the `role` of the relationship** (`Family` role spouse|child|parent, `GuardianOf` role parent|guardian). Declare
   allowed roles on the relationship; never a `parentName` field.
 
@@ -120,7 +119,7 @@ fields: [
 
 `relationships: { <name>: { to, via, cardinality, required, title, description, roles?, compactKey? } }`
 
-- `via: <CatalogType>` (HasContact, GuardianOf, Family, Employs, CustomerOf…) for master ↔ master: the platform versions it (`validFrom/validTo`),
+- `via: <CatalogType>` (GuardianOf, Family, Employs, CustomerOf…) for master ↔ master: the platform versions it (`validFrom/validTo`),
   keeps `role`, and derives the compact key (`relationshipRefs.<key>`). Never copy the compact keys.
 - `via: <Table>.<fk>` for a module table pointing at this record (`Consulta.pacienteId`).
 - `via: <Table>` + `path` for a derived N:N through a table ("professionals who attended me" through `Consulta`).
@@ -156,7 +155,7 @@ platform catalog (unique document, LGPD consent, foreign namespace). Module rule
 
 You write: the `details` tree (which platform fields you keep and how you tighten them; your namespace), the columns of a table and its
 `details`, the links you read with their cardinality, the capabilities you offer and to whom, and the rule ids you obey.
-Derived (never write): `id`, `version`, the structure and flags of platform fields, `tags`, `relationshipRefs`, `contacts`, compact keys,
+Derived (never write): `id`, `version`, the structure and flags of platform fields, `tags`, `relationshipRefs`, compact keys,
 `via`/`path` of a link, platform status of capabilities, `roleTag`, `source`, `storage`.
 
 ### What nobody writes

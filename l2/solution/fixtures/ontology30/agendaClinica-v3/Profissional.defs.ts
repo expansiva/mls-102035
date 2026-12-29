@@ -87,11 +87,28 @@ export const agendaClinicaEntityProfissional = {
             "fields": {
               "contacts": {
                 "type": "object",
-                "of": "ContactSummary",
+                "of": "Contact",
                 "collection": true,
-                "derived": true,
                 "title": "Canais de contato",
-                "description": "E-mail do login e telefone, como registros ContactChannel."
+                "description": "E-mail do login, telefone e outros contatos do profissional, guardados no próprio registro.",
+                "fields": {
+                  "type": {
+                    "type": "enum",
+                    "required": true,
+                    "description": "Contact code. The codes come from the project list; the platform does not check a list here.",
+                    "values": ["PHONE", "WHATSAPP", "EMAIL", "OTHER"]
+                  },
+                  "value": {
+                    "type": "string",
+                    "required": true,
+                    "maxLength": 254,
+                    "description": "The contact itself, stored as sent."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Short label. Examples: Work email, Mobile, Support line."
+                  }
+                }
               }
             }
           },

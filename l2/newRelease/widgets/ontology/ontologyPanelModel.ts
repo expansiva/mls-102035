@@ -79,7 +79,7 @@ export function ontologyPanelPropertyOptions(entity: Ns5OntologyAnyEntity, key: 
  if (key === 'direction') return ['from','to'] satisfies NonNullable<Ns5OntologyRelationshipV3['direction']>[];
  if (key === 'mode') return ['fk','throughTable'] satisfies NonNullable<Ns5OntologyRelationshipV3['mode']>[];
  if (key === 'cardinality') return ['1:1','1:N','N:1','N:N'] satisfies Ns5OntologyRelationshipV3['cardinality'][];
- if (key === 'of') return ['Address','GeoPoint','PrivacyConsent','ContactSummary'] satisfies NonNullable<Ns5OntologyFieldV3['of']>[];
+ if (key === 'of') return ['Address','GeoPoint','PrivacyConsent','Contact'] satisfies NonNullable<Ns5OntologyFieldV3['of']>[];
  return undefined;
 }
 

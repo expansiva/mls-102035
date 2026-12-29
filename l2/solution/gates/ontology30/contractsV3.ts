@@ -1992,11 +1992,17 @@ function isAggregateOnlyV3(
  * The level-1 catalog as one line per item: subtypes, reusable types and relationship types with their
  * roles. This replaces `formatNs4Level1CatalogPrompt(level1Catalog())` on the v3 path — the catalog is
  * `mdm.defs.ts` itself, not the fifteen `l4/organization/ontology` files (ns5_43 T6 deletes those).
+ *
+ * `NS5_KEPT_UNTIL_LAST_USER`: kept by the platform until its last user changes; not offered to a module.
  */
+const NS5_KEPT_UNTIL_LAST_USER = ['ContactChannel', 'HasContact'] as const;
+
 export function formatNs5PlatformCatalog(mdm: MdmOntology): string {
+  const kept = NS5_KEPT_UNTIL_LAST_USER as readonly string[];
   const lines: string[] = ['## Platform catalog (level 1)', ''];
   lines.push('### Subtypes (a role sits on exactly one)');
   for (const [name, definition] of Object.entries(mdm.subtypes)) {
+    if (kept.includes(name)) continue;
     const fields = Object.keys(definition.fields).join(', ');
     lines.push(`- ${name} · ${definition.description} · own fields: ${fields || '(none)'}`);
   }
@@ -2006,8 +2012,10 @@ export function formatNs5PlatformCatalog(mdm: MdmOntology): string {
   }
   lines.push('', '### Relationship types (`mode: mdmRelationship`, `catalogType`)');
   for (const entry of mdm.relationships) {
+    if (kept.includes(entry.type)) continue;
+    const to = entry.to.filter(name => !kept.includes(name));
     const roles = entry.roles.length ? ` · roles: ${entry.roles.join('|')}` : ' · no role';
-    lines.push(`- ${entry.type} · ${entry.from.join('|')} -> ${entry.to.join('|')}${roles} · ${entry.description}`);
+    lines.push(`- ${entry.type} · ${entry.from.join('|')} -> ${to.join('|')}${roles} · ${entry.description}`);
   }
   return lines.join('\n');
 }
@@ -2062,8 +2070,12 @@ export interface Ns5PlatformTreeView {
  * Compact on purpose — the model has to read it whole.
  */
 export function formatNs5PlatformStartingPoint(view: Ns5PlatformTreeView, subtype: string, mdm: MdmOntology): string {
+  const kept = NS5_KEPT_UNTIL_LAST_USER as readonly string[];
   const filled = platformDefaultPaths(mdm, subtype as MdmSubtypeName);
-  const line = (node: Ns5PlatformNodeView): string => fieldLine(node, filled.get(node.path));
+  const line = (node: Ns5PlatformNodeView): string => fieldLine(
+    node.values ? { ...node, values: node.values.filter(item => !kept.includes(item.value)) } : node,
+    filled.get(node.path),
+  );
   const lines: string[] = [`## Starting point (platform record for ${subtype})`, ''];
   lines.push(`displayField: ${view.displayField}`, '');
   lines.push('### Columns of the record');
@@ -2081,8 +2093,10 @@ export function formatNs5PlatformStartingPoint(view: Ns5PlatformTreeView, subtyp
   lines.push(...formatValueTypes(view, mdm));
   lines.push('', '### Relationship types this subtype takes part in');
   for (const link of view.relationships) {
+    if (kept.includes(link.via)) continue;
+    const to = link.to.filter(name => !kept.includes(name));
     const roles = link.roles?.length ? ` · roles: ${link.roles.join('|')}` : '';
-    lines.push(`- ${link.via} · ${link.side} · to ${link.to.join('|')}${roles} · ${link.title}`);
+    lines.push(`- ${link.via} · ${link.side} · to ${to.join('|')}${roles} · ${link.title}`);
   }
   lines.push('', '### Capabilities of the catalog (pick by id; write your own sentence)');
   for (const capability of view.capabilities) {

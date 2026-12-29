@@ -19,7 +19,7 @@ record, one line per field. **Copy and personalise it**:
 
 1. Keep the fields this role actually uses, in the branch they already live in. Drop the rest.
 2. **Only tighten**: `required` false to true, a subset of `values`, a stricter `pattern` or
-   `maxLength`. Never loosen, never rename, never change a type (the one exception: `docType` becomes an `enum` with the codes this module accepts, taken from `## Types shared by the project`; a type that is not there is added in capitals: the official acronym, or the English name such as `PASSPORT`), never mark a derived field writable,
+   `maxLength`. Never loosen, never rename, never change a type (the one exception: `docType` becomes an `enum` with the codes this module accepts, taken from `## Types shared by the project`; a type that is not there is added in capitals: the official acronym, or the English name such as `PASSPORT`; `contacts.type` becomes an `enum` with every contact code of that list, titled in the user language), never mark a derived field writable,
    never add a field the platform does not declare on a platform branch.
 3. Write `title` and `description` in the user language, saying what the field means **in this module**.
 4. Keep every branch the starting point shows — `identification`, `base`, the subtype branch, `general`
@@ -30,7 +30,7 @@ record, one line per field. **Copy and personalise it**:
    and its description is filled in for you. Never put identity, document, contact, login or a copy of
    a platform field there, and never a field that fakes a platform service: a photo, a receipt, an
    attachment or a link to a file is the capability `attach.document`; a phone, a WhatsApp handle or an
-   e-mail is the capability `link.contact` plus a `HasContact` link.
+   e-mail is an item of `details.base.contacts`.
 
 `id` and `version` are written for you. So are the structure, the type and the `derived`/`filledBy`/`indexed`
 flags of every platform field you keep.

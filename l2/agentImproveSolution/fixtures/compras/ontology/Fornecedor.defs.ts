@@ -187,7 +187,7 @@ export const comprasEntityFornecedor = {
                 "type": "object",
                 "required": true,
                 "collection": true,
-                "of": "ContactSummary",
+                "of": "Contact",
                 "derived": true,
                 "description": "Resumo dos canais de contato do fornecedor (telefone, e-mail), ligados por HasContact.",
                 "title": "Contatos"

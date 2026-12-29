@@ -5,7 +5,7 @@ import { mdm } from '/_102034_/l4/ontology/mdm.defs.js';
 import { tdm } from '/_102034_/l4/ontology/tdm.defs.js';
 import { normalizeNs5OntologyEntityV3 } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { deriveOntologyPlan } from '/_102035_/l2/solution/candidate/ontologyPlanDerive.js';
-import { adoptSharedTypes, readSharedTypes, type SharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
+import { adoptSharedTypes, formatSharedTypes, readSharedTypes, type SharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
 import type { Ns5OntologyEntityV3, Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
 import type { Ns5OntologyV3Kind } from '/_102035_/l2/solution/gates/ontology30/contractsV3.js';
 import { NS5_WORKFLOW_RECEIVES_FORM } from '/_102035_/l2/solution/helpers/workflowReceivesForm.js';
@@ -162,8 +162,8 @@ export function buildNrpEditHumanPrompt(
   occupied: readonly NrpEditFile[] | null = null,
   mapsSection = '',
   userLanguage?: string | null,
-  /** Document codes of the project. Absent: the request stays as it was. */
-  docCodes: readonly string[] | null = null,
+  /** Document and contact codes of the project. Absent: the request stays as it was. */
+  sharedTypes: SharedTypes | null = null,
 ): string {
   const marked = textMarks.filter(mark => mark.kind === kind);
   const lines = [
@@ -190,8 +190,8 @@ export function buildNrpEditHumanPrompt(
   if (kind === 'integration') lines.push(NRP_INTEGRATION_SHAPE);
   if (kind === 'integration' && mapsSection) lines.push(mapsSection);
   if (kind === 'ontology') lines.push(`${NRP_LIFECYCLE_INTRO}\n${NS5_LIFECYCLE_FORM}`);
-  if (kind === 'ontology' && docCodes) {
-    const sharedSection = nrpSharedTypesSection(files, docCodes);
+  if (kind === 'ontology' && sharedTypes) {
+    const sharedSection = nrpSharedTypesSection(files, sharedTypes);
     if (sharedSection) lines.push(sharedSection);
   }
   if (kind === 'journeys') lines.push(NS5_STEP_WRITES_FORM);
@@ -1058,13 +1058,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const NRP_SHARED_ROLE_SUBTYPES = new Set(['Person', 'Company']);
 
 /** The same project-types section the ontology step sends, when one file is a person or company role. */
-function nrpSharedTypesSection(files: readonly NrpEditFile[], docCodes: readonly string[]): string {
+function nrpSharedTypesSection(files: readonly NrpEditFile[], sharedTypes: SharedTypes): string {
   for (const file of files) {
     if (!isRecord(file.artifact) || file.artifact.kind !== 'role') continue;
     const subtype = file.artifact.subtype;
     if (typeof subtype !== 'string' || !NRP_SHARED_ROLE_SUBTYPES.has(subtype)) continue;
-    const list = docCodes.length ? docCodes.join(', ') : '(none yet)';
-    return ['## Types shared by the project', `document: ${list}`].join('\n');
+    return formatSharedTypes(sharedTypes);
   }
   return '';
 }
@@ -1280,7 +1279,7 @@ export async function beforeNrpEditStep(
       systemPrompt: NRP_EDIT_SYSTEM_PROMPT,
       humanPrompt: buildNrpEditHumanPrompt(
         parsed.request, parsed.order.triage, kind, scope.files, edited.textMarks, scope.creates, parsed.order.editErrors || [], reference, occupied, mapsSection,
-        edited.artifacts.module.userLanguage, shared ? shared['document'] : null,
+        edited.artifacts.module.userLanguage, shared ?? null,
       ),
       tools: [tool],
       toolChoice: { type: 'function', function: { name: tool.function.name } },

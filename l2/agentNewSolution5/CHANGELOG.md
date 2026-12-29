@@ -1,5 +1,15 @@
 # agentNewSolution5
 
+## 2026-12-29 (l4_p4_481 s2)
+
+- `schemas/ontology-plan-v3.schema.json`: `ContactChannel` is no longer a subtype a plan may declare.
+- `skills/mdm.md` and `skills/ontologyTable.md`: a phone, WhatsApp or e-mail is an item of `details.base.contacts`.
+
+## 2026-12-29 (l4_p4_481 s1)
+
+- `schemas/ontology-entity-v3.schema.json`: the reusable value type `ContactSummary` is `Contact` on the three `of` lists.
+- `## Types shared by the project` also lists `contact`.
+
 ## 2026-12-29 (l4_p4_480 s2)
 
 - `schemas/ontology-entity-v3.schema.json`: a choice code may contain `_` after the first letter (`NATIONAL_ID`).
