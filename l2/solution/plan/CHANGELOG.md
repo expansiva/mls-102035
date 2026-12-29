@@ -1,5 +1,13 @@
 # plan
 
+## 2026-12-29 (l4_p4_492 s3)
+
+- `planServerRedo` names each `create` or `remove` of an operation, a table or a register. The sentence is empty when a version has none. `en` and `pt`.
+
+## 2026-12-29 (l4_p4_492 s1)
+
+- A new rule whose id is outside `answeredRules` (the `newRules` of screen round 1, possibly empty) says the screen review did not account for it, in `en` and `pt`. When an operation already cites it, that is the only warning. A screen marked with `added rule:<id>` counts as used, so the "nothing uses it" warning stays off. Omitting `answeredRules` leaves the previous warnings.
+
 ## 2026-12-29 (l4_p4_493 s1)
 
 - `PlanBackendInput` may carry `reached`: actions a new rule reaches whose screens were left as they were. They are asked with the answer they had, and they are not in `changed`.

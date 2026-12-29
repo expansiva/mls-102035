@@ -16,7 +16,9 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
   by `writeClosedPlan` of `solution/plan/files.ts`. During the rounds nothing leaves `pool/`.
 - Between rounds, in `pool/`: `l2/frontend20/open-<n>.json` and `l1/answer20/input-<n>.json`.
 - `l4files-done`: the rounds run, the number of `tasks`, the ones with `failed`, the `unanswered` `answerId` and
-  the `notes` by subject. A new rule that no screen and no operation uses is named in that line.
+  the `notes` by subject. A new rule that no screen and no operation uses is named in that line, and so is one
+  the screen review did not account for. In a version, a `create` or `remove` of an operation, a table or a
+  register adds that the whole server will be redone, naming those items.
 - In a version, `tobe_backend.json` also lists each changed rule and field. The rules of a screen come in as an
   argument of `closePlConversation` (`pageRules`); nothing here reads the contracts.
 - In a version, `pool/l4/changeEffort.json` from the tasks (`writePlVersionEffort`, `solution/plan/effort.ts`).
@@ -27,7 +29,7 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
 - `agentPlL4Files.ts`: the hooks; creates the planner steps and the wait steps.
 - `conversation.ts`: the pool files, the entry refusals, what is open and what changed.
 - `version.ts`: the review of a version: entry refusal, what the root receives before round 1, cleanup on failure.
-- `finish.ts`: reads the last round of each side, checks the plan and hands it to `writeClosedPlan`. Each
+- `finish.ts`: reads the last round of each side, and `newRules` from screen round 1, checks the plan and hands it to `writeClosedPlan`. Each
   `unanswered` row of L1 goes whole (`answerId`, `cause`, `codes`, `reason`); `failed` is written from `cause`.
 - The protocol is in `../../docs/flow.json` (`l4files`).
 

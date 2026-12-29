@@ -23,7 +23,7 @@ export function isPendingChainAgent(agent: string): agent is PendingChainAgent {
 
 const MODULE = /^[a-z][A-Za-z0-9]*$/;
 
-const DEFS_L1 = /^(\S+) (\/rebuild|\/stage newRelease|\/stage 5|\/stage 6|\/stage)$/;
+const DEFS_L1 = /^(\S+) (\/rebuild|\/redoAffected|\/stage)$/;
 
 /**
  * Payload for `runNewReleaseCommand` when the stored line may be sent again.

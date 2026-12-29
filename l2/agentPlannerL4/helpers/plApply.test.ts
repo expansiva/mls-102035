@@ -87,3 +87,27 @@ void test('l4_p4_374: a rejected improve verdict refuses /apply before apply run
     assert.equal(applied, 0);
   } finally { (globalThis as any).mls = previous; }
 });
+
+void test('l4_p4_492 s3: /apply names the server redo from the version tobe and still applies', async () => {
+  const previous = (globalThis as any).mls;
+  const tobe = JSON.stringify({ tasks: [
+    { item: 'operation:web.rentals.close', do: 'create', why: 'new' },
+    { item: 'table:Rental', do: 'change', why: 'same' },
+    { item: 'register:Member', do: 'remove', why: 'gone' },
+  ] });
+  const key = (info: { folder: string; shortName: string; extension: string }) => `${info.folder}/${info.shortName}${info.extension}`;
+  const file = (folder: string, shortName: string, extension: string, content: string) => ({ project: 102035, level: 4, folder, shortName, extension, status: 'unchanged', getContent: async () => content });
+  (globalThis as any).mls = { actualProject: 102035, stor: { files: {
+    [key({ folder: 'telegram', shortName: 'module', extension: '.defs.ts' })]: file('telegram', 'module', '.defs.ts', 'export const data = { "userLanguage": "pt-BR" } as const;\n'),
+    [key({ folder: 'telegram/pipeline/changes/c1/revisions/r1/l4', shortName: 'tobe_backend', extension: '.json' })]: file('telegram/pipeline/changes/c1/revisions/r1/l4', 'tobe_backend', '.json', tobe),
+  }, getKeyToFile: key } };
+  try {
+    const text = await plApplyText('telegram', {
+      ownerId: 'owner-1',
+      approveImprove: async () => 'none',
+      apply: async (_project, moduleName, acceptedBy) => ({ changeId: 'c1', revisionId: 'r1', baseId: 'b', acceptedBy, pendingCommands: 1, completed: false, moduleName } as never),
+    });
+    assert.match(text, /^applied: \{/);
+    assert.match(text, / o servidor será refeito inteiro: create operation:web\.rentals\.close, remove register:Member\.$/);
+  } finally { (globalThis as any).mls = previous; }
+});

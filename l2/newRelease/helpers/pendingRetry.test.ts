@@ -12,10 +12,8 @@ test('a chain command for the module on screen is the payload to send', () => {
     ['agentPlannerL4', 'estoque'],
     ['agentDefsL2', 'estoque'],
     ['agentDefsL1', 'estoque /rebuild'],
+    ['agentDefsL1', 'estoque /redoAffected'],
     ['agentDefsL1', 'estoque /stage'],
-    ['agentDefsL1', 'estoque /stage newRelease'],
-    ['agentDefsL1', 'estoque /stage 5'],
-    ['agentDefsL1', 'estoque /stage 6'],
     ['agentMaterializeL2', 'estoque'],
     ['agentMaterializeL1', 'estoque'],
     ['agentMaterializeL1', '{"scope":"estoque"}'],
@@ -46,6 +44,9 @@ test('an extra suffix, a confirmation or a shell is refused', () => {
   assert.equal(pendingRetryPayload('@@agentPlannerL4 estoque /confirm', 'agentPlannerL4', moduleName), null);
   assert.equal(pendingRetryPayload('@@agentDefsL1 estoque /run', 'agentDefsL1', moduleName), null);
   assert.equal(pendingRetryPayload('@@agentDefsL1 estoque /rebuild extra', 'agentDefsL1', moduleName), null);
+  assert.equal(pendingRetryPayload('@@agentDefsL1 estoque /stage newRelease', 'agentDefsL1', moduleName), null);
+  assert.equal(pendingRetryPayload('@@agentDefsL1 estoque /stage 5', 'agentDefsL1', moduleName), null);
+  assert.equal(pendingRetryPayload('@@agentDefsL1 estoque /stage 6', 'agentDefsL1', moduleName), null);
   assert.equal(pendingRetryPayload('@@agentDefsL1 estoque /stage 7', 'agentDefsL1', moduleName), null);
   assert.equal(pendingRetryPayload('@@agentDefsL1 estoque /stage extra', 'agentDefsL1', moduleName), null);
   assert.equal(pendingRetryPayload('@@agentDefsL2 estoque && echo', 'agentDefsL2', moduleName), null);

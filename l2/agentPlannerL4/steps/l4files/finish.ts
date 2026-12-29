@@ -90,7 +90,10 @@ export async function closePlConversation(
   const beforePlan = items ? await readBackendPlan(moduleName) : null;
   // Rules each screen's contract cites, of the module and not of the version root. Only in a version.
   const pageRules = items ? await readContractRules({ project: moduleFile(moduleName).project, module: moduleName }) : {};
-  const touched = items ? reachedItems(said, served, items, sources, built, pageRules, beforePlan?.operations ?? []) : {};
+  // Later rounds do not repeat `newRules`: round 1 is this round when it is the only one.
+  const opening = !items ? null : rounds.screens === 1 ? said : await readPlRound<PlanFrontendRound>(moduleName, 'l2', 1);
+  const newRules = opening?.newRules;
+  const touched = items ? reachedItems(said, served, items, sources, built, pageRules, beforePlan?.operations ?? [], newRules) : {};
   const removed = items ? await removalReasons(moduleName, rounds, frontend) : {};
   const files = await writeClosedPlan({
     moduleName,
@@ -101,7 +104,7 @@ export async function closePlConversation(
     unanswered: [...unanswered, ...unruled],
     built,
     registers: served.registers,
-  }, touched, removed, items ? { items, pageRules, citedBy: citersOf(items, sources) } : undefined);
+  }, touched, removed, items ? { items, pageRules, citedBy: citersOf(items, sources), answeredRules: (newRules ?? []).map(rule => rule.ruleId) } : undefined);
   if (items) {
     for (const task of files.tobeBackend.tasks) {
       if (task.item.startsWith('rule:') || task.item.startsWith('field:')) touched[task.item] = task.why;
@@ -202,6 +205,7 @@ function reachedItems(
   built: readonly PlanRegister[],
   pageRules: Readonly<Record<string, readonly string[]>>,
   before: readonly { operationId: string; basis: readonly string[] }[],
+  newRules: PlanFrontendRound['newRules'],
 ): Record<string, string> {
   const { frontend, pages } = said.plan;
   const actions = planScreenActions(pages, frontend);
@@ -234,8 +238,24 @@ function reachedItems(
     rules,
   ]);
   const every = [...cited.map(([item, cites]): [string, PlanCites, readonly L4DiffItem[]] => [item, cites, items]), ...registers];
-  return Object.fromEntries(every.flatMap(([item, cites, changes]) => {
+  const marked = Object.fromEntries(every.flatMap(([item, cites, changes]) => {
     const why = planWhy(planTouchedBy(cites, changes, sources, false));
+    return why ? [[item, why]] : [];
+  }));
+  // A screen whose action is still on the plan is reached, even when no operation cites the rule.
+  const byPage = new Map<string, string[]>();
+  for (const rule of newRules ?? []) {
+    for (const reach of rule.reaches) {
+      const placed = actions.get(reach.answerId);
+      if (!placed) continue;
+      const item = planPageItem(placed.page.pageId);
+      const reasons = byPage.get(item) ?? [];
+      reasons.push(`added rule:${rule.ruleId}`);
+      byPage.set(item, reasons);
+    }
+  }
+  return Object.fromEntries([...new Set([...Object.keys(marked), ...byPage.keys()])].flatMap(item => {
+    const why = planWhy([marked[item], ...(byPage.get(item) ?? [])]);
     return why ? [[item, why]] : [];
   }));
 }

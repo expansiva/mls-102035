@@ -1,5 +1,13 @@
 # l4files
 
+## 2026-12-29 (l4_p4_492 s3)
+
+- The line that closes a version adds, in the module language, that the whole server will be redone when `tobe_backend` creates or removes an operation, a table or a register, and names those items. A version without them keeps the line as it was.
+
+## 2026-12-29 (l4_p4_492 s1)
+
+- In a version, `reachedItems` reads `newRules` from screen round 1 (that round itself when it is the only one). Each action still on the final plan marks its screen with `added rule:<id>`, beside the other reasons. The rule ids of that list go to `answeredRules`. No `newRules` and no new rule writes the same tasks as before.
+
 ## 2026-12-29 (l4_p4_493 s1)
 
 - `plBackendInput`, on round 1 of a version that names `newRules`, puts in `reached` the actions those rules reach that are still on the plan and that `changedPlanActions` does not call changed. Those leave `changed`, including one the L2 forgot to list. No `newRules`, or any later round, writes the same file as before. The `unlisted` check is unchanged.

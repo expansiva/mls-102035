@@ -100,6 +100,8 @@ const PLAN_TEXTS = {
     open: 'not closed by the conversation',
     noReason: 'no reason was given',
     unusedRule: 'new rule that no screen or operation uses',
+    unansweredRule: 'the screen review did not account for this rule',
+    serverRedo: 'the whole server will be redone',
     citedBy: 'cited by',
     unanswered: {
       callFailed: 'the call to the model failed',
@@ -116,6 +118,8 @@ const PLAN_TEXTS = {
     open: 'a conversa não fechou',
     noReason: 'nenhum motivo foi informado',
     unusedRule: 'regra nova que nenhuma tela nem operação usa',
+    unansweredRule: 'a revisão das telas não respondeu por esta regra',
+    serverRedo: 'o servidor será refeito inteiro',
     citedBy: 'citada por',
     unanswered: {
       callFailed: 'a chamada ao modelo falhou',
@@ -245,6 +249,11 @@ export interface PlanVersionChanges {
   pageRules?: Readonly<Record<string, readonly string[]>>;
   /** Rule to the entities that cite it: said of a new rule that nothing uses. */
   citedBy?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Rule ids the first screen round listed in `newRules`. Absent keeps the warning of before.
+   * Present, even empty, is the list: a new rule missing from it was not accounted for.
+   */
+  answeredRules?: readonly string[];
 }
 
 export interface PlanClosed {
@@ -364,7 +373,15 @@ export function closePlan(
   if (version) {
     const used = rulesUsed(screens.frontend, pages, operations, before.backend?.operations ?? [], version.pageRules);
     for (const register of registers) register.rules.forEach(rule => used.add(rule.ruleId));
-    backendTasks.push(...planL4ChangeTasks(version.items, openBackend, used, userLanguage, version.citedBy));
+    for (const [item, why] of Object.entries(touched)) {
+      if (!item.startsWith('page:')) continue;
+      for (const part of why.split('; ')) {
+        const text = part.trim();
+        if (text.startsWith('added rule:')) used.add(text.slice('added rule:'.length));
+      }
+    }
+    const named = version.answeredRules === undefined ? undefined : new Set(version.answeredRules);
+    backendTasks.push(...planL4ChangeTasks(version.items, openBackend, used, userLanguage, version.citedBy, named));
   }
 
   const tobe = (tasks: PlanTask[], kept: readonly PlanNote[]): PlanFiles['tobeFrontend'] =>
@@ -460,6 +477,8 @@ function rulesUsed(
  * One backend task per changed rule and field. An open `rule:` or `field:` stays when this version does not
  * mention it. A new `do` replaces the old one, and `create` stays `create` until the item is removed.
  * A new rule that no screen and no operation cites says so, in the language of the module.
+ * `named`, when given, is who round 1 listed: a new rule outside it was not accounted for.
+ * An operation that cites that rule keeps only that warning.
  */
 export function planL4ChangeTasks(
   items: readonly L4DiffItem[],
@@ -467,6 +486,7 @@ export function planL4ChangeTasks(
   used: ReadonlySet<string>,
   userLanguage = '',
   citedBy: Readonly<Record<string, readonly string[]>> = {},
+  named?: ReadonlySet<string>,
 ): PlanTask[] {
   const texts = planTexts(userLanguage);
   const live = items.filter(item => (item.kind === 'rule' || item.kind === 'field') && !onlyPresentation(item));
@@ -481,18 +501,36 @@ export function planL4ChangeTasks(
     const what = prior?.do === 'create' && next !== 'remove' ? 'create' : next;
     const ruleId = change.changeId.slice('rule:'.length);
     const unused = change.kind === 'rule' && change.op === 'added' && !used.has(ruleId);
+    const missed = change.kind === 'rule' && change.op === 'added' && named !== undefined && !named.has(ruleId);
     const citers = unused ? citedBy[ruleId] ?? [] : [];
     return planTask(id, what, planWhy([
       `${change.op} ${change.changeId}`,
       unused ? texts.unusedRule : undefined,
+      missed ? texts.unansweredRule : undefined,
       citers.length ? `${texts.citedBy} ${citers.join(', ')}` : undefined,
     ]));
   });
 }
 
-/** The task of a new rule that nothing uses, in whatever language its `why` was written. */
+const SERVER_ITEM = /^(?:operation|table|register):/;
+
+/**
+ * A version whose `tobe_backend` creates or removes an operation, a table or a register redoes the whole
+ * server. The sentence names those items. Empty when none: a warning, never a refusal.
+ */
+export function planServerRedo(tasks: readonly PlanTask[], userLanguage = ''): string {
+  const named = [...new Set(tasks
+    .filter(task => (task.do === 'create' || task.do === 'remove') && SERVER_ITEM.test(task.item))
+    .map(task => `${task.do} ${task.item}`))].sort();
+  return named.length ? `${planTexts(userLanguage).serverRedo}: ${named.join(', ')}` : '';
+}
+
+/** A new rule the closing line names: nothing uses it, or the screen review left it out. */
 export function isUnusedRuleTask(task: PlanTask): boolean {
-  return Object.values(PLAN_TEXTS).some(each => task.why.split('; ').includes(each.unusedRule));
+  return Object.values(PLAN_TEXTS).some(each => {
+    const parts = task.why.split('; ');
+    return parts.includes(each.unusedRule) || parts.includes(each.unansweredRule);
+  });
 }
 
 function planTask(item: string, what: PlanTaskDo, why: string, failed?: string): PlanTask {

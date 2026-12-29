@@ -108,7 +108,8 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   what the page shows of the entities its `from` brings) is reached by a field only through those, through a field
   the `basis` cites (not a capability or a transition) and through what it writes. A whole entity in `writes` still
   reaches any field of it. What it only reads does not. An answer without that list is reached as before.
-  A version may also say, on the frontend round, each new rule and the actions it reaches (`newRules`).
+  A version may also say, on screen round 1, each new rule and the actions it reaches (`newRules`). A screen that still has one of those actions is marked `added rule:<id>` even when no operation cites the rule. A new rule absent from that list says the screen review did not account for it.
+  A version whose `tobe_backend` creates or removes an operation, a table or a register says, on the line that closes the review and again on `/apply`, that the whole server will be redone, and names those items. The apply still applies.
 - **The effort of a version** (`solution/plan/effort.ts`, written at the end): the tasks of the two `tobe_` in the
   form of `validateChangeEffort`; screens (and the menu) under the `l2` master of `l5/project.json`, operations and
   tables under `l1`; `create`, `change` as `regenerateDefs`, `remove`; each task under the changes of the L4 that

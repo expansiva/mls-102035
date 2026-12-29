@@ -164,7 +164,7 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
 
   const pendencies = dependencies.pendencies ?? recordClose;
 
-  async function observed(project: number, moduleName: string, phase: L4ImplementationPhase, value: TaskData, record: L4ImplementationRecord): Promise<{ phase: L4ImplementationPhase; repeatNewRelease?: string }> {
+  async function observed(project: number, moduleName: string, phase: L4ImplementationPhase, value: TaskData, record: L4ImplementationRecord): Promise<L4ImplementationPhase> {
     const id = taskId(value.PK);
     if (!id || (phase.taskId && phase.taskId !== id)) throw new Error('implementation.task_mismatch');
     dependencies.onTask?.(project, moduleName, phase.name, value);
@@ -183,7 +183,6 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
     if (status === 'done' && (refusal || missingReport)) status = 'failed';
     let plan = phase.plan;
     let barrierError = '';
-    let repeatNewRelease = '';
     if (status === 'done' && record.initial) {
       try { plan = await initialBarrier(project, moduleName, record, phase); }
       catch (error) {
@@ -199,30 +198,27 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
         if (verdict.verified) report = [report, 'verified by the pipeline file'].filter(Boolean).join('\n');
         const open = verdict.pendencies;
         if (open?.pending) report = [report, `${open.pending} pending: ${open.lines.map(line => line.item).join(', ')}`].filter(Boolean).join('\n');
-      } else if (verdict.state === 'repeat' && phase.agent === 'agentDefsL1' && phase.command.endsWith(' /stage newRelease')) {
-        repeatNewRelease = verdict.reason;
-        status = 'running';
       } else {
         status = 'failed';
         barrierError = 'review.implementation.error.run';
         report = [report, verdict.reason].filter(Boolean).join('\n');
       }
     }
-    return { repeatNewRelease: repeatNewRelease || undefined, phase: { ...phase, ...(plan ? { plan } : {}), ...(changedDefs ? { changedDefs } : {}), taskId: id, messageId: value.messageid_created || phase.messageId, status,
+    return { ...phase, ...(plan ? { plan } : {}), ...(changedDefs ? { changedDefs } : {}), taskId: id, messageId: value.messageid_created || phase.messageId, status,
       ...(status === 'running' ? {} : { endedAt: now() }),
       ...(report ? { report } : {}),
       ...(status === 'failed' ? { error: refusal || barrierError || (missingReport ? 'review.implementation.error.missingReport' : value.last_update_log ?? undefined) } : {}),
-    } };
+    };
   }
 
   async function dispatch(project: number, moduleName: string, name: L4ImplementationPhase['name'], command: { agent: string; command: string },
     attempt: 1 | 2, record: L4ImplementationRecord, save: (phase: L4ImplementationPhase) => Promise<void>,
-    previousAttempts?: L4ImplementationPhase['previousAttempts'], repeats?: number) {
+    previousAttempts?: L4ImplementationPhase['previousAttempts']) {
     const user = await userId();
     if (!user) throw new Error('implementation.user_unavailable');
     const resolved = await thread(project, moduleName);
     const ctx = context(resolved.threadId, user, command.command);
-    const phase: L4ImplementationPhase = { name, ...command, attempt, ...(previousAttempts ? { previousAttempts } : {}), ...(repeats ? { repeats } : {}), taskId: '', threadId: resolved.threadId,
+    const phase: L4ImplementationPhase = { name, ...command, attempt, ...(previousAttempts ? { previousAttempts } : {}), taskId: '', threadId: resolved.threadId,
       messageId: `${ctx.message.threadId}/${ctx.message.orderAt || ctx.message.createAt}`, status: 'running', startedAt: now() };
     if (record.initial) {
       try {
@@ -267,13 +263,13 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
     } catch (error) {
       await firstPersist;
       // The server may already have created a task: keep its identity for observation.
-      if (ctx.task?.PK) await save((await observed(project, moduleName, phase, ctx.task, record)).phase);
+      if (ctx.task?.PK) await save(await observed(project, moduleName, phase, ctx.task, record));
       else await save({ ...phase, status: 'failed', endedAt: now(), error: error instanceof Error ? error.message : String(error) });
       throw error;
     } finally {
       unsubscribe();
     }
-    if (ctx.task?.PK) await save((await observed(project, moduleName, phase, ctx.task, record)).phase);
+    if (ctx.task?.PK) await save(await observed(project, moduleName, phase, ctx.task, record));
   }
 
   const materialized = (record: L4ImplementationRecord): CloseLevel[] => record.phases.filter(phase => phase.status === 'done')
@@ -313,17 +309,7 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
             phase = { ...phase, taskId: taskId(found.taskId) };
           }
           const seen = await observed(project, moduleName, phase, await task(user, phase.taskId, phase.messageId), record);
-          if (seen.repeatNewRelease) {
-            const nextRepeats = (phase.repeats ?? 0) + 1;
-            if (nextRepeats > 8) {
-              await save({ ...seen.phase, status: 'failed', endedAt: now(), error: 'review.implementation.error.repeatLimit', report: seen.repeatNewRelease });
-              return record;
-            }
-            const { previousAttempts, ...previous } = phase;
-            await dispatch(project, moduleName, name, command, 1, record, save, [...(previousAttempts ?? []), previous], nextRepeats);
-            return record;
-          }
-          await save(seen.phase);
+          await save(seen);
           return record;
         }
         const structural = commands.length > record.merged.runAgents.length;

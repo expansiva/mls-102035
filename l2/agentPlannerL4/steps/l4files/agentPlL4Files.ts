@@ -34,9 +34,10 @@ import {
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
 import { dropPlVersionPlan, preparePlVersion, readPlVersionItems, writePlVersionEffort } from '/_102035_/l2/agentPlannerL4/steps/l4files/version.js';
-import { displayPath, setModuleRoot } from '/_102035_/l2/solution/fs.js';
+import { displayPath, moduleFile, readDefsJson, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import type { PlanBackendRound, PlanFrontendRound, PlanStepArgs } from '/_102035_/l2/solution/plan/types.js';
-import { isUnusedRuleTask } from '/_102035_/l2/solution/plan/marks.js';
+import { isUnusedRuleTask, planServerRedo } from '/_102035_/l2/solution/plan/marks.js';
+import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 
 const TITLE = 'Plan files';
 
@@ -243,7 +244,8 @@ async function finish(talk: Talk, last: { screens: number; backend: number }, lo
     ...unanswered.length ? [`${unanswered.length} without an answer: ${unanswered.join(', ')}`] : [],
     ...subjects.length ? [`notes: ${subjects.join('; ')}`] : [],
     ...tasks.filter(isUnusedRuleTask).map(task => task.why),
-  ].join('; ');
+    ...talk.version ? [await serverRedoNotice(moduleName, files.tobeBackend.tasks)] : [],
+  ].filter(part => part).join('; ');
   const pool = stayed.length ? ` pool/ was not fully removed: ${stayed.join(', ')}.` : '';
   const status = `l4files done after round ${rounds}: ${said}.${pool}${lost ? ` A round was lost: ${lost}` : ''}`;
   return [
@@ -259,6 +261,17 @@ async function finish(talk: Talk, last: { screens: number; backend: number }, lo
     } as mls.msg.AIResultStep),
     updateStatus(context, parentStep, step, hookSequential, 'completed', status),
   ];
+}
+
+/** The language of the module, English when it cannot be read. The notice stays a warning. */
+async function serverRedoNotice(moduleName: string, tasks: Parameters<typeof planServerRedo>[0]): Promise<string> {
+  let language = '';
+  try {
+    language = (await readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName)))?.userLanguage ?? '';
+  } catch (error) {
+    console.warn(`[l4files] the module of ${moduleName} could not be read; the server notice goes in English.`, error);
+  }
+  return planServerRedo(tasks, language);
 }
 
 function parseAwaited(prompt: string | undefined): Awaited {

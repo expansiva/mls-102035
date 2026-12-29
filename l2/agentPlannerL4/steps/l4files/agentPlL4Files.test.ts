@@ -1121,6 +1121,7 @@ void test('a changed rule reaches one screen: with two answers that say the same
   const why = 'changed rule:shelfRule';
   assert.deepEqual(tasksOf(root, 'frontend').tasks, [{ item: 'page:shelves', do: 'change', why }]);
   assert.deepEqual(tasksOf(root, 'backend').tasks, [{ item: 'rule:shelfRule', do: 'change', why }]);
+  assert.doesNotMatch(lastStatus(engine), /whole server|servidor será refeito/);
   assert.deepEqual([tasksOf(root, 'frontend').notes, tasksOf(root, 'backend').notes], [[], []]);
   assert.deepEqual(planOf(root).slice(0, 2), before.slice(0, 2));
   assert.equal(moduleOnly(), untouched);
@@ -1152,6 +1153,52 @@ void test('a new rule asks again only the actions it reaches that the screen lef
   const input = engine.asked['l1/answer20/input-1.json'] as { changed: string[]; reached?: string[] };
   assert.deepEqual(input.changed, ['web.books.fix', 'web.books.note']);
   assert.deepEqual(input.reached, ['web.shelves.shelve', 'web.loans.lend']);
+});
+
+const addFresh = (planRoot: string): void => put(`${planRoot}/rules.defs.ts`,
+  `export const data = ${JSON.stringify({ schemaVersion: '2026-09-16-ns5-rules-v2', rules: { shelfRule: SHELF_RULE, freshRule: 'A fresh one.' } })} as const;\n`);
+
+void test('l4_p4_492 s1: round 1 reaches mark the screen that is still there; a later round does not repeat the field', async () => {
+  await planned();
+  const { command, root } = await version(addFresh);
+  const doubt: PlanDoubt = { answerId: 'web.books.fix', first: cannot('web.books.fix'), second: canIf('web.books.fix') };
+  const engine = await talk({
+    l2: {
+      1: { newRules: [{ ruleId: 'freshRule', reaches: [
+        { answerId: 'web.shelves.shelve', why: 'It reaches the shelf.' },
+        { answerId: 'web.gone.none', why: 'That action is not on the plan.' },
+      ] }] },
+      2: { changed: [] },
+    },
+    doubts: { 1: [doubt] },
+  }, command);
+  assert.equal(engine.failure, '');
+  assert.deepEqual(tasksOf(root, 'frontend').tasks.filter(task => task.item === 'page:shelves'),
+    [{ item: 'page:shelves', do: 'change', why: 'added rule:freshRule' }]);
+  assert.deepEqual(tasksOf(root, 'backend').tasks.filter(task => task.item === 'rule:freshRule'),
+    [{ item: 'rule:freshRule', do: 'create', why: 'added rule:freshRule' }]);
+});
+
+void test('l4_p4_492 s1: no line for a new rule marks no screen and names both warnings', async () => {
+  await planned();
+  const { command, root } = await version(addFresh);
+  const engine = await talk({}, command);
+  assert.equal(engine.failure, '');
+  assert.deepEqual(tasksOf(root, 'frontend').tasks, []);
+  const why = 'added rule:freshRule; new rule that no screen or operation uses; the screen review did not account for this rule';
+  assert.deepEqual(tasksOf(root, 'backend').tasks, [{ item: 'rule:freshRule', do: 'create', why }]);
+  assert.match(engine.statuses.at(-1) ?? '', new RegExp(why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
+void test('l4_p4_492 s1: an empty reach is the warning of today and not the one of a missing line', async () => {
+  await planned();
+  const { command, root } = await version(addFresh);
+  const engine = await talk({ l2: { 1: { newRules: [{ ruleId: 'freshRule', reaches: [] }] } } }, command);
+  assert.equal(engine.failure, '');
+  assert.deepEqual(tasksOf(root, 'frontend').tasks, []);
+  assert.deepEqual(tasksOf(root, 'backend').tasks, [{
+    item: 'rule:freshRule', do: 'create', why: 'added rule:freshRule; new rule that no screen or operation uses',
+  }]);
 });
 
 void test('after the first round of a version, `changed` is the one of the screen side, with `newRules` or not', async () => {
@@ -1279,7 +1326,7 @@ const apply = () => {
   return applyL4Revision(PROJECT, MODULE, 'someone');
 };
 
-void test('the effort of a version is written from its tasks and /apply asks for the six commands', async () => {
+void test('the effort of a version is written from its tasks and /apply asks for the four commands', async () => {
   await planned();
   const { command, root } = await version(newRule);
   assert.equal((await talk({}, command)).failure, '');
@@ -1291,7 +1338,7 @@ void test('the effort of a version is written from its tasks and /apply asks for
   assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.project), ['102020', '102021']);
   assert.equal(effort.merged.regenerateDefs[0].path, `l2/${MODULE}/web/contracts/shelves.defs.ts`);
   const applied = await apply();
-  assert.deepEqual([applied.pendingCommands, applied.completed], [6, false]);
+  assert.deepEqual([applied.pendingCommands, applied.completed], [4, false]);
 });
 
 void test('a removal is a remove unit, and a task no change reaches goes under the first item', async () => {
@@ -1336,7 +1383,7 @@ void test('a failure of before that no change reaches stays in tobe_ and out of 
   assert.equal(effort.status, 'simple');
   assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.id), ['shelves', 'shelfRule']);
   assert.deepEqual(effort.merged.regenerateDefs.slice(1).map(unit => unit.path), [`l4/${MODULE}/rules.defs.ts`]);
-  assert.equal((await apply()).pendingCommands, 6);
+  assert.equal((await apply()).pendingCommands, 4);
 });
 
 void test('a changed rule that only the entity cites gives the rule task alone, with no warning', async () => {
@@ -1410,11 +1457,11 @@ const planBytes = (): Record<string, string | null> => Object.fromEntries(NAMES.
 const moduleTasks = (): unknown[] => (['frontend', 'backend'] as const).map(side => [tasksOf(MODULE, side).tasks, tasksOf(MODULE, side).notes]);
 const EMPTY = [[[], []], [[], []]];
 
-/** A version with the new rule, reviewed and applied: the six commands are pending. */
+/** A version with the new rule, reviewed and applied: the four live commands are pending. */
 async function appliedVersion(edit: ((planRoot: string) => void) | undefined = newRule): Promise<void> {
   const { command } = await version(edit);
   assert.equal((await talk({}, command)).failure, '');
-  assert.equal((await apply()).pendingCommands, 6);
+  assert.equal((await apply()).pendingCommands, 4);
 }
 
 /** Every write of a release file goes wrong, by refusing or by keeping other bytes; returns the undo. */
@@ -1560,7 +1607,7 @@ const logOfLayer = (layer: 'log' | 'log_l1' | 'log_l2'): ModuleLog => json(`${MO
 const answerOf = (said: string): { pending: number; lines: ModuleLogLine[] } =>
   JSON.parse(said.slice('implemented: '.length, said.lastIndexOf('}') + 1)) as { pending: number; lines: ModuleLogLine[] };
 
-/** The two closes: of the creation, and of an applied version with the six commands (the code is asked, nothing is injected). */
+/** The two closes: of the creation, and of an applied version with the four live commands (the code is asked, nothing is injected). */
 const CLOSES = [
   { name: 'creation', refused: /^refused: (l4\.implemented_not_finished: |l[12]\/|\[moduleLog\])/u, prepare: async () => { await created(); }, close: () => implemented(true) },
   {
@@ -1756,7 +1803,7 @@ async function failingVersion(edit?: (planRoot: string) => void): Promise<void> 
 
 void test('closing a version keeps in tobe_ an old failure no change reaches, and the answer lists it', async () => {
   await failingVersion(newRule);
-  assert.equal((await apply()).pendingCommands, 6);
+  assert.equal((await apply()).pendingCommands, 4);
   assert.match(await implemented(true), /"failed":\["operation:web\.books\.fix"\]/);
   assertFailureKept();
 });

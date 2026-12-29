@@ -13,7 +13,7 @@ import {
   markBackend,
   markFrontend,
   planDefinitionPages,
-  isUnusedRuleTask, planL4ChangeTasks,
+  isUnusedRuleTask, planL4ChangeTasks, planServerRedo,
   planMenuTask,
   planTasks,
   rulesOfScreen,
@@ -471,5 +471,36 @@ void test('l4_p4_490: a new rule that nothing uses says the entities that cite i
   const [changed] = planL4ChangeTasks([{ ...rule, op: 'changed', before: 'a', after: 'b' }], [], new Set(), 'pt', { fresh: ['Tool'] });
   assert.equal(changed.why, 'changed rule:fresh');
   assert.equal(isUnusedRuleTask(changed), false);
+});
+
+void test('l4_p4_492 s1: a new rule missing from round 1 says the review left it out', () => {
+  const rule = (id: string): L4DiffItem => ({ changeId: `rule:${id}`, kind: 'rule', op: 'added', entity: '', source: '' });
+  const named = new Set(['other']);
+  const [both] = planL4ChangeTasks([rule('fresh')], [], new Set(), 'en', { fresh: ['Tool'] }, named);
+  assert.equal(both.why, 'added rule:fresh; new rule that no screen or operation uses; the screen review did not account for this rule; cited by Tool');
+  assert.equal(isUnusedRuleTask(both), true);
+  const [cited] = planL4ChangeTasks([rule('fresh')], [], new Set(['fresh']), 'pt', {}, named);
+  assert.equal(cited.why, 'added rule:fresh; a revisão das telas não respondeu por esta regra');
+  const [unused] = planL4ChangeTasks([rule('fresh')], [], new Set(), 'en', {}, new Set(['fresh']));
+  assert.equal(unused.why, 'added rule:fresh; new rule that no screen or operation uses');
+  const [held] = planL4ChangeTasks([rule('fresh')], [], new Set(['fresh']), 'en', {}, new Set(['fresh']));
+  assert.equal(held.why, 'added rule:fresh');
+  assert.equal(isUnusedRuleTask(held), false);
+});
+
+void test('l4_p4_492 s3: a created or removed operation, table or register says the server is redone', () => {
+  const task = (item: string, what: 'create' | 'change' | 'remove') => ({ item, do: what, why: 'because' });
+  const tasks = [
+    task('operation:web.rentals.close', 'create'),
+    task('table:Rental', 'remove'),
+    task('register:Rental', 'change'),
+    task('rule:fresh', 'create'),
+    task('page:rentals', 'create'),
+    task('operation:web.rentals.close', 'create'),
+  ];
+  assert.equal(planServerRedo(tasks), 'the whole server will be redone: create operation:web.rentals.close, remove table:Rental');
+  assert.equal(planServerRedo(tasks, 'pt-BR'), 'o servidor será refeito inteiro: create operation:web.rentals.close, remove table:Rental');
+  assert.equal(planServerRedo([task('operation:web.rentals.list', 'change'), task('register:Rental', 'change')]), '');
+  assert.equal(planServerRedo([]), '');
 });
 

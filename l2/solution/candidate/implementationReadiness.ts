@@ -37,17 +37,24 @@ function hasLiveFiles(project: number, level: 1 | 2, folder: string): boolean {
     && file.status !== 'deleted' && (file.folder === folder || file.folder.startsWith(`${folder}/`)));
 }
 
+/** On layer 1, `pipeline/redoAffected` counts as the defs agent's folder. */
+function agentFolderLive(project: number, level: 1 | 2, moduleName: string): boolean {
+  const folders = [`${moduleName}/pipeline/agentDefsL${level}`];
+  if (level === 1) folders.push(`${moduleName}/pipeline/redoAffected`);
+  return folders.some(folder => hasLiveFiles(project, level, folder));
+}
+
 /**
  * A layer of a module is finished: `l<level>/<module>/` holds a live file outside `pipeline/`, the Improve notebook
  * aside, and the defs agent of that layer left no folder. It is what says that the layer's tasks were done.
  */
 export function moduleLayerFinished(project: number, level: 1 | 2, moduleName: string): boolean {
-  return !hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`) && hasProductFiles(project, level, moduleName);
+  return !agentFolderLive(project, level, moduleName) && hasProductFiles(project, level, moduleName);
 }
 
 /** The layer has product files and the folder of its defs agent is still there: what was done of it cannot be told. */
 export function moduleLayerHalfDone(project: number, level: 1 | 2, moduleName: string): boolean {
-  return hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`) && hasProductFiles(project, level, moduleName);
+  return agentFolderLive(project, level, moduleName) && hasProductFiles(project, level, moduleName);
 }
 
 function hasProductFiles(project: number, level: 1 | 2, moduleName: string): boolean {
@@ -119,9 +126,7 @@ export async function implementationReadiness(input: ReadinessInput, deps?: Read
   const unlessCleaned = (level: 1 | 2, owner: string, judge: () => Promise<ReadinessVerdict>): Promise<ReadinessVerdict> =>
     hasFiles(project, level, `${moduleName}/pipeline/${owner}`) ? judge() : Promise.resolve({ state: 'done', verified: false });
   if (agent === 'agentDefsL2' && line === `@@agentDefsL2 ${moduleName}`) return unlessCleaned(2, 'agentDefsL2', () => defsL2(project, moduleName, record, read, readSealed, acceptedAt));
-  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage newRelease`) return unlessCleaned(1, 'agentDefsL1', () => stageNewRelease(project, moduleName, record, read, acceptedAt));
-  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 5`) return unlessCleaned(1, 'agentDefsL1', () => stageN(project, moduleName, 5, read, acceptedAt));
-  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /stage 6`) return unlessCleaned(1, 'agentDefsL1', () => stageN(project, moduleName, 6, read, acceptedAt));
+  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /redoAffected`) return redoAffected(project, moduleName, read, hasFiles, deps);
   // Materialization: with the run folder there the task did not reach its end; without it the code answers.
   const materialized = async (level: 1 | 2): Promise<ReadinessVerdict> => {
     const folder = `${moduleName}/pipeline/agentMaterializeL${level}`;
@@ -178,57 +183,28 @@ async function defsL2(
   return { state: 'done', verified: true };
 }
 
-function reducedDiff(items: unknown): string | null {
-  if (!Array.isArray(items)) return null;
-  const reduced = items.map(item => {
-    if (!isRecord(item)) return null;
-    return { changeId: item.changeId, kind: item.kind, op: item.op, entity: item.entity, source: item.source };
-  });
-  if (reduced.some(item => item === null)) return null;
-  return JSON.stringify(reduced);
-}
-
-async function stageNewRelease(project: number, moduleName: string, record: L4ImplementationRecord, read: Reader, acceptedAt: string): Promise<ReadinessVerdict> {
-  const stage = await read(fileOf(project, 1, `${moduleName}/pipeline/agentDefsL1`, 'stage4'));
-  const release = isRecord(stage) && isRecord(stage.newRelease) ? stage.newRelease : undefined;
-  const state = release?.state;
-  if (state === undefined) return { state: 'repeat', reason: 'newRelease.state is missing' };
-  if (state === 'repeat') return { state: 'repeat', reason: 'repeat' };
-  if (state === 'failed') return { state: 'failed', reason: 'failed' };
-  if (state !== 'done') return { state: 'repeat', reason: String(state) };
-  const diff = await read(fileOf(project, 4, `${moduleName}/pool/l1/web`, 'l4diff'));
-  if (!isRecord(diff)) return { state: 'repeat', reason: 'l4diff.json is missing' };
-  const revision = isRecord(diff.revision) ? diff.revision : {};
-  if (revision.changeId !== record.changeId || revision.revisionId !== record.revisionId) {
-    return { state: 'repeat', reason: 'the recorded diff is of another change' };
+/** A file under `pipeline/redoAffected` means the command has not finished. Without the folder, layer 1 answers, as materialization does. */
+async function redoAffected(
+  project: number,
+  moduleName: string,
+  read: Reader,
+  hasFiles: (project: number, level: 1 | 2, folder: string) => boolean,
+  deps?: ReadinessDeps,
+): Promise<ReadinessVerdict> {
+  const folder = `${moduleName}/pipeline/redoAffected`;
+  if (hasFiles(project, 1, folder)) {
+    const run = await read(fileOf(project, 1, folder, 'run'));
+    // `missing` is the list of what the command could not do, each with its name and cause.
+    const missing = (isRecord(run) && Array.isArray(run.missing) ? run.missing : [])
+      .filter(isRecord).map(item => `${String(item.name ?? '')}: ${String(item.cause ?? '')}`);
+    const detail = missing.length ? `; missing ${missing.join('; ')}` : '';
+    return { state: 'repeat', reason: `l1/${folder}/ is still there${detail}` };
   }
-  if (reducedDiff(diff.items) !== JSON.stringify(release?.diff)) {
-    return { state: 'repeat', reason: 'the recorded diff is not the one of this change' };
-  }
-  const finishedAt = await stageFinishedAt(project, moduleName, 1, read);
-  const stale = writtenAfter('stages.json', finishedAt, acceptedAt);
-  if (stale) return stale;
-  return { state: 'done', verified: true };
-}
-
-async function stageFinishedAt(project: number, moduleName: string, n: number, read: Reader): Promise<unknown> {
-  const document = await read(fileOf(project, 1, `${moduleName}/pipeline/agentDefsL1`, 'stages'));
-  if (!isRecord(document) || !Array.isArray(document.stages)) return undefined;
-  const row = document.stages.find(item => isRecord(item) && item.n === n);
-  return isRecord(row) ? row.finishedAt : undefined;
-}
-
-async function stageN(project: number, moduleName: string, n: number, read: Reader, acceptedAt: string): Promise<ReadinessVerdict> {
-  const document = await read(fileOf(project, 1, `${moduleName}/pipeline/agentDefsL1`, 'stages'));
-  if (!isRecord(document)) return { state: 'repeat', reason: 'stages.json is missing' };
-  if (document.module !== moduleName) return { state: 'failed', reason: 'stages.json module does not match' };
-  const stages = Array.isArray(document.stages) ? document.stages : [];
-  const row = stages.find(item => isRecord(item) && item.n === n);
-  if (!isRecord(row)) return { state: 'repeat', reason: `stage ${n} is missing` };
-  const stale = writtenAfter('stages.json', row.finishedAt, acceptedAt);
-  if (stale) return stale;
-  if (row.stale === true || row.complete === false) return { state: 'repeat', reason: `stage ${n} is not complete` };
-  return { state: 'done', verified: true };
+  const reading = await readClose(project, moduleName, [1], deps);
+  const [refusal] = reading.refusals;
+  if (refusal) return { state: refusal.state, reason: refusal.reason };
+  // No `pendencies`: a `.ts` not written yet is of the next phase.
+  return { state: 'done', verified: false };
 }
 
 async function mergedAgent(

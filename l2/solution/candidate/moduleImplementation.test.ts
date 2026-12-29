@@ -316,9 +316,7 @@ test('p4_375 s2a maintenance command list follows commandList and completion cou
   ];
   const liveList = [
     { agent: 'agentDefsL2', command: '@@agentDefsL2 fixture' },
-    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage newRelease' },
-    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage 5' },
-    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /stage 6' },
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /redoAffected' },
     { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
     { agent: 'agentMaterializeL2', command: '@@agentMaterializeL2 fixture' },
   ];
@@ -338,8 +336,8 @@ test('p4_375 s2a maintenance command list follows commandList and completion cou
         JSON.stringify({ ...base, changeId, ...record }));
     };
     plant('old-change', { acceptedAt: '2026-10-01T00:00:00.000Z', phases: done(5) as L4ImplementationRecord['phases'] });
-    plant('new-change', { acceptedAt: '2026-10-02T00:00:00.000Z', commandList: 2, phases: done(5) as L4ImplementationRecord['phases'] });
-    // A record of list 2 closed with the 8 phases of before the smoke left the list: still complete, positions 0 to 5 the same.
+    plant('new-change', { acceptedAt: '2026-10-02T00:00:00.000Z', commandList: 2, phases: done(3) as L4ImplementationRecord['phases'] });
+    // A record of list 2 closed with more phases than the live list: still complete.
     plant('eight-phases', { acceptedAt: '2026-10-03T00:00:00.000Z', commandList: 2, phases: done(8) as L4ImplementationRecord['phases'] });
     const completed = (await listCompletedL4Implementations(project, moduleName)).map(record => record.changeId);
     assert.deepEqual(completed, ['eight-phases', 'old-change']);

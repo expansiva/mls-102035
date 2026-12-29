@@ -23,8 +23,6 @@ export interface L4ImplementationPhase {
   endedAt?: string;
   error?: string;
   report?: string;
-  /** Times `/stage newRelease` was sent again after the pipeline file said `repeat`. Absent means none. */
-  repeats?: number;
   /** Planner output or the immutable planning identity consumed by this phase. */
   plan?: InitialImplementationPlan;
 }
@@ -63,9 +61,7 @@ export function implementationCommands(record: Pick<L4ImplementationRecord, 'mer
   const materialize: MaterializeL1Request = { scope: moduleName };
   const commands: EffortAgentRef[] = !structural ? [] : record.commandList === 2 ? [
     { agent: 'agentDefsL2', command: `@@agentDefsL2 ${moduleName}` },
-    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /stage newRelease` },
-    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /stage 5` },
-    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /stage 6` },
+    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /redoAffected` },
     { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify(materialize) },
     { agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${moduleName}` },
   ] : [

@@ -1,5 +1,13 @@
 # agentPlannerL4
 
+## 2026-12-29 (l4_p4_492 s3)
+
+- The line that closes a version, and the `applied` answer of `/apply`, say the whole server will be redone when that version's `tobe_backend` creates or removes an operation, a table or a register, and they name those items. It is a notice. `/apply` still applies when the file cannot be read.
+
+## 2026-12-29 (l4_p4_492 s2)
+
+- The live list (`commandList: 2`) is four commands: `agentDefsL2`, `@@agentDefsL1 <m> /redoAffected`, `agentMaterializeL1`, `agentMaterializeL2`. `/stage newRelease`, `/stage 5` and `/stage 6` left that list. A file under `l1/<m>/pipeline/redoAffected/` repeats the phase and names `missing` from `run.json` when it is there. Without the folder, layer 1 is read as a materialization is (`readClose`): an open run or missing defs refuses; a missing `.ts` stays pending. The runner no longer sends `/stage newRelease` again.
+
 ## 2026-12-29 (l4_p4_493 s1)
 
 - On the first round of a version, an action a new rule reaches and the screen left as it was goes in `reached` of `input-1.json` and leaves `changed`. One the screen also changed stays in `changed`. An empty list is not written.

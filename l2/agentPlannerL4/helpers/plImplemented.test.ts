@@ -105,16 +105,16 @@ void test('p4_375 s3b: /confirm records a verified command list and says the pip
   const text = await plImplementedText('telegram', true, withReadiness(current, calls, {}));
   assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true/);
   const saves = calls.filter(call => call.startsWith('save:'));
-  assert.equal(saves.length, 6);
+  assert.equal(saves.length, 4);
   assert.ok(saves.every(save => save.endsWith(':verified by the pipeline file')));
-  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1', 'readiness:2', 'readiness:3', 'readiness:4', 'readiness:5']);
+  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1', 'readiness:2', 'readiness:3']);
   assert.deepEqual(calls.filter(call => !call.startsWith('save:') && !call.startsWith('readiness:')), ['compact', 'complete:dono', 'closeImprove']);
 }));
 
 void test('p4_375 s3b: a repeat refuses with the index, the command and the reason, and writes nothing', () => withModule(async () => {
   const calls: string[] = [];
   const text = await plImplementedText('telegram', true, withReadiness(live(), calls, { 1: { state: 'repeat', reason: 'stage still open' } }));
-  assert.equal(text, 'refused: l4.implemented_not_ready: runAgents:1 agentDefsL1 @@agentDefsL1 telegram /stage newRelease is repeat: stage still open');
+  assert.equal(text, 'refused: l4.implemented_not_ready: runAgents:1 agentDefsL1 @@agentDefsL1 telegram /redoAffected is repeat: stage still open');
   assert.deepEqual(calls.filter(call => !call.startsWith('readiness:')), []);
   assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1']);
 }));
@@ -140,13 +140,13 @@ void test('p4_375 s3b: an old record keeps the declaration and the real verifier
 void test('p4_375 s3b: an agentAddLanguage that is not verified by a file is still recorded as a declaration', () => withModule(async () => {
   const calls: string[] = [];
   const runAgents = [{ agent: 'agentAddLanguage', command: '@@agentAddLanguage telegram en' }];
-  const current = live([0, 1, 2, 3, 4, 5].map(done), runAgents);
-  const text = await plImplementedText('telegram', true, withReadiness(current, calls, { 6: { state: 'done', verified: false } }));
+  const current = live([0, 1, 2, 3].map(done), runAgents);
+  const text = await plImplementedText('telegram', true, withReadiness(current, calls, { 4: { state: 'done', verified: false } }));
   assert.match(text, /^implemented:/);
   assert.deepEqual(calls.filter(call => call.startsWith('save:')), [
-    'save:runAgents:6:done:recorded by command (dono): the operator declared this command run',
+    'save:runAgents:4:done:recorded by command (dono): the operator declared this command run',
   ]);
-  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:6']);
+  assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:4']);
 }));
 
 void test('p4_462 s6: /confirm does not refuse for what a layer lacks, and answers the pending; a refusal writes nothing', () => withModule(async () => {
@@ -175,9 +175,9 @@ void test('p4_448: with every agent folder gone, /confirm completes and says how
   const text = await plImplementedText('telegram', true, {
     ...deps(current, calls), readiness: input => implementationReadiness(input, { readLog: async () => null, moduleGaps: async () => [] }),
   });
-  assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true,"changedDefs":1,"phasesWithoutReceipt":6,"pending":0,"lines":\[\]\}$/u);
+  assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true,"changedDefs":1,"phasesWithoutReceipt":4,"pending":0,"lines":\[\]\}$/u);
   const saves = calls.filter(call => call.startsWith('save:'));
-  assert.equal(saves.length, 6);
+  assert.equal(saves.length, 4);
   assert.ok(saves.every(save => save.endsWith(':recorded by command (dono): the operator declared this command run')));
   assert.deepEqual(calls.filter(call => !call.startsWith('save:')), ['compact', 'complete:dono', 'closeImprove']);
 }));
