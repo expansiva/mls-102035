@@ -2,7 +2,7 @@
 
 ## 2026-12-29 (l4_p4_480 s1)
 
-- `sharedTypes`: read, spell and merge the project document and contact codes in `l5/project.json`. A role's `docType` enum takes the list spelling.
+- `sharedTypes`: read, spell and merge the project document and contact codes in `l5/project.json`. A role's `docType` enum takes the list spelling. A code the format cannot hold stays as it came.
 
 ## 2026-12-29 (l4_p4_478 s5)
 

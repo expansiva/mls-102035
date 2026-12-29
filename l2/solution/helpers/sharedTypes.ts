@@ -81,12 +81,13 @@ function mappedValues(values: unknown[], list: readonly string[]): unknown[] {
       next.push(item);
       continue;
     }
-    const code = sharedTypeCode(raw, list);
+    // A code the format cannot hold (another alphabet) stays as it came, instead of leaving the enum.
+    const code = sharedTypeCode(raw, list) || raw;
     const key = fold(code) || code;
     if (!key || seen.has(key)) continue;
     seen.add(key);
     if (typeof item === 'string') next.push(code);
-    else next.push({ ...item, value: code });
+    else next.push({ ...(item as Record<string, unknown>), value: code });
   }
   return next;
 }

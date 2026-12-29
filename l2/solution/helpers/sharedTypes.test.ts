@@ -83,6 +83,14 @@ test('adoptSharedTypes: role enum only, titles stay, duplicates drop, other enti
   assert.equal(kept.value, 'Cpf');
 });
 
+test('adoptSharedTypes: a code the format cannot hold stays as it came', () => {
+  const only = role('Foreigner', [{ value: 'паспорт', title: 'Passport' }]);
+  assert.equal(adoptSharedTypes(only, { document: ['CPF'], contact: FOUR }), only);
+
+  const mixed = role('Visitor', ['паспорт', '护照', 'cpf']);
+  assert.deepEqual(docTypeOf(adoptSharedTypes(mixed, { document: ['CPF'], contact: FOUR })).values, ['паспорт', '护照', 'CPF']);
+});
+
 function docTypeOf(entity: Record<string, unknown>): { title: string; description: string; values: ({ value: string } | string)[] } {
   let cursor: Record<string, unknown> = entity;
   for (const key of ['record', 'fields', 'details', 'fields', 'identification', 'fields', 'docType']) {
