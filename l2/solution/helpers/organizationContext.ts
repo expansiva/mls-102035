@@ -78,7 +78,6 @@ export function formatNs4Level1CatalogPrompt(catalog: {
     );
   }
   lines.push(`Statuses: ${join(catalog.index.mdmStatuses)}`);
-  lines.push(`Doc types: ${join(catalog.index.docTypes)}`);
   const structure = lines.join('\n');
   if (!catalog.platform) return structure;
   return `${structure}\n${formatPlatformCatalogPrompt(catalog.platform)}`;

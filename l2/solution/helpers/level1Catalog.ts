@@ -79,7 +79,6 @@ const INDEX: Ns4Level1IndexArtifact = {
   schemaVersion: NS4_LEVEL1_SCHEMA_VERSION,
   level1SchemaVersion: NS4_LEVEL1_SCHEMA_VERSION,
   subtypes: NS4_LEVEL1_SUBTYPE_VALUES,
-  docTypes: mdm.docTypes,
   mdmStatuses: mdm.statuses,
   relationshipTypes: RELATIONSHIP_TYPES,
 };
