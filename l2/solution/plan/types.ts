@@ -571,6 +571,8 @@ export interface PlanOpenFile {
 export interface PlanBackendInput {
   round: number;
   changed: string[];
+  /** On a revision, the actions a new rule reaches and the screens left as they were: asked with the answer they had. Not in `changed`. */
+  reached?: string[];
   replies: PlanReply[];
   /** What the frontend side took out, with the reason. */
   removed?: PlanRemoved[];

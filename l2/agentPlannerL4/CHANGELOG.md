@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-29 (l4_p4_493 s1)
+
+- On the first round of a version, an action a new rule reaches and the screen left as it was goes in `reached` of `input-1.json` and leaves `changed`. One the screen also changed stays in `changed`. An empty list is not written.
+
 ## 2026-12-29 (l4_p4_490 s2)
 
 - The line that closes `l4files` names a new rule that no screen and no operation uses.

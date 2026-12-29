@@ -1,5 +1,9 @@
 # plan
 
+## 2026-12-29 (l4_p4_493 s1)
+
+- `PlanBackendInput` may carry `reached`: actions a new rule reaches whose screens were left as they were. They are asked with the answer they had, and they are not in `changed`.
+
 ## 2026-12-29 (l4_p4_491 s1)
 
 - `PlanFrontendRound` may carry `newRules`: each new rule and the actions it reaches, with the reason. An empty `reaches` is a rule no screen goes through. Only a version writes it.

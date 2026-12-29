@@ -92,7 +92,7 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   and without the tasks of a finished layer (a live file of `l2/<mod>/` or `l1/<mod>/` outside `pipeline/`, not
   `improve.defs.ts`, and no `pipeline/agentDefsL2|L1`; a task with `failed` stays), the `l4diff.json` of both boxes
   and `pool/l2/frontend20/changes-1.json`. L1 gets `pool/l1/answer20/input-1.json`
-  (`{ round, changed, replies, removed, items }`), also with nothing changed. `candidate` is in the prompt of every
+  (`{ round, changed, replies, removed, items }`, and `reached` when a new rule touches an action the screen left as it was), also with nothing changed. `candidate` is in the prompt of every
   planner step; offers open no round. At the end each item a change of the L4 reaches is a `change` with that reason,
   and a removal carries the `why` of the side that took it out. Only the conversation leaves `pool/`. A run that
   fails leaves none of the four in the version. The module is not written before `/apply`.

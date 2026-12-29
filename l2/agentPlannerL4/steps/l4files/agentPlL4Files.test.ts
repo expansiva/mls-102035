@@ -216,6 +216,7 @@ interface Screens {
   changed?: string[];
   replies?: PlanReply[];
   removed?: PlanRemoved[];
+  newRules?: PlanFrontendRound['newRules'];
 }
 
 type Side = 'l2' | 'l1';
@@ -321,6 +322,7 @@ function screensSide(args: PlanStepArgs, script: Script): void {
     warnings: [],
     plan: { frontend: 'web', pages: next.pages, withoutScreen: next.withoutScreen },
     notes: script.screenNotes ?? [],
+    ...(scripted?.newRules ? { newRules: scripted.newRules } : {}),
   });
 }
 
@@ -1124,6 +1126,44 @@ void test('a changed rule reaches one screen: with two answers that say the same
   assert.equal(moduleOnly(), untouched);
   assert.equal(has(`${root}/pool/l1/web/l4diff.json`) && has(`${root}/pool/l2/web/l4diff.json`), true);
   assert.deepEqual(Object.keys(files).filter(key => key.includes(`${root}/pool/l2/frontend20/`) || key.includes(`${root}/pool/l1/answer20/`)), []);
+});
+
+void test('a new rule asks again only the actions it reaches that the screen left as they were', async () => {
+  await planned();
+  const { command } = await version(newRule);
+  const next = structuredClone(WHOLE);
+  next.pages[0].does[1] = action('fix', { detail: 'Now it asks the shelf.' });
+  next.pages[0].does.push({ ...action('add'), actionId: 'note' });
+  const why = 'The new rule.';
+  const engine = await talk({
+    l2: { 1: {
+      plan: next,
+      changed: ['web.shelves.shelve', 'web.books.fix', 'web.books.note'],
+      newRules: [{ ruleId: 'freshRule', reaches: [
+        { answerId: 'web.shelves.shelve', why },
+        { answerId: 'web.books.fix', why },
+        { answerId: 'web.books.note', why },
+        { answerId: 'web.gone.none', why },
+        { answerId: 'web.loans.lend', why },
+      ] }],
+    } },
+  }, command);
+  assert.equal(engine.failure, '');
+  const input = engine.asked['l1/answer20/input-1.json'] as { changed: string[]; reached?: string[] };
+  assert.deepEqual(input.changed, ['web.books.fix', 'web.books.note']);
+  assert.deepEqual(input.reached, ['web.shelves.shelve', 'web.loans.lend']);
+});
+
+void test('after the first round of a version, `changed` is the one of the screen side, with `newRules` or not', async () => {
+  await planned();
+  const { command } = await version(newRule);
+  const newRules = [{ ruleId: 'freshRule', reaches: [{ answerId: 'web.shelves.shelve', why: 'The new rule.' }] }];
+  // A doubt of the backend side opens the second round.
+  const doubt: PlanDoubt = { answerId: 'web.books.fix', first: cannot('web.books.fix'), second: canIf('web.books.fix') };
+  const engine = await talk({ l2: { 2: { changed: ['web.shelves.shelve'], newRules } }, doubts: { 1: [doubt] } }, command);
+  assert.equal(engine.failure, '');
+  const input = engine.asked['l1/answer20/input-2.json'] as { changed: string[]; reached?: string[] };
+  assert.deepEqual([input.changed, input.reached], [['web.shelves.shelve'], undefined]);
 });
 
 void test('a screen and its action taken out are a remove with the reason each side gave', async () => {

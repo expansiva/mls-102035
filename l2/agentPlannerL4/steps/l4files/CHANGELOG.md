@@ -1,5 +1,9 @@
 # l4files
 
+## 2026-12-29 (l4_p4_493 s1)
+
+- `plBackendInput`, on round 1 of a version that names `newRules`, puts in `reached` the actions those rules reach that are still on the plan and that `changedPlanActions` does not call changed. Those leave `changed`, including one the L2 forgot to list. No `newRules`, or any later round, writes the same file as before. The `unlisted` check is unchanged.
+
 ## 2026-12-29 (l4_p4_490 s2)
 
 - In a version the rules of each screen come from its contract (`readContractRules` of the L2). `preparePlVersion` reads them first, so a contract that cannot be read stops the run before the paid conversation.
