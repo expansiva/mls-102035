@@ -316,7 +316,8 @@ function checkRegisterRecord(
   error: IssueFn,
 ): void {
   if (!entity || entity.kind === 'external') return;
-  const organization = entity.kind === 'mdm';
+  // v3 writes kind 'role'; writerKind is 'mdm' for that record (ontologyView).
+  const organization = entity.writerKind === 'mdm';
   if (organization && step.kind === 'crud') {
     error('I2', path, `${step.stepId}: ${step.entity} is a record of the organization and is never deleted, another module may be using it; the step is crudDeactivate.`);
     return;
