@@ -1,5 +1,11 @@
 # agentImproveSolution
 
+## 2026-12-29 (l4_p4_489 s1)
+
+- `practices/identityDocument.md` leaves and `practices/normalizedValue.md` enters: the form of each value people type, documents and contacts included.
+- `notes25` prompt: how a list is ordered and filtered is screen work unless the request or the L4 says it; `change` takes no value that only a note brings; the notes of a current suggestion are one subject that repeats everything it says; a contradiction inside the L4 is a `must` too.
+- `schemas/notes.schema.json`: the descriptions of `requestQuote`, `change` and `priority` say the same. No code changed.
+
 ## 2026-12-29 (l4_p4_484 s2)
 
 - With no Must, `write40` of a module with the four plan files removes `pipeline/improve/` and does not copy the receipt to `releases/`. A repeated step that already has `write40-done`, and no receipt on disk, completes and writes nothing. An old `releases/improve-<n>.json` is left as it is. No prompt, schema or gate changed.

@@ -22,15 +22,20 @@ Read the whole L4: descriptions of entities, fields and relationships, rules, jo
 
 ## Is it about the module at all?
 
-How data is stored, read, transported or protected is the work of the platform and of the layers, not something the L4 states. The outcome is `notL4`, and `reason` says why.
+How data is stored, read, transported or protected is the work of the platform and of the layers, not something the L4 states. How a list is ordered and filtered is the work of the screen, unless the request or the L4 says it. The outcome is `notL4`, and `reason` says why.
 
 ## Otherwise it is a `suggestion`
 
-`change` says, in one or two concrete sentences, what the L4 should state, with the ids of the context. `motivation` says what the person gains or stops losing. When a subject is already in the current suggestions, use the same `key`.
+`change` says, in one or two concrete sentences, or more when it repeats a current suggestion, what the L4 should state, with the ids of the context. Never put in it a value that only a note brings and neither the request nor the L4 says. `motivation` says what the person gains or stops losing. The notes a current suggestion is about are one subject, with its `key`: `motivation` and `change` repeat everything that suggestion says, however long, and add what is new.
 
 ## Priority
 
-`must`: something the person asked for in `sourcePrompt` does not work, or comes out wrong, without the change; copy that passage into `requestQuote`. `should`: important, and what was asked for works without it. `could`: nice to have. `wont`: considered and left out for now. The importance in a note is the opinion of one layer, not the answer. When what the layer decided already gives the person what they asked for, it is not a `must`.
+`must`, only in two cases:
+
+- Something the person asked for in `sourcePrompt` does not work, or comes out wrong, without the change; copy that passage into `requestQuote`. When what the layer decided already gives the person what they asked for, it is not this case.
+- One passage of the L4 denies another, whatever the layer decided. `requestQuote` stays empty.
+
+`should`: important, and what was asked for works without it. `could`: nice to have. `wont`: considered and left out for now. The importance in a note is the opinion of one layer, not the answer.
 
 ## Open suggestions to review
 

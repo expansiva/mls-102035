@@ -75,8 +75,9 @@ with the same function (`buildImproveContext`) from the same canonical files.
 
 ### Must
 
-One definition in both modes, stated in [`skill/README.md`](skill/README.md). It is in the prompts and
-in the schema descriptions; no code checks it.
+The definition for both modes is stated in [`skill/README.md`](skill/README.md); in `notes` mode a
+contradiction inside the L4 is a `must` too. It is in the prompts and in the schema descriptions; no
+code checks it.
 
 ### Suggestions (moscow30)
 

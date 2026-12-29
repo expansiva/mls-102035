@@ -24,7 +24,7 @@
           },
           "requestQuote": {
             "type": "string",
-            "description": "For a must, the passage of sourcePrompt that asks for it, copied word for word. Empty string otherwise."
+            "description": "For a must that the request asks for, the passage of sourcePrompt, copied word for word. Empty string otherwise."
           },
           "reason": {
             "type": "string",
@@ -50,12 +50,12 @@
           },
           "change": {
             "type": "string",
-            "description": "What the L4 should state, in one or two concrete sentences, with the ids of the context. Empty string when the outcome is not suggestion."
+            "description": "What the L4 should state, in one or two concrete sentences, or longer when it repeats a current suggestion, with the ids of the context. Empty string when the outcome is not suggestion."
           },
           "priority": {
             "type": "string",
             "enum": ["must", "should", "could", "wont", "none"],
-            "description": "must: something the person asked for in sourcePrompt does not work, or comes out wrong, without the change. should: important, and what was asked for works without it. could: nice to have. wont: considered and left out for now. none: the outcome is not suggestion."
+            "description": "must: something the person asked for in sourcePrompt does not work, or comes out wrong, without the change, or one passage of the L4 denies another. should: important, and what was asked for works without it. could: nice to have. wont: considered and left out for now. none: the outcome is not suggestion."
           }
         }
       }
@@ -77,7 +77,7 @@
           "priority": {
             "type": "string",
             "enum": ["must", "should", "could", "wont"],
-            "description": "must: something the person asked for in sourcePrompt does not work, or comes out wrong, without the change. should: important, and what was asked for works without it. could: nice to have. wont: considered and left out for now."
+            "description": "must: something the person asked for in sourcePrompt does not work, or comes out wrong, without the change, or one passage of the L4 denies another. should: important, and what was asked for works without it. could: nice to have. wont: considered and left out for now."
           }
         }
       }
