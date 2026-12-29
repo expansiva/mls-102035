@@ -5,7 +5,7 @@ import { isOntologyV3Entity } from './ontologyV3Model.js';
 export const ONTOLOGY_V3_FIELD_TYPES: Ns5OntologyFieldV3['type'][] = ['string','text','integer','number','money','boolean','date','timestamp','uuid','enum','object','record'];
 export interface OntologyPanelField { entityId: string; path: string; parent: string; title: string; type: string; readOnly: boolean; value: Ns5OntologyFieldV3 | Ns5OntologyField; }
 export type OntologyFieldVisibility = 'normal' | 'onRequest' | 'never' | 'secret';
-export interface OntologyPanelPatch { title?: string; description?: string; type?: Ns5OntologyFieldV3['type'] | Ns5OntologyField['type']; required?: boolean; nullable?: boolean; collection?: boolean; unique?: boolean; indexed?: boolean; secret?: boolean; visibility?: OntologyFieldVisibility; min?: number; max?: number; maxLength?: number; }
+export interface OntologyPanelPatch { title?: string; description?: string; type?: Ns5OntologyFieldV3['type'] | Ns5OntologyField['type']; required?: boolean; nullable?: boolean; collection?: boolean; unique?: boolean; indexed?: boolean; secret?: boolean; visibility?: OntologyFieldVisibility; min?: number; max?: number; maxLength?: number; precision?: number; }
 export function ontologyPanelFields(entity: Ns5OntologyAnyEntity, view?: OntologyTreeView): OntologyPanelField[] {
  const out: OntologyPanelField[] = [];
  if (!isOntologyV3Entity(entity)) return [...(entity.fieldsBase || []), ...entity.fields].map(field => ({entityId: entity.entityId, path: field.fieldId, parent: '', title: field.title || field.fieldId, type: field.type, readOnly: !!entity.fieldsBase?.includes(field), value: field}));
@@ -27,13 +27,14 @@ export function patchOntologyPanelField(entity: Ns5OntologyAnyEntity,path: strin
  if(isOntologyV3Entity(next)) { let fields=next.record.fields; const keys=path.split('.'); for(const key of keys.slice(0,-1)){if(!fields[key]?.fields)return entity;fields=fields[key].fields!;}
   const field=fields[keys.at(-1)!];
   if(patch.type && ONTOLOGY_V3_FIELD_TYPES.includes(patch.type as Ns5OntologyFieldV3['type'])) field.type=patch.type as Ns5OntologyFieldV3['type'];
-  for(const key of ['title','description','min','max','maxLength'] as const) if(key in patch) Object.assign(field,{[key]:patch[key]});
+  for(const key of ['title','description','min','max','maxLength','precision'] as const) if(key in patch) Object.assign(field,{[key]:patch[key]});
+  if(field.type !== 'number' && field.type !== 'money') delete field.precision;
   for(const key of ['required','nullable','collection','unique','indexed','secret'] as const) if(key in patch){if(patch[key]) field[key]=true;else delete field[key];}
   if(patch.visibility){delete field.secret;delete field.display;if(patch.visibility==='secret')field.secret=true;else if(patch.visibility==='onRequest'||patch.visibility==='never')field.display=patch.visibility;}
  } else { const field=next.fields.find(field=>field.fieldId===path);if(!field)return entity;
   for(const key of ['title','description','required','unique'] as const) if(key in patch)Object.assign(field,{[key]:patch[key]});
   if(patch.type && ['uuid','string','text','number','integer','boolean','money','date','datetime','json'].includes(patch.type))field.type=patch.type as Ns5OntologyField['type'];
-  for(const key of ['min','max','maxLength'] as const)if(key in patch)field.constraints={...field.constraints,[key]:patch[key]};
+  for(const key of ['min','max','maxLength','precision'] as const)if(key in patch)field.constraints={...field.constraints,[key]:patch[key]};
  } return next;
 }
 

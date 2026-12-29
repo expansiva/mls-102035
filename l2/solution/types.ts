@@ -530,6 +530,11 @@ export interface Ns5OntologyFieldV3 extends Omit<MdmDefField, 'to' | 'values' | 
    * `derived` = calculated when the row is read, never stored.
    */
   filledBy?: 'platform' | 'module' | 'system';
+  /**
+   * Decimal places a `number` or `money` value keeps (l4_p4_478). Integer from 0 to 18.
+   * Absent = not declared. Not a platform field.
+   */
+  precision?: number;
 }
 
 /**

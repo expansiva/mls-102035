@@ -1547,6 +1547,8 @@ function mergeWithPlatform(
   if (mine.maxLength !== undefined) out.maxLength = mine.maxLength;
   if (mine.min !== undefined) out.min = mine.min;
   if (mine.max !== undefined) out.max = mine.max;
+  const precision = decimalPlaces(out.type, mine.precision);
+  if (precision !== undefined) out.precision = precision;
   if (mine.to) out.to = mine.to;
   if (mine.fields) out.fields = mine.fields;
   const wider = new Set((platform.values ?? []).map(String));
@@ -1570,6 +1572,13 @@ function mergeWithPlatform(
     normalizations.push({ kind: 'tightened', entityId, detail: `${path}.pattern` });
   }
   return out;
+}
+
+/** Integer 0..18, and only on `number` or `money`. Anything else is not declared. */
+function decimalPlaces(type: string, value: unknown): number | undefined {
+  if (type !== 'number' && type !== 'money') return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 18) return undefined;
+  return value;
 }
 
 /** One field as written by the model, read tolerantly. Recurses into `fields`. */
@@ -1607,6 +1616,8 @@ function normalizeField(value: unknown): FieldDraftV3 {
   if (typeof raw.maxLength === 'number') out.maxLength = raw.maxLength;
   if (typeof raw.min === 'number') out.min = raw.min;
   if (typeof raw.max === 'number') out.max = raw.max;
+  const precision = decimalPlaces(out.type, raw.precision);
+  if (precision !== undefined) out.precision = precision;
   if (typeof raw.default === 'string' || typeof raw.default === 'number' || typeof raw.default === 'boolean') {
     out.default = raw.default;
   }

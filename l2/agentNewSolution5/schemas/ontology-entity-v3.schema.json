@@ -57,7 +57,8 @@
         "pattern": { "type": "string", "description": "Pattern a string value must match." },
         "maxLength": { "type": "integer", "description": "Most characters a string value may have." },
         "min": { "type": "number", "description": "Inclusive lower bound of a number." },
-        "max": { "type": "number", "description": "Inclusive upper bound of a number." }
+        "max": { "type": "number", "description": "Inclusive upper bound of a number." },
+        "precision": { "type": "integer", "description": "Decimal places a number or money value keeps." }
       }
     },
     "fieldEnum": {

@@ -720,6 +720,19 @@ void test('p4_65: required and maxLength changes are field items and not text', 
   assert.equal(isTextOnlyChange(length[0]), false);
 });
 
+void test('l4_p4_478: a precision change is a field item and not text', () => {
+  const items = diffL4Snapshots(
+    paciente({ title: 'Valor', type: 'money', precision: 2 }),
+    paciente({ title: 'Valor', type: 'money', precision: 4 }),
+  );
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, 'field');
+  assert.equal(items[0].op, 'changed');
+  assert.equal((items[0].before as { precision: number }).precision, 2);
+  assert.equal((items[0].after as { precision: number }).precision, 4);
+  assert.equal(isTextOnlyChange(items[0]), false);
+});
+
 void test('p4_65: an attribute the slice does not name still shows up', () => {
   const items = diffL4Snapshots(
     paciente({ title: 'Horas', unique: false }),

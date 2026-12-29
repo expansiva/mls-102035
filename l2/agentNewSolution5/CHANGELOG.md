@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-29 (l4_p4_478 s4)
+
+- `schemas/ontology-entity-v3.schema.json`, `fieldPlain`: optional integer `precision`. Decimal places a number or money value keeps. `skills/ontologyTable.md` already names it.
+
 ## 2026-12-29 (l4_p4_478 s3)
 
 - `skills/mdm.md`, "Only tighten": a platform `string` may become an `enum` with this module's own values. No other type change.

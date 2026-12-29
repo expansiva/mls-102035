@@ -38,7 +38,7 @@ export const RECORD_V3_KEYS = ['fields'] as const satisfies readonly (keyof Ns5O
 const recordKeysComplete: Complete<Ns5OntologyEntityV3Base['record'], typeof RECORD_V3_KEYS> = true;
 
 export const FIELD_V3_KEYS = [
-  'type', 'required', 'nullable', 'collection', 'of', 'to', 'values', 'fields', 'maxLength', 'pattern', 'min', 'max', 'default',
+  'type', 'required', 'nullable', 'collection', 'of', 'to', 'values', 'fields', 'maxLength', 'pattern', 'min', 'max', 'precision', 'default',
   'unique', 'indexed', 'derived', 'writePrecondition', 'title', 'description', 'owner', 'open', 'secret', 'display', 'filledBy',
 ] as const satisfies readonly (keyof Ns5OntologyFieldV3)[];
 const fieldKeysComplete: Complete<Ns5OntologyFieldV3, typeof FIELD_V3_KEYS> = true;

@@ -49,7 +49,7 @@ const PLAN_FIELDS: Raw = {
   total: { type: 'money', derived: true },
   number: { type: 'integer', filledBy: 'module' },
   details: { type: 'object', fields: {
-    price: { type: 'money', required: true, min: 0.01 },
+    price: { type: 'money', required: true, min: 0.01, precision: 2 },
     day: { type: 'integer', min: 1, max: 31, default: 5 },
     since: { type: 'date' },
     note: { type: 'text', pattern: '^.+$' },
@@ -143,7 +143,7 @@ void test('every part of a field comes from the ontology', () => {
   const at = (path: string) => register.fields.find(field => field.field === `Plan.${path}`)!;
   assert.deepEqual(at('period').values, [{ value: 'month', title: 'Monthly' }, { value: 'year', title: 'year' }]);
   assert.deepEqual(at('details.price'), {
-    key: 'price', field: 'Plan.details.price', title: 'price', type: 'money', required: true, min: 0.01,
+    key: 'price', field: 'Plan.details.price', title: 'price', type: 'money', required: true, min: 0.01, precision: 2,
   });
   assert.equal(at('details.day').max, 31);
   assert.equal(at('details.day').default, 5);

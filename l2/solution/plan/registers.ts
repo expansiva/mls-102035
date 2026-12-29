@@ -399,6 +399,7 @@ function fieldOf(
     ...(field.values ? { values: field.values.map(valueOf) } : {}),
     ...(field.min === undefined ? {} : { min: field.min }),
     ...(field.max === undefined ? {} : { max: field.max }),
+    ...(field.precision === undefined ? {} : { precision: field.precision }),
     ...(field.maxLength === undefined ? {} : { maxLength: field.maxLength }),
     ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
     // The default of the platform is one country: a screen must not start with it.

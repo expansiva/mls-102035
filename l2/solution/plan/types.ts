@@ -203,6 +203,8 @@ export interface PlanRegisterField {
   values?: { value: string; title: string }[];
   min?: number;
   max?: number;
+  /** Decimal places, on a `number` or `money` field. Absent = not declared. */
+  precision?: number;
   maxLength?: number;
   pattern?: string;
   /**

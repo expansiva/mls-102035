@@ -32,6 +32,14 @@ test('l4_p4_370: any filledBy mark is read only', () => {
     assert.equal(ontologyPanelFields(marked).find(row => row.path === 'details.agenda.name')?.readOnly, true, filledBy);
   }
 });
+test('l4_p4_478: precision is kept on number and money and dropped on text', () => {
+  const money = patchOntologyPanelField(entity, 'details.agenda.amount', { precision: 2 });
+  assert.equal(money.record.fields.details.fields!.agenda.fields!.amount.precision, 2);
+  const text = patchOntologyPanelField(entity, 'details.agenda.name', { precision: 2 });
+  assert.equal('precision' in text.record.fields.details.fields!.agenda.fields!.name, false);
+  const cleared = patchOntologyPanelField(money, 'details.agenda.amount', { type: 'string' });
+  assert.equal('precision' in cleared.record.fields.details.fields!.agenda.fields!.amount, false);
+});
 test('nested edit preserves source, siblings, identity and storage',()=>{const before=structuredClone(entity);const next=patchOntologyPanelField(entity,'details.agenda.name',{title:'Name',required:false,maxLength:60});assert.deepEqual(entity,before);assert.deepEqual(next.storage,entity.storage);assert.deepEqual(next.relationships,entity.relationships);assert.equal(next.entityId,'appointment');const fields=next.record.fields.details.fields!.agenda.fields!;assert.equal(fields.name.title,'Name');assert.equal(fields.name.maxLength,60);assert.equal('required' in fields.name,false);assert.deepEqual(fields.amount,entity.record.fields.details.fields!.agenda.fields!.amount);assert.equal(fields.computed.derived,true);});
 test('protected paths and forged identity properties cannot mutate source',()=>{for(const path of ['id','details.identification','details.identification.name','details.agenda.computed','missing'])assert.equal(patchOntologyPanelField(entity,path,{title:'Changed'}),entity);const next=patchOntologyPanelField(entity,'details.agenda.name',{title:'Changed',fieldId:'renamed',derived:true} as {title:string});assert.equal(next.record.fields.details.fields!.agenda.fields!.name.derived,undefined);assert.equal('renamed' in next.record.fields.details.fields!.agenda.fields!,false);});
 
