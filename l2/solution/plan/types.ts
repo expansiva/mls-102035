@@ -538,6 +538,8 @@ export interface PlanFrontendRound {
   plan: { frontend: string; pages: PlanPageDraft[]; withoutScreen: PlanWithoutScreen[] };
   /** Every note left so far, the ones of earlier rounds included. */
   notes: ImproveNoteDraft[];
+  /** A new rule of the L4 to the actions it reaches, with the reason; an empty `reaches` is a rule no screen goes through. Only in a version. */
+  newRules?: { ruleId: string; reaches: { answerId: string; why: string }[] }[];
 }
 
 /** `l1/answer20/round-<n>.json`, written by the backend side. */

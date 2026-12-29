@@ -104,6 +104,11 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   has no actor and is reached as before; a table is not reached. An entity where the whole change is the phrase of a
   reading that already existed (`read.*`, `locate.*`, `listByForeignKey`, `listLinks`) reaches only who cites it, by
   the `from` or the `basis`. Anything else reaches by the entity: in doubt, the wider rule.
+  An answer that is given the fields of its action (`planActionFields`: what it asks, what it orders, and on a `see`
+  what the page shows of the entities its `from` brings) is reached by a field only through those, through a field
+  the `basis` cites (not a capability or a transition) and through what it writes. A whole entity in `writes` still
+  reaches any field of it. What it only reads does not. An answer without that list is reached as before.
+  A version may also say, on the frontend round, each new rule and the actions it reaches (`newRules`).
 - **The effort of a version** (`solution/plan/effort.ts`, written at the end): the tasks of the two `tobe_` in the
   form of `validateChangeEffort`; screens (and the menu) under the `l2` master of `l5/project.json`, operations and
   tables under `l1`; `create`, `change` as `regenerateDefs`, `remove`; each task under the changes of the L4 that

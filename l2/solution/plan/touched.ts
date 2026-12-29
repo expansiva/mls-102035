@@ -14,7 +14,7 @@
 
 import { isCitedReadCapability } from '/_102035_/l2/solution/plan/capabilities.js';
 import type { L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
-import type { PlanAnswer, PlanPageDraft, PlanTable } from '/_102035_/l2/solution/plan/types.js';
+import type { PlanAction, PlanAnswer, PlanPageDraft, PlanTable } from '/_102035_/l2/solution/plan/types.js';
 import { L4_TEXT_ATTRIBUTES, type L4DiffItem, type L4DiffKind } from '/_102035_/l2/solution/poolPlan.js';
 import { isNs5OntologyEntityV3 } from '/_102035_/l2/solution/types.js';
 
@@ -76,8 +76,34 @@ export function planPageCites(page: PlanPageDraft, rules: readonly string[] = []
   );
 }
 
-/** `from` is the one of the action it answers: a `cannot` may read and write nothing. */
-export function planAnswerCites(answer: PlanAnswer, from: readonly string[] = [], actors?: readonly string[]): PlanCites {
+/**
+ * Fields the action asks and orders, and, on a `see`, the ones its page shows of the entities its `from` brings.
+ * `entitiesOf` is `planBroughtEntities`, the same one `changedPlanActions` takes. No field twice.
+ */
+export function planActionFields(
+  page: PlanPageDraft,
+  action: PlanAction,
+  entitiesOf: (from: string) => readonly string[],
+): string[] {
+  const shown = action.kind === 'see'
+    ? action.from.flatMap(entitiesOf).flatMap(entity => page.shows.filter(row => row.entity === entity).flatMap(row => row.fields))
+    : [];
+  const asked = action.informs.flatMap(inform => inform.field ? [inform.field] : []);
+  return [...new Set([...asked, ...(action.order ?? []), ...shown])];
+}
+
+/**
+ * `from` is the one of the action it answers: a `cannot` may read and write nothing.
+ * `fields`, when passed, are the ones the action names. The result then also names the fields the `basis` cites
+ * (`ontology.<Entity>.<path>`, not `capabilities` or `transitions`) and the `writes` as written: a whole entity
+ * reaches any field of it. `reads` stay out. Without `fields`, the result is the one of before, same keys.
+ */
+export function planAnswerCites(
+  answer: PlanAnswer,
+  from: readonly string[] = [],
+  actors?: readonly string[],
+  fields?: readonly string[],
+): PlanCites {
   const action = fromCites(from);
   const cited = cites(
     [
@@ -86,6 +112,7 @@ export function planAnswerCites(answer: PlanAnswer, from: readonly string[] = []
       ...action.entities,
     ],
     [...answer.basis, ...action.places],
+    fields && [...fields, ...basisFields(answer.basis), ...answer.writes],
   );
   return actors ? { ...cited, actors: [...actors] } : cited;
 }
@@ -270,4 +297,15 @@ function overlaps(a: string, b: string): boolean {
 
 function head(ref: string): string {
   return ref.split('.')[0];
+}
+
+/** `ontology.<Entity>.<path>`, leaving out `capabilities` and `transitions`. */
+function basisFields(basis: readonly string[]): string[] {
+  return basis.flatMap(ref => {
+    if (!ref.startsWith('ontology.')) return [];
+    const rest = ref.slice('ontology.'.length);
+    const path = rest.slice(rest.indexOf('.') + 1);
+    if (!rest.includes('.') || path === 'capabilities' || path.startsWith('capabilities.') || path === 'transitions' || path.startsWith('transitions.')) return [];
+    return [rest];
+  });
 }

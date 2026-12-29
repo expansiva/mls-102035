@@ -1,5 +1,11 @@
 # plan
 
+## 2026-12-29 (l4_p4_491 s1)
+
+- `PlanFrontendRound` may carry `newRules`: each new rule and the actions it reaches, with the reason. An empty `reaches` is a rule no screen goes through. Only a version writes it.
+- `planActionFields` names the fields an action asks and orders and, on a `see`, the ones its page shows of the entities its `from` brings.
+- `planAnswerCites` takes those fields when the caller passes them. It adds the fields the `basis` cites, except `capabilities` and `transitions`, and the `writes` as written. A whole entity in `writes` reaches any field of it. `reads` do not enter. Without the argument the result is the same as before.
+
 ## 2026-12-29 (l4_p4_490 s2)
 
 - A rule of a register counts as used. A new rule that nothing uses also says the entities that cite it (`cited by …`).

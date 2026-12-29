@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import type { L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
-import { planAnswerCites, planPageCites, planTableCites, planTouchedBy, planWhy, type PlanCites } from '/_102035_/l2/solution/plan/touched.js';
-import type { PlanAnswer, PlanPageDraft } from '/_102035_/l2/solution/plan/types.js';
+import { planActionFields, planAnswerCites, planPageCites, planTableCites, planTouchedBy, planWhy, type PlanCites } from '/_102035_/l2/solution/plan/touched.js';
+import type { PlanAction, PlanAnswer, PlanPageDraft } from '/_102035_/l2/solution/plan/types.js';
 import type { L4DiffItem, L4DiffKind } from '/_102035_/l2/solution/poolPlan.js';
 
 const SOURCES = {
@@ -264,5 +264,70 @@ void test('a grant with no actorRef before or now reaches by the entity, the tab
 void test('a screen that names no field is still reached by the entity of a changed field', () => {
   const page = planPageCites({ pageId: 'board', shows: [{ entity: 'Loan', fields: [] }], does: [] } as unknown as PlanPageDraft);
   assert.equal(page.fields, undefined);
+});
+
+const LOOK: PlanPageDraft = {
+  ...PAGE,
+  shows: [{ entity: 'Loan', fields: ['Loan.dueDate'] }, { entity: 'Book', fields: ['Book.title'] }],
+  does: [{
+    actionId: 'look', kind: 'see', from: ['Loan.read'], steps: [],
+    informs: [{ field: 'Loan.code', required: false }, { field: null, what: 'a period', required: false }],
+    order: ['Loan.dueDate'],
+  }],
+};
+
+const lookFields = (): string[] => planActionFields(LOOK, LOOK.does[0], from => from.startsWith('Loan.') ? ['Loan'] : []);
+
+function answerOf(writes: string[], reads: string[] = [], basis: string[] = []): PlanAnswer {
+  return { answerId: 'web.loans.look', kind: 'see', answer: 'can', basis, does: 'It.', reads, writes };
+}
+
+function fieldOf(entityPath: string): L4DiffItem {
+  return change('field', entityPath, { entity: entityPath.split('.')[0] });
+}
+
+void test('the fields an action asks, orders and, on a see, shows, once', () => {
+  assert.deepEqual(lookFields(), ['Loan.code', 'Loan.dueDate']);
+  const doing = { ...LOOK.does[0], kind: 'do' as const };
+  assert.deepEqual(planActionFields(LOOK, doing, () => ['Loan', 'Book']), ['Loan.code', 'Loan.dueDate']);
+});
+
+void test('a field the action shows, asks, orders or cites reaches it; another of the same entity does not', () => {
+  const cited = planAnswerCites(
+    answerOf(['Copy'], ['Book'], ['ontology.Loan.member', 'ontology.Loan.capabilities.open', 'ontology.Loan.transitions.close', 'workflows.remind.send']),
+    ['Loan.read'],
+    undefined,
+    lookFields(),
+  );
+  assert.deepEqual(cited.fields, ['Loan.code', 'Loan.dueDate', 'Loan.member', 'Copy']);
+  const hit = (path: string): boolean => planTouchedBy(cited, [fieldOf(path)], SOURCES).length === 1;
+  assert.equal(hit('Loan.dueDate'), true);
+  assert.equal(hit('Loan.code'), true);
+  assert.equal(hit('Loan.member'), true);
+  assert.equal(hit('Loan.member.name'), true);
+  assert.equal(hit('Loan.fine'), false);
+  assert.equal(hit('Copy.note'), true);
+  assert.equal(hit('Book.title'), false);
+});
+
+void test('a do that shows nothing is reached by the entity it writes', () => {
+  const doing: PlanAction = { ...LOOK.does[0], kind: 'do', informs: [], order: [] };
+  const cited = planAnswerCites(answerOf(['Loan'], ['Book']), ['Loan.create'], undefined, planActionFields(LOOK, doing, () => ['Loan']));
+  assert.deepEqual(cited.fields, ['Loan']);
+  assert.deepEqual(planTouchedBy(cited, [fieldOf('Loan.fine')], SOURCES), ['changed field:Loan.fine']);
+  assert.deepEqual(planTouchedBy(cited, [fieldOf('Book.title')], SOURCES), []);
+});
+
+void test('an empty field list still reaches by the entity, and no fourth argument is the result of today', () => {
+  const bare = answerOf([], ['Book']);
+  const empty = planAnswerCites(bare, ['Loan.read'], undefined, []);
+  assert.equal(empty.fields, undefined);
+  assert.deepEqual(planTouchedBy(empty, [fieldOf('Book.title')], SOURCES), ['changed field:Book.title']);
+  const answer = answerOf([], ['Book'], ['ontology.Book.title']);
+  const today = planAnswerCites(answer, ['Loan.read']);
+  assert.equal(today.fields, undefined);
+  assert.deepEqual(Object.keys(today), ['entities', 'places']);
+  assert.deepEqual(today, planAnswerCites(answer, ['Loan.read']));
+  assert.deepEqual(planTouchedBy(today, [fieldOf('Book.fine')], SOURCES), ['changed field:Book.fine']);
 });
 
