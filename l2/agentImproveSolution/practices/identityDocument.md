@@ -23,7 +23,7 @@ One rule per decision, cited by the entity, for each type of document it accepts
   right; otherwise it is refused.
 - A type with no known rule, such as a passport, is not checked and is kept as typed,
   without spaces at the ends. No letter of any alphabet is removed.
-The type of document is a closed list of the module. Each code has capital letters
+The type of document comes from the list shared by the project. Each code has capital letters
 without accent, digits and `_`, starting with a letter: the official acronym when there
 is one (CPF, CNPJ, SSN, NIF), the English name when there is not (PASSPORT, NATIONAL_ID).
 The country is a field of its own, never part of the code. Sample data follows the rules.

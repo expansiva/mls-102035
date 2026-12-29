@@ -1,5 +1,9 @@
 # finalize80
 
+## 2026-12-29 (l4_p4_480 s2)
+
+- After the module is listed in `l5/project.json`, document codes of the module are appended to `sharedTypes`. A run that stops before finalize writes nothing. Keys already in the file stay.
+
 ## 2026-12-23 (l4_p4_439 s2, pasta)
 
 - After deleting the files, removes the `pipeline/` folder where the program can (`localStor.removeDir`).

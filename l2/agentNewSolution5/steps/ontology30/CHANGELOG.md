@@ -1,5 +1,10 @@
 # ontology30
 
+## 2026-12-29 (l4_p4_480 s2)
+
+- The entity request of a person or company role includes `## Types shared by the project`. After normalisation, `docType` enum codes take that spelling.
+- `promptEntity.md`, rule 2: `docType` becomes an enum of the codes in that section; a missing type is added in capitals.
+
 ## 2026-12-29 (l4_p4_478 s5)
 
 - `promptEntity.md`, rule 2: the one exception (a platform `string` may become an `enum` with this module's own values) is written in parentheses.

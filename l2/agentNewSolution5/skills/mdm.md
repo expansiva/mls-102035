@@ -77,7 +77,7 @@ e-mail belongs to another record, and issues the invitation. A journey never has
   fields the role uses, drop the rest, and keep every branch — `identification`, `base`, the subtype
   branch, `general` and the branch named after this module.
 - Only tighten: `required` false to true, `values` a subset, a stricter `pattern` or `maxLength`. Never
-  loosen, never rename, never change a type (the one exception: a platform `string` may become an `enum` with this module's own values), never make a derived field writable.
+  loosen, never rename, never change a type (the one exception: `docType` becomes an `enum` with the codes this module accepts, taken from `## Types shared by the project`; a type that is not there is added in capitals: the official acronym, or the English name such as `PASSPORT`), never make a derived field writable.
 - Never add a field to a platform branch. What the module knows and nobody else needs goes in
   `details.<moduleId>`, and only that.
 - The namespace never carries identity, document, contact, login, a copy of a platform field, or a field

@@ -68,6 +68,7 @@ import {
   writeL5Project,
   writeSolutionRegistry,
 } from '/_102035_/l2/solution/lib.js';
+import { mergeSharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
 import {
   isNs5OntologyV3Entity,
   ns5OntologyEdges,
@@ -156,7 +157,7 @@ export async function beforeNs5FinalizePromptStep(
       pending.push({ item: 'registry', type: 'error', what: 'registry', name: moduleName, where: 'l5/', why: registry.issue, todo: 'generator' });
     }
     artifactPaths.push(...await persistInboundRequests(moduleName, sources));
-    const publishIssues = await persistL5(moduleName, sources.module.userLanguage);
+    const publishIssues = await persistL5(moduleName, sources.module.userLanguage, sources.entities.map(entity => entity.source));
     artifactPaths.push(...publishIssues.paths);
     let pipeline = await requirePipeline(moduleName);
     const approvedAt = new Date().toISOString();
@@ -381,9 +382,18 @@ async function persistInboundRequests(moduleName: string, sources: Ns5OracleSour
   return paths;
 }
 
+/** What finalize writes into `l5/project.json` after the module is listed. A run that stops earlier never calls this. */
+export function l5ProjectAfterSharedTypes(
+  projectJson: unknown,
+  entities: readonly unknown[],
+): { projectJson: Record<string, unknown>; changed: boolean } {
+  return mergeSharedTypes(projectJson, entities);
+}
+
 async function persistL5(
   moduleName: string,
   userLanguage: string,
+  entities: readonly unknown[],
 ): Promise<{ paths: string[]; issues: string[] }> {
   const projectId = mls.actualProject || 0;
   const dependencies = typeof mls.l5?.getProjectDependencies === 'function'
@@ -411,10 +421,11 @@ async function persistL5(
     const withAppEnv = ensureProjectAppEnv(projectJson);
     const withType = ensureProjectType(withAppEnv.projectJson, 'client');
     const withModule = ensureProjectModule(withType.projectJson, moduleName);
-    if (withAppEnv.changed || withType.changed || withModule.changed) {
-      paths.push(await writeL5Project(withModule.projectJson));
+    const withShared = l5ProjectAfterSharedTypes(withModule.projectJson, entities);
+    if (withAppEnv.changed || withType.changed || withModule.changed || withShared.changed) {
+      paths.push(await writeL5Project(withShared.projectJson));
     }
-    issues.push(...collectProjectJsonIssues(withModule.projectJson, moduleName));
+    issues.push(...collectProjectJsonIssues(withShared.projectJson, moduleName));
   }
   return { paths, issues };
 }

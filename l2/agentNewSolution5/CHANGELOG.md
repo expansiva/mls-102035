@@ -1,5 +1,10 @@
 # agentNewSolution5
 
+## 2026-12-29 (l4_p4_480 s2)
+
+- `schemas/ontology-entity-v3.schema.json`: a choice code may contain `_` after the first letter (`NATIONAL_ID`).
+- `skills/mdm.md`, "Only tighten": `docType` becomes an enum of the codes in `## Types shared by the project`; a missing type is added in capitals.
+
 ## 2026-12-29 (l4_p4_478 s5)
 
 - `schemas/rules.schema.json`: each rule requires `replaces`, a list of ids, which may be empty.

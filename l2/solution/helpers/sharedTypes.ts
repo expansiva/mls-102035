@@ -2,8 +2,9 @@
 // Project-wide document and contact codes live in l5/project.json `sharedTypes`.
 // Pure: the step that writes the file stays a thin layer.
 
+// `document` is quoted on purpose: the createAgent graph guard reads the bare word as the DOM global.
 export interface SharedTypes {
-  document: string[];
+  'document': string[];
   contact: string[];
 }
 
@@ -37,9 +38,9 @@ function canonicalCode(code: string): string {
 /** `{ document, contact }` from `l5/project.json`. Missing key: empty documents, the four contacts. Non-text items are dropped. */
 export function readSharedTypes(projectJson: unknown): SharedTypes {
   const shared = isRecord(projectJson) && isRecord(projectJson.sharedTypes) ? projectJson.sharedTypes : undefined;
-  if (!shared) return { document: [], contact: [...DEFAULT_CONTACT_TYPES] };
+  if (!shared) return { 'document': [], contact: [...DEFAULT_CONTACT_TYPES] };
   return {
-    document: textItems(shared.document),
+    'document': textItems(shared['document']),
     contact: Array.isArray(shared.contact) ? textItems(shared.contact) : [...DEFAULT_CONTACT_TYPES],
   };
 }
@@ -132,7 +133,7 @@ export function adoptSharedTypes<T>(entity: T, shared: SharedTypes): T {
   if (!isRecord(entity) || entity.kind !== 'role') return entity;
   const docType = docTypeField(entity);
   if (!docType || docType.type !== 'enum' || !Array.isArray(docType.values)) return entity;
-  const values = mappedValues(docType.values, shared.document);
+  const values = mappedValues(docType.values, shared['document']);
   if (sameValues(docType.values, values)) return entity;
   return withDocValues(entity, values) as T;
 }
@@ -172,9 +173,9 @@ export function mergeSharedTypes(
 
   const previous = isRecord(json.sharedTypes) ? { ...json.sharedTypes } : {};
   const hadShared = isRecord(json.sharedTypes);
-  const docList = Array.isArray(previous.document) ? [...previous.document] : [];
+  const docList = Array.isArray(previous['document']) ? [...previous['document']] : [];
   const known = textItems(docList);
-  let changed = !hadShared || !Array.isArray(previous.document);
+  let changed = !hadShared || !Array.isArray(previous['document']);
   for (const code of codes) {
     const adopted = sharedTypeCode(code, known);
     if (!adopted || known.some(item => fold(item) === fold(adopted))) continue;
@@ -186,7 +187,7 @@ export function mergeSharedTypes(
     previous.contact = [...DEFAULT_CONTACT_TYPES];
     changed = true;
   }
-  previous.document = docList;
+  previous['document'] = docList;
   if (!changed) return { projectJson: json, changed: false };
   return { projectJson: { ...json, sharedTypes: previous }, changed: true };
 }

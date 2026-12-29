@@ -135,6 +135,8 @@ import {
   type Ns5SettingsRecord,
 } from '/_102035_/l2/agentNewSolution5/steps/ontology30/ontologySettings.js';
 import { ns5RegisterStepOf, removeNs5InUseRepeats } from '/_102035_/l2/solution/gates/ontology30/registerInUse.js';
+import { readL5Project } from '/_102035_/l2/solution/lib.js';
+import { adoptSharedTypes, readSharedTypes } from '/_102035_/l2/solution/helpers/sharedTypes.js';
 
 export function buildNs5OntologyPlanTool(
   schema: Record<string, unknown>,
@@ -308,6 +310,23 @@ export function buildNs5OntologyPlanHumanPrompt(input: {
   ].filter(Boolean).join('\n');
 }
 
+const SHARED_ROLE_SUBTYPES = new Set(['Person', 'Company']);
+
+/** The project list, only on a person or company role. A table and any other role get nothing. */
+export function formatNs5SharedTypes(
+  entity: { kind?: string; subtype?: string } | undefined,
+  docCodes: readonly string[],
+): string {
+  if (!entity || entity.kind !== 'role' || !entity.subtype || !SHARED_ROLE_SUBTYPES.has(entity.subtype)) return '';
+  const list = docCodes.length ? docCodes.join(', ') : '(none yet)';
+  return ['## Types shared by the project', `document: ${list}`].join('\n');
+}
+
+/** After the normaliser: enum codes of a role take the spelling of the project list. */
+export function ns5EntityWithSharedTypes<T>(entity: T, projectJson: unknown): T {
+  return adoptSharedTypes(entity, readSharedTypes(projectJson));
+}
+
 /** l4_p4_464: the field of a register that is deactivated already exists; the model does not write another. */
 function formatInUse(
   plan: Ns5OntologyV3PlanDraft,
@@ -345,6 +364,8 @@ export function buildNs5OntologyEntityHumanPrompt(input: {
   externalCatalogFields?: string;
   gateFeedback?: string;
   previousDraft?: unknown;
+  /** `## Types shared by the project`, only for a person or company role. */
+  sharedTypes?: string;
 }): string {
   const entity = input.plan.entities.find(item => item.entityId === input.entityId);
   const touching = input.plan.relationships.filter(item => item.from === input.entityId || item.to === input.entityId);
@@ -387,6 +408,7 @@ export function buildNs5OntologyEntityHumanPrompt(input: {
     }))),
     '',
     input.externalCatalogFields || '',
+    input.sharedTypes || '',
     input.startingPoint || '',
     // A role's starting point IS the platform record, so the catalog would repeat it. A table now has a
     // starting point of its own and still needs the catalog: the value types it may reuse (`of`) and the
@@ -552,6 +574,7 @@ async function buildEntityPrompt(
   ]);
   const sourcePrompt = await readSourcePrompt(context, parsed.moduleName, moduleArtifact);
   const operationBlock = await readNs5OperationBlock(parsed.moduleName);
+  const shared = readSharedTypes(await readL5Project());
   const entitySchema = ns5EntityToolSchemaFor(schema, frozen);
   const tool = buildNs5OntologyEntityV3Tool(entitySchema, createStrictArtifactTool);
   const humanPrompt = buildNs5OntologyEntityHumanPrompt({
@@ -569,6 +592,7 @@ async function buildEntityPrompt(
     externalCatalogFields: await externalCatalogFieldsFor(frozen),
     gateFeedback: ns5EntityGateFeedback(parsed, entityId),
     previousDraft: flatRepairDraft(previous, entitySchema),
+    sharedTypes: formatNs5SharedTypes(frozen, shared['document']),
   });
   return promptReady(context, parentStep, hookSequential, args, await ontologySystemPrompt(prompt, 'entity'), humanPrompt, tool);
 }
@@ -1012,7 +1036,7 @@ async function handleEntityResult(
   }
   const joinNote = joined.notes.length ? ` | ${joined.notes.join('; ')}` : '';
   const normalizations: Ns5OntologyV3Normalization[] = [];
-  const entity = normalizeNs5OntologyEntityV3(joined.result, entityId, {
+  const normalized = normalizeNs5OntologyEntityV3(joined.result, entityId, {
     moduleName: parsed.moduleName,
     mdm,
     tdm,
@@ -1022,6 +1046,9 @@ async function handleEntityResult(
     workflows,
     userLanguage: moduleArtifact.userLanguage,
   }, normalizations);
+  const entity = normalized
+    ? ns5EntityWithSharedTypes(normalized, await readL5Project())
+    : normalized;
   if (!entity) {
     return [updateStatus(context, mutationParent, step, hookSequential, 'completed', `Entity ${entityId} is not in the plan; finalizer will repair it.${joinNote}`)];
   }

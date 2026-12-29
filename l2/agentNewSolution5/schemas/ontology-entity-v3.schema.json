@@ -117,7 +117,7 @@
       "additionalProperties": false,
       "required": ["value", "title"],
       "properties": {
-        "value": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z][A-Za-z0-9-]*$", "description": "Code stored for this choice." },
+        "value": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "description": "Code stored for this choice." },
         "title": { "type": "string", "description": "Label shown for this code." },
         "description": { "type": "string", "description": "What this code means." }
       }

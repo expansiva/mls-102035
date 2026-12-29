@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-29 (l4_p4_480 s2)
+
+- `practices/identityDocument.md`: the document type comes from the list shared by the project.
+
 ## 2026-12-29 (l4_p4_479 s1)
 
 - Three practices in `practices/`: `identityDocument`, `generatedNumber` and `reversalLimit`, in the same form as `storedBalance`. No code, prompt or schema changed.
