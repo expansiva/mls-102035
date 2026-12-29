@@ -1,5 +1,9 @@
 # rules40
 
+## 2026-12-28 (l4_p4_475 s1)
+
+- `prompt`: a description states one decision. Two decisions are two rules. An exception is a rule of its own, and its sentence names the `ruleId` it is an exception to.
+
 ## 2026-12-23 (l4_p4_442 s4)
 
 - `prompt.md` is again the text of `f928922b`. The code that cites a rule on the entity whose writing it refuses stays.

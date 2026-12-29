@@ -12,7 +12,7 @@ Call the tool `submitNs5Rules` once with every rule. Do not write Markdown aroun
 
 Write `rules` as a LIST of `{ "ruleId", "description", "entityId" }`; the artifact keeps it as one
 entry per `ruleId`. `ruleId` is the stable lowerCamel id that transitions,
-later screens and endpoints cite. `description` is one precise, technology-neutral business
+later screens and endpoints cite. `description` states one decision, in one precise, technology-neutral business
 sentence. `entityId` is the ontology entity this rule governs (PascalCase, an id already in the
 ontology). A process rule names the entity the process changes. Never an entity that is not in the
 ontology. There is no title and no list of whom the rule applies to: who uses a rule cites it.
@@ -29,8 +29,8 @@ Platform rules already defined by the platform — cite them, never restate or r
 Do not add scope, source references, triggers, conditions, authorities, error codes, frontend
 messages, acceptance cases, implementation advice or technical fields.
 
-Do not duplicate a rule because several journeys or entities use it. One id, one description. A
-second entry with an id already written is rejected: the catalog has one line per id.
+Two decisions are two rules. Do not duplicate a rule because several journeys or entities use it. An
+exception is a rule of its own, and its sentence names the `ruleId` it is an exception to.
 
 ## Language
 

@@ -307,6 +307,9 @@ void test('rules40 prompt has no domain examples and no appliesTo/title', () => 
   assert.match(prompt, /Do not invent a rule that has no basis/);
   assert.match(prompt, /`entityId` is the ontology entity this rule governs/);
   assert.match(prompt, /Platform rules already defined by the platform — cite them, never restate or rename them/);
+  assert.match(prompt, /`description` states one decision, in one precise, technology-neutral business/);
+  assert.match(prompt, /Two decisions are two rules/);
+  assert.match(prompt, /exception is a rule of its own, and its sentence names the `ruleId` it is an exception to/);
   assert.doesNotMatch(prompt, /comanda|garcom|waiter|stock|quantity|descuento|presupuesto/i);
 });
 
