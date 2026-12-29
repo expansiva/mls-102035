@@ -1,5 +1,13 @@
 # agentPlannerL4
 
+## 2026-12-29 (l4_p4_490 s2)
+
+- The line that closes `l4files` names a new rule that no screen and no operation uses.
+
+## 2026-12-29 (l4_p4_490 s1)
+
+- A field in `l4diff` is `field:<Entity>.<field>`. `entity`, `before` and `after` stay as they were.
+
 ## 2026-12-28 (l4_p4_476 s1)
 
 - A backend operation no longer carries a written refusal. The rule stays in one place and the plan cites it in `basis`. A `backend.json` of the current version that still has `refuses` on an operation is read as written.

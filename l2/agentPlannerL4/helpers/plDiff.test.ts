@@ -683,7 +683,7 @@ void test('p4_35: a field title change is one text-only field changed item', () 
   assert.equal(items.length, 1);
   assert.equal(items[0].kind, 'field');
   assert.equal(items[0].op, 'changed');
-  assert.equal(items[0].changeId, 'field:sexo');
+  assert.equal(items[0].changeId, 'field:Paciente.sexo');
   assert.equal(isTextOnlyChange(items[0]), true);
 });
 
@@ -703,7 +703,7 @@ void test('p4_65: required and maxLength changes are field items and not text', 
     paciente({ title: 'Prioridade', required: false }),
   );
   assert.equal(required.length, 1);
-  assert.equal(required[0].changeId, 'field:sexo');
+  assert.equal(required[0].changeId, 'field:Paciente.sexo');
   assert.equal(required[0].op, 'changed');
   assert.equal((required[0].before as { required: boolean }).required, true);
   assert.equal((required[0].after as { required: boolean }).required, false);
@@ -714,7 +714,7 @@ void test('p4_65: required and maxLength changes are field items and not text', 
     paciente({ title: 'Título', maxLength: 100 }),
   );
   assert.equal(length.length, 1);
-  assert.equal(length[0].changeId, 'field:sexo');
+  assert.equal(length[0].changeId, 'field:Paciente.sexo');
   assert.equal((length[0].before as { maxLength: number }).maxLength, 200);
   assert.equal((length[0].after as { maxLength: number }).maxLength, 100);
   assert.equal(isTextOnlyChange(length[0]), false);
@@ -765,7 +765,7 @@ void test('p4_65: nested fields stay their own item and leave the parent slice',
   });
   const items = diffL4Snapshots(snap('Horas'), snap('Estimativa'));
   assert.equal(items.length, 1);
-  assert.equal(items[0].changeId, 'field:details.horas');
+  assert.equal(items[0].changeId, 'field:Paciente.details.horas');
   assert.equal(isTextOnlyChange(items[0]), true);
   assert.equal('fields' in snap('Horas').entities.Paciente.fields.details, false);
 });

@@ -6,6 +6,7 @@
  * The callers set the version root first (`setModuleRoot`), so every path of the plan follows it.
  */
 
+import { readContractRules } from '/_102020_/l2/helpers/contractRules.js';
 import { changeEffortFile, effortMasters, writeChangeEffort } from '/_102035_/l2/agentPlannerL4/helpers/plEffort.js';
 import {
   candidateRootOf,
@@ -64,8 +65,10 @@ export async function preparePlVersion(moduleName: string): Promise<void> {
     const { deleteFile } = await import('/_102027_/l2/libStor.js');
     await deleteFile(effort);
   }
-  await clearPlConversation(moduleName);
   const project = moduleFile(moduleName).project;
+  // Read here only for a contract that cannot be read to stop the run before the paid conversation.
+  await readContractRules({ project, module: moduleName });
+  await clearPlConversation(moduleName);
   for (const name of L4_PLAN_FILES) {
     const source = await readSourceText(l4PlanFileInfo(project, moduleName, name));
     await writeSourceText(l4PlanFileInfo(project, moduleFolder(moduleName), name), source);

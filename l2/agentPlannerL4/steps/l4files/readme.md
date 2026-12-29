@@ -16,7 +16,9 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
   by `writeClosedPlan` of `solution/plan/files.ts`. During the rounds nothing leaves `pool/`.
 - Between rounds, in `pool/`: `l2/frontend20/open-<n>.json` and `l1/answer20/input-<n>.json`.
 - `l4files-done`: the rounds run, the number of `tasks`, the ones with `failed`, the `unanswered` `answerId` and
-  the `notes` by subject.
+  the `notes` by subject. A new rule that no screen and no operation uses is named in that line.
+- In a version, `tobe_backend.json` also lists each changed rule and field. The rules of a screen come in as an
+  argument of `closePlConversation` (`pageRules`); nothing here reads the contracts.
 - In a version, `pool/l4/changeEffort.json` from the tasks (`writePlVersionEffort`, `solution/plan/effort.ts`).
 - `pool/` of the module is removed at every good end, also with an action left unanswered (a task with `failed`). Only a failed side keeps it.
 

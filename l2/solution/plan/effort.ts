@@ -93,5 +93,10 @@ function unitOf({ moduleName, frontend }: PlanEffortInput, task: PlanTask): Effo
     const table = id.charAt(0).toLowerCase() + id.slice(1);
     return { kind: 'table', id: table, path: `l4/${moduleName}/backend.json` };
   }
-  throw new Error(`[l4Plan] the task '${task.item}' is not of a page, the menu, an operation, a register or a table.`);
+  if (task.item.startsWith('rule:')) return { kind: 'usecase', id, path: `l4/${moduleName}/rules.defs.ts` };
+  if (task.item.startsWith('field:')) {
+    const entity = id.split('.')[0];
+    return { kind: 'usecase', id, path: `l4/${moduleName}/ontology/${entity}.defs.ts` };
+  }
+  throw new Error(`[l4Plan] the task '${task.item}' is not of a page, the menu, an operation, a register, a table, a rule or a field.`);
 }

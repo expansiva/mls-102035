@@ -5,16 +5,18 @@
  * the rest is handed to `writeClosedPlan`, the only write of the four plan files.
  */
 
+import { readContractRules } from '/_102020_/l2/helpers/contractRules.js';
 import { moduleFile, readDefsJson } from '/_102035_/l2/solution/fs.js';
 import { replaceLogLines, type ModuleLogEntry } from '/_102035_/l2/solution/log/store.js';
 import { planActionActors } from '/_102035_/l2/solution/plan/actors.js';
 import { planScreenActions } from '/_102035_/l2/solution/plan/changed.js';
 import { checkBackendPlan, type L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
-import { readFrontendPlan, writeClosedPlan } from '/_102035_/l2/solution/plan/files.js';
+import { readBackendPlan, readFrontendPlan, writeClosedPlan } from '/_102035_/l2/solution/plan/files.js';
+import { rulesOfScreen } from '/_102035_/l2/solution/plan/marks.js';
 import { planRegisters, type PlanRegisterMisfit, type PlanRegisterMisfitReason } from '/_102035_/l2/solution/plan/registers.js';
 import { planRegisterTexts } from '/_102035_/l2/solution/plan/registerTexts.js';
 import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
-import { planAnswerCites, planPageCites, planTableCites, planTouchedBy, planWhy, type PlanCites } from '/_102035_/l2/solution/plan/touched.js';
+import { planAnswerCites, planPageCites, planRuleCiters, planTableCites, planTouchedBy, planWhy, type PlanCites } from '/_102035_/l2/solution/plan/touched.js';
 import {
   planOperationItem,
   planPageItem,
@@ -85,7 +87,10 @@ export async function closePlConversation(
       if (said) return [said];
       return ruled.has(built[at].entity) ? [] : [{ answerId: item, cause: 'noAnswer', reason: '' }];
     });
-  const touched = items ? reachedItems(said, served, items, sources, built) : {};
+  const beforePlan = items ? await readBackendPlan(moduleName) : null;
+  // Rules each screen's contract cites, of the module and not of the version root. Only in a version.
+  const pageRules = items ? await readContractRules({ project: moduleFile(moduleName).project, module: moduleName }) : {};
+  const touched = items ? reachedItems(said, served, items, sources, built, pageRules, beforePlan?.operations ?? []) : {};
   const removed = items ? await removalReasons(moduleName, rounds, frontend) : {};
   const files = await writeClosedPlan({
     moduleName,
@@ -96,7 +101,12 @@ export async function closePlConversation(
     unanswered: [...unanswered, ...unruled],
     built,
     registers: served.registers,
-  }, touched, removed);
+  }, touched, removed, items ? { items, pageRules, citedBy: citersOf(items, sources) } : undefined);
+  if (items) {
+    for (const task of files.tobeBackend.tasks) {
+      if (task.item.startsWith('rule:') || task.item.startsWith('field:')) touched[task.item] = task.why;
+    }
+  }
   // The closing kept the rules a register already had: its line says so.
   const kept = new Set((files.backend.registers ?? []).filter(row => row.rules.length).map(row => planRegisterItem(row.entity)));
   if (!items) {
@@ -106,6 +116,13 @@ export async function closePlConversation(
     await logRegisters(moduleName, misfits, unruled, kept);
   }
   return { files, unanswered: [...unanswered, ...unruled].map(row => row.answerId), touched };
+}
+
+/** Each new rule to the entities that cite it. */
+function citersOf(items: readonly L4DiffItem[], sources: L4PlanSources): Record<string, string[]> {
+  return Object.fromEntries(items.filter(change => change.kind === 'rule' && change.op === 'added')
+    .map(change => change.changeId.slice('rule:'.length))
+    .map(ruleId => [ruleId, planRuleCiters(ruleId, sources)]));
 }
 
 /** Said without a field, but of a register that is there. */
@@ -183,6 +200,8 @@ function reachedItems(
   items: readonly L4DiffItem[],
   sources: L4PlanSources,
   built: readonly PlanRegister[],
+  pageRules: Readonly<Record<string, readonly string[]>>,
+  before: readonly { operationId: string; basis: readonly string[] }[],
 ): Record<string, string> {
   const { frontend, pages } = said.plan;
   const actions = planScreenActions(pages, frontend);
@@ -193,7 +212,10 @@ function reachedItems(
   };
   const cited: [string, PlanCites][] = [
     ...pages.map((page): [string, PlanCites] =>
-      [planPageItem(page.pageId), { ...planPageCites(page), actors: actorsOf(page.does.flatMap(action => action.steps)) }]),
+      [planPageItem(page.pageId), {
+        ...planPageCites(page, rulesOfScreen(page.pageId, frontend, pageRules, before, served.answers)),
+        actors: actorsOf(page.does.flatMap(action => action.steps)),
+      }]),
     ...served.answers.map((answer): [string, PlanCites] => {
       const action = actions.get(answer.answerId)?.action;
       return [planOperationItem(answer.answerId), planAnswerCites(answer, action?.from ?? [], actorsOf(action?.steps ?? []))];
@@ -213,7 +235,7 @@ function reachedItems(
   ]);
   const every = [...cited.map(([item, cites]): [string, PlanCites, readonly L4DiffItem[]] => [item, cites, items]), ...registers];
   return Object.fromEntries(every.flatMap(([item, cites, changes]) => {
-    const why = planWhy(planTouchedBy(cites, changes, sources));
+    const why = planWhy(planTouchedBy(cites, changes, sources, false));
     return why ? [[item, why]] : [];
   }));
 }

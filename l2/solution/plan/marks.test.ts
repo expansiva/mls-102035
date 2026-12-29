@@ -13,9 +13,12 @@ import {
   markBackend,
   markFrontend,
   planDefinitionPages,
+  isUnusedRuleTask, planL4ChangeTasks,
   planMenuTask,
   planTasks,
+  rulesOfScreen,
 } from '/_102035_/l2/solution/plan/marks.js';
+import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 import {
   FRONTEND_PLAN_SCHEMA_VERSION,
   type BackendPlanDraft,
@@ -420,5 +423,53 @@ void test('l4_p4_464 s6: a register whose rules did not come keeps the ones it h
   assert.deepEqual(files.backend.registers?.map(row => [row.entity, row.rules]), [['Old', [rule]], ['New', []]]);
   assert.deepEqual(files.tobeBackend.tasks.filter(task => task.failed).map(task => task.item).sort(),
     ['register:New', 'register:Old']);
+});
+
+void test('l4_p4_490 s2: a rule or a field does not task an operation or a table whose answer is the same', () => {
+  const op = 'operation:web.loans.lend';
+  const table = 'table:Loan';
+  const same = { [op]: 'a', [table]: 'b' };
+  assert.deepEqual(tasks(same, same, [], { touched: { [op]: 'changed rule:one', [table]: 'changed field:Loan.note' } }), []);
+  assert.deepEqual(tasks(same, same, [], { touched: { [op]: 'changed entity:Loan' } }), [task(op, 'change', 'changed entity:Loan')]);
+  assert.deepEqual(tasks(same, { ...same, [op]: 'c' }, [], { touched: { [op]: 'changed rule:one' } }), [task(op, 'change', 'changed rule:one')]);
+});
+
+void test('l4_p4_490 s2: the rules of a screen', () => {
+  const before = [{ operationId: 'web.loans.lend', basis: ['rules.old'] }];
+  const after = [{ answerId: 'web.loans.lend', basis: ['rules.old', 'rules.fresh'] }];
+  const empty = { loans: [] as string[] };
+  assert.deepEqual(rulesOfScreen('loans', 'web', empty, before, []), []);
+  assert.deepEqual(rulesOfScreen('loans', 'web', {}, before, []), ['old']);
+  assert.deepEqual(rulesOfScreen('loans', 'web', empty, before, after), ['fresh']);
+  assert.deepEqual(rulesOfScreen('loans', 'web', {}, before, after).sort(), ['fresh', 'old']);
+});
+
+void test('l4_p4_490 s2: a rule or a field of the L4 is its own task and an open one stays', () => {
+  const rule = (op: L4DiffItem['op'], id = 'one'): L4DiffItem =>
+    ({ changeId: `rule:${id}`, kind: 'rule', op, entity: '', source: '', before: 'old text', after: 'new text' });
+  const field = (op: L4DiffItem['op']): L4DiffItem =>
+    ({ changeId: 'field:Loan.note', kind: 'field', op, entity: 'Loan', source: '', before: { title: 'a' }, after: { title: 'a', description: 'b' } });
+  const icon: L4DiffItem = { changeId: 'field:Loan.icon', kind: 'field', op: 'changed', entity: 'Loan', source: '', before: { icon: 'a' }, after: { icon: 'b' } };
+  const open = [task('rule:one', 'create', 'added rule:one'), task('field:Loan.kept', 'change', 'changed field:Loan.kept')];
+  const tasks = planL4ChangeTasks([rule('changed'), rule('added', 'fresh'), field('added'), icon], open, new Set(['one']));
+  assert.deepEqual(tasks, [
+    task('rule:one', 'create', 'changed rule:one'),
+    task('rule:fresh', 'create', 'added rule:fresh; new rule that no screen or operation uses'),
+    task('field:Loan.note', 'create', 'added field:Loan.note'),
+    task('field:Loan.kept', 'change', 'changed field:Loan.kept'),
+  ]);
+  assert.equal(planL4ChangeTasks([rule('added', 'fresh')], [], new Set(['fresh']), 'pt')[0].why,
+    'added rule:fresh');
+  assert.equal(planL4ChangeTasks([rule('removed')], [task('rule:one', 'create', 'added rule:one')], new Set())[0].do, 'remove');
+});
+
+void test('l4_p4_490: a new rule that nothing uses says the entities that cite it', () => {
+  const rule: L4DiffItem = { changeId: 'rule:fresh', kind: 'rule', op: 'added', entity: '', source: '' };
+  const [said] = planL4ChangeTasks([rule], [], new Set(), 'pt', { fresh: ['Tool', 'Loan'] });
+  assert.equal(said.why, 'added rule:fresh; regra nova que nenhuma tela nem operação usa; citada por Tool, Loan');
+  assert.equal(isUnusedRuleTask(said), true);
+  const [changed] = planL4ChangeTasks([{ ...rule, op: 'changed', before: 'a', after: 'b' }], [], new Set(), 'pt', { fresh: ['Tool'] });
+  assert.equal(changed.why, 'changed rule:fresh');
+  assert.equal(isUnusedRuleTask(changed), false);
 });
 

@@ -1,5 +1,9 @@
 # diff20
 
+## 2026-12-29 (l4_p4_490 s1)
+
+- A field item is `field:<Entity>.<field>`.
+
 ## 2026-09-21 (p4_09)
 
 - New deterministic step between `entry10` and `dispatch20`.

@@ -196,7 +196,8 @@ function page(pageId: string, actionIds: string[], change: Record<string, unknow
 const plan = (...pages: Draft[]): FrontendPlanDraft => ({ pages, withoutScreen: [{ from: 'Shelf.create', why: 'Kept elsewhere.' }] });
 const FIRST = plan(page('books', ['add', 'fix']), page('loans', ['lend']));
 
-const base = (answerId: string) => ({ answerId, kind: 'do' as const, basis: [], does: 'Does it.', reads: [], writes: ['Book'] });
+// The two operations of the shelves screen cite its rule: a changed rule reaches by the place, not by the entity.
+const base = (answerId: string) => ({ answerId, kind: 'do' as const, basis: answerId.startsWith('web.shelves.') ? ['rules.shelfRule'] : [], does: 'Does it.', reads: [], writes: ['Book'] });
 const can = (answerId: string): PlanAnswer => ({ ...base(answerId), answer: 'can' });
 const cannot = (answerId: string): PlanAnswer =>
   ({ ...base(answerId), answer: 'cannot', missing: { what: `no field for ${answerId}`, where: 'l4', nearest: 'Book', whyNot: 'No field.' } });
@@ -1102,7 +1103,7 @@ const tasksOf = (root: string, side: 'frontend' | 'backend'): PlanTobeFile => js
 const moduleOnly = (): string => JSON.stringify(Object.entries(files)
   .filter(([key]) => !key.includes(`_${MODULE}/pipeline/`) && !key.includes(`_${MODULE}/tobe/`)).map(([key, file]) => [key, file.content]).sort());
 
-void test('a changed rule reaches one screen and two answers: only they have a task, the plan is byte for byte the same', async () => {
+void test('a changed rule reaches one screen: with two answers that say the same, the server task is the rule, and the plan is byte for byte the same', async () => {
   await planned();
   const before = four();
   const { command, root } = await version(newRule);
@@ -1117,8 +1118,7 @@ void test('a changed rule reaches one screen and two answers: only they have a t
   assert.deepEqual(engine.asked['l1/answer20/input-1.json'], { round: 1, changed: [], replies: [], removed: [], items: changes.items });
   const why = 'changed rule:shelfRule';
   assert.deepEqual(tasksOf(root, 'frontend').tasks, [{ item: 'page:shelves', do: 'change', why }]);
-  assert.deepEqual(tasksOf(root, 'backend').tasks,
-    ['shelve', 'seeShelf'].map(id => ({ item: `operation:web.shelves.${id}`, do: 'change', why })));
+  assert.deepEqual(tasksOf(root, 'backend').tasks, [{ item: 'rule:shelfRule', do: 'change', why }]);
   assert.deepEqual([tasksOf(root, 'frontend').notes, tasksOf(root, 'backend').notes], [[], []]);
   assert.deepEqual(planOf(root).slice(0, 2), before.slice(0, 2));
   assert.equal(moduleOnly(), untouched);
@@ -1246,9 +1246,9 @@ void test('the effort of a version is written from its tasks and /apply asks for
   const effort = await checkedEffort(root);
   assert.deepEqual([effort.base.candidateRoot, effort.status], [root, 'simple']);
   assert.deepEqual(effort.perItem.map(row => [row.item, row.answers.map(answer => [answer.master.kind, answer.status, answer.regenerateDefs.map(unit => `${unit.kind}:${unit.id}`)])]), [
-    ['rule:shelfRule', [['l2', 'computed', ['page:shelves']], ['l1', 'computed', ['usecase:web.shelves.shelve', 'usecase:web.shelves.seeShelf']]]],
+    ['rule:shelfRule', [['l2', 'computed', ['page:shelves']], ['l1', 'computed', ['usecase:shelfRule']]]],
   ]);
-  assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.project), ['102020', '102021', '102021']);
+  assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.project), ['102020', '102021']);
   assert.equal(effort.merged.regenerateDefs[0].path, `l2/${MODULE}/web/contracts/shelves.defs.ts`);
   const applied = await apply();
   assert.deepEqual([applied.pendingCommands, applied.completed], [6, false]);
@@ -1294,9 +1294,18 @@ void test('a failure of before that no change reaches stays in tobe_ and out of 
   assert.deepEqual(tasksOf(root, 'backend').tasks.filter(task => task.failed).map(task => task.item), ['operation:web.books.fix']);
   const effort = await checkedEffort(root);
   assert.equal(effort.status, 'simple');
-  assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.id), ['shelves', 'web.shelves.seeShelf', 'web.shelves.shelve']);
-  assert.deepEqual(effort.merged.regenerateDefs.slice(1).map(unit => unit.path), [`l4/${MODULE}/backend.json`, `l4/${MODULE}/backend.json`]);
+  assert.deepEqual(effort.merged.regenerateDefs.map(unit => unit.id), ['shelves', 'shelfRule']);
+  assert.deepEqual(effort.merged.regenerateDefs.slice(1).map(unit => unit.path), [`l4/${MODULE}/rules.defs.ts`]);
   assert.equal((await apply()).pendingCommands, 6);
+});
+
+void test('a changed rule that only the entity cites gives the rule task alone, with no warning', async () => {
+  const uncited: Script = { l1: id => ({ ...can(id), basis: [] }) };
+  await planned([1, 2], uncited);
+  const { command, root } = await version(newRule);
+  assert.equal((await talk(uncited, command)).failure, '');
+  assert.deepEqual(tasksOf(root, 'frontend').tasks, []);
+  assert.deepEqual(tasksOf(root, 'backend').tasks, [{ item: 'rule:shelfRule', do: 'change', why: 'changed rule:shelfRule' }]);
 });
 
 void test('a failure of before that a change reaches is still an abend', async () => {

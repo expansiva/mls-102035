@@ -469,6 +469,11 @@ function integrationSlice(item: Ns5IntegrationArtifact['inbound'][number]): Inte
   return slice;
 }
 
+/** Field ids in a diff are `<Entity>.<field>`, so two entities can share a field name. */
+function namedFields<T>(entityId: string, fields: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(fields).map(([id, value]) => [`${entityId}.${id}`, value]));
+}
+
 /** Entity attributes compared as one item. Fields and transitions already have their own items. */
 function entityBody(row: EntitySlice): Record<string, unknown> {
   const { fields, transitions, source, ...rest } = row;
@@ -593,7 +598,7 @@ export function diffL4Snapshots(base: L4DiffSnapshot, candidate: L4DiffSnapshot)
     }
     pushMapDiff(
       items, 'field',
-      before?.fields || {}, after?.fields || {},
+      namedFields(entityId, before?.fields || {}), namedFields(entityId, after?.fields || {}),
       () => (after || before)?.source || `ontology/${entityId}.defs.ts`,
       () => entityId,
     );

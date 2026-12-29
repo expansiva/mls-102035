@@ -29,8 +29,8 @@ function change(kind: L4DiffKind, id: string, extra: Partial<L4DiffItem> = {}): 
   return { changeId: `${kind}:${id}`, kind, op: 'changed', entity: '', source: '', before: { description: 'a' }, after: { description: 'b' }, ...extra };
 }
 
-function reached(changes: L4DiffItem[], page = PAGE): string[] {
-  return planTouchedBy(planPageCites(page), changes, SOURCES);
+function reached(changes: L4DiffItem[], page = PAGE, rules: readonly string[] = []): string[] {
+  return planTouchedBy(planPageCites(page, rules), changes, SOURCES);
 }
 
 void test('touched.ts stays a pure file', () => {
@@ -40,11 +40,13 @@ void test('touched.ts stays a pure file', () => {
 
 void test('a new rule reaches who cites an entity that cites it, on the entity or on a transition', () => {
   assert.deepEqual(reached([change('rule', 'oneLoan', { op: 'added', before: undefined })]), ['added rule:oneLoan']);
-  assert.deepEqual(planTouchedBy(planTableCites({ entity: 'Book' }), [change('rule', 'notLent')], SOURCES), ['changed rule:notLent']);
+  assert.deepEqual(planTouchedBy(planTableCites({ entity: 'Book' }), [change('rule', 'notLent', { op: 'added', before: undefined })], SOURCES), ['added rule:notLent']);
+  assert.deepEqual(planTouchedBy(planTableCites({ entity: 'Book' }), [change('rule', 'notLent')], SOURCES), []);
 });
 
-void test('the text of a rule alone reaches, without the entity changing', () => {
-  assert.deepEqual(reached([change('rule', 'oneLoan')]), ['changed rule:oneLoan']);
+void test('the text of a rule alone reaches who cites the rule, not the entity', () => {
+  assert.deepEqual(reached([change('rule', 'oneLoan')]), []);
+  assert.deepEqual(reached([change('rule', 'oneLoan')], PAGE, ['oneLoan']), ['changed rule:oneLoan']);
   assert.deepEqual(reached([change('rule', 'notLent')]), []);
 });
 
@@ -72,10 +74,11 @@ void test('a cited journey step, and not another of the same journey', () => {
   assert.deepEqual(reached([change('journey', 'lendBook')]), ['changed journey:lendBook']);
 });
 
-void test('what a page informs and orders by are entities it cites', () => {
-  for (const id of ['Member', 'Copy']) {
-    assert.deepEqual(reached([change('field', `${id}.code`, { entity: id })]), [`changed field:${id}.code`]);
-  }
+void test('what a page informs and orders by are the fields it cites, and a field inside one it shows', () => {
+  assert.deepEqual(reached([change('field', 'Member.id', { entity: 'Member' })]), ['changed field:Member.id']);
+  assert.deepEqual(reached([change('field', 'Copy.code', { entity: 'Copy' })]), ['changed field:Copy.code']);
+  assert.deepEqual(reached([change('field', 'Member.code', { entity: 'Member' })]), []);
+  assert.deepEqual(reached([change('field', 'Loan.dueDate.day', { entity: 'Loan' })]), ['changed field:Loan.dueDate.day']);
 });
 
 void test('an entity nobody cites reaches nothing', () => {
@@ -161,12 +164,26 @@ void test('2: a grant that adds a field reaches the same way', () => {
   assert.deepEqual(club(more), ['page:lendings', 'page:shelf', 'web.lendings.lend', 'web.shelf.retire', 'event.lendingLate']);
 });
 
-void test('3: a changed rule reaches every one that cites the entity', () => {
-  assert.deepEqual(club(change('rule', 'notOut')), EVERY);
+void test('3: a changed rule reaches only who cites it by place', () => {
+  assert.deepEqual(club(change('rule', 'notOut')), []);
+  assert.deepEqual(planTouchedBy(
+    { entities: ['Tool'], places: ['rules.notOut'] },
+    [change('rule', 'notOut')],
+    CLUB,
+  ), ['changed rule:notOut']);
+  assert.deepEqual(planTouchedBy(
+    planPageCites(PAGE),
+    [change('rule', 'oneLoan', { op: 'added', before: undefined })],
+    SOURCES,
+    false,
+  ), []);
 });
 
-void test('4: a changed field reaches every one that cites the entity, the table too', () => {
+void test('4: a field reaches a page only by the fields it names; an item that names none stays on the entity', () => {
   assert.deepEqual(club(change('field', 'Tool.code', { entity: 'Tool' })), EVERY);
+  assert.deepEqual(club(change('field', 'Tool.price', { entity: 'Tool' })), [
+    'web.lendings.lend', 'web.shelf.look', 'web.shelf.retire', 'event.lendingLate', 'table:Tool',
+  ]);
 });
 
 void test('5: a changed transition reaches every one that cites the entity', () => {
@@ -211,6 +228,29 @@ void test('anything changed with the phrase of a reading keeps the reach by the 
   assert.deepEqual(club(phraseOnly, change('field', 'Tool.code', { entity: 'Tool' })), EVERY);
 });
 
+void test('an entity whose only change is the rules list reaches as the rules that entered and left', () => {
+  const entered = change('entity', 'Loan', {
+    entity: 'Loan',
+    before: { entityId: 'Loan', rules: ['oneLoan'] },
+    after: { entityId: 'Loan', rules: ['oneLoan', 'fresh'] },
+  });
+  const withFresh = {
+    entities: [
+      { schemaVersion: '2026-09-15-ns5-ontology-v3', entityId: 'Loan', rules: ['oneLoan', 'fresh'], transitions: [] },
+      { schemaVersion: '2026-09-15-ns5-ontology-v3', entityId: 'Book', rules: [], transitions: [{ transitionId: 'retire', ruleRefs: ['notLent'] }] },
+    ],
+  } as unknown as L4PlanSources;
+  assert.deepEqual(planTouchedBy(planPageCites(PAGE), [entered], withFresh), ['added rule:fresh']);
+  assert.deepEqual(planTouchedBy(planPageCites(PAGE), [entered], withFresh, false), []);
+  const left = change('entity', 'Loan', {
+    entity: 'Loan',
+    before: { entityId: 'Loan', rules: ['oneLoan'] },
+    after: { entityId: 'Loan', rules: [] },
+  });
+  assert.deepEqual(reached([left]), []);
+  assert.deepEqual(reached([left], PAGE, ['oneLoan']), ['removed rule:oneLoan']);
+});
+
 void test('with no actors on the item, a grant reaches as before: by the entity alone', () => {
   assert.deepEqual(planTouchedBy(planAnswerCites(clubAnswer('web.x.y', ['Tool.code'], [])), [grant('deskWork', KEEPER, MEMBER)], CLUB),
     ['changed grant:deskWork']);
@@ -220,3 +260,9 @@ void test('a grant with no actorRef before or now reaches by the entity, the tab
   const nobody = grant('unnamed', { entityRefs: ['Tool'] }, { entityRefs: ['Tool'], disclosure: ['Tool.price'] });
   assert.deepEqual(club(nobody), EVERY);
 });
+
+void test('a screen that names no field is still reached by the entity of a changed field', () => {
+  const page = planPageCites({ pageId: 'board', shows: [{ entity: 'Loan', fields: [] }], does: [] } as unknown as PlanPageDraft);
+  assert.equal(page.fields, undefined);
+});
+

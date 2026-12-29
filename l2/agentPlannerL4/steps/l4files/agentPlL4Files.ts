@@ -36,6 +36,7 @@ import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/f
 import { dropPlVersionPlan, preparePlVersion, readPlVersionItems, writePlVersionEffort } from '/_102035_/l2/agentPlannerL4/steps/l4files/version.js';
 import { displayPath, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import type { PlanBackendRound, PlanFrontendRound, PlanStepArgs } from '/_102035_/l2/solution/plan/types.js';
+import { isUnusedRuleTask } from '/_102035_/l2/solution/plan/marks.js';
 
 const TITLE = 'Plan files';
 
@@ -241,6 +242,7 @@ async function finish(talk: Talk, last: { screens: number; backend: number }, lo
     failed.length ? `${failed.length} with a failure: ${failed.map(row => row.item).join(', ')}` : 'no failure',
     ...unanswered.length ? [`${unanswered.length} without an answer: ${unanswered.join(', ')}`] : [],
     ...subjects.length ? [`notes: ${subjects.join('; ')}`] : [],
+    ...tasks.filter(isUnusedRuleTask).map(task => task.why),
   ].join('; ');
   const pool = stayed.length ? ` pool/ was not fully removed: ${stayed.join(', ')}.` : '';
   const status = `l4files done after round ${rounds}: ${said}.${pool}${lost ? ` A round was lost: ${lost}` : ''}`;

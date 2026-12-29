@@ -1,5 +1,11 @@
 # l4files
 
+## 2026-12-29 (l4_p4_490 s2)
+
+- In a version the rules of each screen come from its contract (`readContractRules` of the L2). `preparePlVersion` reads them first, so a contract that cannot be read stops the run before the paid conversation.
+- `reachedItems` takes the rules of each screen as a parameter. It does not read them. Task assembly asks `planTouchedBy` without reaching a new rule by the entity.
+- The closing line cites a new rule that no screen and no operation uses.
+
 ## 2026-12-24 (l4_p4_450 s6)
 
 - `finish.ts` gives the actors of the steps of each screen and action to the reach rule, so a changed grant marks
