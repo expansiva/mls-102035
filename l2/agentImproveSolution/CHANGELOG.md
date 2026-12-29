@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-29 (l4_p4_484 s2)
+
+- With no Must, `write40` of a module with the four plan files removes `pipeline/improve/` and does not copy the receipt to `releases/`. A repeated step that already has `write40-done`, and no receipt on disk, completes and writes nothing. An old `releases/improve-<n>.json` is left as it is. No prompt, schema or gate changed.
+
 ## 2026-12-29 (l4_p4_484 s1)
 
 - `practices27` prompt: when a practice fits, `effect` shows one example of a chosen format, and `change` adds the new rules beside the ones the module already has. No schema or practice file changed.

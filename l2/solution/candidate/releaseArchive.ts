@@ -1,8 +1,9 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/releaseArchive.ts" enhancement="_blank" />
 
 /**
- * What a module with the four plan files keeps of what it closed: one JSON file per version (or per Improve run with
- * no Must) in `l4/<module>/releases/`, `.json` on purpose so that who walks the `.defs.ts` does not find it.
+ * What a module with the four plan files keeps of a closed version: one JSON file per version in
+ * `l4/<module>/releases/`, `.json` on purpose so that who walks the `.defs.ts` does not find it.
+ * An Improve run is not kept there.
  * A release file is written, read back and compared before anything is emptied or deleted.
  * Every path is of the module itself, whatever root `setModuleRoot` points at. A module without the four is not touched.
  */
@@ -140,7 +141,7 @@ async function readLogs(project: number, moduleName: string): Promise<Record<Mod
 }
 
 /** `releases/<prefix>-<n>` files that exist, by number. */
-function releaseFiles(project: number, moduleName: string, prefix: 'release' | 'improve'): Array<{ n: number; info: Ns5FileInfo }> {
+function releaseFiles(project: number, moduleName: string, prefix: 'release'): Array<{ n: number; info: Ns5FileInfo }> {
   const folder = `${moduleName}/releases`;
   const pattern = new RegExp(`^${prefix}-(\\d+)$`, 'u');
   return Object.values(mls.stor.files).flatMap(file => {
@@ -151,7 +152,7 @@ function releaseFiles(project: number, moduleName: string, prefix: 'release' | '
 }
 
 /** A new number every time: nothing with content, a deleted file included, is written over; an empty one is a failed write. */
-async function writeVerified(project: number, moduleName: string, prefix: 'release' | 'improve', text: string): Promise<string> {
+async function writeVerified(project: number, moduleName: string, prefix: 'release', text: string): Promise<string> {
   const last = releaseFiles(project, moduleName, prefix).at(-1);
   const empty = !!last && fileExists(last.info) && await readSourceText(last.info) === '';
   const info = empty ? last!.info : jsonAt(project, `${moduleName}/releases`, `${prefix}-${(last?.n ?? 0) + 1}`);
@@ -361,33 +362,16 @@ export async function archiveCreationRelease(project: number, moduleName: string
 }
 
 /**
- * An Improve run with no Must: its receipt, byte for byte, goes to `releases/improve-<n>.json` and then
- * `pipeline/improve/` leaves, and `pipeline/` when empty.
+ * An Improve run with no Must is not kept: `pipeline/improve/` leaves, the receipt last, and `pipeline/` when empty.
+ * Nothing is written under `releases/`.
  */
-export async function archiveImproveRun(project: number, moduleName: string, receipt: Ns5FileInfo): Promise<{ path: string; stayed: string[] }> {
+export async function removeClosedImproveRun(project: number, moduleName: string, receipt: Ns5FileInfo): Promise<{ stayed: string[] }> {
   return withModuleWriter(project, moduleName, async () => {
-    const text = await readSourceText(receipt);
-    let path = '';
-    for (const { info } of releaseFiles(project, moduleName, 'improve')) {
-      if (fileExists(info) && await readSourceText(info) === text) path = displayPath(info);
-    }
-    path ||= await writeVerified(project, moduleName, 'improve', text);
     const pipeline = `${moduleName}/pipeline`;
     // The receipt goes last: while it is there a repeated step closes the run again.
     const stayed = await removeL4Folder(project, `${pipeline}/improve`,
       { last: file => file.shortName === receipt.shortName && file.extension === receipt.extension });
     if (!stayed.length && !liveFilesOf(project, 4, pipeline).length) stayed.push(...await removeL4Folder(project, pipeline));
-    return { path, stayed };
+    return { stayed };
   });
-}
-
-export async function findArchivedImproveRun(
-  project: number, moduleName: string, runId: string,
-): Promise<{ path: string; raw: Record<string, unknown> } | null> {
-  for (const { info } of releaseFiles(project, moduleName, 'improve').reverse()) {
-    if (!fileExists(info)) continue;
-    const raw = await readJson<Record<string, unknown>>(info);
-    if (raw?.runId === runId && raw.moduleName === moduleName) return { path: displayPath(info), raw };
-  }
-  return null;
 }

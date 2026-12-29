@@ -25,6 +25,7 @@ import { mergeImproveContributions } from '/_102035_/l2/solution/improve/model.j
 import { improveAutomaticEligibleIds, improveIdeaSuggestionId, l4SelectionBlock } from '/_102035_/l2/solution/improve/model.js';
 import { readImproveStore, writeImproveContribution, writeImproveDecision } from '/_102035_/l2/solution/improve/store.js';
 import { prepareL4Change, readCurrentL4ReleaseId } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { readImproveAnalysisInputs } from '/_102035_/l2/solution/improve/analysisInputs.js';
 const META = { agentName: 'agentImproveSolution' } as IAgentMeta;
 const DIRECTION = 'make the module complete';
 const INVOCATION = JSON.stringify({ moduleName: MODULE, direction: DIRECTION });
@@ -552,21 +553,67 @@ const noMust = () => acceptedList().filter(item => item.priority !== 'must');
 const runWrite40 = (list: readonly unknown[]) =>
   beforePromptStep(META, taskContext([researchAnchor(), suggestAnchor(list)]), parent(), write40Step(), 6);
 
-void test('no Must in a planned module: pipeline/ goes and the receipt is in releases/; repeating writes nothing', async () => {
+void test('no Must in a planned module: pipeline/ goes, releases/ is not created, and repeating with the anchor writes nothing', async () => {
   const files = installPlannedHost();
-  const runId = deriveImproveRunId(TASK_PK, '');
   const first = await runWrite40(noMust());
   assert.equal(lastStatus(first).status, 'completed');
-  assert.ok(String(lastStatus(first).traceMsg).includes(`Closed in l4/${MODULE}/releases/improve-1.json`));
+  assert.match(String(lastStatus(first).traceMsg), /pipeline\/improve\/ removed/u);
   assert.deepEqual(inFolder(files, 'pipeline/'), []);
-  assert.deepEqual(inFolder(files, 'releases/'), [`${PROJECT}_4_${MODULE}/releases/improve-1.json`]);
-  assert.equal(JSON.parse(files[`${PROJECT}_4_${MODULE}/releases/improve-1.json`].content).runId, runId);
+  assert.deepEqual(inFolder(files, 'releases/'), []);
+  const artifact = await readImproveStore(PROJECT, MODULE);
+  assert.ok(artifact.suggestions.length > 0);
+  assert.equal(artifact.suggestions.some(item => item.priority === 'must'), false);
 
   storWrites.length = 0;
-  const again = await runWrite40(noMust());
+  const again = await beforePromptStep(META, taskContext([
+    researchAnchor(), suggestAnchor(noMust()), planted(first)[0],
+  ]), parent(), write40Step(), 7);
   assert.equal(lastStatus(again).status, 'completed');
-  assert.equal(JSON.parse((planted(again)[0] as mls.msg.AIResultStep).result).musts, 0);
+  assert.match(String(lastStatus(again).traceMsg), /nothing was written/u);
+  assert.equal(planted(again).length, 0);
   assert.deepEqual(storWrites, []);
+});
+
+void test('practices mode with the plan and no must removes pipeline/ and keeps the suggestion', async () => {
+  const files = installPlannedHost();
+  const intents = await beforePromptStep(META, taskContext([practicesAnchor([practiceAnswer(true)])]), parent(), practicesStep(), 6);
+  assert.equal(lastStatus(intents).status, 'completed');
+  assert.match(String(lastStatus(intents).traceMsg), /pipeline\/improve\/ removed/u);
+  assert.deepEqual(inFolder(files, 'pipeline/'), []);
+  assert.deepEqual(inFolder(files, 'releases/'), []);
+  const artifact = await readImproveStore(PROJECT, MODULE);
+  assert.equal(artifact.suggestions.length, 1);
+  assert.equal(artifact.suggestions[0].id, improveIdeaSuggestionId(MODULE, 'storedBalance'));
+});
+
+void test('notes mode with the plan and no must removes pipeline/ and writes no releases file', async () => {
+  const files = installPlannedHost();
+  const plan = (shortName: string, body: Record<string, unknown>): void => {
+    const key = `${PROJECT}_4_${MODULE}/${shortName}.json`;
+    const file = files[key];
+    file.content = JSON.stringify(body);
+  };
+  plan('frontend', {
+    schemaVersion: '2026-12-23-frontend-v2', moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [],
+  });
+  plan('backend', { schemaVersion: '2026-12-23-backend-v2', moduleName: MODULE, operations: [], tables: [] });
+  const tobe = { schemaVersion: '2026-12-23-tobe-v1', moduleName: MODULE, tasks: [], notes: [] };
+  plan('tobe_frontend', tobe);
+  plan('tobe_backend', tobe);
+  const inputs = await readImproveAnalysisInputs(PROJECT, MODULE, '');
+  const prompt = JSON.stringify({ moduleName: MODULE, mode: 'notes' });
+  const step = { ...createWrite40Step(prompt, 'notes25-done'), stepId: 9 };
+  const intents = await beforePromptStep(META, taskContext([
+    anchor('context10-done', { moduleName: MODULE, noteIds: [], analysisInputs: inputs }),
+    anchor('notes25-done', {
+      subjects: [], reviewed: [], dropped: [], fallback: [], ignoredIds: [], calls: [], userLanguage: 'en',
+    }),
+  ]), parent(), step, 6);
+  assert.equal(lastStatus(intents).status, 'completed');
+  assert.match(String(lastStatus(intents).traceMsg), /pipeline\/improve\/ removed/u);
+  assert.deepEqual(inFolder(files, 'pipeline/'), []);
+  assert.deepEqual(inFolder(files, 'releases/'), []);
+  assert.deepEqual((await readImproveStore(PROJECT, MODULE)).suggestions, []);
 });
 
 void test('with a Must, pipeline/improve/ stays whole for the New Release', async () => {
@@ -598,17 +645,21 @@ void test('with a confirmed version still not closed nothing is cleaned', async 
   assert.deepEqual(inFolder(files, 'releases/'), []);
 });
 
-void test('a receipt that is not written to releases/ removes nothing and the message says it', async () => {
+void test('an old releases/improve-1.json stays byte for byte when pipeline/ leaves', async () => {
   const files = installPlannedHost();
-  const stor = (globalThis as unknown as { mls: { stor: { localStor: { setContent: (file: { folder: string }, value: { content: string }) => Promise<void> } } } }).mls.stor.localStor;
-  const real = stor.setContent;
-  stor.setContent = async (file, value) => real(file, file.folder === `${MODULE}/releases` ? { content: '{' } : value);
-  storWrites.length = 0;
+  const key = `${PROJECT}_4_${MODULE}/releases/improve-1.json`;
+  const bytes = '{"runId":"old","kept":true}\n';
+  const info = { project: PROJECT, level: 4, folder: `${MODULE}/releases`, shortName: 'improve-1', extension: '.json' };
+  const file = {
+    ...info, status: 'changed', versionRef: '1', content: bytes,
+    getValueInfo: async () => ({ content: file.content }), getContent: async () => file.content,
+  };
+  files[key] = file;
   const intents = await runWrite40(noMust());
   assert.equal(lastStatus(intents).status, 'completed');
-  assert.match(String(lastStatus(intents).traceMsg), /nothing was removed: release\.write_not_verified/u);
-  assert.equal(inFolder(files, 'pipeline/improve/').length, 2);
-  assert.equal(storWrites.some(line => line.startsWith('delete ')), false);
+  assert.equal(files[key].content, bytes);
+  assert.deepEqual(inFolder(files, 'pipeline/'), []);
+  assert.deepEqual(inFolder(files, 'releases/'), [key]);
 });
 
 const PRACTICES = JSON.stringify({ moduleName: MODULE, mode: 'practices' });

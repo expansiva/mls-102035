@@ -13,8 +13,8 @@ automatic-eligible, notebook, history) and how the Must items are sent are in
 [`skill/README.md`](skill/README.md) (Portuguese).
 
 The agent never changes the module definition and never calls the New Release. It writes under
-`l4/<mod>/` (the run files, the list in `improve.defs.ts` and, with no Must, the receipt in
-`releases/`), and it deletes the layer notebooks and, with no Must, `pipeline/improve/`.
+`l4/<mod>/` (the run files and the list in `improve.defs.ts`), and it deletes the layer notebooks and,
+with no Must, `pipeline/improve/`.
 
 ## Command
 
@@ -137,10 +137,10 @@ until the version is closed.
 
 ### Files written (write40)
 
-With no Must, a module with the four plan files, no open change and no applied version still to close, closes the run here: the receipt is copied to
-`l4/<mod>/releases/improve-<n>.json`, read back and compared, and `pipeline/improve/` leaves (`pipeline/` too when
-empty). A copy that fails removes nothing and the trace line says it. A repeated step finds the receipt in `releases/`
-and writes nothing.
+With no Must, a module with the four plan files, no open change and no applied version still to close, closes the run here:
+`pipeline/improve/` leaves (`pipeline/` too when empty). Nothing is written under `releases/`. A file that cannot be
+deleted stays and the trace line names it. A repeated step, when the task already has `write40-done` and the receipt
+is not on disk, writes nothing.
 
 The two run files go to `l4/<mod>/pipeline/improve/`, the canonical folder. Besides them, `write40`
 records the run's suggestions in `l4/<mod>/improve.defs.ts` through `writeImproveContribution` (and,
@@ -179,8 +179,8 @@ result.
 `runId` is the id of the task (`task/#<id>` without the prefix, only `[A-Za-z0-9]`, prefixed by `r`,
 at most 64 characters); without a task it uses `message.orderAt` cleaned the same way; without both
 the step fails (no random id). A send is a task, so the id is unique per run; running the same task
-again keeps a receipt already on disk and a non-empty request, and writes nothing when the run is
-already in `releases/`. The `write40-done` anchor and the trace line repeat the runId
+again keeps a receipt already on disk and a non-empty request, and writes nothing when the task already
+has `write40-done` and the receipt is gone. The `write40-done` anchor and the trace line repeat the runId
 and the two paths.
 
 ### Trace

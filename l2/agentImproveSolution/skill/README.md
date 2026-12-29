@@ -26,7 +26,7 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 | `l4/<módulo>/pipeline/improve/<rodada>.json` | o recibo: a análise como saiu do modelo e qual modelo respondeu; no modo cadernos, as anotações, os assuntos e as reavaliações (**é onde fica a origem de cada sugestão**); no modo práticas, todas as respostas, com motivo e trecho | diagnóstico e a própria gravação |
 | `l4/<módulo>/pipeline/improve/<rodada>.request.txt` | o pedido para o New Release, uma linha por sugestão obrigatória elegível; **vazio (0 byte) quando não há nenhuma** | quem envia ao `agentNewReleasePrompt` |
 
-**Sem obrigatório no pedido**, o próprio agente fecha a rodada: guarda o recibo em `l4/<módulo>/releases/improve-<n>.json` e apaga `pipeline/improve/`. Não fecha se faltar um dos quatro arquivos do plano do módulo, se houver mudança aberta ou versão aplicada por fechar, ou se a cópia falhar. Com obrigatório, `pipeline/improve/` fica.
+**Sem obrigatório no pedido**, o próprio agente fecha a rodada: apaga `pipeline/improve/` e não guarda o recibo em `releases/`. Não fecha se faltar um dos quatro arquivos do plano do módulo, se houver mudança aberta ou versão aplicada por fechar. Arquivo que não se consegue apagar fica, e a mensagem diz qual. Com obrigatório, `pipeline/improve/` fica.
 
 **Enviar o obrigatório.** O agente **não muda a definição do módulo e não chama o New Release**. Enviar é outro envio, feito por quem opera, de um destes dois jeitos (cada um é uma task):
 
