@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-30 (l4_p4_503 s1)
+
+- `withoutDefsCreatedAt` / `stampDefsCreatedAt` (`solution/helpers/defsCreatedAt.ts`) compare and stamp the creation line in memory, with `\n` or `\r\n`. Nothing writes it yet.
+
 ## 2026-12-30 (l4_p4_502, layer seal)
 
 - `/apply` repeated after a stop was refused with `module-layers.seal_conflict`: the layer seal was read in locale order and written in code order. It is read in the order it is written.

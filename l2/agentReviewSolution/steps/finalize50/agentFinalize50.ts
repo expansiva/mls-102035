@@ -451,6 +451,7 @@ function assertSafeWrapper(
   const exportName = assignment?.[1] || '';
   const safePrefix = new RegExp(
     `^/// <mls fileReference="_[0-9]+_/l4/[A-Za-z0-9_/-]+/${escapeRegExp(path)}" enhancement="_blank"/>\\n\\n`
+      + `(?:\\/\\/ createdAt: \\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z\\n\\n)?`
       // p4_20: the NS5 emitter also imports `Ns5Readonly` and checks against it (`solution/fs.ts` renderDefsSource).
       + `(?:import type \\{ [A-Za-z_$][A-Za-z0-9_$]*(?:, Ns5Readonly)? \\} from '/_102035_/l2/solution/types\\.js';\\n\\n)?`
       + 'export\\s+const\\s+[A-Za-z_$][A-Za-z0-9_$]*\\s*=\\s*$',

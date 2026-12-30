@@ -789,6 +789,32 @@ function parent(): mls.msg.AIAgentStep {
   return { type: 'agent', agentName: 'agentReviewSolution', stepId: 1, status: 'in_progress', interaction: null, nextSteps: [], rags: [] };
 }
 
+test('materialization accepts createdAt only in the header slot', async () => {
+  const path = 'module.defs.ts';
+  const value = { schemaVersion: 'v2', moduleName: 'agendaClinica', note: '// createdAt: 2026-12-30T11:12:19.000Z' };
+  const base = defs(path, value);
+  const name = 'agendaClinicaModule';
+  const json = JSON.stringify(value, null, 2);
+  const head = `/// <mls fileReference="_102047_/l4/agendaClinica/tobe/plan/${path}" enhancement="_blank"/>\n\n`;
+  const tail = `export const ${name} = ${json} as const;\n\nexport default ${name};\n`;
+  const stamped = `${head}// createdAt: 2026-12-30T11:12:19.000Z\n\n${tail}`;
+  const snapshot = await makeSnapshotForSources({ [path]: base });
+  snapshot.candidateHashes[path] = await prefixedHash(stamped);
+  const read = async (_snapshot: ReviewEntrySnapshot, key: string) => key === path ? stamped : base;
+  const output = await materializeFinalize50Sources(snapshot, { [path]: value }, async () => base, read);
+  assert.equal(output[0].outputSource, stamped);
+
+  const elsewhere = `${head}${tail.replace(`export default ${name};\n`, `// createdAt: 2026-12-30T11:12:19.000Z\n\nexport default ${name};\n`)}`;
+  snapshot.candidateHashes[path] = await prefixedHash(elsewhere);
+  await assert.rejects(() => materializeFinalize50Sources(snapshot, { [path]: value },
+    async () => base, async () => elsewhere), /unsafe defs wrapper/u);
+
+  const otherComment = `${head}// created: 2026-12-30T11:12:19.000Z\n\n${tail}`;
+  snapshot.candidateHashes[path] = await prefixedHash(otherComment);
+  await assert.rejects(() => materializeFinalize50Sources(snapshot, { [path]: value },
+    async () => base, async () => otherComment), /unsafe defs wrapper/u);
+});
+
 function step(): mls.msg.AIAgentStep {
   return { ...createFinalize50Step(JSON.stringify(invocation)), stepId: 50, status: 'waiting_dependency' };
 }

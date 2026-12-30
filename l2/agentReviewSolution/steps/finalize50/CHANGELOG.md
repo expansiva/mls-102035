@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-30 (l4_p4_503 s1): `assertSafeWrapper` aceita `// createdAt: <ISO>` só no lugar do cabeçalho.
+  A mesma frase noutro lugar, ou outro comentário, continua recusada. Nada passa a gravar a data.
 - 2026-09-29 (p4_20): `assertSafeWrapper` aceita o wrapper novo do emissor NS5
   (`import type { T, Ns5Readonly }` e `as const satisfies Ns5Readonly<T>`); a forma antiga continua aceita.
 - 2026-09-21: materialização byte-preserving, `CandidateSnapshot` exato, marca autoritativa

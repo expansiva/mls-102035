@@ -10,7 +10,10 @@ recusa qualquer diferença de identidade, request, conjunto de paths ou bytes.
 O scanner compartilhado de defs separa `prefix`, objeto JSON e `suffix`. Arquivo cujo objeto não
 mudou conserva todos os bytes. Arquivo alterado substitui somente o objeto por
 `JSON.stringify(draft[path], null, 2)`; o envelope precisa ser idêntico ao da base ou corresponder ao
-writer canônico. Path novo, removido, renomeado, wrapper ambíguo ou suffix inseguro falha fechado.
+writer canônico. O writer canônico pode trazer `// createdAt: <ISO de Date.toISOString()>`, só na
+linha logo depois da linha em branco do cabeçalho `/// <mls …/>`, com uma linha em branco depois.
+Outro comentário ou a mesma frase noutro lugar continua recusado. Path novo, removido, renomeado,
+wrapper ambíguo ou suffix inseguro falha fechado.
 
 Os sources resultantes formam um `CandidateSnapshot` completo mantido somente em memória. O step
 primeiro chama `StudioCandidateAdapter.replaySubmitted` pela identidade determinística da saída; um
