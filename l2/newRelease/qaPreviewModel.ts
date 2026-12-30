@@ -3,6 +3,8 @@
 import { NS5_MODULE_SCHEMA_VERSION } from '/_102035_/l2/solution/types.js';
 import type { NewReleaseModuleData } from '/_102035_/l2/newRelease/helpers/l4Reader.js';
 import type { NewReleaseVersion } from '/_102035_/l2/newRelease/helpers/context.js';
+import type { PlanEffortList } from '/_102035_/l2/solution/plan/types.js';
+import { L4_DIFF_KINDS, L4_DIFF_OPS, type L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 import { mergeChangeEffort, validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 
 export const QA_TABS = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'review'] as const;
@@ -45,6 +47,61 @@ export function buildNewReleaseQaChangeEffort(fixture: QaChangeEffortFixture, go
     file.status = 'blocked';
   }
   return JSON.stringify(file);
+}
+
+export const QA_EFFORT_CASES = ['all', 'one', 'excluded', 'created', 'removed', 'no-server'] as const;
+export type QaEffortCase = typeof QA_EFFORT_CASES[number];
+
+/** Controlled QA input. The lists copy agent output; estimates and page titles are presentation data. */
+export interface QaEffortCaseData {
+  moduleName: string;
+  reasonEntity: string;
+  pageTitles: Record<string, string>;
+  estimateSource: 'synthetic';
+  lists: { l2: PlanEffortList; l1: PlanEffortList };
+}
+
+export function buildNewReleaseQaEffortCase(
+  caseId: QaEffortCase,
+  golden: unknown,
+  cases: Record<QaEffortCase, QaEffortCaseData>,
+): { changeEffort: string; moduleName: string; pageTitles: Record<string, string> } {
+  const checked = validateChangeEffort(golden);
+  if (!checked.ok) throw new Error('qa.changeEffortFixtureInvalid');
+  const input = cases[caseId];
+  if (!input || input.estimateSource !== 'synthetic') throw new Error('qa.effortCaseMissing');
+  const file = structuredClone(checked.file);
+  const lists = structuredClone(input.lists);
+  for (const row of lists.l2.items) {
+    if (row.item.startsWith('page:') && !input.pageTitles[row.item.slice('page:'.length)]) {
+      throw new Error('qa.effortPageTitleMissing');
+    }
+  }
+  const reasons = [...new Set([...lists.l2.items, ...lists.l1.items]
+    .flatMap(row => row.why.split('; ').filter(Boolean)))];
+  const items: L4DiffItem[] = reasons.map(reason => {
+    const match = /^(added|changed|removed) ([A-Za-z]+):(.+)$/u.exec(reason);
+    if (!match || !(L4_DIFF_OPS as readonly string[]).includes(match[1])
+      || !(L4_DIFF_KINDS as readonly string[]).includes(match[2])) throw new Error('qa.effortReasonInvalid');
+    const [, op, kind, id] = match;
+    return {
+      changeId: `${kind}:${id}`, kind: kind as L4DiffItem['kind'], op: op as L4DiffItem['op'],
+      entity: input.reasonEntity,
+      source: `l4/${input.moduleName}/${kind === 'rule' ? 'rules.defs.ts' : 'journeys/index.defs.ts'}`,
+    };
+  });
+  file.module = input.moduleName;
+  file.request = { text: 'Prévia controlada do esforço.', items };
+  file.perItem = items.map(item => ({ item: item.changeId, answers: file.masters.map(master => ({
+    master, item: item.changeId, status: 'computed', create: [], regenerateDefs: [], materialize: [],
+    remove: [], runAgents: [], contract: 'keep',
+  })) }));
+  file.merged = mergeChangeEffort(file.perItem);
+  file.status = 'simple';
+  file.lists = lists;
+  const result = validateChangeEffort(file);
+  if (!result.ok) throw new Error(`qa.effortCaseInvalid:${result.issues.map(issue => issue.path).join(',')}`);
+  return { changeEffort: JSON.stringify(result.file), moduleName: input.moduleName, pageTitles: { ...input.pageTitles } };
 }
 
 export function buildNewReleaseQaMenuFixture(moduleName: string) {

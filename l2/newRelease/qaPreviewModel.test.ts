@@ -7,8 +7,12 @@ import type { L4ImplementationRecord } from '../solution/candidate/moduleImpleme
 import {
   QA_IMPLEMENTATION_FIXTURES,
   QA_CHANGE_EFFORT_FIXTURES,
+  QA_EFFORT_CASES,
   isQaChangeEffortFixture,
   buildNewReleaseQaChangeEffort,
+  buildNewReleaseQaEffortCase,
+  type QaEffortCaseData,
+  type QaEffortCase,
   isQaImplementationFixture,
   buildNewReleaseQaFixture,
   buildNewReleaseQaMenuFixture,
@@ -18,6 +22,7 @@ import {
   parseNewReleaseQaParams,
   qaScenarioRequiresReview,
 } from './qaPreviewModel.js';
+import { validateChangeEffort } from '../solution/gates/changeEffort/gate.js';
 import { buildReviewView, implementationProgress } from './widgets/review/reviewModel.js';
 import { buildChangeEffortView } from './widgets/review/changeEffortModel.js';
 
@@ -94,6 +99,41 @@ test('mr_27: effort fixtures cover every review presentation and preserve the ve
   assert.deepEqual(golden, before);
   assert.equal(isQaChangeEffortFixture('ready'), false);
   assert.throws(() => buildNewReleaseQaChangeEffort('effort-simple', {}), /qa.changeEffortFixtureInvalid/);
+});
+
+test('controlled effort cases preserve the source lists and produce valid review data', () => {
+  const golden = JSON.parse(readFileSync(new URL('./widgets/fixtures/changeEffort-agendaClinica-regra-anotacao.json', import.meta.url), 'utf8'));
+  const cases = JSON.parse(readFileSync(new URL('./fixtures/qaEffortLists.json', import.meta.url), 'utf8')) as Record<QaEffortCase, QaEffortCaseData>;
+  const beforeGolden = structuredClone(golden);
+  const beforeCases = structuredClone(cases);
+  const expected: Record<QaEffortCase, [number, number]> = {
+    all: [3, 1], one: [1, 1], excluded: [1, 0], created: [6, 1], removed: [5, 1], 'no-server': [1, 0],
+  };
+  for (const caseId of QA_EFFORT_CASES) {
+    const built = buildNewReleaseQaEffortCase(caseId, golden, cases);
+    const raw = JSON.parse(built.changeEffort);
+    const checked = validateChangeEffort(raw);
+    assert.equal(checked.ok, true, caseId);
+    if (!checked.ok) continue;
+    assert.equal(checked.file.module, cases[caseId].moduleName);
+    assert.deepEqual(checked.file.lists?.l2.items, cases[caseId].lists.l2.items);
+    assert.deepEqual(checked.file.lists?.l1.items, cases[caseId].lists.l1.items);
+    assert.deepEqual([checked.file.lists?.l2.items.length, checked.file.lists?.l1.items.length], expected[caseId]);
+    assert.equal(cases[caseId].estimateSource, 'synthetic');
+    const view = buildChangeEffortView({ status: 'ok', path: 'qa', value: raw }, built.pageTitles);
+    assert.equal(view.kind, 'ready');
+    if (view.kind !== 'ready' || !view.lists) continue;
+    for (const row of view.lists.l2.items) {
+      assert.ok(row.reasons.length > 0, `${caseId}: ${row.item} lost its reason`);
+      if (row.item.startsWith('page:')) assert.notEqual(row.name, row.item.slice('page:'.length));
+    }
+    for (const row of view.lists.l1.items) assert.ok(row.reasons.length > 0, `${caseId}: ${row.item} lost its reason`);
+  }
+  assert.equal(cases.created.lists.l2.items.some(row => row.item === 'page:closedContracts' && row.do === 'create'), true);
+  assert.equal(cases.removed.lists.l2.items.some(row => row.item === 'page:contractOverview' && row.do === 'remove'), true);
+  assert.deepEqual(cases['no-server'].lists.l1.items, []);
+  assert.deepEqual(golden, beforeGolden);
+  assert.deepEqual(cases, beforeCases);
 });
 
 test('ready fixture authorities produce two genuinely distinct review trees', () => {

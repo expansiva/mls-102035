@@ -1,0 +1,332 @@
+{
+  "all": {
+    "moduleName": "controleEstoque",
+    "reasonEntity": "Estoque",
+    "pageTitles": {
+      "productStock": "Estoque de produtos",
+      "lowStockAlerts": "Alertas de estoque baixo",
+      "settings": "Configurações"
+    },
+    "estimateSource": "synthetic",
+    "lists": {
+      "l2": {
+        "side": "l2",
+        "all": true,
+        "items": [
+          {
+            "item": "page:productStock",
+            "do": "change",
+            "why": "changed rule:lowStockBelowMinimum"
+          },
+          {
+            "item": "page:lowStockAlerts",
+            "do": "change",
+            "why": "changed rule:lowStockBelowMinimum"
+          },
+          {
+            "item": "page:settings",
+            "do": "change",
+            "why": "changed rule:lowStockBelowMinimum"
+          }
+        ],
+        "estimate": {
+          "usd": 12.5,
+          "minutes": 30
+        }
+      },
+      "l1": {
+        "side": "l1",
+        "all": true,
+        "items": [
+          {
+            "item": "server",
+            "do": "change",
+            "why": "changed rule:lowStockBelowMinimum"
+          }
+        ],
+        "estimate": {
+          "usd": 7.25,
+          "minutes": 20
+        }
+      }
+    }
+  },
+  "one": {
+    "moduleName": "controleEstoque",
+    "reasonEntity": "Estoque",
+    "pageTitles": {
+      "productStock": "Estoque de produtos",
+      "lowStockAlerts": "Alertas de estoque baixo",
+      "settings": "Configurações"
+    },
+    "estimateSource": "synthetic",
+    "lists": {
+      "l2": {
+        "side": "l2",
+        "all": false,
+        "items": [
+          {
+            "item": "page:productStock",
+            "do": "change",
+            "why": "changed rule:lowStockBelowMinimum"
+          }
+        ],
+        "testFile": {
+          "path": "l4/controleEstoque/tobe/effortTest.json",
+          "left": []
+        },
+        "estimate": {
+          "usd": 4,
+          "minutes": 10
+        }
+      },
+      "l1": {
+        "side": "l1",
+        "all": false,
+        "items": [
+          {
+            "item": "page:productStock",
+            "do": "change",
+            "why": "changed rule:lowStockBelowMinimum"
+          }
+        ],
+        "testFile": {
+          "path": "l4/controleEstoque/tobe/effortTest.json",
+          "left": []
+        },
+        "estimate": {
+          "usd": 3,
+          "minutes": 8
+        }
+      }
+    }
+  },
+  "excluded": {
+    "moduleName": "locacaoEquipamentos",
+    "reasonEntity": "Locação",
+    "pageTitles": {
+      "rentalContracts": "Contratos de locação",
+      "equipmentPanel": "Painel de equipamentos",
+      "contractOverview": "Visão do contrato",
+      "settingsAtendente": "Configurações do atendente",
+      "settingsGerente": "Configurações do gerente",
+      "closedContracts": "Contratos encerrados"
+    },
+    "estimateSource": "synthetic",
+    "lists": {
+      "l2": {
+        "side": "l2",
+        "all": false,
+        "items": [
+          {
+            "item": "page:equipmentPanel",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          }
+        ],
+        "testFile": {
+          "path": "l4/locacaoEquipamentos/tobe/effortTest.json",
+          "left": [
+            "page:closedContracts"
+          ]
+        },
+        "estimate": {
+          "usd": 2,
+          "minutes": 6
+        }
+      },
+      "l1": {
+        "side": "l1",
+        "all": false,
+        "items": [],
+        "testFile": {
+          "path": "l4/locacaoEquipamentos/tobe/effortTest.json",
+          "left": []
+        },
+        "estimate": {
+          "usd": 0,
+          "minutes": 0
+        }
+      }
+    }
+  },
+  "created": {
+    "moduleName": "locacaoEquipamentos",
+    "reasonEntity": "Locação",
+    "pageTitles": {
+      "rentalContracts": "Contratos de locação",
+      "equipmentPanel": "Painel de equipamentos",
+      "contractOverview": "Visão do contrato",
+      "settingsAtendente": "Configurações do atendente",
+      "settingsGerente": "Configurações do gerente",
+      "closedContracts": "Contratos encerrados"
+    },
+    "estimateSource": "synthetic",
+    "lists": {
+      "l2": {
+        "side": "l2",
+        "all": true,
+        "items": [
+          {
+            "item": "page:rentalContracts",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          },
+          {
+            "item": "page:equipmentPanel",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          },
+          {
+            "item": "page:contractOverview",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          },
+          {
+            "item": "page:settingsAtendente",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          },
+          {
+            "item": "page:settingsGerente",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          },
+          {
+            "item": "page:closedContracts",
+            "do": "create",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          }
+        ],
+        "estimate": {
+          "usd": 20,
+          "minutes": 40
+        }
+      },
+      "l1": {
+        "side": "l1",
+        "all": true,
+        "items": [
+          {
+            "item": "server",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; added journey:reviewClosedContracts; added step:reviewClosedContracts/browseClosedContracts"
+          }
+        ],
+        "estimate": {
+          "usd": 10,
+          "minutes": 25
+        }
+      }
+    }
+  },
+  "removed": {
+    "moduleName": "locacaoEquipamentos",
+    "reasonEntity": "Locação",
+    "pageTitles": {
+      "rentalContracts": "Contratos de locação",
+      "equipmentPanel": "Painel de equipamentos",
+      "contractOverview": "Visão do contrato",
+      "settingsAtendente": "Configurações do atendente",
+      "settingsGerente": "Configurações do gerente",
+      "closedContracts": "Contratos encerrados"
+    },
+    "estimateSource": "synthetic",
+    "lists": {
+      "l2": {
+        "side": "l2",
+        "all": true,
+        "items": [
+          {
+            "item": "page:rentalContracts",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; removed journey:reviewContracts; removed step:reviewContracts/inspectContract; removed step:reviewContracts/locateContract"
+          },
+          {
+            "item": "page:equipmentPanel",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; removed journey:reviewContracts; removed step:reviewContracts/inspectContract; removed step:reviewContracts/locateContract"
+          },
+          {
+            "item": "page:settingsAtendente",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; removed journey:reviewContracts; removed step:reviewContracts/inspectContract; removed step:reviewContracts/locateContract"
+          },
+          {
+            "item": "page:settingsGerente",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; removed journey:reviewContracts; removed step:reviewContracts/inspectContract; removed step:reviewContracts/locateContract"
+          },
+          {
+            "item": "page:contractOverview",
+            "do": "remove",
+            "why": "changed artifact:journeys/index.defs.ts; removed journey:reviewContracts; removed step:reviewContracts/inspectContract; removed step:reviewContracts/locateContract"
+          }
+        ],
+        "estimate": {
+          "usd": 9,
+          "minutes": 20
+        }
+      },
+      "l1": {
+        "side": "l1",
+        "all": true,
+        "items": [
+          {
+            "item": "server",
+            "do": "change",
+            "why": "changed artifact:journeys/index.defs.ts; removed journey:reviewContracts; removed step:reviewContracts/inspectContract; removed step:reviewContracts/locateContract"
+          }
+        ],
+        "estimate": {
+          "usd": 4,
+          "minutes": 10
+        }
+      }
+    }
+  },
+  "no-server": {
+    "moduleName": "controleEstoque",
+    "reasonEntity": "Estoque",
+    "pageTitles": {
+      "productStock": "Estoque de produtos",
+      "lowStockAlerts": "Alertas de estoque baixo",
+      "settings": "Configurações"
+    },
+    "estimateSource": "synthetic",
+    "lists": {
+      "l2": {
+        "side": "l2",
+        "all": false,
+        "items": [
+          {
+            "item": "page:productStock",
+            "do": "change",
+            "why": "changed rule:lowStockBelowMinimum"
+          }
+        ],
+        "testFile": {
+          "path": "l4/controleEstoque/tobe/effortTest.json",
+          "left": []
+        },
+        "estimate": {
+          "usd": 4,
+          "minutes": 10
+        }
+      },
+      "l1": {
+        "side": "l1",
+        "all": false,
+        "items": [],
+        "testFile": {
+          "path": "l4/controleEstoque/tobe/effortTest.json",
+          "left": []
+        },
+        "estimate": {
+          "usd": 0,
+          "minutes": 0
+        }
+      }
+    }
+  }
+}
