@@ -2541,7 +2541,7 @@ export class NewReleaseReview102035 extends StateLitElement {
       <header><h3>${this.t(view.kind === 'ready' && view.lists ? 'review.effort.listTitle' : 'review.effort.title')}</h3>
         ${view.kind === 'invalid' ? html`<p class="nr-review__effort-abend" role="alert">${this.t('review.effort.invalid')}</p>` : html`
           <p class=${view.status === 'blocked' ? 'nr-review__effort-abend' : ''}>${this.t(`review.effort.status.${view.status}`)}</p>
-          <p>${this.t('review.effort.untouched', { count: view.untouched!.count })}</p>${view.lists ? nothing : html`<p>${this.t('review.effort.costUnavailable')}</p>`}
+          <p>${this.t('review.effort.untouched', { count: view.untouched!.count })}</p>${view.kind === 'ready' && view.lists ? nothing : html`<p>${this.t('review.effort.costUnavailable')}</p>`}
         `}
       </header>
       ${view.kind === 'ready' && view.lists ? this.renderChangeEffortLists(view.lists) : view.items.map(({ item, answers }) => html`<details class="nr-review__effort-item">
