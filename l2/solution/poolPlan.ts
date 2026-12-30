@@ -1,5 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/poolPlan.ts" enhancement="_blank"/>
 
+import type { PlanEffortList } from '/_102035_/l2/solution/plan/types.js';
+
 /**
  * One type per plan file of the pool (the pool contract is the l4's): the shape each producer writes today.
  * Producers and readers import from here; a reader that ignores fields uses `Pick`, a reader that
@@ -588,4 +590,6 @@ export interface ChangeEffortFile {
   merged: ChangeEffortMerged;
   untouched: { count: number; sealHash: string };
   status: (typeof CHANGE_EFFORT_STATUSES)[number];
+  /** What the two effort agents returned. Absent until the circuit writes it. */
+  lists?: { l2: PlanEffortList; l1: PlanEffortList };
 }

@@ -4,6 +4,7 @@ import { readJson, readSourceText, writeJson, type Ns5FileInfo } from '/_102035_
 import { listCurrentL4BusinessArtifactPaths, readActiveL4Change, readSealedL4Candidate, withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { tobeArtifactFileInfo } from '/_102035_/l2/solution/candidate/tobePaths.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
+import type { PlanEffortList } from '/_102035_/l2/solution/plan/types.js';
 import type { ChangeEffortMerged, EffortAgentRef } from '/_102035_/l2/solution/poolPlan.js';
 
 export const L4_IMPLEMENTATION_SCHEMA = '2026-10-08-nr-module-implementation-v1' as const;
@@ -45,8 +46,29 @@ export function implementationPhaseCommand(ref: EffortAgentRef, project: number,
 
 export interface MaterializeL1Request { scope: string }
 
+/** What one layer redoes. Absent `layers` on a record is `all` for both. */
+export type LayerScope = 'all' | 'listed' | 'none';
+
+/** `all` when the list says so; `listed` when it names items; `none` when it names none. */
+export function layerScopes(lists: { l2: PlanEffortList; l1: PlanEffortList }): { l2: LayerScope; l1: LayerScope } {
+  const scope = (list: PlanEffortList): LayerScope => (list.all ? 'all' : list.items.length ? 'listed' : 'none');
+  return { l2: scope(lists.l2), l1: scope(lists.l1) };
+}
+
+function liveCommands(moduleName: string, layers: { l2: LayerScope; l1: LayerScope }): EffortAgentRef[] {
+  const materialize: MaterializeL1Request = { scope: moduleName };
+  const commands: EffortAgentRef[] = [];
+  if (layers.l2 !== 'none') commands.push({ agent: 'agentDefsL2', command: `@@agentDefsL2 ${moduleName}` });
+  if (layers.l1 !== 'none') {
+    commands.push({ agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} ${layers.l1 === 'all' ? '/rebuild' : '/listed'}` });
+    commands.push({ agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify(materialize) });
+  }
+  if (layers.l2 !== 'none') commands.push({ agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${moduleName}` });
+  return commands;
+}
+
 /** Ordered phases from accepted maintenance effort or an initial generation plan. */
-export function implementationCommands(record: Pick<L4ImplementationRecord, 'merged' | 'initial' | 'commandList'>, project: number, moduleName: string): EffortAgentRef[] {
+export function implementationCommands(record: Pick<L4ImplementationRecord, 'merged' | 'initial' | 'commandList' | 'layers'>, project: number, moduleName: string): EffortAgentRef[] {
   if (record.initial) {
     const materialize: MaterializeL1Request = { scope: moduleName };
     return [
@@ -57,14 +79,12 @@ export function implementationCommands(record: Pick<L4ImplementationRecord, 'mer
       { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify(materialize) },
     ];
   }
-  const structural = record.merged.create.length || record.merged.regenerateDefs.length || record.merged.remove.length || record.merged.materialize.length;
+  const layers = record.layers ?? { l2: 'all' as const, l1: 'all' as const };
+  const structural = record.layers
+    ? layers.l2 !== 'none' || layers.l1 !== 'none'
+    : record.merged.create.length || record.merged.regenerateDefs.length || record.merged.remove.length || record.merged.materialize.length;
   const materialize: MaterializeL1Request = { scope: moduleName };
-  const commands: EffortAgentRef[] = !structural ? [] : record.commandList === 2 ? [
-    { agent: 'agentDefsL2', command: `@@agentDefsL2 ${moduleName}` },
-    { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /redoAffected` },
-    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 ' + JSON.stringify(materialize) },
-    { agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${moduleName}` },
-  ] : [
+  const commands: EffortAgentRef[] = !structural ? [] : record.commandList === 2 ? liveCommands(moduleName, layers) : [
     { agent: 'agentNewReleaseL2', command: `@@agentNewReleaseL2 ${moduleName}` },
     { agent: 'agentNewReleaseL1', command: `@@agentNewReleaseL1 ${moduleName}` },
     { agent: 'agentDefsL1', command: `@@agentDefsL1 ${moduleName} /run` },
@@ -90,6 +110,8 @@ export interface L4ImplementationRecord {
   merged: ChangeEffortMerged;
   /** Absent = the old maintenance list of 5. */
   commandList?: 2;
+  /** Absent = both layers `all`. With it, this says whether a layer has commands, not `merged`. */
+  layers?: { l2: LayerScope; l1: LayerScope };
   initial?: { plan: InitialImplementationPlan; replan: boolean; promotedAt: string };
   phases: L4ImplementationPhase[];
 }
@@ -295,6 +317,7 @@ export async function acceptL4Implementation(
       hashes: { changeEffort: hash },
       merged: checked.file.merged,
       commandList: 2,
+      ...(checked.file.lists ? { layers: layerScopes(checked.file.lists) } : {}),
       phases: [],
     };
     await writeJson(info, record);

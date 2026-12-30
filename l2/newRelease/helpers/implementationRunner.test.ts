@@ -426,18 +426,41 @@ test('p4_375 s3c: a done task and a done verdict mark the phase done and the nex
   } finally { f.restore(); }
 });
 
-test('l4_p4_492 s2: repeat on /redoAffected fails the phase with the reason', async () => {
+test('l4_p4_497 s4: a done task whose report says Refused: fails the phase', async () => {
+  const f = fixture('materialize');
+  try {
+    await f.accept(2);
+    f.dependencies.message = async () => ({ taskResults: ['Refused: fixture is a v1 module (legacy). Nothing was deleted.'] } as any);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases[0].status, 'failed');
+    assert.match(record.phases[0].report || '', /Refused: fixture is a v1 module \(legacy\)\. Nothing was deleted\./u);
+  } finally { f.restore(); }
+});
+
+test('l4_p4_497 s4: Failed: is not a refusal', async () => {
+  const f = fixture('materialize');
+  try {
+    await f.accept(2);
+    f.dependencies.message = async () => ({ taskResults: ['Failed: not a refusal'] } as any);
+    const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
+    const record = await runner.runNext(project, moduleName);
+    assert.equal(record.phases[0].status, 'done');
+  } finally { f.restore(); }
+});
+
+test('l4_p4_492 s2: repeat on /rebuild fails the phase with the reason', async () => {
   const f = fixture('materialize');
   try {
     await f.accept(2);
     const runner = createImplementationRunner({ ...f.dependencies, readiness: async ({ index }) => (
-      index === 1 ? { state: 'repeat', reason: 'l1/fixture/pipeline/redoAffected/ is still there; missing rentals: stopped' } : { state: 'done', verified: true }
+      index === 1 ? { state: 'repeat', reason: 'l1/fixture/pipeline/ is still there; missing rentals: stopped' } : { state: 'done', verified: true }
     ) });
     await runner.runNext(project, moduleName);
     const sent = await runner.runNext(project, moduleName);
     assert.equal(sent.phases[1].status, 'failed');
     assert.equal(sent.phases[1].error, 'review.implementation.error.run');
-    assert.equal(sent.phases[1].command.endsWith(' /redoAffected'), true);
+    assert.equal(sent.phases[1].command.endsWith(' /rebuild'), true);
     assert.match(sent.phases[1].report || '', /missing rentals: stopped/u);
     const again = await runner.runNext(project, moduleName);
     assert.equal(again.phases[1].status, 'failed');
@@ -445,7 +468,7 @@ test('l4_p4_492 s2: repeat on /redoAffected fails the phase with the reason', as
   } finally { f.restore(); }
 });
 
-test('p4_375 s3c: repeat on a command other than /redoAffected fails with the reason', async () => {
+test('p4_375 s3c: repeat on another command fails with the reason', async () => {
   const f = fixture('materialize');
   try {
     await f.accept(2);

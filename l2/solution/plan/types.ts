@@ -362,6 +362,24 @@ export interface BackendPlanFile {
 
 export type PlanTaskDo = 'create' | 'change' | 'remove';
 
+/** One line of what an effort agent says to redo. */
+export interface PlanEffortItem { item: string; do: PlanTaskDo; why: string }
+
+/** `pool/<side>/effortList.json`. The agent builds the list; this is only the shape. */
+export interface PlanEffortList {
+  side: 'l2' | 'l1';
+  all: boolean;
+  items: PlanEffortItem[];
+  estimate?: { usd: number; minutes: number };
+  testFile?: { path: string; left: string[] };
+}
+
+/** What the step of an effort agent receives. */
+export interface PlanEffortStepArgs { moduleName: string; effort: true; candidate: string }
+
+/** `l4/<m>/tobe/effortTest.json` */
+export interface PlanEffortTestFile { l2: string[]; l1: string[] }
+
 export interface PlanTask {
   /** `page:<pageId>`, `menu`, `operation:<operationId>`, `table:<Entity>` or `register:<Entity>`. */
   item: string;

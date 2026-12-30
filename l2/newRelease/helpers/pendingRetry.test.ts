@@ -12,7 +12,7 @@ test('a chain command for the module on screen is the payload to send', () => {
     ['agentPlannerL4', 'estoque'],
     ['agentDefsL2', 'estoque'],
     ['agentDefsL1', 'estoque /rebuild'],
-    ['agentDefsL1', 'estoque /redoAffected'],
+    ['agentDefsL1', 'estoque /listed'],
     ['agentDefsL1', 'estoque /stage'],
     ['agentMaterializeL2', 'estoque'],
     ['agentMaterializeL1', 'estoque'],

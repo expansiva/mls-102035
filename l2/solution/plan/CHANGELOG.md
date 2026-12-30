@@ -1,5 +1,18 @@
 # plan
 
+## 2026-12-30 (l4_p4_497 s3)
+
+- `effortRedoText` says, per layer, what a version will redo: every screen with its count, the whole server with no count, or the items. An estimate is one figure for defs and code. A sum is written only when both layers have one. A test file names what was left out. `en` and `pt`.
+
+## 2026-12-30 (l4_p4_497 s1)
+
+- `PlanEffortList` is the shape both effort agents return. `effortList.ts` reads the four plan files and the L4 changes at the version root, `l4/<m>/tobe/effortTest.json` on the module (missing is null; unreadable or a missing `l2`/`l1` names which, in the module language), and `pool/<side>/effortList.json` (shape only). `effortWhy` joins every change as `<op> <changeId>`. The list is not built here. `changeEffort.json` may carry `lists`; the gate returns the field when the shape holds and accepts the file without it. No README in this folder. The agent skill notes the field; the circuit that writes it is a later step.
+
+## 2026-12-30 (l4_p4_497 s2)
+
+- The closure no longer measures what a change of the L4 reaches. A task says only that the item entered, changed or left the plan. `closePlan` still takes the reach map in the same place, unused (`_touched`). A `page:` task left in `tobe_backend.json` leaves and is not a `remove`.
+- `planChangeEffort` puts every task under the first change. A task that already had `failed` stays out. `rule:` and `field:` are not units.
+
 ## 2026-12-29 (l4_p4_492 s3)
 
 - `planServerRedo` names each `create` or `remove` of an operation, a table or a register. The sentence is empty when a version has none. `en` and `pt`.

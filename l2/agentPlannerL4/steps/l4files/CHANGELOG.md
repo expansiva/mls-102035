@@ -1,5 +1,13 @@
 # l4files
 
+## 2026-12-30 (l4_p4_497 s3)
+
+- A version with a change of the L4, after the close, asks `agentEffortL2` and then `agentEffortL1`. The lists become the tasks of the two `tobe_`. `server` stays in `lists` only. With a test file, the tasks of each layer are the items of its list, plus the closing tasks with `failed` it does not have. The lists of a run that died are deleted before the first round. `changeEffort.json` then carries `lists`, and only then `effortTest.json` and the two `effortList.json` go. A missing agent, or an `effortTest.json` that cannot be read, refuses before the first step. The closing line uses `effortRedoText`.
+
+## 2026-12-30 (l4_p4_497 s2)
+
+- `closePlConversation` no longer reads the contracts or `newRules`, and no longer returns `touched`. `preparePlVersion` no longer reads the contracts before the conversation. The closing line no longer names an unused rule or a server redo.
+
 ## 2026-12-29 (l4_p4_492 s3)
 
 - The line that closes a version adds, in the module language, that the whole server will be redone when `tobe_backend` creates or removes an operation, a table or a register, and names those items. A version without them keeps the line as it was.
@@ -14,7 +22,7 @@
 
 ## 2026-12-29 (l4_p4_490 s2)
 
-- In a version the rules of each screen come from its contract (`readContractRules` of the L2). `preparePlVersion` reads them first, so a contract that cannot be read stops the run before the paid conversation.
+- In a version the rules of each screen come from its contract (read by a helper of the L2). `preparePlVersion` reads them first, so a contract that cannot be read stops the run before the paid conversation.
 - `reachedItems` takes the rules of each screen as a parameter. It does not read them. Task assembly asks `planTouchedBy` without reaching a new rule by the entity.
 - The closing line cites a new rule that no screen and no operation uses.
 

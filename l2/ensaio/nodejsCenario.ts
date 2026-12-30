@@ -49,7 +49,7 @@ export function createSimulatedDefsHost(outcome: 'done' | 'failed' | 'running' =
         { agent: 'agentNewReleaseL1', command: `@@agentNewReleaseL1 ${MODULE} /compare` },
         { agent: 'agentMaterializeL1', command: materialize },
         { agent: 'agentDefsL2', command: `@@agentDefsL2 ${MODULE}` },
-        { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /redoAffected` },
+        { agent: 'agentDefsL1', command: `@@agentDefsL1 ${MODULE} /rebuild` },
         { agent: 'agentMaterializeL2', command: `@@agentMaterializeL2 ${MODULE}` },
       ] : [])];
       assert.ok(allowed.some(ref => ref.agent === name && ref.command === context.message.content));

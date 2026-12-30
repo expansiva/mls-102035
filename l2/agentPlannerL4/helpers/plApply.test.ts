@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parsePlInvocation } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
 import { plApplyText } from '/_102035_/l2/agentPlannerL4/helpers/plApply.js';
+import { CHANGE_EFFORT_SCHEMA_VERSION, type ChangeEffortFile, type EffortAnswer, type EffortMaster } from '/_102035_/l2/solution/poolPlan.js';
+import { mergeChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 
 void test('l4_p4_164: /apply is its own mode of the invocation and plans nothing else', () => {
   const parsed = parsePlInvocation('@@agentPlannerL4 telegram /apply');
@@ -88,26 +90,43 @@ void test('l4_p4_374: a rejected improve verdict refuses /apply before apply run
   } finally { (globalThis as any).mls = previous; }
 });
 
-void test('l4_p4_492 s3: /apply names the server redo from the version tobe and still applies', async () => {
+void test('l4_p4_497 s4: /apply adds the effort line from the lists of the applied version', async () => {
   const previous = (globalThis as any).mls;
-  const tobe = JSON.stringify({ tasks: [
-    { item: 'operation:web.rentals.close', do: 'create', why: 'new' },
-    { item: 'table:Rental', do: 'change', why: 'same' },
-    { item: 'register:Member', do: 'remove', why: 'gone' },
-  ] });
+  const l2: EffortMaster = { project: '102020', kind: 'l2', device: 'web' };
+  const l1: EffortMaster = { project: '102021', kind: 'l1', device: 'web' };
+  const answer = (master: EffortMaster): EffortAnswer => ({
+    master, item: 'rule:anotacao', create: [], regenerateDefs: [], materialize: [], remove: [], runAgents: [], contract: 'keep', status: 'computed',
+  });
+  const perItem = [{ item: 'rule:anotacao', answers: [answer(l2), answer(l1)] }];
+  const effort: ChangeEffortFile = {
+    schemaVersion: CHANGE_EFFORT_SCHEMA_VERSION,
+    module: 'telegram',
+    base: { baseId: 'base-1', revisionId: 'rev-1', candidateRoot: 'tobe/plan' },
+    request: { text: 'anotação', items: [{ changeId: 'rule:anotacao', kind: 'rule', op: 'changed', entity: 'Consulta', source: 'rules/anotacao' }] },
+    masters: [l2, l1],
+    perItem,
+    merged: mergeChangeEffort(perItem),
+    untouched: { count: 0, sealHash: 'sha256:abc' },
+    status: 'simple',
+    lists: {
+      l2: { side: 'l2', all: true, items: [{ item: 'page:agenda', do: 'change', why: 'changed rule:anotacao' }] },
+      l1: { side: 'l1', all: true, items: [{ item: 'server', do: 'change', why: 'changed rule:anotacao' }] },
+    },
+  };
   const key = (info: { folder: string; shortName: string; extension: string }) => `${info.folder}/${info.shortName}${info.extension}`;
-  const file = (folder: string, shortName: string, extension: string, content: string) => ({ project: 102035, level: 4, folder, shortName, extension, status: 'unchanged', getContent: async () => content });
+  const stored = (folder: string, shortName: string, extension: string, content: string) => ({ project: 102035, level: 4, folder, shortName, extension, status: 'unchanged', getContent: async () => content });
   (globalThis as any).mls = { actualProject: 102035, stor: { files: {
-    [key({ folder: 'telegram', shortName: 'module', extension: '.defs.ts' })]: file('telegram', 'module', '.defs.ts', 'export const data = { "userLanguage": "pt-BR" } as const;\n'),
-    [key({ folder: 'telegram/pipeline/changes/c1/revisions/r1/l4', shortName: 'tobe_backend', extension: '.json' })]: file('telegram/pipeline/changes/c1/revisions/r1/l4', 'tobe_backend', '.json', tobe),
+    [key({ folder: 'telegram', shortName: 'module', extension: '.defs.ts' })]: stored('telegram', 'module', '.defs.ts', 'export const data = { "userLanguage": "pt-BR" } as const;\n'),
+    [key({ folder: 'telegram/pipeline/changes/c1/revisions/r1/l4/pool/l4', shortName: 'changeEffort', extension: '.json' })]: stored('telegram/pipeline/changes/c1/revisions/r1/l4/pool/l4', 'changeEffort', '.json', JSON.stringify(effort)),
   }, getKeyToFile: key } };
   try {
-    const text = await plApplyText('telegram', {
-      ownerId: 'owner-1',
-      approveImprove: async () => 'none',
-      apply: async (_project, moduleName, acceptedBy) => ({ changeId: 'c1', revisionId: 'r1', baseId: 'b', acceptedBy, pendingCommands: 1, completed: false, moduleName } as never),
-    });
+    const apply = async (_project: number, moduleName: string, acceptedBy: string) => ({ changeId: 'c1', revisionId: 'r1', baseId: 'b', acceptedBy, pendingCommands: 1, completed: false, moduleName } as never);
+    const text = await plApplyText('telegram', { ownerId: 'owner-1', approveImprove: async () => 'none', apply });
     assert.match(text, /^applied: \{/);
-    assert.match(text, / o servidor será refeito inteiro: create operation:web\.rentals\.close, remove register:Member\.$/);
+    assert.match(text, /Telas: todas as telas \(1\)\. Servidor: o servidor inteiro\./);
+    delete (globalThis as any).mls.stor.files[key({ folder: 'telegram/pipeline/changes/c1/revisions/r1/l4/pool/l4', shortName: 'changeEffort', extension: '.json' })];
+    const bare = await plApplyText('telegram', { ownerId: 'owner-1', approveImprove: async () => 'none', apply });
+    assert.match(bare, /^applied: \{/);
+    assert.doesNotMatch(bare, /servidor inteiro|whole server/);
   } finally { (globalThis as any).mls = previous; }
 });

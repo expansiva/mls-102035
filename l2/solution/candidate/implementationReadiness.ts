@@ -37,11 +37,8 @@ function hasLiveFiles(project: number, level: 1 | 2, folder: string): boolean {
     && file.status !== 'deleted' && (file.folder === folder || file.folder.startsWith(`${folder}/`)));
 }
 
-/** On layer 1, `pipeline/redoAffected` counts as the defs agent's folder. */
 function agentFolderLive(project: number, level: 1 | 2, moduleName: string): boolean {
-  const folders = [`${moduleName}/pipeline/agentDefsL${level}`];
-  if (level === 1) folders.push(`${moduleName}/pipeline/redoAffected`);
-  return folders.some(folder => hasLiveFiles(project, level, folder));
+  return hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`);
 }
 
 /**
@@ -126,7 +123,9 @@ export async function implementationReadiness(input: ReadinessInput, deps?: Read
   const unlessCleaned = (level: 1 | 2, owner: string, judge: () => Promise<ReadinessVerdict>): Promise<ReadinessVerdict> =>
     hasFiles(project, level, `${moduleName}/pipeline/${owner}`) ? judge() : Promise.resolve({ state: 'done', verified: false });
   if (agent === 'agentDefsL2' && line === `@@agentDefsL2 ${moduleName}`) return unlessCleaned(2, 'agentDefsL2', () => defsL2(project, moduleName, record, read, readSealed, acceptedAt));
-  if (agent === 'agentDefsL1' && line === `@@agentDefsL1 ${moduleName} /redoAffected`) return redoAffected(project, moduleName, read, hasFiles, deps);
+  if (agent === 'agentDefsL1' && (line === `@@agentDefsL1 ${moduleName} /rebuild` || line === `@@agentDefsL1 ${moduleName} /listed`)) {
+    return defsL1(project, moduleName, hasFiles, deps);
+  }
   // Materialization: with the run folder there the task did not reach its end; without it the code answers.
   const materialized = async (level: 1 | 2): Promise<ReadinessVerdict> => {
     const folder = `${moduleName}/pipeline/agentMaterializeL${level}`;
@@ -183,23 +182,15 @@ async function defsL2(
   return { state: 'done', verified: true };
 }
 
-/** A file under `pipeline/redoAffected` means the command has not finished. Without the folder, layer 1 answers, as materialization does. */
-async function redoAffected(
+/** Any file under `l1/<module>/pipeline/` means `/rebuild` or `/listed` has not finished. Without one, layer 1 answers. */
+async function defsL1(
   project: number,
   moduleName: string,
-  read: Reader,
   hasFiles: (project: number, level: 1 | 2, folder: string) => boolean,
   deps?: ReadinessDeps,
 ): Promise<ReadinessVerdict> {
-  const folder = `${moduleName}/pipeline/redoAffected`;
-  if (hasFiles(project, 1, folder)) {
-    const run = await read(fileOf(project, 1, folder, 'run'));
-    // `missing` is the list of what the command could not do, each with its name and cause.
-    const missing = (isRecord(run) && Array.isArray(run.missing) ? run.missing : [])
-      .filter(isRecord).map(item => `${String(item.name ?? '')}: ${String(item.cause ?? '')}`);
-    const detail = missing.length ? `; missing ${missing.join('; ')}` : '';
-    return { state: 'repeat', reason: `l1/${folder}/ is still there${detail}` };
-  }
+  const folder = `${moduleName}/pipeline`;
+  if (hasFiles(project, 1, folder)) return { state: 'repeat', reason: `l1/${folder}/ is still there` };
   const reading = await readClose(project, moduleName, [1], deps);
   const [refusal] = reading.refusals;
   if (refusal) return { state: refusal.state, reason: refusal.reason };
@@ -219,6 +210,8 @@ async function mergedAgent(
   if (!fromEffort.includes(line) || !listed) return { state: 'failed', reason: 'review.implementation.error.missingCommand' };
   const commands = implementationCommands(record, project, moduleName);
   const at = commands.findIndex(item => item.agent === 'agentMaterializeL2');
+  // L2 `none` has no materialize phase to wait for.
+  if (at < 0) return { state: 'done', verified: false };
   const phase = record.phases.find(item => item.name === `runAgents:${at}`);
   if (!phase || phase.status !== 'done') return { state: 'repeat', reason: 'agentMaterializeL2 is not done yet' };
   return { state: 'done', verified: false };

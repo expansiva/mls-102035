@@ -178,7 +178,7 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
     }
     const result = status === 'done' ? await message((await userId())!, phase.threadId, value.messageid_created || phase.messageId) : null;
     let report = [taskResultTexts(value).join('\n'), result?.taskResults?.join('\n')].filter(Boolean).join('\n');
-    const refusal = report.split('\n').find(line => /^(?:refused|failed):/u.test(line.trim()));
+    const refusal = report.split('\n').find(line => /^(?:refused|Refused|failed):/u.test(line.trim()));
     const missingReport = status === 'done' && (phase.agent === 'agentNewReleaseL1' || phase.agent === 'agentNewReleaseL2') && !report;
     if (status === 'done' && (refusal || missingReport)) status = 'failed';
     let plan = phase.plan;

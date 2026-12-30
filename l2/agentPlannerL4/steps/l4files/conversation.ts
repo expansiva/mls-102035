@@ -168,18 +168,12 @@ export async function plBackendInput(
     throw new Error(`[l4files] agentPlannerL2 round ${round} changed actions it did not list in 'changed': ${unlisted.join(', ')}.`);
   }
   const now = planScreenActions(screens.pages, screens.frontend);
-  // A new rule's action stays out of `changed` when the screen itself did not change, even if the L2 left it off the list.
-  const reached = items !== undefined && said.newRules?.length
-    ? [...new Set(said.newRules.flatMap(rule => rule.reaches.map(reach => reach.answerId)))]
-      .filter(answerId => now.has(answerId) && !changedByPlan.includes(answerId))
-    : [];
-  const reachedSet = new Set(reached);
-  const changed = [...new Set(said.changed)].filter(answerId => !reachedSet.has(answerId));
+  const changed = [...new Set(said.changed)];
   const gone = [...planScreenActions(before, screens.frontend).keys()].some(answerId => !now.has(answerId));
   // What has no answer opens no round by itself; with the screens back anyway, it is asked again.
   if (!first && !open?.items.length && !changed.length && !gone && !served?.unanswered.length) return null;
   const input: PlanBackendInput = first
-    ? { round, changed, ...(reached.length ? { reached } : {}), replies: said.replies, removed: said.removed, items: items ?? [] }
+    ? { round, changed, replies: said.replies, removed: said.removed, items: items ?? [] }
     : { round, changed, replies: said.replies };
   await writeJson(plTalkFile(moduleName, plTalkAskFile('l1', round, first)), input);
   return input;

@@ -92,12 +92,15 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   and without the tasks of a finished layer (a live file of `l2/<mod>/` or `l1/<mod>/` outside `pipeline/`, not
   `improve.defs.ts`, and no `pipeline/agentDefsL2|L1`; a task with `failed` stays), the `l4diff.json` of both boxes
   and `pool/l2/frontend20/changes-1.json`. L1 gets `pool/l1/answer20/input-1.json`
-  (`{ round, changed, replies, removed, items }`, and `reached` when a new rule touches an action the screen left as it was), also with nothing changed. `candidate` is in the prompt of every
-  planner step; offers open no round. At the end each item a change of the L4 reaches is a `change` with that reason,
-  and a removal carries the `why` of the side that took it out. Only the conversation leaves `pool/`. A run that
+  (`{ round, changed, replies, removed, items }`), also with nothing changed. `candidate` is in the prompt of every
+  planner step; offers open no round. At the end a task says that the item entered, changed or left the plan,
+  and a removal carries the `why` of the side that took it out. With a change of the L4, `agentEffortL2` then
+  `agentEffortL1` run after the close; their lists become the `tobe_` tasks (`server` only in `lists`) and the
+  closing line says what will be redone. Only the conversation leaves `pool/`. A run that
   fails leaves none of the four in the version. The module is not written before `/apply`.
   Before anything, the `pool/l4/changeEffort.json` of an earlier run is deleted, so a run that dies leaves none and
-  `/apply` refuses. A layer with files and its `pipeline/agentDefsL2|L1` still there is half done: refused by name.
+  `/apply` refuses. A missing effort agent, or an `effortTest.json` that cannot be read or lacks a key, refuses
+  before the first step. A layer with files and its `pipeline/agentDefsL2|L1` still there is half done: refused by name.
 - **Who a change reaches** (`solution/plan/touched.ts`, both planners): by the entity (entity, field, transition,
   rule, grant) or by the place (rule, grant, journey, step, process, integration). Two cases reach less. A grant
   reaches by the entity only what its actor does, the one before or the one now; an event, an arrival or a process
@@ -108,13 +111,12 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   what the page shows of the entities its `from` brings) is reached by a field only through those, through a field
   the `basis` cites (not a capability or a transition) and through what it writes. A whole entity in `writes` still
   reaches any field of it. What it only reads does not. An answer without that list is reached as before.
-  A version may also say, on screen round 1, each new rule and the actions it reaches (`newRules`). A screen that still has one of those actions is marked `added rule:<id>` even when no operation cites the rule. A new rule absent from that list says the screen review did not account for it.
-  A version whose `tobe_backend` creates or removes an operation, a table or a register says, on the line that closes the review and again on `/apply`, that the whole server will be redone, and names those items. The apply still applies.
+  The closure of a version does not use that reach: a task says only that the item entered, changed or left the plan.
 - **The effort of a version** (`solution/plan/effort.ts`, written at the end): the tasks of the two `tobe_` in the
   form of `validateChangeEffort`; screens (and the menu) under the `l2` master of `l5/project.json`, operations and
-  tables under `l1`; `create`, `change` as `regenerateDefs`, `remove`; each task under the changes of the L4 that
-  reach it, or under the first. A task with `failed` makes its answer `abend` with the reason, and `/apply` refuses;
-  one that already had `failed` before the conversation and that no change reaches stays out of the effort.
+  tables under `l1`; `create`, `change` as `regenerateDefs`, `remove`; every task under the first change.
+  A task with `failed` makes its answer `abend` with the reason, and `/apply` refuses;
+  one that already had `failed` before the conversation stays out of the effort.
   With no change of the L4 the effort is empty, `/apply` completes at once and the open tasks stay in `tobe_`.
 - A round ends when its `round-<n>.json` exists. A failed step, a missing or broken round file or a failed check leaves the four files as they were and keeps `pool/`.
 - After a good end `pool/` is removed, also with an action left unanswered (it is a task with `failed`). Only a failed side keeps it.

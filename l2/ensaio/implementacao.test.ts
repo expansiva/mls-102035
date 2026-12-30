@@ -124,7 +124,7 @@ test('mr39 s10: accepted rule keeps materialization list and runs the ordered ch
     let record = accepted;
     const live = [
       `@@agentDefsL2 ${MODULE}`,
-      `@@agentDefsL1 ${MODULE} /redoAffected`,
+      `@@agentDefsL1 ${MODULE} /rebuild`,
       '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
       `@@agentMaterializeL2 ${MODULE}`,
     ];
@@ -163,7 +163,7 @@ test('mr39 s10: materialization precedes the returned language command', async (
     for (let index = 0; index < 5; index++) record = await runner.runNext(PROJECT, MODULE);
     assert.deepEqual(host.dispatched, [
       `@@agentDefsL2 ${MODULE}`,
-      `@@agentDefsL1 ${MODULE} /redoAffected`,
+      `@@agentDefsL1 ${MODULE} /rebuild`,
       '@@agentMaterializeL1 ' + JSON.stringify({ scope: MODULE }),
       `@@agentMaterializeL2 ${MODULE}`,
       languageCommand,

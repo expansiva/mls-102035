@@ -114,7 +114,7 @@ void test('p4_375 s3b: /confirm records a verified command list and says the pip
 void test('p4_375 s3b: a repeat refuses with the index, the command and the reason, and writes nothing', () => withModule(async () => {
   const calls: string[] = [];
   const text = await plImplementedText('telegram', true, withReadiness(live(), calls, { 1: { state: 'repeat', reason: 'stage still open' } }));
-  assert.equal(text, 'refused: l4.implemented_not_ready: runAgents:1 agentDefsL1 @@agentDefsL1 telegram /redoAffected is repeat: stage still open');
+  assert.equal(text, 'refused: l4.implemented_not_ready: runAgents:1 agentDefsL1 @@agentDefsL1 telegram /rebuild is repeat: stage still open');
   assert.deepEqual(calls.filter(call => !call.startsWith('readiness:')), []);
   assert.deepEqual(calls.filter(call => call.startsWith('readiness:')), ['readiness:0', 'readiness:1']);
 }));

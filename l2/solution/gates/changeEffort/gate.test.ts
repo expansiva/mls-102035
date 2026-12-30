@@ -281,3 +281,22 @@ test('l4_p4_121: a unidade externalConnection (um def: declaração e adaptador)
   assert.equal(refused.ok, false);
   assert.equal(!refused.ok && refused.issues.some(issue => issue.code === 'schema' && /\.kind$/.test(issue.path)), true);
 });
+
+test('lists ausente passa e não volta; presente volta com a forma', () => {
+  const plain = validateChangeEffort(file());
+  assert.equal(plain.ok, true);
+  if (!plain.ok) return;
+  assert.equal(plain.file.lists, undefined);
+  const lists = {
+    l2: { side: 'l2' as const, all: true, items: [{ item: 'page:agenda_diaria', do: 'change' as const, why: 'changed rule:anotacao' }] },
+    l1: { side: 'l1' as const, all: false, items: [] },
+  };
+  const kept = validateChangeEffort(file({ lists }));
+  assert.equal(kept.ok, true, kept.ok ? '' : JSON.stringify(kept.issues));
+  if (!kept.ok) return;
+  assert.deepEqual(kept.file.lists, lists);
+  const refused = validateChangeEffort(file({ lists: { l2: { side: 'l2', all: true, items: [] }, l1: { side: 'l2', all: true, items: [] } } }));
+  assert.equal(refused.ok, false);
+  if (refused.ok) return;
+  assert.equal(refused.issues.some(issue => issue.path === 'lists.l1'), true);
+});

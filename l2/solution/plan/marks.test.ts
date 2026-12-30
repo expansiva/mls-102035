@@ -13,12 +13,9 @@ import {
   markBackend,
   markFrontend,
   planDefinitionPages,
-  isUnusedRuleTask, planL4ChangeTasks, planServerRedo,
   planMenuTask,
   planTasks,
-  rulesOfScreen,
 } from '/_102035_/l2/solution/plan/marks.js';
-import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 import {
   FRONTEND_PLAN_SCHEMA_VERSION,
   type BackendPlanDraft,
@@ -208,21 +205,20 @@ function tasks(before: Texts, after: Texts, open: PlanTask[] = [], more: Omit<Pa
 }
 
 const A = 'page:loans';
-const REACHED = { [A]: LOANS };
 
 void test('row 1: new in the definition, no open task: create', () => {
   assert.deepEqual(tasks({}, { [A]: '1' }), [task(A, 'create', 'new in the plan')]);
 });
 
-void test('row 2: changed, or its L4 changed, with a create open: stays create', () => {
+void test('row 2: changed in the definition, with a create open: stays create', () => {
   const open = [task(A, 'create', 'new in the plan', 'it did not compile')];
   assert.deepEqual(tasks({ [A]: '1' }, { [A]: '2' }, open), [task(A, 'create', 'new in the plan')]);
-  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, open, { touched: REACHED }), [task(A, 'create', 'new in the plan')]);
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, open), open);
 });
 
-void test('row 3: changed, or its L4 changed, with no task or a change: change, with the reason', () => {
+void test('row 3: changed in the definition, with no task or a change: change, with the reason', () => {
   assert.deepEqual(tasks({ [A]: '1' }, { [A]: '2' }), [task(A, 'change', 'changed in the plan')]);
-  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }, [], { touched: REACHED }), [task(A, 'change', LOANS)]);
+  assert.deepEqual(tasks({ [A]: '1' }, { [A]: '1' }), []);
   const open = [task(A, 'change', LOANS, 'it did not compile')];
   assert.deepEqual(tasks({ [A]: '1' }, { [A]: '2' }, open), [task(A, 'change', `${LOANS}; changed in the plan`)]);
 });
@@ -425,82 +421,24 @@ void test('l4_p4_464 s6: a register whose rules did not come keeps the ones it h
     ['register:New', 'register:Old']);
 });
 
-void test('l4_p4_490 s2: a rule or a field does not task an operation or a table whose answer is the same', () => {
+void test('l4_p4_497 s2: an equal definition is not a task, and a text change says only that it changed', () => {
   const op = 'operation:web.loans.lend';
   const table = 'table:Loan';
   const same = { [op]: 'a', [table]: 'b' };
-  assert.deepEqual(tasks(same, same, [], { touched: { [op]: 'changed rule:one', [table]: 'changed field:Loan.note' } }), []);
-  assert.deepEqual(tasks(same, same, [], { touched: { [op]: 'changed entity:Loan' } }), [task(op, 'change', 'changed entity:Loan')]);
-  assert.deepEqual(tasks(same, { ...same, [op]: 'c' }, [], { touched: { [op]: 'changed rule:one' } }), [task(op, 'change', 'changed rule:one')]);
+  assert.deepEqual(tasks(same, same), []);
+  assert.deepEqual(tasks(same, { ...same, [op]: 'c' }), [task(op, 'change', 'changed in the plan')]);
 });
 
-void test('l4_p4_490 s2: the rules of a screen', () => {
-  const before = [{ operationId: 'web.loans.lend', basis: ['rules.old'] }];
-  const after = [{ answerId: 'web.loans.lend', basis: ['rules.old', 'rules.fresh'] }];
-  const empty = { loans: [] as string[] };
-  assert.deepEqual(rulesOfScreen('loans', 'web', empty, before, []), []);
-  assert.deepEqual(rulesOfScreen('loans', 'web', {}, before, []), ['old']);
-  assert.deepEqual(rulesOfScreen('loans', 'web', empty, before, after), ['fresh']);
-  assert.deepEqual(rulesOfScreen('loans', 'web', {}, before, after).sort(), ['fresh', 'old']);
-});
-
-void test('l4_p4_490 s2: a rule or a field of the L4 is its own task and an open one stays', () => {
-  const rule = (op: L4DiffItem['op'], id = 'one'): L4DiffItem =>
-    ({ changeId: `rule:${id}`, kind: 'rule', op, entity: '', source: '', before: 'old text', after: 'new text' });
-  const field = (op: L4DiffItem['op']): L4DiffItem =>
-    ({ changeId: 'field:Loan.note', kind: 'field', op, entity: 'Loan', source: '', before: { title: 'a' }, after: { title: 'a', description: 'b' } });
-  const icon: L4DiffItem = { changeId: 'field:Loan.icon', kind: 'field', op: 'changed', entity: 'Loan', source: '', before: { icon: 'a' }, after: { icon: 'b' } };
-  const open = [task('rule:one', 'create', 'added rule:one'), task('field:Loan.kept', 'change', 'changed field:Loan.kept')];
-  const tasks = planL4ChangeTasks([rule('changed'), rule('added', 'fresh'), field('added'), icon], open, new Set(['one']));
-  assert.deepEqual(tasks, [
-    task('rule:one', 'create', 'changed rule:one'),
-    task('rule:fresh', 'create', 'added rule:fresh; new rule that no screen or operation uses'),
-    task('field:Loan.note', 'create', 'added field:Loan.note'),
-    task('field:Loan.kept', 'change', 'changed field:Loan.kept'),
-  ]);
-  assert.equal(planL4ChangeTasks([rule('added', 'fresh')], [], new Set(['fresh']), 'pt')[0].why,
-    'added rule:fresh');
-  assert.equal(planL4ChangeTasks([rule('removed')], [task('rule:one', 'create', 'added rule:one')], new Set())[0].do, 'remove');
-});
-
-void test('l4_p4_490: a new rule that nothing uses says the entities that cite it', () => {
-  const rule: L4DiffItem = { changeId: 'rule:fresh', kind: 'rule', op: 'added', entity: '', source: '' };
-  const [said] = planL4ChangeTasks([rule], [], new Set(), 'pt', { fresh: ['Tool', 'Loan'] });
-  assert.equal(said.why, 'added rule:fresh; regra nova que nenhuma tela nem operação usa; citada por Tool, Loan');
-  assert.equal(isUnusedRuleTask(said), true);
-  const [changed] = planL4ChangeTasks([{ ...rule, op: 'changed', before: 'a', after: 'b' }], [], new Set(), 'pt', { fresh: ['Tool'] });
-  assert.equal(changed.why, 'changed rule:fresh');
-  assert.equal(isUnusedRuleTask(changed), false);
-});
-
-void test('l4_p4_492 s1: a new rule missing from round 1 says the review left it out', () => {
-  const rule = (id: string): L4DiffItem => ({ changeId: `rule:${id}`, kind: 'rule', op: 'added', entity: '', source: '' });
-  const named = new Set(['other']);
-  const [both] = planL4ChangeTasks([rule('fresh')], [], new Set(), 'en', { fresh: ['Tool'] }, named);
-  assert.equal(both.why, 'added rule:fresh; new rule that no screen or operation uses; the screen review did not account for this rule; cited by Tool');
-  assert.equal(isUnusedRuleTask(both), true);
-  const [cited] = planL4ChangeTasks([rule('fresh')], [], new Set(['fresh']), 'pt', {}, named);
-  assert.equal(cited.why, 'added rule:fresh; a revisão das telas não respondeu por esta regra');
-  const [unused] = planL4ChangeTasks([rule('fresh')], [], new Set(), 'en', {}, new Set(['fresh']));
-  assert.equal(unused.why, 'added rule:fresh; new rule that no screen or operation uses');
-  const [held] = planL4ChangeTasks([rule('fresh')], [], new Set(['fresh']), 'en', {}, new Set(['fresh']));
-  assert.equal(held.why, 'added rule:fresh');
-  assert.equal(isUnusedRuleTask(held), false);
-});
-
-void test('l4_p4_492 s3: a created or removed operation, table or register says the server is redone', () => {
-  const task = (item: string, what: 'create' | 'change' | 'remove') => ({ item, do: what, why: 'because' });
-  const tasks = [
-    task('operation:web.rentals.close', 'create'),
-    task('table:Rental', 'remove'),
-    task('register:Rental', 'change'),
-    task('rule:fresh', 'create'),
-    task('page:rentals', 'create'),
-    task('operation:web.rentals.close', 'create'),
-  ];
-  assert.equal(planServerRedo(tasks), 'the whole server will be redone: create operation:web.rentals.close, remove table:Rental');
-  assert.equal(planServerRedo(tasks, 'pt-BR'), 'o servidor será refeito inteiro: create operation:web.rentals.close, remove table:Rental');
-  assert.equal(planServerRedo([task('operation:web.rentals.list', 'change'), task('register:Rental', 'change')]), '');
-  assert.equal(planServerRedo([]), '');
+void test('l4_p4_497 s2: an open page task on the backend leaves, and is not a remove', () => {
+  const held = [task('page:loans', 'change', 'one screen')];
+  const end: PlanConversationEnd = {
+    moduleName: MODULE, screens: { frontend: 'web', pages: [], withoutScreen: [] }, notes: [],
+    answers: [], tables: [], unanswered: [],
+  };
+  const { files } = closePlan(end, {
+    frontend: null, backend: null, tobeFrontend: null,
+    tobeBackend: { schemaVersion: 1, moduleName: MODULE, tasks: held, notes: [] },
+  }, []);
+  assert.deepEqual(files.tobeBackend.tasks, []);
 });
 

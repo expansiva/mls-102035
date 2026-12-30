@@ -303,6 +303,22 @@ test('mr41 s3b implementation phase persists planner hashes for safe resume', as
   } finally { fixture.restore(); }
 });
 
+test('l4_p4_497 s4: acceptance stores layers from the lists', async () => {
+  const fixture = installStorFixture();
+  try {
+    const effort = structuredClone(golden);
+    effort.lists = {
+      l2: { side: 'l2', all: false, items: [{ item: 'page:a', do: 'change', why: 'x' }] },
+      l1: { side: 'l1', all: false, items: [] },
+    };
+    fixture.activate();
+    const text = JSON.stringify(effort);
+    fixture.contents.set(fixture.effortKey(), text);
+    const record = await acceptL4Implementation(project, moduleName, { ...input, hashes: { changeEffort: hash(text) } });
+    assert.deepEqual(record.layers, { l2: 'listed', l1: 'none' });
+  } finally { fixture.restore(); }
+});
+
 test('p4_375 s2a maintenance command list follows commandList and completion counts the list in use', async () => {
   const runAgents = [{ agent: 'agentAddLanguage', command: '@@agentAddLanguage fixture' }];
   const structural = { create: [], regenerateDefs: [{ project: '102020', kind: 'page', id: 'page', path: 'l2/fixture/page.defs.ts' }], remove: [], materialize: [], runAgents: [], abend: [] };
@@ -316,13 +332,26 @@ test('p4_375 s2a maintenance command list follows commandList and completion cou
   ];
   const liveList = [
     { agent: 'agentDefsL2', command: '@@agentDefsL2 fixture' },
-    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /redoAffected' },
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /rebuild' },
     { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
     { agent: 'agentMaterializeL2', command: '@@agentMaterializeL2 fixture' },
   ];
   assert.deepEqual(implementationCommands({ merged: structural }, project, moduleName), oldList);
   assert.deepEqual(implementationCommands({ merged: { ...structural, runAgents }, commandList: 2 }, project, moduleName), [...liveList, ...runAgents]);
   assert.deepEqual(implementationCommands({ merged: empty, commandList: 2 }, project, moduleName), runAgents);
+  const listed = [
+    { agent: 'agentDefsL2', command: '@@agentDefsL2 fixture' },
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /listed' },
+    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
+    { agent: 'agentMaterializeL2', command: '@@agentMaterializeL2 fixture' },
+  ];
+  assert.deepEqual(implementationCommands({ merged: empty, commandList: 2, layers: { l2: 'listed', l1: 'listed' } }, project, moduleName), [...listed, ...runAgents]);
+  assert.deepEqual(implementationCommands({ merged: structural, commandList: 2, layers: { l2: 'none', l1: 'none' } }, project, moduleName), []);
+  assert.deepEqual(implementationCommands({ merged: empty, commandList: 2, layers: { l2: 'none', l1: 'all' } }, project, moduleName), [
+    { agent: 'agentDefsL1', command: '@@agentDefsL1 fixture /rebuild' },
+    { agent: 'agentMaterializeL1', command: '@@agentMaterializeL1 {"scope":"fixture"}' },
+    ...runAgents,
+  ]);
 
   const fixture = installStorFixture();
   try {

@@ -123,25 +123,24 @@ test('p4_375 s3a defsL2 done, repeat, failed and stale identity', async () => {
   );
 });
 
-test('l4_p4_492 s2 /redoAffected: a folder repeats, and without it layer 1 answers', async () => {
-  const folder = `1:${moduleName}/pipeline/redoAffected`;
+test('l4_p4_497 s4 /rebuild and /listed: any pipeline file repeats, and without one layer 1 answers', async () => {
   const gaps = [{ item: 'operation:createThing', name: 'createThing', path: 'a.ts', reason: 'no .ts' }];
-  const judge = (files: Record<string, unknown>, answer: typeof gaps | null, running: boolean) => implementationReadiness(
-    { project, moduleName, record: record(), index: 1 },
+  const judge = (files: Record<string, unknown>, answer: typeof gaps | null, running: boolean, index = 1) => implementationReadiness(
+    { project, moduleName, record: record(index === 1 ? {} : { layers: { l2: 'all', l1: 'listed' } }), index },
     {
       ...deps(files),
       readLog: async () => (running ? { lines: [], running: [{ agent: 'agentDefsL1', taskId: 't1', command: `@@agentDefsL1 ${moduleName} /rebuild` }] } as never : null),
       moduleGaps: async () => answer,
     },
   );
-  assert.deepEqual(
-    await judge({ [`${folder}/run.json`]: { state: 'running' } }, [], false),
-    { state: 'repeat', reason: `l1/${moduleName}/pipeline/redoAffected/ is still there` },
-  );
-  assert.deepEqual(
-    await judge({ [`${folder}/run.json`]: { state: 'incomplete', missing: [{ name: 'rentals', cause: 'stopped' }, { name: 'seeds', cause: 'no answer' }] } }, [], false),
-    { state: 'repeat', reason: `l1/${moduleName}/pipeline/redoAffected/ is still there; missing rentals: stopped; seeds: no answer` },
-  );
+  const still = { state: 'repeat' as const, reason: `l1/${moduleName}/pipeline/ is still there` };
+  assert.deepEqual(await judge({ [`1:${moduleName}/pipeline/agentDefsL1/run.json`]: { state: 'running' } }, [], false), still);
+  assert.deepEqual(await judge({ [`1:${moduleName}/pipeline/listed/run.json`]: {} }, [], false, 1), still);
+  const listed = record({ layers: { l2: 'all', l1: 'listed' } });
+  assert.deepEqual(await implementationReadiness(
+    { project, moduleName, record: listed, index: 1 },
+    { ...deps({ [`1:${moduleName}/pipeline/note.json`]: {} }), readLog: async () => null, moduleGaps: async () => [] },
+  ), still);
   assert.deepEqual(await judge({}, [], true), {
     state: 'repeat',
     reason: `l1 of ${moduleName}: agentDefsL1 (task t1) is generating or stopped; run @@agentDefsL1 ${moduleName} /rebuild`,
@@ -205,6 +204,11 @@ test('p4_375 s3a agentAddLanguage reads the l2 master and waits for materialize'
     await implementationReadiness({ project, moduleName, record: record(), index: 4 }, deps(files)),
     { state: 'repeat', reason: 'agentMaterializeL2 is not done yet' },
   );
+  const noL2 = record({ layers: { l2: 'none', l1: 'all' }, phases: [] });
+  assert.deepEqual(
+    await implementationReadiness({ project, moduleName, record: noL2, index: 2 }, deps(files)),
+    { state: 'done', verified: false },
+  );
 });
 
 test('p4_379 a phase file written before acceptedAt is stale, and a later file keeps the verdict', async () => {
@@ -262,18 +266,19 @@ test('p4_448 an agent folder that is gone is done and not verified; with any fil
   }
 });
 
-test('l4_p4_492 s2 layer 1 counts pipeline/redoAffected as the agent folder', () => {
+test('l4_p4_497 s4 a layer folder is only pipeline/agentDefs', () => {
   const previous = (globalThis as { mls?: unknown }).mls;
   const product = { project, level: 1, folder: moduleName, shortName: 'a', extension: '.ts', status: 'unchanged' };
-  const redo = { project, level: 1, folder: `${moduleName}/pipeline/redoAffected`, shortName: 'run', extension: '.json', status: 'unchanged' };
-  const files: Record<string, unknown> = { product, redo };
+  const other = { project, level: 1, folder: `${moduleName}/pipeline/redoAffected`, shortName: 'run', extension: '.json', status: 'unchanged' };
+  const defs = { project, level: 1, folder: `${moduleName}/pipeline/agentDefsL1`, shortName: 'pipeline', extension: '.json', status: 'unchanged' };
+  const files: Record<string, unknown> = { product, other };
   (globalThis as { mls?: unknown }).mls = { stor: { files } };
   try {
-    assert.equal(moduleLayerFinished(project, 1, moduleName), false);
-    assert.equal(moduleLayerHalfDone(project, 1, moduleName), true);
-    delete files.redo;
     assert.equal(moduleLayerFinished(project, 1, moduleName), true);
     assert.equal(moduleLayerHalfDone(project, 1, moduleName), false);
+    files.defs = defs;
+    assert.equal(moduleLayerFinished(project, 1, moduleName), false);
+    assert.equal(moduleLayerHalfDone(project, 1, moduleName), true);
   } finally {
     (globalThis as { mls?: unknown }).mls = previous;
   }

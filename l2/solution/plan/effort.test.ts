@@ -5,29 +5,34 @@ import test from 'node:test';
 import { planChangeEffort } from '/_102035_/l2/solution/plan/effort.js';
 import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
-void test('l4_p4_490 s2: a rule task and a field task name the defs they change', () => {
+void test('l4_p4_497 s2: every task sits under the first change; a rule or a field is not a unit', () => {
   const items: L4DiffItem[] = [
+    { changeId: 'entity:Loan', kind: 'entity', op: 'changed', entity: 'Loan', source: '' },
     { changeId: 'rule:one', kind: 'rule', op: 'added', entity: '', source: '' },
-    { changeId: 'field:Loan.note', kind: 'field', op: 'changed', entity: 'Loan', source: '' },
   ];
-  const file = planChangeEffort({
+  const input = {
     moduleName: 'townLibrary',
     frontend: 'web',
     base: { baseId: 'b', revisionId: 'r', candidateRoot: 'tobe/plan' },
     requestText: '',
-    masters: [{ project: '102021', kind: 'l1', device: 'web' }],
-    items,
-    screenTasks: [],
-    serverTasks: [
-      { item: 'rule:one', do: 'create', why: 'added rule:one' },
-      { item: 'field:Loan.note', do: 'change', why: 'changed field:Loan.note' },
+    masters: [
+      { project: '102020', kind: 'l2' as const, device: 'web' },
+      { project: '102021', kind: 'l1' as const, device: 'web' },
     ],
-    touched: { 'rule:one': 'added rule:one', 'field:Loan.note': 'changed field:Loan.note' },
-    openFailed: new Set(),
-  });
-  const units = file.perItem.map(row => [row.item, row.answers[0].create, row.answers[0].regenerateDefs]);
-  assert.deepEqual(units, [
-    ['rule:one', [{ kind: 'usecase', id: 'one', path: 'l4/townLibrary/rules.defs.ts' }], []],
-    ['field:Loan.note', [], [{ kind: 'usecase', id: 'Loan.note', path: 'l4/townLibrary/ontology/Loan.defs.ts' }]],
+    items,
+    screenTasks: [{ item: 'page:loans', do: 'change' as const, why: 'changed in the plan' }],
+    serverTasks: [{ item: 'operation:web.loans.lend', do: 'remove' as const, why: 'left the plan' }],
+    openFailed: new Set<string>(),
+  };
+  const file = planChangeEffort(input);
+  assert.deepEqual(file.perItem.map(row => row.item), ['entity:Loan']);
+  assert.deepEqual(file.perItem[0].answers.map(row => [row.item, row.regenerateDefs, row.remove]), [
+    ['entity:Loan', [{ kind: 'page', id: 'loans', path: 'l2/townLibrary/web/contracts/loans.defs.ts' }], []],
+    ['entity:Loan', [], [{ kind: 'usecase', id: 'web.loans.lend', path: 'l4/townLibrary/backend.json' }]],
   ]);
+  assert.throws(() => planChangeEffort({
+    ...input,
+    screenTasks: [],
+    serverTasks: [{ item: 'rule:one', do: 'create', why: 'added rule:one' }],
+  }), /not of a page/);
 });

@@ -1,5 +1,17 @@
 # agentPlannerL4
 
+## 2026-12-30 (l4_p4_497 s4)
+
+- `/apply` appends the redo line of the applied version, read from `lists` in `changeEffort.json`. With no lists, or when that file cannot be read, the answer stays `applied` and adds no line.
+
+## 2026-12-30 (l4_p4_497 s3)
+
+- A version is refused, before any planner step, when `agentEffortL2` or `agentEffortL1` is missing, or when `l4/<m>/tobe/effortTest.json` cannot be read or lacks `l2` or `l1`. With a change of the L4, the two agents run after the close and the closing line says what will be redone.
+
+## 2026-12-30 (l4_p4_497 s2)
+
+- A version no longer marks items a change of the L4 reaches, and no longer writes a task per rule or field. Round 1 of `input-1.json` no longer carries `reached`; `changed` is the list the screen side gave. The closing line and `/apply` no longer say the server will be redone.
+
 ## 2026-12-29 (l4_p4_492 s3)
 
 - The line that closes a version, and the `applied` answer of `/apply`, say the whole server will be redone when that version's `tobe_backend` creates or removes an operation, a table or a register, and they name those items. It is a notice. `/apply` still applies when the file cannot be read.

@@ -16,6 +16,9 @@ import {
   EFFORT_CONTRACT_VALUES,
   CHANGE_EFFORT_STATUSES,
 } from '/_102035_/l2/solution/poolPlan.js';
+import type { PlanEffortList, PlanTaskDo } from '/_102035_/l2/solution/plan/types.js';
+
+const PLAN_DO: readonly PlanTaskDo[] = ['create', 'change', 'remove'];
 
 export type ChangeEffortIssue = { code: string; path: string };
 
@@ -501,6 +504,20 @@ export function validateChangeEffort(value: unknown): ChangeEffortGateResult {
     push(issues, 'schema', 'status');
   }
 
+  let lists: { l2: PlanEffortList; l1: PlanEffortList } | undefined;
+  let listsOk = true;
+  if (value.lists !== undefined) {
+    if (!isRecord(value.lists)) {
+      push(issues, 'schema', 'lists');
+      listsOk = false;
+    } else {
+      const l2 = readEffortSide(issues, value.lists.l2, 'l2');
+      const l1 = readEffortSide(issues, value.lists.l1, 'l1');
+      if (l2 && l1) lists = { l2, l1 };
+      else listsOk = false;
+    }
+  }
+
   if (perItem && merged) {
     const expected = mergeChangeEffort(perItem);
     if (!sameMerged(merged, expected)) push(issues, 'merged-mismatch', 'merged');
@@ -522,6 +539,7 @@ export function validateChangeEffort(value: unknown): ChangeEffortGateResult {
     || !untouched
     || typeof status !== 'string'
     || !(CHANGE_EFFORT_STATUSES as readonly string[]).includes(status)
+    || !listsOk
   ) {
     return { ok: false, issues };
   }
@@ -536,6 +554,56 @@ export function validateChangeEffort(value: unknown): ChangeEffortGateResult {
     merged,
     untouched,
     status: status as ChangeEffortFile['status'],
+    ...(lists ? { lists } : {}),
   };
   return { ok: true, file };
+}
+
+/** '' when the value has the shape of `PlanEffortList`. `side` when the file is of one side. */
+function effortListProblem(value: unknown, side?: 'l2' | 'l1'): string {
+  if (!isRecord(value)) return 'it is not a JSON object';
+  if (value.side !== 'l2' && value.side !== 'l1') return "'side' must be 'l2' or 'l1'";
+  if (side && value.side !== side) return `'side' is '${String(value.side)}', expected '${side}'`;
+  if (typeof value.all !== 'boolean') return "'all' is missing";
+  if (!Array.isArray(value.items)) return "'items' is not a list";
+  for (const item of value.items) {
+    if (!isRecord(item)) return "'items' has an item that is not an object";
+    if (typeof item.item !== 'string' || !item.item) return "'items' has an item without 'item'";
+    if (!PLAN_DO.includes(item.do as PlanTaskDo)) return `'items' item '${String(item.item)}' has no valid 'do'`;
+    if (typeof item.why !== 'string') return `'items' item '${String(item.item)}' has no 'why'`;
+  }
+  if (value.estimate !== undefined) {
+    if (!isRecord(value.estimate) || !Number.isFinite(value.estimate.usd) || !Number.isFinite(value.estimate.minutes)) {
+      return "'estimate' must be 'usd' and 'minutes'";
+    }
+  }
+  if (value.testFile !== undefined) {
+    if (!isRecord(value.testFile) || typeof value.testFile.path !== 'string' || !value.testFile.path) return "'testFile.path' is missing";
+    if (!Array.isArray(value.testFile.left) || value.testFile.left.some(row => typeof row !== 'string')) {
+      return "'testFile.left' is not a list of strings";
+    }
+  }
+  return '';
+}
+
+export function asEffortList(value: unknown, side?: 'l2' | 'l1'): PlanEffortList {
+  const problem = effortListProblem(value, side);
+  if (problem) throw new Error(problem);
+  const row = value as PlanEffortList;
+  return {
+    side: row.side,
+    all: row.all,
+    items: row.items.map(item => ({ item: item.item, do: item.do, why: item.why })),
+    ...(row.estimate ? { estimate: { usd: row.estimate.usd, minutes: row.estimate.minutes } } : {}),
+    ...(row.testFile ? { testFile: { path: row.testFile.path, left: [...row.testFile.left] } } : {}),
+  };
+}
+
+function readEffortSide(issues: ChangeEffortIssue[], value: unknown, side: 'l2' | 'l1'): PlanEffortList | undefined {
+  try {
+    return asEffortList(value, side);
+  } catch {
+    push(issues, 'schema', `lists.${side}`);
+    return undefined;
+  }
 }

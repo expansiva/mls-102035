@@ -6,13 +6,15 @@
  * The callers set the version root first (`setModuleRoot`), so every path of the plan follows it.
  */
 
-import { readContractRules } from '/_102020_/l2/helpers/contractRules.js';
 import { changeEffortFile, effortMasters, writeChangeEffort } from '/_102035_/l2/agentPlannerL4/helpers/plEffort.js';
 import {
   candidateRootOf,
   declaredRevisionBaseId,
   loadPlRevision,
   parseRevisionRoot,
+  plannerAgentPresent,
+  PL_EFFORT_L1_AGENT,
+  PL_EFFORT_L2_AGENT,
   releaseL4Present,
   releaseMissingRefusal,
   revisionMissingRefusal,
@@ -30,9 +32,14 @@ import { L4_PLAN_FILES, l4PlanFileInfo, readChangeRequest } from '/_102035_/l2/s
 import { displayPath, fileExists, indexedFile, moduleFile, moduleFolder, readJson, readSourceText, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { readL5Project } from '/_102035_/l2/solution/lib.js';
 import { planChangeEffort } from '/_102035_/l2/solution/plan/effort.js';
+import { effortRedoText, type PlanEffortLists } from '/_102035_/l2/solution/plan/effortRedo.js';
+import { effortListFile, effortModuleLanguage, effortTestFile, readEffortList, readEffortTest } from '/_102035_/l2/solution/plan/effortList.js';
 import { readTobeBackendPlan, readTobeFrontendPlan, writeTobeBackendPlan, writeTobeFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
-import { PLAN_MENU_ITEM, planPageItem, type PlanChangesFile, type PlanFiles, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { type PlanChangesFile, type PlanEffortItem, type PlanFiles, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 import type { L4Diff, L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
+
+/** The whole server, named only in `lists`. It is not a task of `tobe_backend.json`. */
+const SERVER_ITEM = 'server';
 
 /** Why the plan of this version cannot be reviewed; '' when it can. Nothing is touched before this. */
 export async function plL4FilesVersionRefusal(moduleName: string, candidate: string): Promise<string> {
@@ -50,7 +57,17 @@ export async function plL4FilesVersionRefusal(moduleName: string, candidate: str
   if (absent.length) return `Module "${moduleName}" has no whole plan to review: ${absent.map(displayPath).join(', ')} is missing.`;
   const half = ([2, 1] as const).filter(level => moduleLayerHalfDone(project, level, moduleName))
     .map(level => `l${level}/${moduleName}/ has files and still has pipeline/agentDefsL${level}`);
-  return half.length ? `A layer of "${moduleName}" is half done: ${half.join('; ')}. Finish it before reviewing a version.` : '';
+  if (half.length) return `A layer of "${moduleName}" is half done: ${half.join('; ')}. Finish it before reviewing a version.`;
+  const effortMissing = [PL_EFFORT_L2_AGENT, PL_EFFORT_L1_AGENT].filter(name => !plannerAgentPresent(name));
+  if (effortMissing.length) {
+    return `${effortMissing.join(' and ')} not available in this project: a version needs both effort agents.`;
+  }
+  try {
+    await readEffortTest(moduleName);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return '';
 }
 
 /**
@@ -66,9 +83,9 @@ export async function preparePlVersion(moduleName: string): Promise<void> {
     await deleteFile(effort);
   }
   const project = moduleFile(moduleName).project;
-  // Read here only for a contract that cannot be read to stop the run before the paid conversation.
-  await readContractRules({ project, module: moduleName });
   await clearPlConversation(moduleName);
+  // A run that died may have left a list: an effort agent that writes none must not be read with it.
+  await deletePlEffortLists(moduleName);
   for (const name of L4_PLAN_FILES) {
     const source = await readSourceText(l4PlanFileInfo(project, moduleName, name));
     await writeSourceText(l4PlanFileInfo(project, moduleFolder(moduleName), name), source);
@@ -93,12 +110,45 @@ export async function readPlVersionItems(moduleName: string): Promise<L4DiffItem
   return diff.items;
 }
 
+/**
+ * The two lists become the tasks of the version's `tobe_`. With `server`, the close tasks stay and `server`
+ * is only in `lists`. Notes stay.
+ */
+export async function joinPlEffortLists(moduleName: string): Promise<PlanEffortLists> {
+  const [l2, l1, screens, server] = await Promise.all([
+    readEffortList(moduleName, 'l2'),
+    readEffortList(moduleName, 'l1'),
+    readTobeFrontendPlan(moduleName),
+    readTobeBackendPlan(moduleName),
+  ]);
+  if (!screens || !server) throw new Error(`[l4files] the version of "${moduleName}" has no tobe_ to join the effort lists into.`);
+  await writeTobeFrontendPlan({ ...screens, tasks: tasksFromList(screens.tasks, l2.items) });
+  await writeTobeBackendPlan({ ...server, tasks: tasksFromList(server.tasks, l1.items) });
+  return { l2, l1 };
+}
+
+/** The closing line of a version that ran the two effort agents, in the module language. */
+export async function plEffortRedoText(moduleName: string, lists: PlanEffortLists): Promise<string> {
+  return effortRedoText(lists, await effortModuleLanguage(moduleName));
+}
+
+/** After `changeEffort.json`. The test file is the module's; the two lists leave with the conversation. */
+export async function dropPlEffortFiles(moduleName: string): Promise<void> {
+  await deleteIfPresent(effortTestFile(moduleName));
+  await deletePlEffortLists(moduleName);
+}
+
+async function deletePlEffortLists(moduleName: string): Promise<void> {
+  await deleteIfPresent(effortListFile(moduleName, 'l2'));
+  await deleteIfPresent(effortListFile(moduleName, 'l1'));
+}
+
 /** `pool/l4/changeEffort.json` of the version, from the tasks the conversation left: what `/apply` reads. */
 export async function writePlVersionEffort(
   moduleName: string,
   files: PlanFiles,
   items: L4DiffItem[],
-  touched: Readonly<Record<string, string>>,
+  lists?: PlanEffortLists,
 ): Promise<void> {
   const revision = await loadPlRevision(moduleName);
   if (!revision) throw new Error(`[l4files] ${displayPath(moduleFile(moduleName))} is of no sealed revision: the effort was not written.`);
@@ -112,11 +162,28 @@ export async function writePlVersionEffort(
     items,
     screenTasks: files.tobeFrontend.tasks,
     serverTasks: files.tobeBackend.tasks,
-    touched,
     openFailed: await openFailedItems(moduleName),
   });
   const untouched = await untouchedOf(moduleName, file.perItem.flatMap(row => row.answers));
-  await writeChangeEffort(moduleName, { ...file, untouched });
+  await writeChangeEffort(moduleName, { ...file, untouched, ...(lists ? { lists } : {}) });
+}
+
+/** The items of the list, plus the close tasks with `failed` it does not have. `server` keeps the close tasks. */
+function tasksFromList(close: readonly PlanTask[], items: readonly PlanEffortItem[]): PlanTask[] {
+  if (items.some(item => item.item === SERVER_ITEM)) return [...close];
+  const named = new Set(items.map(item => item.item));
+  const failed = new Map(close.flatMap(task => task.failed ? [[task.item, task.failed] as const] : []));
+  return [
+    ...items.map(item => ({ item: item.item, do: item.do, why: item.why, ...(failed.has(item.item) ? { failed: failed.get(item.item) } : {}) })),
+    ...close.filter(task => !!task.failed && !named.has(task.item)),
+  ];
+}
+
+async function deleteIfPresent(info: Parameters<typeof indexedFile>[0]): Promise<void> {
+  const file = indexedFile(info);
+  if (!file || file.status === 'deleted') return;
+  const { deleteFile } = await import('/_102027_/l2/libStor.js');
+  await deleteFile(file);
 }
 
 /** The items of the module's two `tobe_` with `failed`: what was open before this conversation. */

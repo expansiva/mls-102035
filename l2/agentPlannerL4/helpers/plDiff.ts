@@ -47,6 +47,7 @@ import {
   type L4DiffItem,
   type L4Diff,
 } from '/_102035_/l2/solution/poolPlan.js';
+import { l4diffFile } from '/_102035_/l2/solution/plan/effortList.js';
 // 2026-10-08: reexport until consumers import from poolPlan. Remove this block when they migrate.
 export {
   L4_DIFF_SCHEMA,
@@ -757,10 +758,7 @@ export function emptyL4Diff(moduleName: string, base = '', candidate = ''): L4Di
   };
 }
 
-export function l4diffFile(moduleName: string, box: 'l1' | 'l2'): Ns5FileInfo {
-  const base = moduleFile(moduleName);
-  return { project: base.project, level: 4, folder: `${base.folder}/pool/${box}/web`, shortName: 'l4diff', extension: '.json' };
-}
+export { l4diffFile };
 
 export async function runPlDiff(moduleName: string): Promise<L4Diff> {
   const existing = normalizeModuleName(moduleName);

@@ -16,7 +16,7 @@ import {
   writeJson,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
-import { closePlan, type PlanVersionChanges, planDefinitionPages } from '/_102035_/l2/solution/plan/marks.js';
+import { closePlan, planDefinitionPages } from '/_102035_/l2/solution/plan/marks.js';
 import { readPlanJourneys } from '/_102035_/l2/solution/plan/sources.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
@@ -93,10 +93,7 @@ export async function writeTobeBackendPlan(plan: TobeBackendFile): Promise<void>
  */
 export async function writeClosedPlan(
   end: PlanConversationEnd,
-  touched: Readonly<Record<string, string>> = {},
   removed: Readonly<Record<string, string>> = {},
-  /** Only in a version. Absent on creation: the four files stay as they were. */
-  version?: PlanVersionChanges,
 ): Promise<PlanFiles> {
   const { moduleName } = end;
   const [frontend, backend, tobeFrontend, tobeBackend, journeys, module] = await Promise.all([
@@ -108,7 +105,7 @@ export async function writeClosedPlan(
     readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName)),
   ]);
   const before = { frontend, backend, tobeFrontend, tobeBackend };
-  const { files, interim } = closePlan(end, before, journeys, touched, module?.userLanguage ?? '', removed, version);
+  const { files, interim } = closePlan(end, before, journeys, {}, module?.userLanguage ?? '', removed);
   await writeTobeFrontendPlan(interim.tobeFrontend);
   await writeTobeBackendPlan(interim.tobeBackend);
   await writeFrontendPlan(files.frontend);

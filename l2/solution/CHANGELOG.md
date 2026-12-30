@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-30 (l4_p4_497 s4)
+
+- An accepted implementation stores `layers` (`all`, `listed` or `none`) from the effort `lists`. Absent `layers` is both `all`. With `layers`, that field says whether a layer has commands. The live list is defs of L2, defs of L1 (`/rebuild` when `all`, `/listed` when `listed`), code of L1, code of L2. A layer `none` has none. `/rebuild` and `/listed` repeat while any file sits in `l1/<m>/pipeline/`; without one, layer 1 answers. `moduleLayerFinished` looks only at `pipeline/agentDefsL<n>`. A `runAgents` phase does not wait for `agentMaterializeL2` when that phase is not in the list.
+
 ## 2026-12-29 (l4_p4_486 s1)
 
 - A v3 field may carry `indexedIn`. The catalog line of a value type prints it among the marks (`indexedIn <target>`). A field without the mark prints the same line as before.

@@ -51,8 +51,7 @@ import {
 } from '/_102035_/l2/solution/plan/types.js';
 import { PLAN_CREATING_FROM } from '/_102035_/l2/solution/plan/check.js';
 import { planSettingsActor } from '/_102035_/l2/solution/plan/actors.js';
-import { onlyPresentation, planWhy } from '/_102035_/l2/solution/plan/touched.js';
-import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
+import { planWhy } from '/_102035_/l2/solution/plan/touched.js';
 import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
 
 /** The tables the settings journeys mark for maintenance (l4_p4_443: `group` and `tables` of the journey). */
@@ -99,16 +98,21 @@ const PLAN_TEXTS = {
     back: 'back in the plan',
     open: 'not closed by the conversation',
     noReason: 'no reason was given',
-    unusedRule: 'new rule that no screen or operation uses',
-    unansweredRule: 'the screen review did not account for this rule',
-    serverRedo: 'the whole server will be redone',
-    citedBy: 'cited by',
     unanswered: {
       callFailed: 'the call to the model failed',
       noAnswer: 'no answer came for this action',
       repeated: 'this action was answered more than once',
       refused: 'the answer was refused in every attempt',
     },
+    effortTestCannotRead: 'cannot read {path}: {why}',
+    effortTestMissingKey: "effortTest.json is missing '{key}'",
+    effortSide: { l2: 'Screens', l1: 'Server' },
+    everyScreen: 'every screen ({n})',
+    wholeServer: 'the whole server',
+    nothingLeft: 'nothing',
+    estimated: 'estimated {usd} USD, {minutes} min',
+    estimatedSum: 'estimated {usd} USD, {minutes} min in all',
+    testLeft: 'test file {path}; left out: {left}',
   },
   pt: {
     created: 'novo no plano',
@@ -117,23 +121,28 @@ const PLAN_TEXTS = {
     back: 'voltou ao plano',
     open: 'a conversa não fechou',
     noReason: 'nenhum motivo foi informado',
-    unusedRule: 'regra nova que nenhuma tela nem operação usa',
-    unansweredRule: 'a revisão das telas não respondeu por esta regra',
-    serverRedo: 'o servidor será refeito inteiro',
-    citedBy: 'citada por',
     unanswered: {
       callFailed: 'a chamada ao modelo falhou',
       noAnswer: 'não veio resposta para esta ação',
       repeated: 'esta ação foi respondida mais de uma vez',
       refused: 'a resposta foi recusada em todas as tentativas',
     },
+    effortTestCannotRead: 'não dá para ler {path}: {why}',
+    effortTestMissingKey: "falta '{key}' em effortTest.json",
+    effortSide: { l2: 'Telas', l1: 'Servidor' },
+    everyScreen: 'todas as telas ({n})',
+    wholeServer: 'o servidor inteiro',
+    nothingLeft: 'nada',
+    estimated: 'estimado {usd} USD, {minutes} min',
+    estimatedSum: 'estimado {usd} USD, {minutes} min ao todo',
+    testLeft: 'arquivo de teste {path}; ficou de fora: {left}',
   },
 } as const;
 
 type PlanTexts = (typeof PLAN_TEXTS)[keyof typeof PLAN_TEXTS];
 
 /** `pt-BR` looks for `pt-br`, then `pt`; a language with no texts, or none, is English. */
-function planTexts(userLanguage: string): PlanTexts {
+export function planTexts(userLanguage: string): PlanTexts {
   const tag = userLanguage.trim().toLowerCase();
   const table: Readonly<Record<string, PlanTexts | undefined>> = PLAN_TEXTS;
   return table[tag] ?? table[tag.split('-')[0]] ?? PLAN_TEXTS.en;
@@ -151,8 +160,6 @@ export interface PlanTaskInput {
   after: ReadonlyMap<string, string>;
   /** The tasks open before. */
   open: readonly PlanTask[];
-  /** Item to why a change of the L4 it cites reaches it. */
-  touched?: Readonly<Record<string, string>>;
   /** Item to why it could not be done now: it has a task with `failed`, in the definition or not. */
   failed?: Readonly<Record<string, string>>;
   /** Item to the reason it left, when a side gave one; without it the `remove` says only that it left. */
@@ -169,15 +176,15 @@ export interface PlanTaskInput {
  * | the item                               | open task      | becomes                        |
  * |----------------------------------------|----------------|--------------------------------|
  * | new in the definition                  | none           | `create`                       |
- * | changed, or the L4 it cites changed    | `create`       | stays `create`                 |
- * | changed, or the L4 it cites changed    | none, `change` | `change`, with the reason      |
+ * | changed in the definition              | `create`       | stays `create`                 |
+ * | changed in the definition              | none, `change` | `change`, with the reason      |
  * | left                                   | `create`       | goes away: it was never done   |
  * | left                                   | none, `change` | `remove`, with the reason      |
  * | came back                              | `remove`       | `change`                       |
  * | equal                                  | any            | stays                          |
  */
 export function planTasks(input: PlanTaskInput): PlanTask[] {
-  const { before, after, open, touched = {}, failed = {}, removed = {}, judged = new Set<string>() } = input;
+  const { before, after, open, failed = {}, removed = {}, judged = new Set<string>() } = input;
   const texts = planTexts(input.userLanguage ?? '');
   const openBy = new Map(open.map(task => [task.item, task]));
   const items = new Set([...after.keys(), ...Object.keys(failed), ...before.keys(), ...openBy.keys()]);
@@ -197,20 +204,16 @@ export function planTasks(input: PlanTaskInput): PlanTask[] {
       tasks.push(planTask(item, 'change', texts.back, failure));
       continue;
     }
-    const reached = touched[item] ?? '';
-    const textChanged = now !== undefined && now !== before.get(item);
-    // A rule, a field, or an entity change that is only the `rules` list (it arrives as those rules) does not
-    // open a task of an operation or a table whose answer came out the same. Any other change still does.
-    const changed = was && (textChanged || definitionReach(item, reached));
+    const changed = was && now !== undefined && now !== before.get(item);
     if (!prior) {
       if (!was) tasks.push(planTask(item, 'create', texts.created, failure));
-      else if (changed) tasks.push(planTask(item, 'change', reached || texts.changed, failure));
+      else if (changed) tasks.push(planTask(item, 'change', texts.changed, failure));
       else if (failure !== undefined) tasks.push(planTask(item, 'change', texts.open, failure));
       continue;
     }
     // A `why` of before may say "changed" in the other language: it is not said twice.
     const said = Object.values(PLAN_TEXTS).some(each => prior.why.split('; ').includes(each.changed));
-    const why = prior.do === 'change' && changed ? planWhy([prior.why, reached || (said ? '' : texts.changed)]) : prior.why;
+    const why = prior.do === 'change' && changed ? planWhy([prior.why, said ? '' : texts.changed]) : prior.why;
     const kept = changed || judged.has(item) ? undefined : prior.failed;
     tasks.push(planTask(item, prior.do, why, failure ?? kept));
   }
@@ -242,20 +245,6 @@ export function planMenuTask(
 /** The four files as they were; null for one that does not exist. */
 export type PlanFilesBefore = { [Key in keyof PlanFiles]: PlanFiles[Key] | null };
 
-/** What only a version brings: then there is one backend task per rule and per field of the L4 that changed. */
-export interface PlanVersionChanges {
-  items: readonly L4DiffItem[];
-  /** The rules each screen's contract cites. A screen absent here keeps the ones of its operations. */
-  pageRules?: Readonly<Record<string, readonly string[]>>;
-  /** Rule to the entities that cite it: said of a new rule that nothing uses. */
-  citedBy?: Readonly<Record<string, readonly string[]>>;
-  /**
-   * Rule ids the first screen round listed in `newRules`. Absent keeps the warning of before.
-   * Present, even empty, is the list: a new rule missing from it was not accounted for.
-   */
-  answeredRules?: readonly string[];
-}
-
 export interface PlanClosed {
   files: PlanFiles;
   /**
@@ -274,10 +263,9 @@ export function closePlan(
   end: PlanConversationEnd,
   before: PlanFilesBefore,
   journeys: readonly Ns5JourneyArtifact[],
-  touched: Readonly<Record<string, string>> = {},
+  _touched: Readonly<Record<string, string>> = {},
   userLanguage = '',
   removed: Readonly<Record<string, string>> = {},
-  version?: PlanVersionChanges,
 ): PlanClosed {
   const { moduleName, screens } = end;
   const texts = planTexts(userLanguage);
@@ -294,7 +282,6 @@ export function closePlan(
     before: new Map([...itemTexts(pagesBefore, page => planPageItem(page.pageId), pageText), ...registerTexts(registersBefore)]),
     after: new Map([...itemTexts(pages, page => planPageItem(page.pageId), pageText), ...registerTexts(registers)]),
     open: openScreens,
-    touched,
     removed,
     userLanguage,
   });
@@ -359,30 +346,18 @@ export function closePlan(
   }
   markRegisterOperations(operations, screens.frontend, pages, registers);
   const tables = end.tables.map(({ entity }) => ({ entity }));
-  const openBackend = before.tobeBackend?.tasks ?? [];
+  // A `page:` task left by a test of the effort is not an item of this definition: it leaves, and the lists of this
+  // version say what is redone. Counted, it would be read as a `remove`.
+  const openBackend = (before.tobeBackend?.tasks ?? []).filter(task => !task.item.startsWith(planPageItem('')));
   const backendTasks = planTasks({
     before: new Map([...backendTexts(before.backend?.operations ?? [], before.backend?.tables ?? []), ...registerTexts(registersBefore)]),
     after: new Map([...backendTexts(operations, tables), ...registerTexts(registers)]),
     open: openBackend,
-    touched,
     failed,
     judged,
     removed,
     userLanguage,
-  }).filter(task => !isL4TaskItem(task.item));
-  if (version) {
-    const used = rulesUsed(screens.frontend, pages, operations, before.backend?.operations ?? [], version.pageRules);
-    for (const register of registers) register.rules.forEach(rule => used.add(rule.ruleId));
-    for (const [item, why] of Object.entries(touched)) {
-      if (!item.startsWith('page:')) continue;
-      for (const part of why.split('; ')) {
-        const text = part.trim();
-        if (text.startsWith('added rule:')) used.add(text.slice('added rule:'.length));
-      }
-    }
-    const named = version.answeredRules === undefined ? undefined : new Set(version.answeredRules);
-    backendTasks.push(...planL4ChangeTasks(version.items, openBackend, used, userLanguage, version.citedBy, named));
-  }
+  });
 
   const tobe = (tasks: PlanTask[], kept: readonly PlanNote[]): PlanFiles['tobeFrontend'] =>
     ({ schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName, tasks, notes: [...kept] });
@@ -413,124 +388,6 @@ export function closePlan(
       tobeBackend: withLeaving(files.tobeBackend, openBackend),
     },
   };
-}
-
-/** `rule:` and `field:` are tasks of the L4 itself. They are not items of the plan, so leaving the plan does not remove them. */
-function isL4TaskItem(item: string): boolean {
-  return item.startsWith('rule:') || item.startsWith('field:');
-}
-
-/**
- * A reach counts for an operation or a table only when some reason is not a rule and not a field.
- * A page, a register and the menu keep every reach.
- */
-function definitionReach(item: string, reached: string): boolean {
-  if (!reached) return false;
-  if (!item.startsWith('operation:') && !item.startsWith(planTableItem(''))) return true;
-  return reached.split('; ').some(part => {
-    const id = part.trim().split(' ').slice(1).join(' ');
-    return id.length > 0 && !id.startsWith('rule:') && !id.startsWith('field:');
-  });
-}
-
-const L4_DO = { added: 'create', changed: 'change', removed: 'remove' } as const;
-
-function ruleIdsIn(basis: readonly string[]): string[] {
-  return basis.flatMap(ref => ref.startsWith('rules.') ? [ref.slice('rules.'.length)] : []);
-}
-
-/**
- * The rules of one screen. When `pageRules` names the screen, those are its rules, even as `[]`.
- * A screen it does not name keeps the rules of its operations' `basis` from before the conversation.
- * Either way, a rule that entered a `basis` in this conversation is added.
- */
-export function rulesOfScreen(
-  pageId: string,
-  frontend: string,
-  pageRules: Readonly<Record<string, readonly string[]>> | undefined,
-  before: readonly { operationId: string; basis: readonly string[] }[],
-  after: readonly { answerId: string; basis: readonly string[] }[],
-): string[] {
-  const prefix = `${frontend}.${pageId}.`;
-  const earlier = [...new Set(before.filter(row => row.operationId.startsWith(prefix)).flatMap(row => ruleIdsIn(row.basis)))];
-  const later = [...new Set(after.filter(row => row.answerId.startsWith(prefix)).flatMap(row => ruleIdsIn(row.basis)))];
-  const entered = later.filter(id => !earlier.includes(id));
-  const own = pageRules !== undefined && Object.prototype.hasOwnProperty.call(pageRules, pageId) ? pageRules[pageId] : earlier;
-  return [...new Set([...own, ...entered])];
-}
-
-function rulesUsed(
-  frontend: string,
-  pages: readonly { pageId: string }[],
-  operations: readonly { operationId: string; basis: readonly string[] }[],
-  before: readonly { operationId: string; basis: readonly string[] }[],
-  pageRules: Readonly<Record<string, readonly string[]>> | undefined,
-): Set<string> {
-  const after = operations.map(row => ({ answerId: row.operationId, basis: row.basis }));
-  return new Set([
-    ...pages.flatMap(page => rulesOfScreen(page.pageId, frontend, pageRules, before, after)),
-    ...operations.flatMap(row => ruleIdsIn(row.basis)),
-  ]);
-}
-
-/**
- * One backend task per changed rule and field. An open `rule:` or `field:` stays when this version does not
- * mention it. A new `do` replaces the old one, and `create` stays `create` until the item is removed.
- * A new rule that no screen and no operation cites says so, in the language of the module.
- * `named`, when given, is who round 1 listed: a new rule outside it was not accounted for.
- * An operation that cites that rule keeps only that warning.
- */
-export function planL4ChangeTasks(
-  items: readonly L4DiffItem[],
-  open: readonly PlanTask[],
-  used: ReadonlySet<string>,
-  userLanguage = '',
-  citedBy: Readonly<Record<string, readonly string[]>> = {},
-  named?: ReadonlySet<string>,
-): PlanTask[] {
-  const texts = planTexts(userLanguage);
-  const live = items.filter(item => (item.kind === 'rule' || item.kind === 'field') && !onlyPresentation(item));
-  const byId = new Map(live.map(item => [item.changeId, item]));
-  const openL4 = open.filter(task => isL4TaskItem(task.item));
-  const ids = [...new Set([...byId.keys(), ...openL4.map(task => task.item)])];
-  return ids.map(id => {
-    const prior = openL4.find(task => task.item === id);
-    const change = byId.get(id);
-    if (!change) return { ...prior! };
-    const next = L4_DO[change.op];
-    const what = prior?.do === 'create' && next !== 'remove' ? 'create' : next;
-    const ruleId = change.changeId.slice('rule:'.length);
-    const unused = change.kind === 'rule' && change.op === 'added' && !used.has(ruleId);
-    const missed = change.kind === 'rule' && change.op === 'added' && named !== undefined && !named.has(ruleId);
-    const citers = unused ? citedBy[ruleId] ?? [] : [];
-    return planTask(id, what, planWhy([
-      `${change.op} ${change.changeId}`,
-      unused ? texts.unusedRule : undefined,
-      missed ? texts.unansweredRule : undefined,
-      citers.length ? `${texts.citedBy} ${citers.join(', ')}` : undefined,
-    ]));
-  });
-}
-
-const SERVER_ITEM = /^(?:operation|table|register):/;
-
-/**
- * A version whose `tobe_backend` creates or removes an operation, a table or a register redoes the whole
- * server. The sentence names those items. Empty when none: a warning, never a refusal.
- */
-export function planServerRedo(tasks: readonly PlanTask[], userLanguage = ''): string {
-  const named = [...new Set(tasks
-    .filter(task => (task.do === 'create' || task.do === 'remove') && SERVER_ITEM.test(task.item))
-    .map(task => `${task.do} ${task.item}`))].sort();
-  return named.length ? `${planTexts(userLanguage).serverRedo}: ${named.join(', ')}` : '';
-}
-
-/** A new rule the closing line names: nothing uses it, or the screen review left it out. */
-export function isUnusedRuleTask(task: PlanTask): boolean {
-  return Object.values(PLAN_TEXTS).some(each => {
-    const parts = task.why.split('; ');
-    return parts.includes(each.unusedRule) || parts.includes(each.unansweredRule);
-  });
 }
 
 function planTask(item: string, what: PlanTaskDo, why: string, failed?: string): PlanTask {
