@@ -19,6 +19,7 @@ import { effortRegistry } from '../solution/effortRegistry.js';
 import type { ChangeEffortFile, EffortAnswer } from '../solution/poolPlan.js';
 import { buildChangeEffortView } from '../newRelease/widgets/review/changeEffortModel.js';
 import { mergeChangeEffort } from '../solution/gates/changeEffort/gate.js';
+import { withoutDefsCreatedAt } from '/_102035_/l2/solution/helpers/defsCreatedAt.js';
 
 async function withSimpleEffort<T>(run: () => Promise<T>): Promise<T> {
   const golden = JSON.parse(readFileSync(new URL(
@@ -100,8 +101,9 @@ test('recorded review goes through public hooks and publishes only quantidadeMin
       const original = sources.get(file.path)!;
       if (file.path === 'rules.defs.ts') {
         assert.notEqual(actual, original);
-        assert.equal(actual, original.replace('A quantidade mínima definida para um produto deve ser maior ou igual a zero.',
+        assert.equal(withoutDefsCreatedAt(actual), original.replace('A quantidade mínima definida para um produto deve ser maior ou igual a zero.',
           'A quantidade mínima definida para um produto deve ser maior que zero.'));
+        assert.equal(actual.split('// createdAt:').length, 2);
       } else assert.equal(actual, original, file.path);
     }
     assert.equal(progress.status, 'planning');
@@ -320,9 +322,10 @@ test(outcome === 'corrupted' ? 'mr_26 s3: real ready result is not adopted with 
       assert.equal(pendingCount(current), 0);
       assert.deepEqual(current.errors, []);
       const rulesSource = current.sealedRevision?.sources.find(file => file.path === 'rules.defs.ts')?.source;
-      assert.equal(rulesSource, scenario.sources.get('rules.defs.ts')!.replace(
+      assert.equal(withoutDefsCreatedAt(rulesSource!), scenario.sources.get('rules.defs.ts')!.replace(
         'A quantidade mínima definida para um produto deve ser maior ou igual a zero.',
         'A quantidade mínima definida para um produto deve ser maior que zero.'));
+      assert.equal(rulesSource!.split('// createdAt:').length, 2);
       assert.match(JSON.stringify(current.artifacts.rules.value), /quantidadeMinimaValida/);
       assert.match(JSON.stringify(current.artifacts.rules.value), /maior que zero/);
       await t.test('mr_14 s5: adopted ready revision is sealed, promoted, changed and restored', async () => {
