@@ -464,6 +464,69 @@ test('partial effort lists and legacy effort keep their distinct presentation in
   assert.match(legacy, new RegExp(value.request.items[0].changeId));
 });
 
+test('Apply notice shows both effort scopes, complete estimates and test-file exclusions, then disappears', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../../helpers/i18n.js');
+  const value = structuredClone(require('../fixtures/changeEffort-agendaClinica-regra-anotacao.json')) as ChangeEffortFile;
+  const why = `${value.request.items[0].op} ${value.request.items[0].changeId}`;
+  value.lists = {
+    l2: { side: 'l2', all: true, items: [
+      { item: 'page:appointments', do: 'change', why }, { item: 'page:old', do: 'remove', why },
+    ], estimate: { usd: 12.5, minutes: 30 }, testFile: { path: 'tests/screens.json', left: ['page:later'] } },
+    l1: { side: 'l1', all: true, items: [{ item: 'server', do: 'change', why }],
+      estimate: { usd: 7.25, minutes: 20 }, testFile: { path: 'tests/server.json', left: ['operation:web.old.update'] } },
+  };
+  const review = widget();
+  review.version = 'tobe'; review.hasRelease = true; review.data.resultCurrent = true; review.effortCurrent = true;
+  review.loadedFor = { project: review.project, moduleName: review.moduleName, version: review.version, data: review.data };
+  review.changeEffortRead = { status: 'ok', path: 'effort', value };
+  review.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'pt'));
+  const notice = () => templateText(review.render());
+  let output = notice();
+  assert.match(output, /tudo será refeito: todas as 2 telas e o servidor inteiro/);
+  assert.match(output, /Total estimado: US\$ 19\.75 e 50 minutos, incluindo definições e código/);
+  assert.match(output, /Mudanças feitas à mão no código do que será refeito se perdem/);
+  assert.match(output, /tests\/screens\.json/);
+  assert.match(output, /tests\/server\.json/);
+  assert.match(output, /<li>page:later<\/li><li>operation:web\.old\.update<\/li>/);
+  value.lists.l1 = { side: 'l1', all: false, items: [{ item: 'page:appointment', do: 'change', why }],
+    estimate: { usd: 7.25, minutes: 20 } };
+  output = notice();
+  assert.match(output, /todas as 2 telas; itens do servidor na lista: 1/);
+  assert.doesNotMatch(output, /tests\/server\.json|operation:web\.old\.update/);
+  delete value.lists.l1.estimate;
+  output = notice();
+  assert.match(output, /Custo e tempo estimados indisponíveis/);
+  assert.doesNotMatch(output, /US\$ 12\.50|Total estimado/);
+  value.lists.l2.all = false;
+  output = notice();
+  assert.match(output, /itens de telas na lista: 2; itens do servidor na lista: 1/);
+  value.lists.l1.all = true;
+  assert.match(notice(), /itens de telas na lista: 2; o servidor inteiro/);
+  value.lists.l1.all = false;
+  review.effortCurrent = false;
+  assert.doesNotMatch(notice(), /nr-review__effort-notice/);
+  review.effortCurrent = true;
+  for (const [locale, expected] of [
+    ['en', 'Estimated cost and time are unavailable.'],
+    ['es', 'Costo y tiempo estimados no disponibles.'],
+  ] as const) {
+    review.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, locale));
+    assert.match(notice(), new RegExp(expected));
+  }
+  review.hasImplementation = () => true;
+  const projected = buildChangeEffortView(review.changeEffortRead);
+  output = templateText(review.renderPrimaryAction({ placement: 'top', announceError: false,
+    action: { descriptionKey: 'review.actionContinueBody', labelKey: 'review.panels.applyAction', disabled: false, busy: false } }, true,
+  projected.kind === 'ready' ? projected.lists : undefined));
+  assert.doesNotMatch(output, /nr-review__effort-notice|Custo e tempo estimados indisponíveis/);
+  review.hasImplementation = () => false;
+  delete value.lists;
+  assert.doesNotMatch(notice(), /nr-review__effort-notice/);
+  value.lists = { l2: { side: 'l2', all: true, items: [] }, l1: { side: 'l1', all: true, items: [] } };
+  value.lists.l1.items = [{ item: '', do: 'change', why }];
+  assert.doesNotMatch(notice(), /nr-review__effort-notice/);
+});
+
 test('recalculating effort hides the previous summary and shows the active phase', () => {
   const review = widget();
   review.version = 'tobe'; review.hasRelease = true;

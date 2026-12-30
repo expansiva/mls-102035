@@ -2379,7 +2379,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     ></collab-messages-task-102025></div>`;
   }
 
-  private renderPrimaryAction(block: ReviewPrimaryActionPlacement, includeUndo = false) {
+  private renderPrimaryAction(block: ReviewPrimaryActionPlacement, includeUndo = false, lists?: ChangeEffortListsView) {
     const { placement } = block;
     const action = this.identityError ? { ...block.action, disabled: true,
       availabilityKey: this.identityError === 'pending' ? 'request.identityPending' : 'request.identityUnavailable' } : block.action;
@@ -2389,6 +2389,7 @@ export class NewReleaseReview102035 extends StateLitElement {
       <section class=${`nr-review__primary-action is-${placement}${showUndo ? ' has-undo' : ''}`} aria-busy=${action.busy ? 'true' : 'false'}>
         <div>
           <p>${this.t(action.descriptionKey)}</p>
+          ${lists && !this.hasImplementation() ? this.renderApplyEffortNotice(lists) : nothing}
           ${action.availabilityKey ? html`<small>${this.t(action.availabilityKey, { reason: this.identityError })}</small>` : nothing}
           ${action.error ? html`<p class="nr-review__action-error" role=${block.announceError ? 'alert' : nothing}>${action.error}</p>` : nothing}
         </div>
@@ -2407,6 +2408,29 @@ export class NewReleaseReview102035 extends StateLitElement {
         </div>
       </section>
     `;
+  }
+
+  private renderApplyEffortNotice(lists: ChangeEffortListsView) {
+    const screens = lists.l2.items.filter(row => row.item.startsWith('page:')).length;
+    const files = [lists.l2.testFile, lists.l1.testFile].filter(file => file !== undefined);
+    const left = files.flatMap(file => file.left);
+    const l2 = lists.l2.all
+      ? this.t('review.effort.notice.allScreens', { count: screens })
+      : this.t('review.effort.notice.partialScreens', { count: lists.l2.items.length });
+    const l1 = lists.l1.all
+      ? this.t('review.effort.notice.allServer')
+      : this.t('review.effort.notice.partialServer', { count: lists.l1.items.length });
+    const estimates = lists.l2.estimate && lists.l1.estimate;
+    return html`<div class="nr-review__effort-notice" role="note">
+      <p>${this.t(lists.l2.all && lists.l1.all ? 'review.effort.notice.scopeAll' : 'review.effort.notice.scope', { screens: l2, server: l1 })}</p>
+      <p>${estimates ? this.t('review.effort.notice.estimate', {
+        usd: (lists.l2.estimate!.usd + lists.l1.estimate!.usd).toFixed(2),
+        minutes: lists.l2.estimate!.minutes + lists.l1.estimate!.minutes,
+      }) : this.t('review.effort.notice.costUnavailable')}</p>
+      <p>${this.t('review.effort.notice.manualEdits')}</p>
+      ${files.map(file => html`<p>${this.t('review.effort.notice.testFile', { path: file.path })}</p>`)}
+      ${left.length ? html`<p>${this.t('review.effort.notice.left')}</p><ul>${left.map(item => html`<li>${item}</li>`)}</ul>` : nothing}
+    </div>`;
   }
 
   private tableTitle(entity: string): string {
@@ -2799,7 +2823,8 @@ export class NewReleaseReview102035 extends StateLitElement {
         <section class="nr-review__panel nr-review__apply" aria-label=${this.t('review.panels.apply')}>
           <h3>${this.t('review.panels.apply')}</h3>
           ${this.renderImproveLot()}
-          ${apply.map(block => this.renderPrimaryAction(block, true))}
+          ${apply.map(block => this.renderPrimaryAction(block, true,
+            changeEffort.kind === 'ready' && this.effortCurrent && this.data?.resultCurrent === true ? changeEffort.lists : undefined))}
           ${this.implementationUndoFeedback ? html`<p class="nr-review__undo-feedback" role="status">${this.implementationUndoFeedback}</p>` : nothing}
           ${this.hasImplementation() ? this.renderImplementation('top') : this.renderPlannedImplementation(changeEffort)}
         </section>
