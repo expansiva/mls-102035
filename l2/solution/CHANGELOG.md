@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-30 (l4_p4_502, layer seal)
+
+- `/apply` repeated after a stop was refused with `module-layers.seal_conflict`: the layer seal was read in locale order and written in code order. It is read in the order it is written.
+
 ## 2026-12-30 (l4_p4_502 s2)
 
 - Defs of a layer are done when its `tobe_` has no task without `failed`. Absent is none; a file that cannot be read is an error with the path. A task still open repeats and names it. A run still open in the log refuses. The defs verdict answers no pendencies. `moduleLayerFinished`, `moduleLayerHalfDone`, `defsL2`, `defsL1` and `writtenAfter` are gone. Materialization is unchanged. The close reads each version's own `tobe_`. `emptyTobe` keeps a task with `failed` or deletes the file, and a leftover note goes to that layer's notebook. A creation can be closed while there is nothing in `releases/`: its layers come from the plan (screens: a page; server: an operation or a table), and a task without `failed` refuses it by name. A close that is not ready writes nothing under `releases/`.

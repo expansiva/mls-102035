@@ -405,7 +405,8 @@ export async function readModuleLayers(project: number, moduleName: string, base
       if (!files.delete(layerKey(removed))) throw new Error('module-layers.invalid_seal');
     }
     for (const file of payload.files) files.set(layerKey(file), file);
-    return { ...seal, files: [...files.values()].sort((a, b) => a.level - b.level || a.path.localeCompare(b.path, 'en')) };
+    // The order of `enumerateModuleLayers`: a second seal compares the two lists position by position.
+    return { ...seal, files: [...files.values()].sort((a, b) => a.level - b.level || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) };
   };
   return visit(baseId, new Set());
 }

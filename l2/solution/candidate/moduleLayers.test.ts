@@ -66,6 +66,14 @@ test('mr_14 s1: repeated and concurrent sealing is idempotent', async () => {
   assert.deepEqual(await sealModuleLayers(102047, 'sample', 'base-1'), first);
 });
 
+test('l4_p4_502: sealing again agrees when upper and lower case names sort apart by locale', async () => {
+  const fixture = installStorFixture();
+  fixture.add(1, 'sample/persistence/StockAdapter.defs.ts');
+  fixture.add(1, 'sample/persistence/seeds.defs.ts');
+  const first = await sealModuleLayers(102047, 'sample', 'base-1');
+  assert.deepEqual(await sealModuleLayers(102047, 'sample', 'base-1'), first);
+});
+
 test('mr_14 s1: seal_conflict preserves the original JSON', async () => {
   const fixture = installStorFixture();
   fixture.add(1, 'sample/item.defs.ts', 'original');
