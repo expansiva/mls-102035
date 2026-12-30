@@ -342,6 +342,16 @@ new-release--widgets--review-102035 {
 
   .nr-review__change-effort { min-width: 0; padding: 1rem 1.25rem; font-size: .78rem; }
   .nr-review__change-effort header { display: grid; gap: .4rem; margin-bottom: .8rem; }
+  .nr-review__effort-list { min-width: 0; margin-top: .75rem; padding: .85rem; border: 1px solid var(--border-subtle, #e4e9f0); border-radius: .65rem; background: var(--surface-bg, #fff); }
+  .nr-review__effort-list h4 { margin: 0 0 .65rem; color: var(--text-strong, #111827); font-size: .9rem; }
+  .nr-review__effort-list > section { min-width: 0; margin-top: .7rem; }
+  .nr-review__effort-list h5 { margin: 0 0 .35rem; color: var(--text-default, #2f3a48); font-size: .72rem; }
+  .nr-review__effort-list ul, .nr-review__effort-list ol { margin: 0; padding-left: 1.25rem; }
+  .nr-review__effort-list li { min-width: 0; margin-top: .3rem; overflow-wrap: anywhere; }
+  .nr-review__effort-list li small, .nr-review__effort-list > p small { display: block; color: var(--text-muted, #5d6b7e); font-size: .7rem; }
+  .nr-review__effort-list > p { margin-top: .7rem; overflow-wrap: anywhere; }
+  .nr-review__effort-list > div { min-width: 0; margin-top: .85rem; padding-top: .7rem; border-top: 1px solid var(--border-subtle, #e4e9f0); }
+  .nr-review__effort-list > div > strong { display: block; margin-bottom: .35rem; color: var(--text-strong, #111827); }
   .nr-review__effort-item { margin-top: .6rem; border: 1px solid var(--border-subtle, #e4e9f0); border-radius: .65rem; }
   .nr-review__effort-item summary { padding: .75rem; cursor: pointer; overflow-wrap: anywhere; }
   .nr-review__effort-item summary code { display: block; margin-top: .25rem; }
@@ -432,6 +442,8 @@ new-release--widgets--review-102035 {
   .nr-review__pool section > p { color: var(--text-muted, #5d6b7e); font-size: .68rem; }
 
   @container (max-width: 519px) {
+    .nr-review__change-effort { padding-inline: .85rem; }
+    .nr-review__effort-list { padding: .7rem; }
     .nr-review__primary-action { grid-template-columns: minmax(0, 1fr); padding-inline: .85rem; }
     .nr-review__primary-action.has-undo { grid-template-columns: minmax(0, 1fr); }
     .nr-review__split.has-detail { grid-template-columns: 1fr; }
