@@ -19,9 +19,6 @@ export const TOBE_PLAN_SCHEMA_VERSION = '2026-12-23-tobe-v1' as const;
 /** The screen of the base tables when one actor has Settings; with more, see `planSettingsPages`. */
 export const PLAN_SETTINGS_PAGE_ID = 'settings';
 
-/** Of an item of the comparison (`markFrontend` / `markBackend`). A model never writes it. */
-export type PlanMark = 'new' | 'change' | 'remove';
-
 /** `see` reads, `do` writes. */
 export type PlanActionKind = 'see' | 'do';
 
@@ -147,11 +144,6 @@ export type PlanAnswer =
 
 export interface PlanTable {
   entity: string;
-}
-
-export interface BackendPlanDraft {
-  answers: PlanAnswer[];
-  tables: PlanTable[];
 }
 
 /** The definition of the screens. The order of `pages` is the menu. */
@@ -463,46 +455,6 @@ export interface PlanConversationEnd {
   registers?: PlanRegisterOwnRules[];
   /** The registers `planRegisters` builds from the L4, without rules; absent or empty on an older module. */
   built?: PlanRegister[];
-}
-
-/*
- * The comparison of two plans item by item, in memory: what New Release and the previous conversation read.
- * It is not the form of any file on disk.
- */
-
-/** What only a marked item has. */
-export interface PlanPendingMark {
-  mark: 'new' | 'change';
-  /** Only on `change`, and it says one thing: a change of the L4 reached the item. It stays until ready. */
-  why?: string;
-  /** Why the generation of the item failed; the item stays pending. */
-  blocked?: string;
-}
-
-/** A removal carries only the id and the reason. */
-export interface PlanRemovalMark {
-  mark: 'remove';
-  why: string;
-  blocked?: string;
-}
-
-export type TobePage = (PlanPage & PlanPendingMark) | ({ pageId: string } & PlanRemovalMark);
-export type TobeAnswer = (PlanAnswer & PlanPendingMark) | ({ answerId: string } & PlanRemovalMark);
-export type TobeTable = (PlanTable & PlanPendingMark) | ({ entity: string } & PlanRemovalMark);
-
-export interface MarkedFrontendPlan {
-  moduleName: string;
-  frontend: string;
-  pages: TobePage[];
-  withoutScreen: PlanWithoutScreen[];
-  /** Every `pageId` of the plan, in the planned menu order. Set by code. */
-  order?: string[];
-}
-
-export interface MarkedBackendPlan {
-  moduleName: string;
-  answers: TobeAnswer[];
-  tables: TobeTable[];
 }
 
 /*

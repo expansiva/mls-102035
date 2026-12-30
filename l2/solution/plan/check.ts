@@ -3,7 +3,7 @@
 /**
  * What code checks on a proposed plan before it becomes a `tobe_` file. PURE: the L4 comes in as objects.
  * Every issue says what is wrong and what would be valid, ready to go back to the model. Nothing is cut or
- * completed. Both sides are checked on the WHOLE plan (see `effectiveFrontend` / `effectiveBackend`).
+ * completed. Both sides are checked on the whole plan.
  * Who does an action is not written in it: it is the actor of the journey of each step it cites.
  */
 

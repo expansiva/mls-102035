@@ -1,5 +1,9 @@
 # plan
 
+## 2026-12-30 (l4_p4_498 s1b)
+
+- The comparison of two plans item by item left `marks.ts`, with the types only it used (`markFrontend`, `markBackend`, `effective*`, `applyTobe*`, `orderPages`, `markList`, `Marked*Plan`, `Tobe*`), and so did `BackendPlanDraft`. `canonicalPlanJson` and `planPage` stay; `planPage` no longer strips marks, and a new module comes out the same.
+
 ## 2026-12-30 (l4_p4_498 s1a)
 
 - `planWhy` is in `marks.ts`. `touched.ts` is gone. `closePlan` no longer takes the unused reach map. `PlanFrontendRound` no longer has `newRules`. `PlanBackendInput` no longer has `reached`. `isCitedReadCapability` is gone.
