@@ -109,6 +109,19 @@ new-release--widgets--review-102035 {
   .nr-review__primary-action p { color: var(--text-default, #2f3a48); font-size: .78rem; line-height: 1.5; }
   .nr-review__primary-action small { color: var(--text-muted, #5d6b7e); font-size: .67rem; }
   .nr-review__primary-action .nr-review__action-error { color: var(--status-error-text, #ab2328); }
+  .nr-review__primary-action .nr-review__effort-notice {
+    display: grid;
+    min-width: 0;
+    gap: .3rem;
+    margin-top: .45rem;
+    padding-top: .55rem;
+    border-top: 1px solid var(--border-subtle, #e4e9f0);
+    font-size: .72rem;
+    line-height: 1.45;
+  }
+  .nr-review__primary-action .nr-review__effort-notice > p { font-size: inherit; overflow-wrap: anywhere; }
+  .nr-review__effort-notice > ul { min-width: 0; margin: 0; padding-left: 1.1rem; }
+  .nr-review__effort-notice li { overflow-wrap: anywhere; }
   .nr-review__primary-action button {
     min-height: 2.75rem;
     width: 100%;
