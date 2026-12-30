@@ -25,6 +25,53 @@ test('golden fixture preserves the item, two master answers and merged effort', 
   assert.deepEqual(view.items[0].answers, value.perItem[0].answers);
   assert.deepEqual(view.merged, value.merged);
   assert.deepEqual(view.untouched, value.untouched);
+  assert.equal('lists' in view, false);
+});
+
+test('both full effort lists resolve page titles and L4 reasons without changing legacy items', () => {
+  const value = fixture();
+  const change = value.request.items[0];
+  const why = `${change.op} ${change.changeId}`;
+  value.lists = {
+    l2: { side: 'l2', all: true, items: [
+      { item: 'page:appointments', do: 'change', why },
+      { item: 'menu', do: 'change', why },
+    ], estimate: { usd: 0.7, minutes: 13 } },
+    l1: { side: 'l1', all: true, items: [{ item: 'server', do: 'change', why }], estimate: { usd: 0.15, minutes: 11 } },
+  };
+  const view = buildChangeEffortView({ status: 'ok', path: '', value }, { appointments: 'Appointments' });
+  assert.equal(view.kind, 'ready');
+  assert.deepEqual(view.lists?.l2.items, [
+    { item: 'page:appointments', do: 'change', name: 'Appointments', reasons: [view.items[0].item] },
+    { item: 'menu', do: 'change', name: 'menu', reasons: [view.items[0].item] },
+  ]);
+  assert.deepEqual(view.lists?.l1, {
+    all: true, items: [{ item: 'server', do: 'change', name: 'server', reasons: [view.items[0].item] }],
+    estimate: { usd: 0.15, minutes: 11 },
+  });
+  assert.deepEqual(view.items[0].answers, value.perItem[0].answers);
+});
+
+test('partial lists retain removal, fallback page ID and test-file exclusions', () => {
+  const value = fixture();
+  const change = value.request.items[0];
+  const why = `${change.op} ${change.changeId}`;
+  value.lists = {
+    l2: { side: 'l2', all: false, items: [
+      { item: 'page:old', do: 'remove', why },
+      { item: 'register:Patient', do: 'create', why },
+    ], testFile: { path: 'l4/agenda/effortTest.json', left: ['page:later'] } },
+    l1: { side: 'l1', all: false, items: [{ item: 'page:old', do: 'change', why }],
+      testFile: { path: 'l4/agenda/effortTest.json', left: ['operation:web.old.update'] } },
+  };
+  const view = buildChangeEffortView({ status: 'ok', path: '', value });
+  assert.equal(view.kind, 'ready');
+  assert.deepEqual(view.lists?.l2.items.map(({ item, do: action, name }) => ({ item, action, name })), [
+    { item: 'page:old', action: 'remove', name: 'old' },
+    { item: 'register:Patient', action: 'create', name: 'register:Patient' },
+  ]);
+  assert.deepEqual(view.lists?.l1.testFile?.left, ['operation:web.old.update']);
+  assert.deepEqual(view.lists?.l2.items[0].reasons, [view.items[0].item]);
 });
 
 test('blocked effort exposes only the validated abend reason', () => {
