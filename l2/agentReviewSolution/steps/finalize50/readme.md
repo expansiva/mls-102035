@@ -9,7 +9,7 @@ recusa qualquer diferença de identidade, request, conjunto de paths ou bytes.
 
 O scanner compartilhado de defs separa `prefix`, objeto JSON e `suffix`. Arquivo cujo objeto não
 mudou conserva todos os bytes. Arquivo alterado substitui somente o objeto por
-`JSON.stringify(draft[path], null, 2)`; o envelope precisa ser idêntico ao da base ou corresponder ao
+`JSON.stringify(draft[path], null, 2)`, com `// createdAt` da data em que a revisão de entrada foi selada (`sealed.manifest.createdAt`). Valor igual ao da base sai com o texto da base. O envelope precisa ser idêntico ao da base ou corresponder ao
 writer canônico. O writer canônico pode trazer `// createdAt: <ISO de Date.toISOString()>`, só na
 linha logo depois da linha em branco do cabeçalho `/// <mls …/>`, com uma linha em branco depois.
 Outro comentário ou a mesma frase noutro lugar continua recusado. Path novo, removido, renomeado,

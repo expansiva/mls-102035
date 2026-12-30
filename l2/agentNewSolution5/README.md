@@ -11,6 +11,7 @@ dispatches CF (CB was deleted). Gate tests run on the seed-run fixtures plus liv
 the measured modules; `replayRealRuns.test.ts` replays `normalize → gate → writeDefs`
 against the recorded defs of `comandaRestaurante5`, `ordenServicio5` and the 11 complete
 modules of the final leva (`NS5_LEVA_MODULES` minus `financeiro`, which failed on content).
+`writeDefs` stamps `// createdAt` on a new or changed def and keeps the text when the value is the same.
 
 ## Invocation
 

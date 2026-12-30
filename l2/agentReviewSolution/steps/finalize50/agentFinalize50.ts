@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentReviewSolution/steps/finalize50/agentFinalize50.ts" enhancement="_blank" />
 
 import { getAllSteps } from '/_102027_/l2/aiAgentHelper.js';
+import { stampDefsCreatedAt } from '/_102035_/l2/solution/helpers/defsCreatedAt.js';
 import { scanNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import {
   assertReviewSnapshotMatches,
@@ -198,6 +199,7 @@ export async function beforeFinalize50Step(
       validated.draft,
       runtime.readBaseSource,
       async (_snapshot, path) => sealedSources[path] ?? '',
+      sealed.manifest.createdAt,
     );
     assertReviewSnapshotMatches(frozen, await runtime.readSnapshot(invocation));
     const inputSnapshot = await runtime.buildSnapshot({
@@ -380,6 +382,7 @@ export async function materializeFinalize50Sources(
   draft: Record<string, unknown>,
   readBaseSource: (snapshot: ReviewEntrySnapshot, path: string) => Promise<string>,
   readCandidateSource: (snapshot: ReviewEntrySnapshot, path: string) => Promise<string>,
+  createdAt: string,
 ): Promise<MaterializedFinalize50Source[]> {
   const inputPaths = Object.keys(snapshot.candidateHashes).sort();
   const draftPaths = Object.keys(draft).sort();
@@ -408,9 +411,18 @@ export async function materializeFinalize50Sources(
       throw new Error(`finalize50 requires object artifacts: ${path}`);
     }
     const changed = stableStringifyTobe(current) !== stableStringifyTobe(draft[path]);
-    const outputSource = changed
-      ? `${envelope.prefix}${JSON.stringify(draft[path], null, 2)}${envelope.suffix}`
-      : inputSource;
+    let outputSource = inputSource;
+    if (changed) {
+      // Back to the base value, the base text goes as it is. A corrected def takes the date the input revision was
+      // sealed, never the current one: a repeat must give the same bytes.
+      const sameAsBase = baseSource !== null
+        && stableStringifyTobe(JSON.parse(splitDefsEnvelope(baseSource).objectSource)) === stableStringifyTobe(draft[path]);
+      outputSource = sameAsBase ? baseSource : stampDefsCreatedAt(
+        `${envelope.prefix}${JSON.stringify(draft[path], null, 2)}${envelope.suffix}`,
+        baseSource === null ? [] : [baseSource],
+        new Date(createdAt),
+      );
+    }
     materialized.push({ path, inputSource, outputSource, changed });
   }
   return materialized;

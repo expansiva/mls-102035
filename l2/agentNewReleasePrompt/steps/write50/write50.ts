@@ -36,6 +36,7 @@ import {
   writeSourceText,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
+import { stampDefsCreatedAt } from '/_102035_/l2/solution/helpers/defsCreatedAt.js';
 import { scanNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import { ns5OntologyEntityIds } from '/_102035_/l2/solution/ontologyView.js';
 import { ns5WithLaterRequest } from '/_102035_/l2/solution/laterRequests.js';
@@ -254,7 +255,7 @@ export async function persistNrp(payload: NrpWritePayload, taskId = '', changeId
   jobs.push({ info: integrationFile(moduleName), value: payload.artifacts.integration, newId: null });
   const siblings = new Map<string, string>();
   const missing: typeof jobs = [];
-  const pending: Array<{ info: Ns5FileInfo; text: string; label: string; existed: boolean; before: unknown; after: unknown }> = [];
+  const pending: Array<{ info: Ns5FileInfo; text: string; label: string; existed: boolean; before: unknown; after: unknown; candidate: string }> = [];
   const removed: string[] = [];
   for (const job of jobs) {
     let current = '';
@@ -280,7 +281,7 @@ export async function persistNrp(payload: NrpWritePayload, taskId = '', changeId
     const text = replaceDefsJsonLiteral(current, job.value);
     const mismatch = nrpDefsRoundTripError(text, job.value);
     if (mismatch) return nothingWritten(`${label}: ${mismatch}`);
-    pending.push({ info: job.info, text, label, existed: true, before: defsJson(current), after: job.value });
+    pending.push({ info: job.info, text, label, existed: true, before: defsJson(current), after: job.value, candidate: current });
   }
   for (const job of missing) {
     const siblingSource = siblings.get(job.info.folder) || '';
@@ -290,10 +291,10 @@ export async function persistNrp(payload: NrpWritePayload, taskId = '', changeId
     const text = defsSourceFromSibling(siblingSource, siblingIdOf(siblingSource, nextId), nextId, job.value);
     const mismatch = nrpDefsRoundTripError(text, job.value);
     if (mismatch) return nothingWritten(`${label}: ${mismatch}`);
-    pending.push({ info: job.info, text, label, existed: false, before: undefined, after: job.value });
+    pending.push({ info: job.info, text, label, existed: false, before: undefined, after: job.value, candidate: '' });
   }
   // The request is recorded only with a write. It is no artifact change: no summary line and no work for the layers.
-  let moduleRecord: { info: Ns5FileInfo; text: string; label: string } | null = null;
+  let moduleRecord: { info: Ns5FileInfo; text: string; label: string; candidate: string } | null = null;
   if (pending.length || removed.length) {
     const info = moduleFile(moduleName);
     const current = fileExists(info) ? await readSourceText(info) : '';
@@ -306,18 +307,20 @@ export async function persistNrp(payload: NrpWritePayload, taskId = '', changeId
       const text = replaceDefsJsonLiteral(current, next);
       const mismatch = nrpDefsRoundTripError(text, next);
       if (mismatch) return nothingWritten(`${label}: ${mismatch}`);
-      moduleRecord = { info, text, label };
+      moduleRecord = { info, text, label, candidate: current };
     }
   }
   const removedBodies: Array<{ path: string; before: unknown }> = [];
   const deleteError = await deleteDroppedTobeFiles(moduleName, removed, removedBodies);
   if (deleteError) return nothingWritten(deleteError);
   for (const job of pending) {
-    await writeSourceText(job.info, job.text);
+    await writeSourceText(job.info, await textWithCreatedAt(job.info, moduleName, job.text, job.after, job.candidate));
     written.push(job.label);
   }
   if (moduleRecord) {
-    await writeSourceText(moduleRecord.info, moduleRecord.text);
+    await writeSourceText(moduleRecord.info, await textWithCreatedAt(
+      moduleRecord.info, moduleName, moduleRecord.text, defsJson(moduleRecord.text), moduleRecord.candidate,
+    ));
     written.push(moduleRecord.label);
   }
   const touched: PromptSummaryFile[] = pending.map(job => ({
@@ -378,6 +381,40 @@ export async function persistNrp(payload: NrpWritePayload, taskId = '', changeId
   }
   written.push(await writeJson(reportFile, nrpReport(payload, { written: true, reason: null, files: written }, summary)));
   return { files: written, fileStates, reason: null, summary };
+}
+
+/** The same file outside `tobe/plan`, whatever root `setModuleRoot` is using. */
+function moduleTwin(info: Ns5FileInfo, moduleName: string): Ns5FileInfo {
+  const root = `${moduleName}/${NRP_CANDIDATE_REL}`;
+  const folder = info.folder === root
+    ? moduleName
+    : info.folder.startsWith(`${root}/`)
+      ? `${moduleName}${info.folder.slice(root.length)}`
+      : info.folder;
+  return { project: info.project, level: info.level, folder, shortName: info.shortName, extension: info.extension };
+}
+
+async function moduleTwinText(info: Ns5FileInfo, moduleName: string): Promise<string> {
+  const twin = moduleTwin(info, moduleName);
+  if (!fileExists(twin)) return '';
+  try { return await readSourceText(twin); }
+  catch (error) {
+    console.error('[agentNewReleasePrompt] write50 module read failed', error);
+    return '';
+  }
+}
+
+/** Equal value keeps the module text. Otherwise the new text, keeping a previous date when the text matches. */
+async function textWithCreatedAt(
+  info: Ns5FileInfo,
+  moduleName: string,
+  next: string,
+  value: unknown,
+  candidate: string,
+): Promise<string> {
+  const moduleText = await moduleTwinText(info, moduleName);
+  if (moduleText && sameDefsJson(moduleText, value)) return moduleText;
+  return stampDefsCreatedAt(next, [candidate, moduleText]);
 }
 
 function nothingWritten(reason: string): NrpPersistResult {

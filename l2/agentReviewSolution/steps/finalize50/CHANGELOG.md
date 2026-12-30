@@ -1,5 +1,6 @@
 # Changelog
 
+- 2026-12-30 (l4_p4_503 s5): def corrigido com valor igual ao da base sai com o texto da base. Os outros corrigidos ganham `// createdAt` de `sealed.manifest.createdAt`. Def que não mudou sai byte a byte.
 - 2026-12-30 (l4_p4_503 s1): `assertSafeWrapper` aceita `// createdAt: <ISO>` só no lugar do cabeçalho.
   A mesma frase noutro lugar, ou outro comentário, continua recusada. Nada passa a gravar a data.
 - 2026-09-29 (p4_20): `assertSafeWrapper` aceita o wrapper novo do emissor NS5

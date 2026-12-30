@@ -10,6 +10,7 @@ import type { IAgentMeta } from '/_102027_/l2/aiAgentBase.js';
 import { createAgent } from '/_102035_/l2/agentNewSolution5/agentNewSolution5.js';
 import { NS5_STEP_HOOKS } from '/_102035_/l2/agentNewSolution5/helpers/ns5Dispatch.js';
 import { ns5CompileBlockers } from '/_102035_/l2/agentNewSolution5/helpers/ns5Compile.js';
+import { withoutDefsCreatedAt } from '/_102035_/l2/solution/helpers/defsCreatedAt.js';
 import { beforeNs5FinalizePromptStep } from '/_102035_/l2/agentNewSolution5/steps/finalize80/agentNs5Finalize.js';
 import {
   afterNs5OnboardingPromptStep,
@@ -270,7 +271,7 @@ void test('onboarding75 adds the about journey and leaves the business ones and 
   assert.equal(addedSteps(intents)[0].planning?.planId, 'onboarding75-done');
 
   assert.deepEqual(businessSources(host), sourcesBefore);
-  const indexAfter = host.read(journeyIndexFile(MODULE));
+  const indexAfter = withoutDefsCreatedAt(host.read(journeyIndexFile(MODULE)));
   const cut = indexBefore.indexOf('\n  ],\n  "systemDecisions"');
   assert.ok(cut > 0);
   assert.ok(indexAfter.startsWith(`${indexBefore.slice(0, cut)},\n`), 'the business lines stay first and unchanged');

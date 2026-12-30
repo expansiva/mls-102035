@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterNs5AccessPromptStep, beforeNs5AccessPromptStep } from '/_102035_/l2/agentNewSolution5/steps/access60/agentNs5Access.js';
 import { buildNs5AccessArtifact } from '/_102035_/l2/solution/gates/access60/contracts.js';
+import { withoutDefsCreatedAt } from '/_102035_/l2/solution/helpers/defsCreatedAt.js';
 import {
   accessFile,
   draftFile,
@@ -132,7 +133,8 @@ void test('an empty judge answer writes the same access.defs.ts the gate would w
   const written = fileContent(files, draftFile(MODULE, 'access60'));
   const saved = JSON.parse(written) as { actors: typeof draft.actors; grants: Ns5AccessGrant[] };
   const expected = renderDefsSource(accessFile(MODULE), `${MODULE}Access`, buildNs5AccessArtifact(MODULE, saved.actors, saved.grants), 'Ns5AccessArtifact');
-  assert.equal(accessText, expected);
+  assert.equal(withoutDefsCreatedAt(accessText), expected);
+  assert.equal(accessText.split('// createdAt:').length, 2);
 });
 
 void test('a valid statistic item adds one aggregateOnly grant and records its id', async () => {

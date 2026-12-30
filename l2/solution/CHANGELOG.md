@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-30 (l4_p4_503 s3)
+
+- `writeDefs` reads the file in place, without requiring it, and writes `stampDefsCreatedAt`. An equal rewrite keeps that text. `writeSourceText` and `writeText` are unchanged.
+
 ## 2026-12-30 (l4_p4_503 s1)
 
 - `withoutDefsCreatedAt` / `stampDefsCreatedAt` (`solution/helpers/defsCreatedAt.ts`) compare and stamp the creation line in memory, with `\n` or `\r\n`. Nothing writes it yet.

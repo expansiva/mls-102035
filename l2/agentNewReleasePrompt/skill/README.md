@@ -22,7 +22,7 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 
 | arquivo | o que guarda | quem lê depois |
 |---|---|---|
-| `l4/<módulo>/tobe/plan/` | a versão em edição: uma cópia do L4 com a mudança aplicada | `agentReviewSolution`, `agentPlannerL4 /candidate`, a tela do New Release |
+| `l4/<módulo>/tobe/plan/` | a versão em edição: uma cópia do L4 com a mudança aplicada. Def cujo valor é o do módulo fica com o texto do módulo; def alterado ou novo ganha `// createdAt` (a data do vizinho copiado sai) | `agentReviewSolution`, `agentPlannerL4 /candidate`, a tela do New Release |
 | `l4/<módulo>/pipeline/changes/<mudança>/revisions/<revisão>/l4` | a mudança ativa e a revisão selada, cópia imutável da versão em edição | `agentReviewSolution`, `agentPlannerL4 /adopt` e `/apply` |
 | `l4/<módulo>/pipeline/newReleasePrompt.json` | o relato: a triagem, o que mudou, as conferências, as chamadas | diagnóstico e a tela |
 | `l4/<módulo>/pipeline/newReleasePrompt-review.json` | só em módulo com `assumptions`: a versão que a próxima chamada lê e, depois da releitura, a versão lida e os achados | `review45`, `gate40` e `assumptions46` |

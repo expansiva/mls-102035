@@ -1,6 +1,7 @@
 /// <mls fileReference="_102035_/l2/solution/fs.ts" enhancement="_blank"/>
 
 import { createStorFile } from '/_102027_/l2/libStor.js';
+import { stampDefsCreatedAt } from '/_102035_/l2/solution/helpers/defsCreatedAt.js';
 import { extractNs4ClassicJsonObject } from '/_102035_/l2/solution/helpers/ns4ClassicDefs.js';
 import type { Ns4SolutionRegistryArtifact } from '/_102035_/l2/solution/helpers/organizationTypes.js';
 import type { Ns5OntologyAnyEntity, Ns5PipelineState, Ns5StepId } from '/_102035_/l2/solution/types.js';
@@ -467,7 +468,9 @@ export async function writeDefs(
   value: unknown,
   typeName: string,
 ): Promise<string> {
-  await writeText(fileInfo, renderDefsSource(fileInfo, exportName, value, typeName));
+  const current = await readText(fileInfo, false);
+  const rendered = renderDefsSource(fileInfo, exportName, value, typeName);
+  await writeText(fileInfo, stampDefsCreatedAt(rendered, [current]));
   return displayPath(fileInfo);
 }
 

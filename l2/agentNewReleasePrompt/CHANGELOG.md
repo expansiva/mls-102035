@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-30 (l4_p4_503 s4)
+
+- `write50` writes a def whose value matches the module file as that file stands. Any other changed or new def is stamped; a copy of a sibling loses the sibling date. The request's `module.defs.ts` is stamped the same way.
+
 ## 2026-12-29 (l4_p4_480 s3)
 
 - `edit30`: an ontology request carries the project document list when a file is a person or company role, the same section the ontology step sends. A role the edit creates or changes takes that spelling. Skill unchanged: the step line still says it applies the mechanical edits and asks the model for the rest.

@@ -394,6 +394,65 @@ function installRemovalFixture() {
   };
 }
 
+void test('l4_p4_503 s4: equal value keeps the module text, a change gains one date, and a sibling copy drops the sibling date', async () => {
+  const fixture = installRemovalFixture();
+  try {
+    const rules = { schemaVersion: 'fixture', note: 'module' };
+    const header = '/// <mls fileReference="_102035_/l4/fixture/rules.defs.ts" enhancement="_blank"/>\n\n';
+    const body = `export const rules = ${JSON.stringify(rules, null, 2)} as const;\n`;
+    const moduleText = `${header}// createdAt: 2020-01-01T00:00:00.000Z\n\n${body}`;
+    const live = { project, level: 4 as const, folder: moduleName, shortName: 'rules', extension: '.defs.ts' };
+    const edited = { project, level: 4 as const, folder: `${moduleName}/tobe/plan`, shortName: 'rules', extension: '.defs.ts' };
+    fixture.add(live, moduleText);
+    fixture.add(edited, moduleText.replace('module', 'drift'));
+    const sibling = { project, level: 4 as const, folder: `${moduleName}/tobe/plan/journeys`, shortName: 'oldJourney', extension: '.defs.ts' };
+    const siblingText = `${header.replace('rules.defs.ts', 'journeys/oldJourney.defs.ts')}// createdAt: 2019-01-01T00:00:00.000Z\n\nexport const oldJourney = ${JSON.stringify({ schemaVersion: 'fixture', journeyId: 'oldJourney' }, null, 2)} as const;\n`;
+    fixture.add(sibling, siblingText);
+    const old = { schemaVersion: 'fixture', journeyId: 'oldJourney' };
+    const created = { schemaVersion: 'fixture', journeyId: 'nova', title: 'Nova' };
+    const moduleValue = { ...fixture.payload.artifacts.module, assumptions: [] as string[] };
+    const moduleHeader = '/// <mls fileReference="_102035_/l4/fixture/module.defs.ts" enhancement="_blank"/>\n\n';
+    const moduleBody = `export const fixtureModule = ${JSON.stringify(moduleValue, null, 2)} as const;\n`;
+    const moduleEdited = { project, level: 4 as const, folder: `${moduleName}/tobe/plan`, shortName: 'module', extension: '.defs.ts' };
+    fixture.add(moduleEdited, `${moduleHeader}${moduleBody}`);
+    fixture.add(
+      { project, level: 4 as const, folder: moduleName, shortName: 'module', extension: '.defs.ts' },
+      `${moduleHeader}// createdAt: 2018-01-01T00:00:00.000Z\n\n${moduleBody}`,
+    );
+    const payload = {
+      ...fixture.payload,
+      artifacts: {
+        ...fixture.payload.artifacts,
+        module: moduleValue,
+        rules,
+        journeys: [old, created],
+        journeyIndex: {
+          schemaVersion: 'fixture',
+          journeys: [
+            { journeyId: 'oldJourney', actorRef: 'actor', title: 'Antiga' },
+            { journeyId: 'nova', actorRef: 'actor', title: 'Nova' },
+          ],
+        },
+      },
+    } as NrpWritePayload;
+    const written = await persistNrp(payload);
+    assert.equal(written.reason, null);
+    assert.equal(fixture.contents.get(fixture.keyOf(edited)), moduleText);
+    const nova = fixture.contents.get(`${project}:4:${moduleName}/tobe/plan/journeys:nova.defs.ts`) || '';
+    assert.equal(nova.includes('2019-01-01'), false);
+    assert.equal(nova.split('// createdAt:').length, 2);
+    const changedRules = { schemaVersion: 'fixture', note: 'changed' };
+    const again = await persistNrp({ ...payload, artifacts: { ...payload.artifacts, rules: changedRules } } as NrpWritePayload);
+    assert.equal(again.reason, null);
+    const next = fixture.contents.get(fixture.keyOf(edited)) || '';
+    assert.notEqual(next, moduleText);
+    assert.equal(next.split('// createdAt:').length, 2);
+    assert.match(next, /"note": "changed"/);
+    const moduleFile = fixture.contents.get(`${project}:4:${moduleName}/tobe/plan:module.defs.ts`) || '';
+    assert.equal(moduleFile.split('// createdAt:').length, 2);
+  } finally { fixture.restore(); }
+});
+
 void test('p4_81 s4b: a request that drops a journey deletes it in the edited version, seals removed, and Apply deletes the canonical', async () => {
   const fixture = installRemovalFixture();
   try {

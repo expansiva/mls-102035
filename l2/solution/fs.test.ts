@@ -58,6 +58,63 @@ void test('displayPath and shortName builders stay free of extra dots', async ()
   }
 });
 
+void test('writeDefs stamps one creation line, keeps an equal rewrite, and leaves an unchanged file', async () => {
+  const g = globalThis as unknown as { mls?: unknown };
+  const prev = g.mls;
+  const contents = new Map<string, string>();
+  const files: Record<string, Record<string, unknown>> = {};
+  const keyOf = (info: { folder: string; shortName: string; extension: string }) => `${info.folder}/${info.shortName}${info.extension}`;
+  const seed = (info: { project: number; level: number; folder: string; shortName: string; extension: string }, content: string) => {
+    const key = keyOf(info);
+    contents.set(key, content);
+    files[key] = {
+      ...info, status: 'changed',
+      getValueInfo: async () => ({ content: contents.get(key) || '' }),
+      getContent: async () => contents.get(key) || '',
+    };
+  };
+  try {
+    g.mls = {
+      actualProject: 102047,
+      events: { addEventListener() {}, removeEventListener() {}, dispatch() {} },
+      stor: {
+        files,
+        getKeyToFile: keyOf,
+        localStor: {
+          setContent: async (file: { folder: string; shortName: string; extension: string }, value: { content: string }) => {
+            contents.set(keyOf(file), value.content);
+          },
+        },
+      },
+    };
+    const fs = await loadFs();
+    const moduleInfo = { project: 102047, level: 4 as const, folder: 'teste5', shortName: 'module', extension: '.defs.ts' };
+    const rulesInfo = { project: 102047, level: 4 as const, folder: 'teste5', shortName: 'rules', extension: '.defs.ts' };
+    seed(moduleInfo, '');
+    seed(rulesInfo, '');
+    await fs.writeDefs(moduleInfo, 'teste5Module', { moduleName: 'teste5', note: 'a' }, 'Ns5ModuleArtifact');
+    await fs.writeDefs(rulesInfo, 'teste5Rules', { note: 'stay' }, 'Ns5RulesArtifact');
+    const first = contents.get(keyOf(moduleInfo)) || '';
+    const rules = contents.get(keyOf(rulesInfo)) || '';
+    assert.equal(first.split('// createdAt:').length, 2);
+    await fs.writeDefs(moduleInfo, 'teste5Module', { moduleName: 'teste5', note: 'a' }, 'Ns5ModuleArtifact');
+    assert.equal(contents.get(keyOf(moduleInfo)), first);
+    await fs.writeDefs(moduleInfo, 'teste5Module', { moduleName: 'teste5', note: 'b' }, 'Ns5ModuleArtifact');
+    const changed = contents.get(keyOf(moduleInfo)) || '';
+    assert.notEqual(changed, first);
+    assert.equal(changed.split('// createdAt:').length, 2);
+    assert.match(changed, /"note": "b"/);
+    assert.equal(contents.get(keyOf(rulesInfo)), rules);
+    const aged = rules.replace(/\/\/ createdAt: .+\n\n/, '');
+    assert.equal(aged.includes('createdAt'), false);
+    contents.set(keyOf(rulesInfo), aged);
+    await fs.writeDefs(rulesInfo, 'teste5Rules', { note: 'stay' }, 'Ns5RulesArtifact');
+    assert.equal(contents.get(keyOf(rulesInfo)), aged);
+  } finally {
+    g.mls = prev;
+  }
+});
+
 void test('writeDefs emits the mls header and as const satisfies', async () => {
   const fs = await loadFs();
   const source = fs.renderDefsSource(

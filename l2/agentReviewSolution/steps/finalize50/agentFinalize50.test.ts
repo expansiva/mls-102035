@@ -123,6 +123,8 @@ function sourceMapFor(values: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(Object.entries(values).map(([path, value]) => [path, defs(path, value as Record<string, unknown>)]));
 }
 
+const SEALED_AT = '2024-02-03T04:05:06.000Z';
+
 test('materialization preserves wrappers and byte-identical unchanged files', async () => {
   const current = inventory();
   const sources = sourceMap(current);
@@ -130,7 +132,7 @@ test('materialization preserves wrappers and byte-identical unchanged files', as
   const draft = structuredClone(current);
   draft['module.defs.ts'].title = 'New title';
   const result = await materializeFinalize50Sources(snapshot, draft,
-    async (_snapshot, path) => sources[path], async (_snapshot, path) => sources[path]);
+    async (_snapshot, path) => sources[path], async (_snapshot, path) => sources[path], SEALED_AT);
   const changed = result.find(item => item.path === 'module.defs.ts')!;
   const originalEnvelope = splitDefsEnvelope(sources['module.defs.ts']);
   const outputEnvelope = splitDefsEnvelope(changed.outputSource);
@@ -150,15 +152,15 @@ test('materialization fails closed for stale bytes, path changes and ambiguous w
   const snapshot = await makeSnapshot(sources);
   await assert.rejects(() => materializeFinalize50Sources(snapshot, current,
     async (_snapshot, path) => sources[path], async (_snapshot, path) =>
-      path === 'module.defs.ts' ? `${sources[path]} ` : sources[path]), /bytes are stale/u);
+      path === 'module.defs.ts' ? `${sources[path]} ` : sources[path], SEALED_AT), /bytes are stale/u);
   const added = { ...current, 'workspaces/newPage.defs.ts': { schemaVersion: 'v2' } };
   await assert.rejects(() => materializeFinalize50Sources(snapshot, added,
-    async (_snapshot, path) => sources[path], async (_snapshot, path) => sources[path]),
+    async (_snapshot, path) => sources[path], async (_snapshot, path) => sources[path], SEALED_AT),
     /draft artifact path changes/u);
   const removed = { ...current };
   delete removed['rules.defs.ts'];
   await assert.rejects(() => materializeFinalize50Sources(snapshot, removed,
-    async (_snapshot, path) => sources[path], async (_snapshot, path) => sources[path]),
+    async (_snapshot, path) => sources[path], async (_snapshot, path) => sources[path], SEALED_AT),
     /draft artifact path changes/u);
 
   const ambiguous = `${sources['module.defs.ts']}\nexport const second = {};\n`;
@@ -166,7 +168,7 @@ test('materialization fails closed for stale bytes, path changes and ambiguous w
   ambiguousSnapshot.candidateHashes['module.defs.ts'] = await prefixedHash(ambiguous);
   await assert.rejects(() => materializeFinalize50Sources(ambiguousSnapshot, current,
     async (_snapshot, path) => sources[path], async (_snapshot, path) =>
-      path === 'module.defs.ts' ? ambiguous : sources[path]), /unsafe defs wrapper/u);
+      path === 'module.defs.ts' ? ambiguous : sources[path], SEALED_AT), /unsafe defs wrapper/u);
 });
 
 test('shared scanner handles nested braces and escaped quotes and rejects an unsafe suffix', async () => {
@@ -182,7 +184,7 @@ test('shared scanner handles nested braces and escaped quotes and rejects an uns
   snapshot.candidateHashes['module.defs.ts'] = await prefixedHash(unsafe);
   await assert.rejects(() => materializeFinalize50Sources(snapshot, current,
     async (_snapshot, path) => sources[path], async (_snapshot, path) =>
-      path === 'module.defs.ts' ? unsafe : sources[path]), /unsafe defs wrapper/u);
+      path === 'module.defs.ts' ? unsafe : sources[path], SEALED_AT), /unsafe defs wrapper/u);
 });
 
 test('materialization accepts a canonical generated wrapper when it differs from the base wrapper', async () => {
@@ -194,7 +196,7 @@ test('materialization accepts a canonical generated wrapper when it differs from
   const snapshot = await makeSnapshot(baseSources);
   snapshot.candidateHashes['module.defs.ts'] = await prefixedHash(candidateSources['module.defs.ts']);
   const output = await materializeFinalize50Sources(snapshot, current,
-    async (_snapshot, path) => baseSources[path], async (_snapshot, path) => candidateSources[path]);
+    async (_snapshot, path) => baseSources[path], async (_snapshot, path) => candidateSources[path], SEALED_AT);
   assert.equal(output.find(item => item.path === 'module.defs.ts')?.outputSource, candidateSources['module.defs.ts']);
 });
 
@@ -210,11 +212,11 @@ test('materialization accepts a sealed new journey and preserves the candidate p
   const snapshot = await makeSnapshot(baseSources);
   snapshot.candidateHashes[path] = await prefixedHash(candidateSources[path]);
   const output = await materializeFinalize50Sources(snapshot, candidate,
-    async (_snapshot, key) => baseSources[key], async (_snapshot, key) => candidateSources[key]);
+    async (_snapshot, key) => baseSources[key], async (_snapshot, key) => candidateSources[key], SEALED_AT);
   assert.deepEqual(output.map(item => item.path).sort(), Object.keys(candidate).sort());
   assert.equal(output.find(item => item.path === path)?.outputSource, candidateSources[path]);
   await assert.rejects(materializeFinalize50Sources(snapshot, candidate,
-    async (_snapshot, key) => baseSources[key], async (_snapshot, key) => key === path ? defs(path, journey) : candidateSources[key]),
+    async (_snapshot, key) => baseSources[key], async (_snapshot, key) => key === path ? defs(path, journey) : candidateSources[key], SEALED_AT),
     /candidate bytes are stale/u);
 });
 
@@ -229,11 +231,11 @@ test('materialization accepts a sealed removed journey and checks its base bytes
   const snapshot = await makeSnapshotForSources(baseSources);
   delete snapshot.candidateHashes[path];
   const output = await materializeFinalize50Sources(snapshot, candidate,
-    async (_snapshot, key) => baseSources[key], async (_snapshot, key) => candidateSources[key]);
+    async (_snapshot, key) => baseSources[key], async (_snapshot, key) => candidateSources[key], SEALED_AT);
   assert.equal(output.some(item => item.path === path), false);
   await assert.rejects(materializeFinalize50Sources(snapshot, candidate,
     async (_snapshot, key) => key === path ? `${baseSources[key]} ` : baseSources[key],
-    async (_snapshot, key) => candidateSources[key]), /base bytes are stale/u);
+    async (_snapshot, key) => candidateSources[key], SEALED_AT), /base bytes are stale/u);
 });
 
 test('mr_23 s2 finalize50 confirms mark, publishes in order and serializes no snapshot bytes', async () => withProject(async () => {
@@ -789,6 +791,34 @@ function parent(): mls.msg.AIAgentStep {
   return { type: 'agent', agentName: 'agentReviewSolution', stepId: 1, status: 'in_progress', interaction: null, nextSteps: [], rags: [] };
 }
 
+test('a corrected def takes the sealed date, a restored value keeps the base text, and an unchanged def stays byte for byte', async () => {
+  const path = 'module.defs.ts';
+  const baseValue = { schemaVersion: 'v2', moduleName: 'agendaClinica', title: 'Base' };
+  const candidateValue = { ...baseValue, title: 'Edited' };
+  const sourceFor = (value: Record<string, unknown>) =>
+    `/// <mls fileReference="_102047_/l4/agendaClinica/tobe/plan/${path}" enhancement="_blank"/>\n\n`
+    + `export const agendaClinicaModule = ${JSON.stringify(value, null, 2)} as const;\n\nexport default agendaClinicaModule;\n`;
+  const base = sourceFor(baseValue);
+  const candidate = sourceFor(candidateValue);
+  const sealedAt = '2024-02-03T04:05:06.000Z';
+  const snapshot = await makeSnapshotForSources({ [path]: base });
+  snapshot.candidateHashes[path] = await prefixedHash(candidate);
+  const readCandidate = async () => candidate;
+  const readBase = async () => base;
+  const corrected = { ...baseValue, title: 'Fixed' };
+  const once = await materializeFinalize50Sources(snapshot, { [path]: corrected }, readBase, readCandidate, sealedAt);
+  const twice = await materializeFinalize50Sources(snapshot, { [path]: corrected }, readBase, readCandidate, sealedAt);
+  assert.equal(once[0].outputSource, twice[0].outputSource);
+  assert.equal(once[0].outputSource.split('// createdAt:').length, 2);
+  assert.match(once[0].outputSource, new RegExp(`// createdAt: ${sealedAt}`));
+  const restored = await materializeFinalize50Sources(snapshot, { [path]: baseValue }, readBase, readCandidate, sealedAt);
+  assert.equal(restored[0].outputSource, base);
+  assert.equal(restored[0].changed, true);
+  const untouched = await materializeFinalize50Sources(snapshot, { [path]: candidateValue }, readBase, readCandidate, sealedAt);
+  assert.equal(untouched[0].outputSource, candidate);
+  assert.equal(untouched[0].changed, false);
+});
+
 test('materialization accepts createdAt only in the header slot', async () => {
   const path = 'module.defs.ts';
   const value = { schemaVersion: 'v2', moduleName: 'agendaClinica', note: '// createdAt: 2026-12-30T11:12:19.000Z' };
@@ -801,18 +831,18 @@ test('materialization accepts createdAt only in the header slot', async () => {
   const snapshot = await makeSnapshotForSources({ [path]: base });
   snapshot.candidateHashes[path] = await prefixedHash(stamped);
   const read = async (_snapshot: ReviewEntrySnapshot, key: string) => key === path ? stamped : base;
-  const output = await materializeFinalize50Sources(snapshot, { [path]: value }, async () => base, read);
+  const output = await materializeFinalize50Sources(snapshot, { [path]: value }, async () => base, read, SEALED_AT);
   assert.equal(output[0].outputSource, stamped);
 
   const elsewhere = `${head}${tail.replace(`export default ${name};\n`, `// createdAt: 2026-12-30T11:12:19.000Z\n\nexport default ${name};\n`)}`;
   snapshot.candidateHashes[path] = await prefixedHash(elsewhere);
   await assert.rejects(() => materializeFinalize50Sources(snapshot, { [path]: value },
-    async () => base, async () => elsewhere), /unsafe defs wrapper/u);
+    async () => base, async () => elsewhere, SEALED_AT), /unsafe defs wrapper/u);
 
   const otherComment = `${head}// created: 2026-12-30T11:12:19.000Z\n\n${tail}`;
   snapshot.candidateHashes[path] = await prefixedHash(otherComment);
   await assert.rejects(() => materializeFinalize50Sources(snapshot, { [path]: value },
-    async () => base, async () => otherComment), /unsafe defs wrapper/u);
+    async () => base, async () => otherComment, SEALED_AT), /unsafe defs wrapper/u);
 });
 
 function step(): mls.msg.AIAgentStep {
