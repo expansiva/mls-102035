@@ -67,19 +67,21 @@ import {
   canAcceptImplementation,
   implementationProgress,
   openReviewExpansionKeys,
+  parseReviewMenu,
   REVIEW_ALL_ACTORS,
   reviewExpansionKey,
   reviewResultVisible,
   toggleReviewExpansion,
   type ReviewNodeDetail,
   type ReviewNodeScope,
+  type ReviewMenu,
   type ReviewPrimaryActionPresentation,
   type ReviewPrimaryActionPlacement,
   type ReviewTreeNode,
   type ReviewView,
   toggleReviewSelection,
 } from '/_102035_/l2/newRelease/widgets/review/reviewModel.js';
-import { buildChangeEffortView, type ChangeEffortView } from '/_102035_/l2/newRelease/widgets/review/changeEffortModel.js';
+import { buildChangeEffortView, type ChangeEffortListsView, type ChangeEffortView } from '/_102035_/l2/newRelease/widgets/review/changeEffortModel.js';
 import type { EffortUnitRef } from '/_102035_/l2/solution/poolPlan.js';
 import { MENU_ACTIONS } from '/_102035_/l2/solution/poolPlan.js';
 import { backendTone, buildBackendReview, parseEffortSummary, type BackendItem, type BackendReviewView, type BackendTestSupportOwnerGroup } from '/_102035_/l2/newRelease/widgets/review/backendReviewModel.js';
@@ -2477,16 +2479,72 @@ export class NewReleaseReview102035 extends StateLitElement {
     </section>`;
   }
 
+  private effortPageTitles(): Record<string, string> {
+    const titles: Record<string, string> = {};
+    if (this.menuRead.status !== 'ok') return titles;
+    const parsed = parseReviewMenu(this.menuRead.value);
+    if (!parsed.ok) return titles;
+    const visit = (nodes: ReviewMenu['tree']) => {
+      for (const node of nodes) {
+        if (node.kind === 'page') titles[node.id] = node.label;
+        if (node.kind !== 'page') visit(node.children);
+      }
+    };
+    visit(parsed.menu.tree);
+    visit(parsed.menu.removed);
+    return titles;
+  }
+
+  private effortReasonName(reason: { id: string; entity: string }): string {
+    const detail = reason.id.slice(reason.id.indexOf(':') + 1)
+      .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+      .replace(/[_:./-]+/g, ' ').trim();
+    return detail ? `${reason.entity} · ${detail.charAt(0).toLocaleUpperCase()}${detail.slice(1).toLocaleLowerCase()}` : reason.entity;
+  }
+
+  private renderChangeEffortLists(lists: ChangeEffortListsView) {
+    return html`${(['l2', 'l1'] as const).map(side => {
+      const rows = lists[side].items;
+      const reasons = new Map<string, (typeof rows)[number]['reasons'][number]>();
+      for (const row of rows) for (const reason of row.reasons) reasons.set(`${reason.op} ${reason.id}`, reason);
+      const reasonKeys = [...reasons.keys()];
+      return html`<section class="nr-review__effort-list">
+        <h4>${this.t(`review.effort.list.${side}`)}</h4>
+        ${(['change', 'create', 'remove'] as const).map(action => {
+          const items = rows.filter(row => row.do === action && row.item !== 'server');
+          return items.length ? html`<section>
+            <h5>${this.t(`review.effort.list.${action}`, { count: items.length })}</h5>
+            <ul>${items.map(row => html`<li>${row.item === 'menu' ? this.t('review.effort.list.menu')
+              : row.item.startsWith('register:') ? this.t('review.effort.list.register', { name: row.name.slice('register:'.length) }) : row.name}
+              ${row.reasons.length ? html`<small>${this.t('review.effort.list.reasonRefs', {
+                refs: row.reasons.map(reason => reasonKeys.indexOf(`${reason.op} ${reason.id}`) + 1).join(', '),
+              })}</small>` : nothing}</li>`)}</ul>
+          </section>` : nothing;
+        })}
+        ${rows.filter(row => row.item === 'server').map(row => html`<p>${this.t('review.effort.list.server')}
+          ${row.reasons.length ? html`<small>${this.t('review.effort.list.reasonRefs', {
+            refs: row.reasons.map(reason => reasonKeys.indexOf(`${reason.op} ${reason.id}`) + 1).join(', '),
+          })}</small>` : nothing}</p>`)}
+        ${reasons.size ? html`<div><strong>${this.t('review.effort.list.reasons')}</strong>
+          <ol>${[...reasons.values()].map(reason => html`<li>${this.t('review.effort.list.reason', {
+            action: this.t(`review.effort.list.reason.${reason.op}`), name: this.effortReasonName(reason),
+          })}</li>`)}</ol>
+        </div>` : nothing}
+      </section>`;
+    })}`;
+  }
+
   private renderChangeEffort(view: ChangeEffortView) {
     if (view.kind === 'missing') return nothing;
-    return html`<section class="nr-review__change-effort" aria-label=${this.t('review.effort.title')}>
-      <header><h3>${this.t('review.effort.title')}</h3>
+    return html`<section class="nr-review__change-effort" aria-label=${this.t(view.kind === 'ready' && view.lists ? 'review.effort.listTitle' : 'review.effort.title')}>
+      <header><h3>${this.t(view.kind === 'ready' && view.lists ? 'review.effort.listTitle' : 'review.effort.title')}</h3>
         ${view.kind === 'invalid' ? html`<p class="nr-review__effort-abend" role="alert">${this.t('review.effort.invalid')}</p>` : html`
           <p class=${view.status === 'blocked' ? 'nr-review__effort-abend' : ''}>${this.t(`review.effort.status.${view.status}`)}</p>
-          <p>${this.t('review.effort.untouched', { count: view.untouched!.count })}</p><p>${this.t('review.effort.costUnavailable')}</p>
+          <p>${this.t('review.effort.untouched', { count: view.untouched!.count })}</p>${view.lists ? nothing : html`<p>${this.t('review.effort.costUnavailable')}</p>`}
         `}
       </header>
-      ${view.items.map(({ item, answers }) => html`<details class="nr-review__effort-item">
+      ${view.kind === 'ready' && view.lists ? this.renderChangeEffortLists(view.lists) : view.items.map(({ item, answers }) => html`<details class="nr-review__effort-item">
         <summary><strong>${item.kind} · ${item.op} · ${item.entity}</strong><code>${item.id}</code></summary>
         <div>${answers.map(answer => html`<article class="nr-review__effort-master">
           <h4>${this.t('review.effort.master', { project: answer.master.project, kind: answer.master.kind, device: answer.master.device })}</h4><p>${this.t('review.effort.contract')}: ${answer.contract}</p>
@@ -2665,7 +2723,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     if (!snapshot) return nothing;
     const round = this.confirmedRounds.find(item => item.record.changeId === snapshot.changeId
       && item.record.revisionId === snapshot.revisionId);
-    const effort = buildChangeEffortView(this.changeEffortRead);
+    const effort = buildChangeEffortView(this.changeEffortRead, this.effortPageTitles());
     const date = new Date(snapshot.confirmedAt).toLocaleString(document.documentElement.lang || 'pt-BR');
     return html`<section class="nr-review nr-review--snapshot">
       <header class="nr-review__hero"><div><span>${this.t('review.snapshot.title')}</span><h2>${date}</h2>
@@ -2705,7 +2763,7 @@ export class NewReleaseReview102035 extends StateLitElement {
     if (this.data?.confirmedRound) return this.renderSnapshotReview();
     const view = this.view();
     const current = this.isCurrentLoad();
-    const changeEffort = buildChangeEffortView(this.changeEffortRead);
+    const changeEffort = buildChangeEffortView(this.changeEffortRead, this.effortPageTitles());
     const action = this.actionPresentation(view, current);
     const resultVisible = !this.effortRefreshPending && ((!this.hasRelease && !!this.initialPlan && !this.loading && current) || reviewResultVisible({ version: this.version, loading: this.loading, current, resultCurrent: this.data?.resultCurrent === true }));
     const initialPending = !!this.implementation?.initial && this.hasImplementation() && !this.implementationComplete();

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { InitialReviewDependencies } from './review.js';
 import type { InitialImplementationPlan, L4ImplementationRecord } from '../../../solution/candidate/moduleImplementation.js';
 import type { L4SealedCandidateSnapshot, L4ChangeRecord, L4ReleaseManifest } from '../../../solution/candidate/moduleRevision.js';
+import type { ChangeEffortFile } from '../../../solution/poolPlan.js';
+import { buildChangeEffortView } from './changeEffortModel.js';
 
 const documentStub = globalThis.document as Document & Record<string, unknown>;
 documentStub.createTreeWalker = (() => ({ nextNode: () => null, currentNode: null })) as never;
@@ -378,6 +380,88 @@ test('review effort keeps coverage and backend without the actor menu', () => {
   review.effortRead = { status: 'invalid', path: 'pool' };
   assert.match(templateText(review.renderEffort(ready)), /review\.backend\.effortInvalid/);
   assert.match(templateText(review.renderEffortPanel({}, ready, true, [])), /review\.backend\.effortInvalid/);
+});
+
+test('effort lists show screen and server work, menu titles and one reason per group', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../../helpers/i18n.js');
+  const value = structuredClone(require('../fixtures/changeEffort-agendaClinica-regra-anotacao.json')) as ChangeEffortFile;
+  const change = value.request.items[0];
+  const why = `${change.op} ${change.changeId}`;
+  const second = { ...change, changeId: 'rule:validacaoDeRetorno' };
+  value.request.items.push(second);
+  const secondEffort = structuredClone(value.perItem[0]);
+  secondEffort.item = second.changeId;
+  for (const answer of secondEffort.answers) answer.item = second.changeId;
+  value.perItem.push(secondEffort);
+  const { mergeChangeEffort } = require('../../../solution/gates/changeEffort/gate.ts') as typeof import('../../../solution/gates/changeEffort/gate.ts');
+  value.merged = mergeChangeEffort(value.perItem);
+  value.lists = {
+    l2: { side: 'l2', all: true, items: [
+      { item: 'page:appointments', do: 'change', why: `${why}; ${second.op} ${second.changeId}` },
+      { item: 'page:old', do: 'remove', why },
+      { item: 'menu', do: 'create', why },
+      { item: 'register:Patient', do: 'create', why },
+    ] },
+    l1: { side: 'l1', all: true, items: [{ item: 'server', do: 'change', why }] },
+  };
+  const review = widget();
+  review.menuRead = { status: 'ok', path: '', value: { source: 'config', moduleName: 'fixture', navigation: [
+    { id: 'appointments', label: 'Appointments', href: '/appointments', description: '', actors: ['front'] },
+    { id: 'old', label: 'Old appointments', href: '/old', description: '', actors: ['back'] },
+  ] } };
+  review.selectedActor = 'actor:front';
+  assert.deepEqual(review.view().tree.map((node: { id: string }) => node.id), ['appointments']);
+  const titles = review.effortPageTitles();
+  assert.equal(titles.old, 'Old appointments');
+  const projected = buildChangeEffortView({ status: 'ok', path: '', value }, titles);
+  review.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'pt'));
+  const output = templateText(review.renderChangeEffort(projected));
+  assert.match(output, /O que será alterado/);
+  assert.match(output, /Telas/);
+  assert.match(output, /Servidor/);
+  assert.match(output, /Alterar · 1/);
+  assert.match(output, /Criar · 2/);
+  assert.match(output, /Apagar · 1/);
+  assert.match(output, /Appointments/);
+  assert.match(output, /Old appointments/);
+  assert.match(output, /Cadastro: Patient/);
+  assert.match(output, /O servidor inteiro/);
+  assert.equal(output.split('Alterado: Consulta · Anotacao obrigatoria no atendimento').length - 1, 2);
+  assert.equal(output.split('Alterado: Consulta · Validacao de retorno').length - 1, 1);
+  assert.match(output, /Motivos 1, 2/);
+  assert.equal(output.split('Motivos 1').length - 1, 5);
+  assert.doesNotMatch(output, /Esforço por item|O contrato deste esforço não informa custo previsto|review.effort.master/);
+  assert.doesNotMatch(output, /Servidor ·|<code>/);
+  assert.ok(!output.includes(change.changeId));
+  assert.ok(!output.includes(second.changeId));
+});
+
+test('partial effort lists and legacy effort keep their distinct presentation in three languages', async () => {
+  const { createNewReleaseTranslator, loadNewReleaseMessages } = await import('../../helpers/i18n.js');
+  const value = structuredClone(require('../fixtures/changeEffort-agendaClinica-regra-anotacao.json')) as ChangeEffortFile;
+  const why = `${value.request.items[0].op} ${value.request.items[0].changeId}`;
+  value.lists = {
+    l2: { side: 'l2', all: false, items: [{ item: 'page:unknown', do: 'remove', why }] },
+    l1: { side: 'l1', all: false, items: [{ item: 'page:unknown', do: 'change', why }] },
+  };
+  const review = widget();
+  for (const [locale, labels] of [
+    ['en', ['Screens', 'Server', 'Remove · 1', 'Changed: Consulta · Anotacao obrigatoria no atendimento']],
+    ['pt', ['Telas', 'Servidor', 'Apagar · 1', 'Alterado: Consulta · Anotacao obrigatoria no atendimento']],
+    ['es', ['Pantallas', 'Servidor', 'Eliminar · 1', 'Cambiado: Consulta · Anotacao obrigatoria no atendimento']],
+  ] as const) {
+    review.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, locale));
+    const output = templateText(review.renderChangeEffort(buildChangeEffortView({ status: 'ok', path: '', value })));
+    for (const label of labels) assert.ok(output.includes(label), `${locale}: ${label}`);
+    assert.match(output, /unknown/);
+    assert.doesNotMatch(output, /Effort per item|Esforço por item|<code>/);
+  }
+  delete value.lists;
+  review.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'en'));
+  const legacy = templateText(review.renderChangeEffort(buildChangeEffortView({ status: 'ok', path: '', value })));
+  assert.match(legacy, /Effort per item/);
+  assert.match(legacy, /Predicted cost is not provided/);
+  assert.match(legacy, new RegExp(value.request.items[0].changeId));
 });
 
 test('recalculating effort hides the previous summary and shows the active phase', () => {
