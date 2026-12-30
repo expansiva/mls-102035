@@ -12,6 +12,7 @@ import {
   isQaChangeEffortFixture,
   buildNewReleaseQaChangeEffort,
   buildNewReleaseQaEffortCase,
+  buildNewReleaseQaAppliedRecord,
   type QaEffortCaseData,
   type QaEffortCase,
   isQaImplementationFixture,
@@ -24,6 +25,7 @@ import {
   qaScenarioRequiresReview,
 } from './qaPreviewModel.js';
 import { validateChangeEffort } from '../solution/gates/changeEffort/gate.js';
+import { implementationCommands } from '../solution/candidate/moduleImplementation.js';
 import { buildReviewView, implementationProgress, parseReviewMenu } from './widgets/review/reviewModel.js';
 import { buildChangeEffortView } from './widgets/review/changeEffortModel.js';
 
@@ -53,6 +55,7 @@ test('controlled effort URL is isolated and never changes the legacy matrix', ()
     assert.equal(parsed.ok, true, caseId);
     if (parsed.ok) assert.equal(parsed.value.effortCase, caseId);
   }
+  assert.equal(parseNewReleaseQaParams('project=102035&module=controleEstoque&tab=review&fixture=implementation-success&effortCase=all').ok, true);
   for (const query of [
     'project=102047&module=controleEstoque&tab=review&fixture=effort-simple&effortCase=all',
     'project=102035&module=controleEstoque&tab=review&fixture=effort-simple&effortCase=unknown',
@@ -168,6 +171,36 @@ test('controlled effort cases preserve the source lists and produce valid review
   assert.deepEqual(cases['no-server'].lists.l1.items, []);
   assert.deepEqual(golden, beforeGolden);
   assert.deepEqual(cases, beforeCases);
+});
+
+test('controlled applied record follows accepted L2/L1 command order without task execution', () => {
+  const golden = JSON.parse(readFileSync(new URL('./widgets/fixtures/changeEffort-agendaClinica-regra-anotacao.json', import.meta.url), 'utf8'));
+  const cases = JSON.parse(readFileSync(new URL('./fixtures/qaEffortLists.json', import.meta.url), 'utf8')) as Record<QaEffortCase, QaEffortCaseData>;
+  const template = (JSON.parse(readFileSync(new URL('./fixtures/implementation.json', import.meta.url), 'utf8')) as
+    Record<string, { record: L4ImplementationRecord }>)['implementation-success'].record;
+  const before = structuredClone(template);
+  const expected: Partial<Record<QaEffortCase, string[]>> = {
+    all: [
+      '@@agentDefsL2 controleEstoque', '@@agentDefsL1 controleEstoque /rebuild',
+      '@@agentMaterializeL1 {"scope":"controleEstoque"}', '@@agentMaterializeL2 controleEstoque',
+    ],
+    one: [
+      '@@agentDefsL2 controleEstoque', '@@agentDefsL1 controleEstoque /listed',
+      '@@agentMaterializeL1 {"scope":"controleEstoque"}', '@@agentMaterializeL2 controleEstoque',
+    ],
+    'no-server': ['@@agentDefsL2 controleEstoque', '@@agentMaterializeL2 controleEstoque'],
+  };
+  for (const caseId of ['all', 'one', 'no-server'] as const) {
+    const built = buildNewReleaseQaEffortCase(caseId, golden, cases);
+    const record = buildNewReleaseQaAppliedRecord(template, built.changeEffort, 102035, built.moduleName);
+    assert.equal(record.commandList, 2);
+    assert.deepEqual(record.phases.map(phase => phase.command), expected[caseId]);
+    assert.deepEqual(implementationCommands(record, 102035, built.moduleName).map(ref => ref.command), expected[caseId]);
+    assert.deepEqual(record.phases.map(phase => phase.name), expected[caseId]!.map((_, index) => `runAgents:${index}`));
+    assert.equal(record.phases.every(phase => phase.status === 'done' && !phase.taskId), true);
+    assert.equal(implementationProgress(record, record.changeId, 102035, built.moduleName).every(phase => phase.status === 'concluido'), true);
+  }
+  assert.deepEqual(template, before);
 });
 
 test('ready fixture authorities produce two genuinely distinct review trees', () => {

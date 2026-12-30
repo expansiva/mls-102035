@@ -5,6 +5,7 @@ import type { NewReleaseModuleData } from '/_102035_/l2/newRelease/helpers/l4Rea
 import type { NewReleaseVersion } from '/_102035_/l2/newRelease/helpers/context.js';
 import type { PlanEffortList } from '/_102035_/l2/solution/plan/types.js';
 import { L4_DIFF_KINDS, L4_DIFF_OPS, type L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
+import { implementationCommands, layerScopes, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { mergeChangeEffort, validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 
 export const QA_TABS = ['general', 'journeys', 'ontology', 'access', 'rules', 'workflows', 'integration', 'review'] as const;
@@ -128,6 +129,24 @@ export function buildNewReleaseQaEffortCase(
     pageTitles: { ...input.pageTitles }, menu: buildNewReleaseQaEffortMenuFixture(input) };
 }
 
+/** A display-only implementation record using the accepted command order. */
+export function buildNewReleaseQaAppliedRecord(
+  template: L4ImplementationRecord, changeEffort: string, project: number, moduleName: string,
+): L4ImplementationRecord {
+  const checked = validateChangeEffort(JSON.parse(changeEffort));
+  if (!checked.ok || !checked.file.lists || checked.file.module !== moduleName) throw new Error('qa.effortCaseInvalid');
+  const record = structuredClone(template);
+  record.merged = checked.file.merged;
+  record.commandList = 2;
+  record.layers = layerScopes(checked.file.lists);
+  record.phases = implementationCommands(record, project, moduleName).map((command, index) => ({
+    name: `runAgents:${index}`, agent: command.agent, command: command.command,
+    attempt: 1, taskId: '', threadId: '', messageId: '', status: 'done',
+    startedAt: record.acceptedAt, endedAt: record.acceptedAt, changedDefs: [],
+  }));
+  return record;
+}
+
 export function buildNewReleaseQaMenuFixture(moduleName: string) {
   return {
     schemaVersion: '2026-09-20-p2-menu-v2.2',
@@ -194,7 +213,7 @@ export function parseNewReleaseQaParams(input: string | URLSearchParams): NewRel
   const rawRun = params.get('run');
   if (rawRun !== null && rawRun !== 'all') errors.push('run');
   if (rawEffortCase !== null && (!oneOf(rawEffortCase, QA_EFFORT_CASES)
-    || rawFixture !== 'effort-simple' || rawTab !== 'review' || rawVersion !== 'tobe'
+    || (rawFixture !== 'effort-simple' && rawFixture !== 'implementation-success') || rawTab !== 'review' || rawVersion !== 'tobe'
     || project !== 102035 || rawRun !== null)) errors.push('effortCase');
   if (errors.length) return { ok: false, errors };
   return {

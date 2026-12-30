@@ -5,6 +5,7 @@ import {
   isQaChangeEffortFixture,
   buildNewReleaseQaChangeEffort,
   buildNewReleaseQaEffortCase,
+  buildNewReleaseQaAppliedRecord,
   qaFrameLabels,
   type QaImplementationFixture,
   type QaEffortCaseData,
@@ -23,7 +24,7 @@ import { guardQaMutations, waitForQaCondition, waitForQaProtectedButtons } from 
 import type { NewReleaseTranslate } from '/_102035_/l2/newRelease/helpers/i18n.js';
 import type { NewReleaseModuleData } from '/_102035_/l2/newRelease/helpers/l4Reader.js';
 
-import type { L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { implementationCommands, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import type { ModuleLayerDiff } from '/_102035_/l2/solution/candidate/moduleLayers.js';
 import { implementationProgress, moduleHasGeneratedSources } from '/_102035_/l2/newRelease/widgets/review/reviewModel.js';
 import { readReviewArtifact } from '/_102035_/l2/newRelease/helpers/backendReader.js';
@@ -136,6 +137,7 @@ function createIndex(): NewReleaseElement {
 
 async function installImplementationFixture(
   element: NewReleaseElement, config: NewReleaseQaConfig, fixture: QaImplementationFixture,
+  effortContent?: string,
 ): Promise<() => void> {
   const response = await fetch('/_102035_/l2/newRelease/fixtures/implementation.json');
   if (!response.ok) throw new Error('qa.implementationFixtureUnavailable');
@@ -144,7 +146,9 @@ async function installImplementationFixture(
   if (!snapshot?.record || typeof snapshot.changeEffort !== 'string' || !element.data?.changeId) {
     throw new Error('qa.implementationFixtureMissing');
   }
-  const record = structuredClone(snapshot.record);
+  const record = effortContent
+    ? buildNewReleaseQaAppliedRecord(snapshot.record, effortContent, config.project, config.moduleName)
+    : structuredClone(snapshot.record);
   const changeId = element.data.changeId;
   if (fixture !== 'implementation-stale') record.changeId = changeId;
   record.revisionId = element.data.revisionId!;
@@ -154,7 +158,7 @@ async function installImplementationFixture(
       project: config.project, moduleName: config.moduleName, changeId,
     }), `pipeline/changes/${changeId}/change`),
     fixtureFile(config.project, config.moduleName, JSON.stringify(record), `pipeline/changes/${changeId}/implementation`),
-    fixtureFile(config.project, config.moduleName, snapshot.changeEffort, 'pool/l4/changeEffort'),
+    fixtureFile(config.project, config.moduleName, effortContent ?? snapshot.changeEffort, 'pool/l4/changeEffort'),
   ];
   // Create the real widget off-DOM and inject before its first updated()/load().
   // All synthetic state is confined to this ephemeral instance and in-memory files.
@@ -222,7 +226,7 @@ async function mountFixture(
     } else {
       let effortCase: ReturnType<typeof buildNewReleaseQaEffortCase> | null = null;
       if (config.effortCase) {
-        if (fixture !== 'effort-simple' || config.project !== 102035 || config.version !== 'tobe'
+        if ((fixture !== 'effort-simple' && fixture !== 'implementation-success') || config.project !== 102035 || config.version !== 'tobe'
           || config.tab !== 'review' || config.runAll
           || moduleHasGeneratedSources(config.project, config.moduleName, Object.values(mls.stor.files).filter(file => !!file))) {
           throw new Error('qa.effortCaseContextInvalid');
@@ -293,7 +297,7 @@ async function mountFixture(
         ];
       }
       if (isQaImplementationFixture(fixture)) {
-        cleanupFns.push(await installImplementationFixture(element, config, fixture));
+        cleanupFns.push(await installImplementationFixture(element, config, fixture, effortCase?.changeEffort));
       }
       element.requestUpdate();
       await element.updateComplete;
@@ -313,17 +317,30 @@ async function mountFixture(
       await review.updateComplete;
       const list = review?.querySelector<HTMLElement>('.nr-review__effort-list');
       const notice = review?.querySelector<HTMLElement>('.nr-review__effort-notice');
-      if (!list || !notice || review?.querySelector('.nr-review__effort-item')) throw new Error('qa.effortCasePresentationMissing');
+      if (!list || review?.querySelector('.nr-review__effort-item')) throw new Error('qa.effortCasePresentationMissing');
+      if (fixture === 'implementation-success') {
+        if (notice) throw new Error('qa.effortCaseNoticeAfterApply');
+        const record = await review.implementationRunner.runNext(config.project, config.moduleName);
+        const expected = implementationCommands(record, config.project, config.moduleName);
+        const panel = review.querySelector<HTMLElement>('.nr-review__implementation.is-top');
+        const labels = [...(panel?.querySelectorAll<HTMLElement>('.nr-review__task-slot > span') ?? [])]
+          .map(node => node.textContent?.trim());
+        if (!panel || labels.length !== expected.length || labels.some((label, index) => label !== expected[index].agent)) {
+          throw new Error('qa.effortCaseCommandOrderMismatch');
+        }
+      } else if (!notice) throw new Error('qa.effortCaseNoticeMissing');
       for (const row of qaEffort.source.lists.l2.items) {
         if (!row.item.startsWith('page:')) continue;
         const title = qaEffort.built.pageTitles[row.item.slice('page:'.length)];
         if (!title || !list.textContent?.includes(title)) throw new Error('qa.effortCasePageTitleMissing');
       }
-      for (const path of new Set([qaEffort.source.lists.l2.testFile?.path, qaEffort.source.lists.l1.testFile?.path].filter(Boolean))) {
-        if (notice.textContent?.split(path!).length !== 2) throw new Error('qa.effortCaseTestFileRepeated');
-      }
-      for (const left of [qaEffort.source.lists.l2.testFile, qaEffort.source.lists.l1.testFile].flatMap(file => file?.left ?? [])) {
-        if (!notice.textContent?.includes(left)) throw new Error('qa.effortCaseExclusionMissing');
+      if (notice) {
+        for (const path of new Set([qaEffort.source.lists.l2.testFile?.path, qaEffort.source.lists.l1.testFile?.path].filter(Boolean))) {
+          if (notice.textContent?.split(path!).length !== 2) throw new Error('qa.effortCaseTestFileRepeated');
+        }
+        for (const left of [qaEffort.source.lists.l2.testFile, qaEffort.source.lists.l1.testFile].flatMap(file => file?.left ?? [])) {
+          if (!notice.textContent?.includes(left)) throw new Error('qa.effortCaseExclusionMissing');
+        }
       }
     }
     await waitFor(() => !/\b(?:tab|state|review|general|request)\.[A-Za-z]/u.test(element.textContent ?? ''));
