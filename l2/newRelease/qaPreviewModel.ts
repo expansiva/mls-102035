@@ -31,6 +31,12 @@ export type NewReleaseQaFixture = typeof QA_FIXTURES[number];
 export type NewReleaseQaLanguage = typeof QA_LANGUAGES[number];
 export type NewReleaseQaTheme = typeof QA_THEMES[number];
 
+export function qaFrameLabels(language: NewReleaseQaLanguage): { hide: string; readonly: string } {
+  return language === 'pt-BR'
+    ? { hide: 'Ocultar', readonly: 'Prévia de QA somente para consulta: salvar, calcular, continuar, mensagens, gravações do candidato e agentes estão desativados.' }
+    : { hide: 'Hide', readonly: 'Read-only QA preview: save, calculate, continue, messages, candidate writes and agents are disabled.' };
+}
+
 export function buildNewReleaseQaChangeEffort(fixture: QaChangeEffortFixture, golden: unknown): string {
   const checked = validateChangeEffort(golden);
   if (!checked.ok) throw new Error('qa.changeEffortFixtureInvalid');
@@ -61,11 +67,28 @@ export interface QaEffortCaseData {
   lists: { l2: PlanEffortList; l1: PlanEffortList };
 }
 
+/** The menu is a QA title lookup for the same pages, including removed pages. */
+export function buildNewReleaseQaEffortMenuFixture(input: QaEffortCaseData) {
+  const removedIds = new Set(input.lists.l2.items
+    .filter(row => row.do === 'remove' && row.item.startsWith('page:'))
+    .map(row => row.item.slice('page:'.length)));
+  const pages = Object.entries(input.pageTitles).map(([id, label]) => ({
+    id, kind: 'page' as const, label, organisms: [], action: removedIds.has(id) ? 'remove' as const : 'change' as const,
+  }));
+  return {
+    ...buildNewReleaseQaMenuFixture(input.moduleName),
+    userLanguage: 'pt-BR',
+    tree: pages.filter(page => !removedIds.has(page.id)),
+    authorities: { 'actor:qa': pages.filter(page => !removedIds.has(page.id)).map(page => page.id) },
+    meta: { journeys: {}, processes: {}, entities: {}, removed: pages.filter(page => removedIds.has(page.id)) },
+  };
+}
+
 export function buildNewReleaseQaEffortCase(
   caseId: QaEffortCase,
   golden: unknown,
   cases: Record<QaEffortCase, QaEffortCaseData>,
-): { changeEffort: string; moduleName: string; pageTitles: Record<string, string> } {
+): { changeEffort: string; moduleName: string; pageTitles: Record<string, string>; menu: ReturnType<typeof buildNewReleaseQaEffortMenuFixture> } {
   const checked = validateChangeEffort(golden);
   if (!checked.ok) throw new Error('qa.changeEffortFixtureInvalid');
   const input = cases[caseId];
@@ -101,7 +124,8 @@ export function buildNewReleaseQaEffortCase(
   file.lists = lists;
   const result = validateChangeEffort(file);
   if (!result.ok) throw new Error(`qa.effortCaseInvalid:${result.issues.map(issue => issue.path).join(',')}`);
-  return { changeEffort: JSON.stringify(result.file), moduleName: input.moduleName, pageTitles: { ...input.pageTitles } };
+  return { changeEffort: JSON.stringify(result.file), moduleName: input.moduleName,
+    pageTitles: { ...input.pageTitles }, menu: buildNewReleaseQaEffortMenuFixture(input) };
 }
 
 export function buildNewReleaseQaMenuFixture(moduleName: string) {
@@ -132,6 +156,7 @@ export interface NewReleaseQaConfig {
   language: NewReleaseQaLanguage;
   theme: NewReleaseQaTheme;
   fixture: NewReleaseQaFixture;
+  effortCase?: QaEffortCase;
   toolbar: 'visible' | 'hidden';
   runAll: boolean;
 }
@@ -163,10 +188,14 @@ export function parseNewReleaseQaParams(input: string | URLSearchParams): NewRel
   if (!oneOf(rawTheme, QA_THEMES)) errors.push('theme');
   const rawFixture = params.get('fixture') ?? 'live';
   if (!oneOf(rawFixture, QA_FIXTURES)) errors.push('fixture');
+  const rawEffortCase = params.get('effortCase');
   const rawToolbar = params.get('toolbar') ?? 'visible';
   if (rawToolbar !== 'visible' && rawToolbar !== 'hidden') errors.push('toolbar');
   const rawRun = params.get('run');
   if (rawRun !== null && rawRun !== 'all') errors.push('run');
+  if (rawEffortCase !== null && (!oneOf(rawEffortCase, QA_EFFORT_CASES)
+    || rawFixture !== 'effort-simple' || rawTab !== 'review' || rawVersion !== 'tobe'
+    || project !== 102035 || rawRun !== null)) errors.push('effortCase');
   if (errors.length) return { ok: false, errors };
   return {
     ok: true,
@@ -178,6 +207,7 @@ export function parseNewReleaseQaParams(input: string | URLSearchParams): NewRel
       language: rawLanguage as NewReleaseQaLanguage,
       theme: rawTheme as NewReleaseQaTheme,
       fixture: rawFixture as NewReleaseQaFixture,
+      ...(rawEffortCase === null ? {} : { effortCase: rawEffortCase as QaEffortCase }),
       toolbar: rawToolbar as 'visible' | 'hidden',
       runAll: rawRun === 'all',
     },

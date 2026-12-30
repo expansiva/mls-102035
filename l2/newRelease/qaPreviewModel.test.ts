@@ -8,6 +8,7 @@ import {
   QA_IMPLEMENTATION_FIXTURES,
   QA_CHANGE_EFFORT_FIXTURES,
   QA_EFFORT_CASES,
+  qaFrameLabels,
   isQaChangeEffortFixture,
   buildNewReleaseQaChangeEffort,
   buildNewReleaseQaEffortCase,
@@ -23,7 +24,7 @@ import {
   qaScenarioRequiresReview,
 } from './qaPreviewModel.js';
 import { validateChangeEffort } from '../solution/gates/changeEffort/gate.js';
-import { buildReviewView, implementationProgress } from './widgets/review/reviewModel.js';
+import { buildReviewView, implementationProgress, parseReviewMenu } from './widgets/review/reviewModel.js';
 import { buildChangeEffortView } from './widgets/review/changeEffortModel.js';
 
 test('QA query validates and normalizes the complete public context', () => {
@@ -44,6 +45,33 @@ test('every invalid explicit QA parameter is rejected without fallback', () => {
   ]) {
     assert.equal(parseNewReleaseQaParams(query).ok, false, query);
   }
+});
+
+test('controlled effort URL is isolated and never changes the legacy matrix', () => {
+  for (const caseId of QA_EFFORT_CASES) {
+    const parsed = parseNewReleaseQaParams(`project=102035&module=controleEstoque&tab=review&fixture=effort-simple&effortCase=${caseId}`);
+    assert.equal(parsed.ok, true, caseId);
+    if (parsed.ok) assert.equal(parsed.value.effortCase, caseId);
+  }
+  for (const query of [
+    'project=102047&module=controleEstoque&tab=review&fixture=effort-simple&effortCase=all',
+    'project=102035&module=controleEstoque&tab=review&fixture=effort-simple&effortCase=unknown',
+    'project=102035&module=controleEstoque&tab=general&fixture=effort-simple&effortCase=all',
+    'project=102035&module=controleEstoque&tab=review&fixture=ready&effortCase=all',
+    'project=102035&module=controleEstoque&tab=review&fixture=effort-simple&version=asis&effortCase=all',
+    'project=102035&module=controleEstoque&tab=review&fixture=effort-simple&effortCase=all&run=all',
+  ]) assert.equal(parseNewReleaseQaParams(query).ok, false, query);
+  const legacy = parseNewReleaseQaParams('project=102035&module=controleEstoque&tab=review&fixture=effort-simple');
+  assert.equal(legacy.ok && legacy.value.effortCase, undefined);
+  assert.equal(newReleaseQaScenarios().length, 252);
+});
+
+test('QA frame text follows the selected language', () => {
+  assert.equal(qaFrameLabels('pt-BR').hide, 'Ocultar');
+  assert.match(qaFrameLabels('pt-BR').readonly, /somente para consulta/);
+  assert.doesNotMatch(qaFrameLabels('pt-BR').readonly, /Read-only|disabled/);
+  assert.equal(qaFrameLabels('en-US').hide, 'Hide');
+  assert.match(qaFrameLabels('en-US').readonly, /Read-only QA preview/);
 });
 
 test('fixtures map to deterministic states without mutation capabilities', () => {
@@ -111,6 +139,12 @@ test('controlled effort cases preserve the source lists and produce valid review
   };
   for (const caseId of QA_EFFORT_CASES) {
     const built = buildNewReleaseQaEffortCase(caseId, golden, cases);
+    const menu = parseReviewMenu(built.menu);
+    assert.equal(menu.ok, true, `${caseId}: menu`);
+    if (menu.ok) {
+      const titles = [...menu.menu.tree, ...menu.menu.removed].map(page => [page.id, page.label]);
+      assert.deepEqual(Object.fromEntries(titles), built.pageTitles);
+    }
     const raw = JSON.parse(built.changeEffort);
     const checked = validateChangeEffort(raw);
     assert.equal(checked.ok, true, caseId);

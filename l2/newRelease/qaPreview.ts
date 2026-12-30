@@ -4,7 +4,11 @@ import {
   isQaImplementationFixture,
   isQaChangeEffortFixture,
   buildNewReleaseQaChangeEffort,
+  buildNewReleaseQaEffortCase,
+  qaFrameLabels,
   type QaImplementationFixture,
+  type QaEffortCaseData,
+  type QaEffortCase,
   buildNewReleaseQaFixture,
   buildNewReleaseQaMenuFixture,
   canAnnounceQaReady,
@@ -28,6 +32,9 @@ import { buildChangeEffortView } from '/_102035_/l2/newRelease/widgets/review/ch
 
 type QaReviewElement = NewReleaseElement & {
   loading: boolean;
+  hasRelease: boolean;
+  effortCurrent: boolean;
+  changeEffortRead: Awaited<ReturnType<typeof readReviewArtifact>>;
   isCurrentLoad(): boolean;
   view(): unknown;
   actionPresentation(view: unknown, current: boolean): { disabled: boolean };
@@ -195,6 +202,7 @@ async function mountFixture(
 ): Promise<{ element: NewReleaseElement; cleanup: () => void }> {
   const cleanupFns: Array<() => void> = [];
   const element = createIndex();
+  let qaEffort: { built: ReturnType<typeof buildNewReleaseQaEffortCase>; source: QaEffortCaseData } | null = null;
   try {
     element.version = config.version;
     if (fixture === 'loading') {
@@ -212,6 +220,23 @@ async function mountFixture(
       container.appendChild(element);
       await waitFor(() => element.querySelector('.nr-index')?.getAttribute('aria-busy') === 'false');
     } else {
+      let effortCase: ReturnType<typeof buildNewReleaseQaEffortCase> | null = null;
+      if (config.effortCase) {
+        if (fixture !== 'effort-simple' || config.project !== 102035 || config.version !== 'tobe'
+          || config.tab !== 'review' || config.runAll
+          || moduleHasGeneratedSources(config.project, config.moduleName, Object.values(mls.stor.files).filter(file => !!file))) {
+          throw new Error('qa.effortCaseContextInvalid');
+        }
+        const [goldenResponse, casesResponse] = await Promise.all([
+          fetch('/_102035_/l2/newRelease/widgets/fixtures/changeEffort-agendaClinica-regra-anotacao.json'),
+          fetch('/_102035_/l2/newRelease/fixtures/qaEffortLists.json'),
+        ]);
+        if (!goldenResponse.ok || !casesResponse.ok) throw new Error('qa.effortCaseFixtureUnavailable');
+        const cases = await casesResponse.json() as Record<QaEffortCase, QaEffortCaseData>;
+        effortCase = buildNewReleaseQaEffortCase(config.effortCase, await goldenResponse.json(), cases);
+        qaEffort = { built: effortCase, source: cases[config.effortCase] };
+        if (effortCase.moduleName !== config.moduleName) throw new Error('qa.effortCaseModuleMismatch');
+      }
       const generated = moduleHasGeneratedSources(config.project, config.moduleName, Object.values(mls.stor.files).filter(file => !!file));
       if (generated) {
         cleanupFns.push(fixtureFile(config.project, config.moduleName, JSON.stringify({ projects: {
@@ -221,13 +246,18 @@ async function mountFixture(
           ] }] },
         } }), 'config', 5));
       } else {
-        cleanupFns.push(fixtureFile(config.project, config.moduleName, JSON.stringify(buildNewReleaseQaMenuFixture(config.moduleName))));
+        cleanupFns.push(fixtureFile(config.project, config.moduleName, JSON.stringify(
+          effortCase?.menu ?? buildNewReleaseQaMenuFixture(config.moduleName))));
       }
       if (isQaChangeEffortFixture(fixture)) {
-        const response = await fetch('/_102035_/l2/newRelease/widgets/fixtures/changeEffort-agendaClinica-regra-anotacao.json');
-        if (!response.ok) throw new Error('qa.changeEffortFixtureUnavailable');
+        let content = effortCase?.changeEffort;
+        if (!content) {
+          const response = await fetch('/_102035_/l2/newRelease/widgets/fixtures/changeEffort-agendaClinica-regra-anotacao.json');
+          if (!response.ok) throw new Error('qa.changeEffortFixtureUnavailable');
+          content = buildNewReleaseQaChangeEffort(fixture, await response.json());
+        }
         cleanupFns.push(fixtureFile(config.project, config.moduleName,
-          buildNewReleaseQaChangeEffort(fixture, await response.json()), 'pool/l4/changeEffort'));
+          content, 'pool/l4/changeEffort'));
       }
       element.project = config.project;
       element.moduleName = '';
@@ -244,12 +274,24 @@ async function mountFixture(
         config.moduleName,
         caseId,
       );
-      element.data.diffs = [
-        { path: 'journeys/qa.defs.ts', entries: [
-          { jsonPath: '$.description', before: 'Before QA journey', after: 'After QA journey' },
-        ] },
-        { path: 'rules.defs.ts', entries: [{ jsonPath: '$.description', before: 'Before QA rule', after: 'After QA rule' }] },
-      ];
+      if (qaEffort) {
+        if (element.data.module) {
+          element.data.module.title = qaEffort.source.reasonEntity;
+          element.data.module.userLanguage = 'pt-BR';
+          element.data.module.defaultLanguage = 'pt-BR';
+          element.data.module.sourcePrompt = 'Prévia controlada do esforço.';
+        }
+        element.data.diffs = [{ path: 'rules.defs.ts', entries: [
+          { jsonPath: '$.description', before: 'Antes da prévia', after: 'Depois da prévia' },
+        ] }];
+      } else {
+        element.data.diffs = [
+          { path: 'journeys/qa.defs.ts', entries: [
+            { jsonPath: '$.description', before: 'Before QA journey', after: 'After QA journey' },
+          ] },
+          { path: 'rules.defs.ts', entries: [{ jsonPath: '$.description', before: 'Before QA rule', after: 'After QA rule' }] },
+        ];
+      }
       if (isQaImplementationFixture(fixture)) {
         cleanupFns.push(await installImplementationFixture(element, config, fixture));
       }
@@ -258,7 +300,32 @@ async function mountFixture(
     }
     element.dispatchEvent(new CustomEvent('nr-navigate', { bubbles: true, detail: { tab: config.tab } }));
     await element.updateComplete;
-    await waitForCurrentReview(element);
+    const review = await waitForCurrentReview(element);
+    if (qaEffort) {
+      if (!review) throw new Error('qa.effortCaseReviewMissing');
+      // The controlled module is not generated on disk. Reuse the real review
+      // renderer after its read, with the in-memory effort marked current.
+      review.changeEffortRead = await readReviewArtifact(config.project, config.moduleName, 'changeEffort');
+      if (review.changeEffortRead.status !== 'ok') throw new Error('qa.effortCaseReadMissing');
+      review.hasRelease = true;
+      review.effortCurrent = true;
+      review.requestUpdate();
+      await review.updateComplete;
+      const list = review?.querySelector<HTMLElement>('.nr-review__effort-list');
+      const notice = review?.querySelector<HTMLElement>('.nr-review__effort-notice');
+      if (!list || !notice || review?.querySelector('.nr-review__effort-item')) throw new Error('qa.effortCasePresentationMissing');
+      for (const row of qaEffort.source.lists.l2.items) {
+        if (!row.item.startsWith('page:')) continue;
+        const title = qaEffort.built.pageTitles[row.item.slice('page:'.length)];
+        if (!title || !list.textContent?.includes(title)) throw new Error('qa.effortCasePageTitleMissing');
+      }
+      for (const path of new Set([qaEffort.source.lists.l2.testFile?.path, qaEffort.source.lists.l1.testFile?.path].filter(Boolean))) {
+        if (notice.textContent?.split(path!).length !== 2) throw new Error('qa.effortCaseTestFileRepeated');
+      }
+      for (const left of [qaEffort.source.lists.l2.testFile, qaEffort.source.lists.l1.testFile].flatMap(file => file?.left ?? [])) {
+        if (!notice.textContent?.includes(left)) throw new Error('qa.effortCaseExclusionMissing');
+      }
+    }
     await waitFor(() => !/\b(?:tab|state|review|general|request)\.[A-Za-z]/u.test(element.textContent ?? ''));
     return {
       element,
@@ -493,11 +560,14 @@ class NewReleaseQaPreview102035 extends HTMLElement {
   private renderFrame(config: NewReleaseQaConfig): HTMLElement {
     this.innerHTML = `<style>
       new-release-qa-preview-102035{display:block;max-width:1280px;margin:0 auto}.qa-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:12px}.qa-toolbar button{padding:4px 8px}.qa-readonly{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#6b5200;font-size:12px}.qa-stage{margin:0 auto;min-width:0}.qa-results{display:grid;gap:4px;margin:12px 0;padding:0;list-style:none;font-size:12px}.qa-results li{padding:6px 8px;border-radius:6px;background:#e8f5e9}.qa-results li.is-failed{background:#fde8e9;color:#8b1a1a}body[data-theme="dark"] .qa-toolbar,body[data-theme="dark"] .qa-readonly{background:#1f2937;color:#e5e7eb;border-color:#475569}</style>
-      <header class="qa-toolbar"><span></span><button type="button">Hide</button></header>
-      <p class="qa-readonly">Read-only QA preview: save, calculate, continue, messages, candidate writes and agents are disabled.</p>
+      <header class="qa-toolbar"><span></span><button type="button"></button></header>
+      <p class="qa-readonly"></p>
       <main class="qa-stage"></main><ul class="qa-results"></ul>`;
+    const labels = qaFrameLabels(config.language);
+    this.querySelector<HTMLElement>('.qa-readonly')!.textContent = labels.readonly;
     const toolbar = this.querySelector<HTMLElement>('.qa-toolbar')!;
     toolbar.querySelector('span')!.textContent = `${this.release} · ${config.project}/${config.moduleName} · ${config.version} · ${config.tab} · ${config.fixture}`;
+    toolbar.querySelector('button')!.textContent = labels.hide;
     toolbar.hidden = config.toolbar === 'hidden';
     toolbar.querySelector('button')!.addEventListener('click', () => { toolbar.hidden = true; });
     return this.querySelector<HTMLElement>('.qa-stage')!;
