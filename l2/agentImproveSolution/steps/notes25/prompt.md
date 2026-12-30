@@ -8,7 +8,7 @@ Call the tool `submitImproveNotes` once. Do not write Markdown around the tool a
 
 ## What you receive
 
-- Notes: what the layers wrote down. `noteId` is who wrote the note, a layer (`L1`, `L2`) or the plan of the screens (`PF`) or of the server (`PB`), and its number (`L1:n7`). `where` is the place the note is about, `l4Says` what the layer found in the L4, `decided` what it did, `ifWrong` what happens to the person if that is wrong, `l4ShouldSay` what it thinks the L4 should state. `writtenForCurrentL4` is false when the L4 changed after the note was written.
+- Notes: what the layers wrote down. `noteId` is who wrote the note, a layer (`L1`, `L2`), and its number (`L1:n7`). `where` is the place the note is about, `l4Says` what the layer found in the L4, `decided` what it did, `ifWrong` what happens to the person if that is wrong, `l4ShouldSay` what it thinks the L4 should state. `writtenForCurrentL4` is false when the L4 changed after the note was written.
 - Open suggestions to review: the ids of current suggestions to decide on. Their text is in the context, under `improve`.
 - Context: JSON with the request (`sourcePrompt`) and the L4: module, ontology, rules, access matrix, workflows, integration and journeys with their steps and outcomes. When present, `improve` holds the current suggestions and what was decided about them.
 

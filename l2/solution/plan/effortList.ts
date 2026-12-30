@@ -23,6 +23,7 @@ import { planTexts } from '/_102035_/l2/solution/plan/marks.js';
 import {
   readBackendPlan,
   readFrontendPlan,
+  blankTobePlan,
   readTobeBackendPlan,
   readTobeFrontendPlan,
 } from '/_102035_/l2/solution/plan/files.js';
@@ -73,7 +74,7 @@ export function effortWhy(changes: readonly L4DiffItem[]): string {
   return changes.map(item => `${item.op} ${item.changeId}`).join('; ');
 }
 
-/** The four plan files and the L4 changes at the version root. */
+/** The plan files and the L4 changes at the version root. A `tobe_` that is absent beside its definition has no task. */
 export async function readEffortVersion(moduleName: string): Promise<PlanEffortVersion> {
   const [frontend, backend, tobeFrontend, tobeBackend, changes] = await Promise.all([
     readFrontendPlan(moduleName),
@@ -82,7 +83,13 @@ export async function readEffortVersion(moduleName: string): Promise<PlanEffortV
     readTobeBackendPlan(moduleName),
     readVersionChanges(moduleName),
   ]);
-  return { frontend, backend, tobeFrontend, tobeBackend, changes };
+  return {
+    frontend,
+    backend,
+    tobeFrontend: tobeFrontend ?? (frontend ? blankTobePlan(moduleName) : null),
+    tobeBackend: tobeBackend ?? (backend ? blankTobePlan(moduleName) : null),
+    changes,
+  };
 }
 
 /** Absent file is `null`. Unreadable, or a missing `l2` or `l1`, throws in the module language and names which. */

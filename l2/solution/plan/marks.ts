@@ -337,9 +337,9 @@ export function closePlan(
   }
   markRegisterOperations(operations, screens.frontend, pages, registers);
   const tables = end.tables.map(({ entity }) => ({ entity }));
-  // A `page:` task left by a test of the effort is not an item of this definition: it leaves, and the lists of this
-  // version say what is redone. Counted, it would be read as a `remove`.
-  const openBackend = (before.tobeBackend?.tasks ?? []).filter(task => !task.item.startsWith(planPageItem('')));
+  // A `page:` or `server` task left from before is not an item of this definition: it leaves, and is not a `remove`.
+  const openBackend = (before.tobeBackend?.tasks ?? []).filter(task =>
+    task.item !== 'server' && !task.item.startsWith(planPageItem('')));
   const backendTasks = planTasks({
     before: new Map([...backendTexts(before.backend?.operations ?? [], before.backend?.tables ?? []), ...registerTexts(registersBefore)]),
     after: new Map([...backendTexts(operations, tables), ...registerTexts(registers)]),

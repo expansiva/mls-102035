@@ -175,9 +175,10 @@ void test('p4_448: with every agent folder gone, /confirm completes and says how
   const text = await plImplementedText('telegram', true, {
     ...deps(current, calls), readiness: input => implementationReadiness(input, { readLog: async () => null, moduleGaps: async () => [] }),
   });
-  assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true,"changedDefs":1,"phasesWithoutReceipt":4,"pending":0,"lines":\[\]\}$/u);
+  assert.match(text, /^implemented: \{"moduleName":"telegram".*"completed":true,"changedDefs":1,"phasesWithoutReceipt":2,"pending":0,"lines":\[\]\}$/u);
   const saves = calls.filter(call => call.startsWith('save:'));
   assert.equal(saves.length, 4);
-  assert.ok(saves.every(save => save.endsWith(':recorded by command (dono): the operator declared this command run')));
+  assert.equal(saves.filter(save => save.endsWith(':verified by the pipeline file')).length, 2);
+  assert.equal(saves.filter(save => save.endsWith(':recorded by command (dono): the operator declared this command run')).length, 2);
   assert.deepEqual(calls.filter(call => !call.startsWith('save:')), ['compact', 'complete:dono', 'closeImprove']);
 }));

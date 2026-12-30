@@ -1,5 +1,13 @@
 # l4files
 
+## 2026-12-30 (l4_p4_502 s2)
+
+- A version needs both definitions. A missing `tobe_` is not copied and has no task. A layer with a task and no `failed` is refused by name. `openTasks` is gone.
+
+## 2026-12-30 (l4_p4_502 s1)
+
+- `tasksFromList` is the same for both layers. `server` from the server list is a task of `tobe_backend.json`, plus the close tasks with `failed` the list does not have.
+
 ## 2026-12-30 (l4_p4_498 s1a)
 
 - The conversation tests no longer build `newRules` or read `reached`.

@@ -1,5 +1,9 @@
 # solution
 
+## 2026-12-30 (l4_p4_502 s2)
+
+- Defs of a layer are done when its `tobe_` has no task without `failed`. Absent is none; a file that cannot be read is an error with the path. A task still open repeats and names it. A run still open in the log refuses. The defs verdict answers no pendencies. `moduleLayerFinished`, `moduleLayerHalfDone`, `defsL2`, `defsL1` and `writtenAfter` are gone. Materialization is unchanged. The close reads each version's own `tobe_`. `emptyTobe` keeps a task with `failed` or deletes the file, and a leftover note goes to that layer's notebook. A creation can be closed while there is nothing in `releases/`: its layers come from the plan (screens: a page; server: an operation or a table), and a task without `failed` refuses it by name. A close that is not ready writes nothing under `releases/`.
+
 ## 2026-12-30 (l4_p4_497 s4)
 
 - An accepted implementation stores `layers` (`all`, `listed` or `none`) from the effort `lists`. Absent `layers` is both `all`. With `layers`, that field says whether a layer has commands. The live list is defs of L2, defs of L1 (`/rebuild` when `all`, `/listed` when `listed`), code of L1, code of L2. A layer `none` has none. `/rebuild` and `/listed` repeat while any file sits in `l1/<m>/pipeline/`; without one, layer 1 answers. `moduleLayerFinished` looks only at `pipeline/agentDefsL<n>`. A `runAgents` phase does not wait for `agentMaterializeL2` when that phase is not in the list.

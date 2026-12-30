@@ -392,8 +392,6 @@ export interface PlanTask {
 export interface PlanNote extends ImproveNoteDraft {
   /** When the note is of one item, as written in a task. */
   item?: string;
-  /** Set by the Improve after its round recorded the note; it does not read it again. Kept wherever the note is kept. */
-  readByImprove?: true;
 }
 
 /** `tobe_frontend_web.json` and `tobe_backend.json`. */

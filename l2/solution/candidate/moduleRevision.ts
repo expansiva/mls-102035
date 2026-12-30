@@ -992,8 +992,8 @@ export async function adoptL4ReviewResult(project: number, moduleName: string, i
   });
 }
 
-/** The four plan files. They sit at a module root and at a version root, outside every seal and inventory. */
-export const L4_PLAN_FILES = [`${FRONTEND_PLAN_FILE}.json`, `${BACKEND_PLAN_FILE}.json`, `${TOBE_FRONTEND_PLAN_FILE}.json`, `${TOBE_BACKEND_PLAN_FILE}.json`] as const;
+/** The plan files, `tobe_` first so a copy that stops still has them with the definitions it already wrote. They sit at a module root and at a version root, outside every seal and inventory. */
+export const L4_PLAN_FILES = [`${TOBE_FRONTEND_PLAN_FILE}.json`, `${TOBE_BACKEND_PLAN_FILE}.json`, `${FRONTEND_PLAN_FILE}.json`, `${BACKEND_PLAN_FILE}.json`] as const;
 
 export function l4PlanFileInfo(project: number, folder: string, name: typeof L4_PLAN_FILES[number]): Ns5FileInfo {
   return { project, level: 4, folder, shortName: name.slice(0, -'.json'.length), extension: '.json' };

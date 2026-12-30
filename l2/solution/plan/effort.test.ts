@@ -30,6 +30,14 @@ void test('l4_p4_497 s2: every task sits under the first change; a rule or a fie
     ['entity:Loan', [{ kind: 'page', id: 'loans', path: 'l2/townLibrary/web/contracts/loans.defs.ts' }], []],
     ['entity:Loan', [], [{ kind: 'usecase', id: 'web.loans.lend', path: 'l4/townLibrary/backend.json' }]],
   ]);
+  const server = planChangeEffort({
+    ...input,
+    screenTasks: [],
+    serverTasks: [{ item: 'server', do: 'change', why: 'changed rule:one' }],
+  });
+  assert.deepEqual(server.perItem[0].answers[0].regenerateDefs, [
+    { kind: 'shared', id: 'server', path: 'l4/townLibrary/backend.json' },
+  ]);
   assert.throws(() => planChangeEffort({
     ...input,
     screenTasks: [],

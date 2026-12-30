@@ -8,7 +8,7 @@ module or over a sealed version (`/candidate`); it is not one of the four steps 
 A module in `l4/` without `pipeline/pipeline.json`, both planners in the project, and nothing of the plan done
 (`planFromScratchRefusal`: no definition, or every item of it with an open `create` task).
 
-With `/candidate`: a sealed revision root with its base release, and a module with the four files (`version.ts`).
+With `/candidate`: a sealed revision root with its base release, and a module with both definitions (`version.ts`). A `tobe_` that is absent has no task.
 
 ## Output
 
@@ -17,7 +17,7 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
 - Between rounds, in `pool/`: `l2/frontend20/open-<n>.json` and `l1/answer20/input-<n>.json`.
 - `l4files-done`: the rounds run, the number of `tasks`, the ones with `failed`, the `unanswered` `answerId` and
   the `notes` by subject.
-- In a version with a change of the L4, after the close: a step of `agentEffortL2`, then `agentEffortL1`, then the join (`joinPlEffortLists`). `server` stays in `lists`. With `effortTest.json`, the tasks of each layer are the items of its list, plus the closing tasks with `failed` it does not have. A list of a run that died is deleted before the first round. Then `pool/l4/changeEffort.json` carries `lists`, and the test file and the two `effortList.json` go.
+- In a version with a change of the L4, after the close: a step of `agentEffortL2`, then `agentEffortL1`, then the join (`joinPlEffortLists`). Both lists become the tasks the same way, and `server` is a task of `tobe_backend.json`. The tasks of each layer are the items of its list, plus the closing tasks with `failed` it does not have. A list of a run that died is deleted before the first round. Then `pool/l4/changeEffort.json` carries `lists`, and the test file and the two `effortList.json` go.
 - In a version with no change, `pool/l4/changeEffort.json` from the tasks (`writePlVersionEffort`, `solution/plan/effort.ts`).
   Every task sits under the first change.
 - `pool/` of the module is removed at every good end, also with an action left unanswered (a task with `failed`). Only a failed side keeps it.
@@ -36,7 +36,7 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
 - In a version the root is set from the task memory (`candidate`) in every hook, and the four copies are removed
   when a hook fails: `/apply` would take them as a reviewed plan.
 - In a version the earlier `changeEffort.json` is deleted first: it is what holds `/apply` after a run that died.
-- A version is refused with a half done layer (`moduleLayerHalfDone`).
+- A version is refused when a layer still has a task without `failed`, and the answer names those tasks.
 - In a version `l4diff.json` of `pool/` stays after a good end.
 - `round-<n>.json` ends a round, never the planner step: it may schedule corrections and complete first.
   Wait while any step of `agentPlannerL2` or `agentPlannerL1` is open.

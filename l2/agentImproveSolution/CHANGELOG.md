@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-30 (l4_p4_502 s3)
+
+- `notes` mode reads the layer notebooks only. It no longer reads the `notes` of the two `tobe_` files, and `write40` no longer marks a plan note. `listImproveNotes` takes the notebooks and the revision. `PlanNote` no longer has `readByImprove`. The `notes25` prompt no longer says a note can come from the plan. No schema or gate changed.
+
 ## 2026-12-29 (l4_p4_489 s1)
 
 - `practices/identityDocument.md` leaves and `practices/normalizedValue.md` enters: the form of each value people type, documents and contacts included.

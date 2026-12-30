@@ -35,9 +35,9 @@ import {
   type PlTalkSide,
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 import { closePlConversation } from '/_102035_/l2/agentPlannerL4/steps/l4files/finish.js';
-import { readEffortList } from '/_102035_/l2/solution/plan/effortList.js';
+import { readEffortVersion, readEffortList } from '/_102035_/l2/solution/plan/effortList.js';
 import type { PlanEffortLists } from '/_102035_/l2/solution/plan/effortRedo.js';
-import { readBackendPlan, readFrontendPlan, readTobeBackendPlan, readTobeFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
+import { readTobeBackendPlan, readTobeFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
 import { dropPlEffortFiles, dropPlVersionPlan, joinPlEffortLists, plEffortRedoText, preparePlVersion, readPlVersionItems, writePlVersionEffort } from '/_102035_/l2/agentPlannerL4/steps/l4files/version.js';
 import { displayPath, setModuleRoot } from '/_102035_/l2/solution/fs.js';
 import type { PlanBackendRound, PlanEffortStepArgs, PlanFrontendRound, PlanStepArgs } from '/_102035_/l2/solution/plan/types.js';
@@ -293,9 +293,7 @@ async function afterEffort(talk: Talk, awaited: EffortCarry & { kind: 'effort'; 
   if (awaited.side === 'l2') return askEffort(talk, { ...awaited, side: 'l1' });
   const items = await readPlVersionItems(moduleName);
   const lists = await joinPlEffortLists(moduleName);
-  const [frontend, backend, tobeFrontend, tobeBackend] = await Promise.all([
-    readFrontendPlan(moduleName), readBackendPlan(moduleName), readTobeFrontendPlan(moduleName), readTobeBackendPlan(moduleName),
-  ]);
+  const { frontend, backend, tobeFrontend, tobeBackend } = await readEffortVersion(moduleName);
   if (!frontend || !backend || !tobeFrontend || !tobeBackend) {
     throw new Error(`[l4files] the version of "${moduleName}" lost a plan file before the effort was written.`);
   }

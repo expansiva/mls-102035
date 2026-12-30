@@ -80,7 +80,7 @@ async function closeWithoutChange(project: number, moduleName: string, confirm: 
   }
   const check = await checkCreationRelease(project, moduleName);
   const failed = check.failed.length ? ` With a failure, they stay in tobe_: ${check.failed.join(', ')}.` : '';
-  if (!check.open) return `refused: l4.implemented_nothing_to_close: the tobe_ of "${moduleName}" has nothing to close.${failed}`;
+  if (!check.open) return `refused: l4.implemented_nothing_to_close: "${moduleName}" is already closed in releases/.${failed}`;
   if (check.missing.length) return `refused: l4.implemented_not_finished: ${check.missing.join('; ')}. Nothing was written.${failed}`;
   const stillOpen = check.pending ? ` With ${check.pending} pending: ${check.lines.map(line => line.item).join(', ')}.` : '';
   if (!confirm) return `pending: the creation of "${moduleName}" can be closed.${failed}${stillOpen}\nTo close it: ${command}`;
@@ -96,8 +96,8 @@ async function closeWithoutChange(project: number, moduleName: string, confirm: 
  * Without `/confirm` it only lists the commands still pending. With `/confirm` it records each pending command as a phase
  * done. On command list 2 the pipeline file has to say the phase is done; otherwise the command is refused and nothing is
  * written. An older record stays a declaration by the operator. It then compacts the application and completes the change,
- * in the order the screen does. It runs no agent: the operator runs the commands first. A module with the four plan
- * files then has the version closed in `releases/`; with no open change, this command closes its creation.
+ * in the order the screen does. It runs no agent: the operator runs the commands first. A module with both definitions
+ * then has the version closed in `releases/`; with no open change, this command closes its creation.
  */
 export async function plImplementedText(moduleToken: string, confirm: boolean, dependencies: PlImplementedDependencies = {}): Promise<string> {
   const moduleName = existingModuleName(moduleToken);

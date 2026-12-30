@@ -76,6 +76,7 @@ export function planChangeEffort(input: PlanEffortInput): Omit<ChangeEffortFile,
 /** The unit of a task. The defs of an operation and of a table are the L1's to name: the path is the plan's file. */
 function unitOf({ moduleName, frontend }: PlanEffortInput, task: PlanTask): EffortUnitRef {
   if (task.item === PLAN_MENU_ITEM) return { kind: 'shared', id: PLAN_MENU_ITEM, path: `l4/${moduleName}/${FRONTEND_PLAN_FILE}.json` };
+  if (task.item === 'server') return { kind: 'shared', id: 'server', path: `l4/${moduleName}/${BACKEND_PLAN_FILE}.json` };
   const id = task.item.slice(task.item.indexOf(':') + 1);
   if (task.item.startsWith(planPageItem(''))) return { kind: 'page', id, path: planContractPath(moduleName, frontend, id) };
   if (task.item.startsWith(planOperationItem('')) || task.item.startsWith(planRegisterItem(''))) {
@@ -85,5 +86,5 @@ function unitOf({ moduleName, frontend }: PlanEffortInput, task: PlanTask): Effo
     const table = id.charAt(0).toLowerCase() + id.slice(1);
     return { kind: 'table', id: table, path: `l4/${moduleName}/${BACKEND_PLAN_FILE}.json` };
   }
-  throw new Error(`[l4Plan] the task '${task.item}' is not of a page, the menu, an operation, a register or a table.`);
+  throw new Error(`[l4Plan] the task '${task.item}' is not of a page, the menu, the server, an operation, a register or a table.`);
 }

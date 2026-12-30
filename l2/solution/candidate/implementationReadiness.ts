@@ -1,10 +1,11 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/implementationReadiness.ts" enhancement="_blank" />
 
 import { readClose, type CloseDeps, type Pendencies } from '/_102035_/l2/solution/candidate/closePendencies.js';
-import { readJson as readStoredJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
-import { readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { displayPath, readJson as readStoredJson, type Ns5FileInfo } from '/_102035_/l2/solution/fs.js';
+import { l4PlanFileInfo, readSealedL4Candidate } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { validateChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
 import { implementationCommands, type L4ImplementationRecord } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 
 export type ReadinessVerdict =
   /** `pendencies`: of a materialization phase; what is missing does not refuse it. */
@@ -37,51 +38,34 @@ function hasLiveFiles(project: number, level: 1 | 2, folder: string): boolean {
     && file.status !== 'deleted' && (file.folder === folder || file.folder.startsWith(`${folder}/`)));
 }
 
-function agentFolderLive(project: number, level: 1 | 2, moduleName: string): boolean {
-  return hasLiveFiles(project, level, `${moduleName}/pipeline/agentDefsL${level}`);
+/** Tasks of this layer's `tobe_` that are not `failed`. Absent is none. A file that cannot be read throws, with the path. */
+async function unfinishedDefTasks(
+  project: number, moduleName: string, level: 1 | 2, read: Reader,
+): Promise<string[]> {
+  const shortName = level === 2 ? TOBE_FRONTEND_PLAN_FILE : TOBE_BACKEND_PLAN_FILE;
+  const info = l4PlanFileInfo(project, moduleName, `${shortName}.json`);
+  const indexed = Object.values(mls.stor.files).some(file => !!file && file.project === project && Number(file.level) === 4
+    && file.status !== 'deleted' && file.folder === moduleName && file.shortName === shortName && file.extension === '.json');
+  if (!indexed) return [];
+  const value = await read(info);
+  const tasks = value && typeof value === 'object' && !Array.isArray(value) ? (value as PlanTobeFile).tasks : undefined;
+  if (!Array.isArray(tasks)) throw new Error(`${displayPath(info)} cannot be read`);
+  return tasks.filter((task: PlanTask) => !task.failed).map(task => task.item);
 }
 
 /**
- * A layer of a module is finished: `l<level>/<module>/` holds a live file outside `pipeline/`, the Improve notebook
- * aside, and the defs agent of that layer left no folder. It is what says that the layer's tasks were done.
+ * Defs of one layer are finished when its `tobe_` has no task without `failed`. A task still open repeats and names it.
+ * A run that has not ended refuses. It answers no pendencies: right after the defs every `.ts` is still to be written.
  */
-export function moduleLayerFinished(project: number, level: 1 | 2, moduleName: string): boolean {
-  return !agentFolderLive(project, level, moduleName) && hasProductFiles(project, level, moduleName);
-}
-
-/** The layer has product files and the folder of its defs agent is still there: what was done of it cannot be told. */
-export function moduleLayerHalfDone(project: number, level: 1 | 2, moduleName: string): boolean {
-  return agentFolderLive(project, level, moduleName) && hasProductFiles(project, level, moduleName);
-}
-
-function hasProductFiles(project: number, level: 1 | 2, moduleName: string): boolean {
-  const pipeline = `${moduleName}/pipeline`;
-  return Object.values(mls.stor.files).some(file => !!file && file.project === project && file.level === level
-    && file.status !== 'deleted' && (file.folder === moduleName || file.folder.startsWith(`${moduleName}/`))
-    && file.folder !== pipeline && !file.folder.startsWith(`${pipeline}/`)
-    && !(file.folder === moduleName && file.shortName === 'improve' && file.extension === '.defs.ts'));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' && value ? value : 'failed';
-}
-
-/** `null` when `raw` is at or after the application's `acceptedAt`. */
-function writtenAfter(file: string, raw: unknown, acceptedAt: string): ReadinessVerdict | null {
-  if (typeof raw !== 'string' || !raw || Number.isNaN(Date.parse(raw))) {
-    return { state: 'failed', reason: `stale: ${file} has no date` };
-  }
-  if (Date.parse(raw) < Date.parse(acceptedAt)) {
-    return {
-      state: 'failed',
-      reason: `stale: ${file} written ${raw} before the application ${acceptedAt}; the phase did not run or failed before writing`,
-    };
-  }
-  return null;
+async function defsFinished(
+  project: number, moduleName: string, level: 1 | 2, read: Reader, deps?: ReadinessDeps,
+): Promise<ReadinessVerdict> {
+  const reading = await readClose(project, moduleName, [level], deps);
+  const [refusal] = reading.refusals;
+  if (refusal) return { state: refusal.state, reason: refusal.reason };
+  const open = await unfinishedDefTasks(project, moduleName, level, read);
+  if (open.length) return { state: 'repeat', reason: `l${level}/${moduleName}: ${open.join(', ')}` };
+  return { state: 'done', verified: true };
 }
 
 export async function effortCommandsOfL2Master(
@@ -115,16 +99,11 @@ export async function implementationReadiness(input: ReadinessInput, deps?: Read
   const command = implementationCommands(record, project, moduleName)[index];
   if (!command) return { state: 'failed', reason: 'implementation.invalid_phase' };
   const read = deps?.readJson ?? readStoredJson;
-  const readSealed = deps?.readSealed ?? readSealedL4Candidate;
   const { agent, command: line } = command;
-  const acceptedAt = record.acceptedAt;
   const hasFiles = deps?.hasFiles ?? hasLiveFiles;
-  // An agent removes its folder in `pipeline/` only when it finished whole. Nothing there proves it ran: not verified.
-  const unlessCleaned = (level: 1 | 2, owner: string, judge: () => Promise<ReadinessVerdict>): Promise<ReadinessVerdict> =>
-    hasFiles(project, level, `${moduleName}/pipeline/${owner}`) ? judge() : Promise.resolve({ state: 'done', verified: false });
-  if (agent === 'agentDefsL2' && line === `@@agentDefsL2 ${moduleName}`) return unlessCleaned(2, 'agentDefsL2', () => defsL2(project, moduleName, record, read, readSealed, acceptedAt));
+  if (agent === 'agentDefsL2' && line === `@@agentDefsL2 ${moduleName}`) return defsFinished(project, moduleName, 2, read, deps);
   if (agent === 'agentDefsL1' && (line === `@@agentDefsL1 ${moduleName} /rebuild` || line === `@@agentDefsL1 ${moduleName} /listed`)) {
-    return defsL1(project, moduleName, hasFiles, deps);
+    return defsFinished(project, moduleName, 1, read, deps);
   }
   // Materialization: with the run folder there the task did not reach its end; without it the code answers.
   const materialized = async (level: 1 | 2): Promise<ReadinessVerdict> => {
@@ -139,63 +118,6 @@ export async function implementationReadiness(input: ReadinessInput, deps?: Read
   if (agent === 'agentMaterializeL1' && line === `@@agentMaterializeL1 ${JSON.stringify({ scope: moduleName })}`) return materialized(1);
   if (agent === 'agentMaterializeL2' && line === `@@agentMaterializeL2 ${moduleName}`) return materialized(2);
   return mergedAgent(project, moduleName, record, line, deps);
-}
-
-async function defsL2(
-  project: number,
-  moduleName: string,
-  record: L4ImplementationRecord,
-  read: Reader,
-  readSealed: typeof readSealedL4Candidate,
-  acceptedAt: string,
-): Promise<ReadinessVerdict> {
-  const folder = `${moduleName}/pipeline/agentDefsL2`;
-  const pipeline = await read(fileOf(project, 2, folder, 'pipeline'));
-  if (!isRecord(pipeline)) return { state: 'repeat', reason: 'agentDefsL2 pipeline is missing' };
-  const stale = writtenAfter('pipeline.json', pipeline.updatedAt, acceptedAt);
-  if (stale) return stale;
-  const step = isRecord(pipeline.steps) && isRecord(pipeline.steps.finalize80) ? pipeline.steps.finalize80 : undefined;
-  const status = pipeline.status;
-  if (status === 'inProgress' || status === 'awaitingStep') return { state: 'repeat', reason: String(status) };
-  if (status === 'failed' || step?.status === 'failed') {
-    return { state: 'failed', reason: text(pipeline.diagnostic ?? step?.diagnostic) };
-  }
-  if (status !== 'complete' || step?.status !== 'approved') return { state: 'repeat', reason: 'agentDefsL2 is not approved' };
-  const sealed = await readSealed(project, moduleName, record.changeId, record.revisionId);
-  if (!sealed) return { state: 'failed', reason: 'implementation.revision_missing' };
-  const inputJson = await read(fileOf(project, 2, folder, 'input'));
-  const sources = isRecord(inputJson) && Array.isArray(inputJson.sources) ? inputJson.sources : [];
-  const prefix = `l4/${moduleName}/`;
-  const pool = `${prefix}pool/`;
-  const seen = new Set<string>();
-  for (const source of sources) {
-    if (!isRecord(source) || typeof source.path !== 'string') return { state: 'failed', reason: 'l4_stale_defs: source' };
-    if (source.path.startsWith(pool)) continue;
-    if (!source.path.startsWith(prefix)) return { state: 'failed', reason: `l4_stale_defs: ${source.path}` };
-    const key = source.path.slice(prefix.length);
-    if (sealed.manifest.files[key] !== source.sha256) return { state: 'failed', reason: `l4_stale_defs: ${source.path}` };
-    seen.add(key);
-  }
-  for (const key of Object.keys(sealed.manifest.files)) {
-    if (!seen.has(key)) return { state: 'failed', reason: `l4_stale_defs: ${key}` };
-  }
-  return { state: 'done', verified: true };
-}
-
-/** Any file under `l1/<module>/pipeline/` means `/rebuild` or `/listed` has not finished. Without one, layer 1 answers. */
-async function defsL1(
-  project: number,
-  moduleName: string,
-  hasFiles: (project: number, level: 1 | 2, folder: string) => boolean,
-  deps?: ReadinessDeps,
-): Promise<ReadinessVerdict> {
-  const folder = `${moduleName}/pipeline`;
-  if (hasFiles(project, 1, folder)) return { state: 'repeat', reason: `l1/${folder}/ is still there` };
-  const reading = await readClose(project, moduleName, [1], deps);
-  const [refusal] = reading.refusals;
-  if (refusal) return { state: refusal.state, reason: refusal.reason };
-  // No `pendencies`: a `.ts` not written yet is of the next phase.
-  return { state: 'done', verified: false };
 }
 
 async function mergedAgent(

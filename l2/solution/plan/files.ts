@@ -3,12 +3,14 @@
 /**
  * Reading and writing the four plan files. Every path follows `moduleFolder`, so a `/candidate` root is
  * respected. A file that exists and cannot be read is an error with its name, never an empty plan.
- * The four are written together, and a `tobe_` with nothing in it stays on disk.
+ * The four are written together. Writing a `tobe_` with no task and no note deletes it.
  */
 
+import { withModuleWriter } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import {
   displayPath,
   fileExists,
+  indexedFile,
   moduleFile,
   moduleFolder,
   readDefsJson,
@@ -16,6 +18,7 @@ import {
   writeJson,
   type Ns5FileInfo,
 } from '/_102035_/l2/solution/fs.js';
+import { replaceImproveNotesHeld, type ImproveNoteDraft, type ImproveNotesUnit } from '/_102035_/l2/solution/improve/notes.js';
 import { closePlan, planDefinitionPages } from '/_102035_/l2/solution/plan/marks.js';
 import { readPlanJourneys } from '/_102035_/l2/solution/plan/sources.js';
 import {
@@ -34,8 +37,11 @@ import {
   type FrontendPlanFile,
   type PlanConversationEnd,
   type PlanFiles,
+  type PlanNote,
   type PlanPage,
   type PlanPageDraft,
+  type PlanTask,
+  type PlanTobeFile,
   type TobeBackendFile,
   type TobeFrontendFile,
 } from '/_102035_/l2/solution/plan/types.js';
@@ -78,7 +84,7 @@ export async function writeFrontendPlan(plan: FrontendPlanFile): Promise<void> {
 }
 
 export async function writeTobeFrontendPlan(plan: TobeFrontendFile): Promise<void> {
-  await writeJson(tobeFrontendPlanFile(plan.moduleName), plan);
+  await writeOrDeleteTobe(plan, tobeFrontendPlanFile(plan.moduleName));
 }
 
 export async function writeBackendPlan(plan: BackendPlanFile): Promise<void> {
@@ -86,7 +92,47 @@ export async function writeBackendPlan(plan: BackendPlanFile): Promise<void> {
 }
 
 export async function writeTobeBackendPlan(plan: TobeBackendFile): Promise<void> {
-  await writeJson(tobeBackendPlanFile(plan.moduleName), plan);
+  await writeOrDeleteTobe(plan, tobeBackendPlanFile(plan.moduleName));
+}
+
+/** What a `tobe_` that is absent says: no task and no note. */
+export function blankTobePlan(moduleName: string): PlanTobeFile {
+  return { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName, tasks: [], notes: [] };
+}
+
+/** `l2` is the screen plan, `l1` the server plan. */
+export type TobePlanSide = 'l2' | 'l1';
+
+const PLAN_NOTE_PRODUCER = 'agentPlannerL4';
+
+/**
+ * Moves the notes of one `tobe_` into that layer's notebook, then writes `keep` plus the tasks that have
+ * `failed`, with no notes. Nothing left deletes the file. `keep` may name a task the file did not have.
+ * A note that cannot be saved goes to the console and the finish goes on. No file and an empty `keep`, or a
+ * module with neither definition, does nothing. Always the module's own files, whatever `setModuleRoot` says. Takes `withModuleWriter`. The lock is not reentrant.
+ */
+export async function finishTobePlan(moduleName: string, side: TobePlanSide, keep: readonly PlanTask[]): Promise<void> {
+  const project = moduleFile(moduleName).project;
+  await withModuleWriter(project, moduleName, () => finishTobePlanHeld(moduleName, side, keep));
+}
+
+/** The write of `finishTobePlan`, for a caller that already holds `withModuleWriter`. Rereads the `tobe_` under that lock. */
+export async function finishTobePlanHeld(moduleName: string, side: TobePlanSide, keep: readonly PlanTask[]): Promise<void> {
+  const own = (shortName: string): Ns5FileInfo => ({ ...planFile(moduleName, shortName), folder: moduleName });
+  if (!fileExists(own(FRONTEND_PLAN_FILE)) && !fileExists(own(BACKEND_PLAN_FILE))) return;
+  const info = own(side === 'l2' ? TOBE_FRONTEND_PLAN_FILE : TOBE_BACKEND_PLAN_FILE);
+  const current = await readPlan<PlanTobeFile>(info, TOBE_SHAPE);
+  if (!current && !keep.length) return;
+  const notes = current?.notes ?? [];
+  if (notes.length) await savePlanNotes(moduleFile(moduleName).project, moduleName, side, info, notes);
+  const kept = new Set(keep.map(task => task.item));
+  const failed = (current?.tasks ?? []).filter(task => task.failed && !kept.has(task.item));
+  await writeOrDeleteTobe({
+    schemaVersion: TOBE_PLAN_SCHEMA_VERSION,
+    moduleName,
+    tasks: [...keep, ...failed],
+    notes: [],
+  }, info);
 }
 
 /**
@@ -218,6 +264,38 @@ const TOBE_SHAPE: PlanShape = {
 
 function planFile(moduleName: string, shortName: string): Ns5FileInfo {
   return { ...moduleFile(moduleName), shortName, extension: '.json' };
+}
+
+/** A `tobe_` with no task and no note is not a list: it goes away. One that was never there stays absent. */
+async function writeOrDeleteTobe(plan: TobeFrontendFile, info: Ns5FileInfo): Promise<void> {
+  if (plan.tasks.length || plan.notes.length) {
+    await writeJson(info, plan);
+    return;
+  }
+  const file = indexedFile(info);
+  if (!file || file.status === 'deleted') return;
+  const { deleteFile } = await import('/_102027_/l2/libStor.js');
+  await deleteFile(file);
+}
+
+/** Notes go to the layer notebook before the `tobe_` changes. A malformed one is told in the console and does not hold the file. */
+async function savePlanNotes(
+  project: number,
+  moduleName: string,
+  side: TobePlanSide,
+  info: Ns5FileInfo,
+  notes: readonly PlanNote[],
+): Promise<void> {
+  const units = new Map<string, ImproveNoteDraft[]>();
+  for (const note of notes) {
+    const where = note.item?.trim() || info.shortName;
+    units.set(where, [...units.get(where) ?? [], note]);
+  }
+  const result = await replaceImproveNotesHeld(project, moduleName, side === 'l2' ? 2 : 1, {
+    producer: PLAN_NOTE_PRODUCER,
+    units: [...units].map(([where, drafts]): ImproveNotesUnit => ({ where, notes: drafts })),
+  });
+  if (result.refused.length) console.error(`[l4Plan] notes of ${displayPath(info)} were not saved`, result.refused);
 }
 
 async function readPlan<T>(info: Ns5FileInfo, shape: PlanShape): Promise<T | null> {

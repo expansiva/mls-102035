@@ -9,6 +9,7 @@
  * `readImproveNotes` returns null for a missing file. A file that is unreadable or has another
  * schemaVersion or moduleName throws and is not rewritten.
  * `replaceImproveNotes` takes `withModuleWriter`, rereads under that lock and writes once.
+ * `replaceImproveNotesHeld` is that write for a caller that already holds the lock. The lock is not reentrant.
  * Paths ignore `setModuleRoot`.
  */
 
@@ -118,50 +119,58 @@ export async function replaceImproveNotes(
   layer: ImproveNotesLayer,
   input: { producer: string; units: ImproveNotesUnit[] },
 ): Promise<ImproveNotesReplaceResult> {
-  return withModuleWriter(project, moduleName, async () => {
-    const current = await readImproveNotes(project, moduleName, layer);
-    const previous = current?.notes ?? [];
-    const replaced = new Set(input.units.map(unit => unit.where));
-    const notes = previous.filter(note => note.producer !== input.producer || !replaced.has(note.where));
-    const removed = previous.length - notes.length;
-    const accepted: Array<{ unit: ImproveNotesUnit; draft: ImproveNoteDraft }> = [];
-    const refused: ImproveNoteRefusal[] = [];
-    for (const unit of input.units) {
-      for (const draft of unit.notes) {
-        const reason = refusalReason(draft);
-        if (reason) refused.push({ where: unit.where, note: draft, reason });
-        else accepted.push({ unit, draft });
-      }
+  return withModuleWriter(project, moduleName, () => replaceImproveNotesHeld(project, moduleName, layer, input));
+}
+
+/** The write of `replaceImproveNotes`, for a caller that already holds `withModuleWriter`. */
+export async function replaceImproveNotesHeld(
+  project: number,
+  moduleName: string,
+  layer: ImproveNotesLayer,
+  input: { producer: string; units: ImproveNotesUnit[] },
+): Promise<ImproveNotesReplaceResult> {
+  const current = await readImproveNotes(project, moduleName, layer);
+  const previous = current?.notes ?? [];
+  const replaced = new Set(input.units.map(unit => unit.where));
+  const notes = previous.filter(note => note.producer !== input.producer || !replaced.has(note.where));
+  const removed = previous.length - notes.length;
+  const accepted: Array<{ unit: ImproveNotesUnit; draft: ImproveNoteDraft }> = [];
+  const refused: ImproveNoteRefusal[] = [];
+  for (const unit of input.units) {
+    for (const draft of unit.notes) {
+      const reason = refusalReason(draft);
+      if (reason) refused.push({ where: unit.where, note: draft, reason });
+      else accepted.push({ unit, draft });
     }
-    // A call that only removes must not depend on the L4.
-    const l4Revision = accepted.length ? await readCurrentL4ReleaseId(project, moduleName) : '';
-    const at = new Date().toISOString();
-    let lastId = current?.lastId ?? 0;
-    for (const { unit, draft } of accepted) {
-      lastId++;
-      notes.push({
-        id: `n${lastId}`,
-        at,
-        producer: input.producer,
-        where: unit.where,
-        origin: unit.origin ?? 'model',
-        l4Revision,
-        subject: draft.subject,
-        l4Names: Array.isArray(draft.l4Names) ? draft.l4Names : [],
-        l4Says: textOrEmpty(draft.l4Says),
-        decided: draft.decided,
-        ifWrong: textOrEmpty(draft.ifWrong),
-        l4ShouldSay: textOrEmpty(draft.l4ShouldSay),
-        importance: draft.importance,
-      });
-    }
-    const file: ImproveNotesFile = { schemaVersion: IMPROVE_NOTES_SCHEMA_VERSION, moduleName, lastId, notes };
-    const info = improveNotesInfo(project, moduleName, layer);
-    const source = ns4ClassicDefsSource({ ...info, folder: info.folder || '' }, 'improve', file);
-    await writeSourceText(info, source);
-    if (await readSourceText(info) !== source) throw new Error(`[improve] notes write could not be verified: ${displayPath(info)}`);
-    return { path: displayPath(info), added: accepted.length, removed, refused };
-  });
+  }
+  // A call that only removes must not depend on the L4.
+  const l4Revision = accepted.length ? await readCurrentL4ReleaseId(project, moduleName) : '';
+  const at = new Date().toISOString();
+  let lastId = current?.lastId ?? 0;
+  for (const { unit, draft } of accepted) {
+    lastId++;
+    notes.push({
+      id: `n${lastId}`,
+      at,
+      producer: input.producer,
+      where: unit.where,
+      origin: unit.origin ?? 'model',
+      l4Revision,
+      subject: draft.subject,
+      l4Names: Array.isArray(draft.l4Names) ? draft.l4Names : [],
+      l4Says: textOrEmpty(draft.l4Says),
+      decided: draft.decided,
+      ifWrong: textOrEmpty(draft.ifWrong),
+      l4ShouldSay: textOrEmpty(draft.l4ShouldSay),
+      importance: draft.importance,
+    });
+  }
+  const file: ImproveNotesFile = { schemaVersion: IMPROVE_NOTES_SCHEMA_VERSION, moduleName, lastId, notes };
+  const info = improveNotesInfo(project, moduleName, layer);
+  const source = ns4ClassicDefsSource({ ...info, folder: info.folder || '' }, 'improve', file);
+  await writeSourceText(info, source);
+  if (await readSourceText(info) !== source) throw new Error(`[improve] notes write could not be verified: ${displayPath(info)}`);
+  return { path: displayPath(info), added: accepted.length, removed, refused };
 }
 
 /** The draft comes from a model: any value may be missing at run time. */

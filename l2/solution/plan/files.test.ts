@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import * as fs from '/_102035_/l2/solution/fs.js';
+import { readImproveNotes } from '/_102035_/l2/solution/improve/notes.js';
 import * as plan from '/_102035_/l2/solution/plan/files.js';
+import { readEffortVersion } from '/_102035_/l2/solution/plan/effortList.js';
 import {
   BACKEND_PLAN_SCHEMA_VERSION,
   FRONTEND_PLAN_SCHEMA_VERSION,
@@ -15,6 +17,7 @@ import {
   type PlanAnswer,
   type PlanConversationEnd,
   type PlanPageDraft,
+  type PlanTask,
   type TobeBackendFile,
   type TobeFrontendFile,
 } from '/_102035_/l2/solution/plan/types.js';
@@ -225,15 +228,15 @@ void test('a backend.json of this version that still writes refuses on an operat
   });
 });
 
-void test('an empty tobe_ is written and never deleted', async () => {
+void test('writing a tobe_ with no task and no note deletes it', async () => {
   reset();
   const empty: TobeFrontendFile = { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] };
   await plan.writeTobeFrontendPlan({ ...empty, tasks: [{ item: 'menu', do: 'change', why: 'changed in the plan' }] });
   await plan.writeTobeFrontendPlan(empty);
   await plan.writeTobeBackendPlan(empty);
-  assert.deepEqual(await plan.readTobeFrontendPlan(MODULE), empty);
-  assert.deepEqual(await plan.readTobeBackendPlan(MODULE), empty);
-  assert.deepEqual(deleted, []);
+  assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
+  assert.equal(await plan.readTobeBackendPlan(MODULE), null);
+  assert.deepEqual(deleted, [`${MODULE}/tobe_frontend_web.json`]);
 });
 
 void test('a file that is not there is null; one that cannot be read is an error with its name', async () => {
@@ -266,10 +269,14 @@ void test('a /candidate root is respected, and usesL4Files sees any of the four 
   assert.equal(plan.usesL4Files(MODULE), false);
   const root = `${MODULE}/candidate`;
   fs.setModuleRoot(MODULE, root);
-  await plan.writeTobeFrontendPlan({ schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] });
+  const empty: TobeFrontendFile = { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] };
+  await plan.writeTobeFrontendPlan({ ...empty, tasks: [{ item: 'menu', do: 'change', why: 'changed in the plan' }] });
   assert.equal(has(`${root}/tobe_frontend_web.json`), true);
   assert.equal(has(`${MODULE}/tobe_frontend_web.json`), false);
   assert.equal(plan.usesL4Files(MODULE), true);
+  await plan.writeTobeFrontendPlan(empty);
+  assert.equal(has(`${root}/tobe_frontend_web.json`), false);
+  assert.deepEqual(deleted, [`${root}/tobe_frontend_web.json`]);
   fs.setModuleRoot(MODULE, null);
   assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
 });
@@ -471,4 +478,111 @@ void test('the texts code writes are in the userLanguage of module.defs.ts', asy
   assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.tasks.map(task => task.why), ['novo no plano', 'novo no plano', 'novo no plano']);
   const lend = (await plan.readTobeBackendPlan(MODULE))?.tasks.find(task => task.item === `operation:${IDS[0]}`);
   assert.deepEqual(lend, { item: `operation:${IDS[0]}`, do: 'create', why: 'novo no plano', failed: 'não veio resposta para esta ação' });
+});
+
+/** The journeys of the other tests have no schemaVersion: a note needs an L4 the release id can read. */
+function quietJourneys(): void {
+  for (const name of ['lendTool', 'settingsCoordinator', 'settingsClerk']) {
+    delete files[`${PROJECT}_4_${MODULE}/journeys/${name}.defs.ts`];
+  }
+  put(`${MODULE}/journeys/index.defs.ts`, `export const data = ${JSON.stringify({ schemaVersion: 'fixture', journeys: [] })} as const;\n`);
+}
+
+function putCore(): void {
+  const defs = (path: string, value: unknown): void =>
+    put(`${MODULE}/${path}`, `export const data = ${JSON.stringify(value)} as const;\n`);
+  defs('module.defs.ts', { schemaVersion: '2026-09-10-ns5-module-v2', moduleName: MODULE });
+  defs('ontology/index.defs.ts', { schemaVersion: 'fixture', entities: [] });
+  defs('rules.defs.ts', { schemaVersion: 'fixture' });
+  defs('workflows.defs.ts', { schemaVersion: 'fixture' });
+  defs('access.defs.ts', { schemaVersion: 'fixture' });
+  defs('integration.defs.ts', { schemaVersion: 'fixture' });
+}
+
+const kept = (item: string, failed?: string): PlanTask =>
+  ({ item, do: 'change', why: 'still open', ...(failed ? { failed } : {}) });
+
+void test('finishTobePlan writes keep plus failed, moves the notes, and deletes what is left empty', async () => {
+  reset();
+  quietJourneys();
+  putCore();
+  await plan.writeFrontendPlan({
+    schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [],
+  });
+  const open: TobeFrontendFile = {
+    schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE,
+    tasks: [kept('page:loans'), kept('page:old', 'it failed')],
+    notes: [{ ...note('covers'), item: 'page:loans' }],
+  };
+  await plan.writeTobeFrontendPlan(open);
+  await plan.finishTobePlan(MODULE, 'l2', [kept('page:gone', 'the screen failed')]);
+  assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.tasks.map(task => task.item), ['page:gone', 'page:old']);
+  assert.deepEqual((await plan.readTobeFrontendPlan(MODULE))?.notes, []);
+  const saved = await readImproveNotes(PROJECT, MODULE, 2);
+  assert.equal(saved?.notes.length, 1);
+  assert.equal(saved?.notes[0]?.producer, 'agentPlannerL4');
+  assert.equal(saved?.notes[0]?.where, 'page:loans');
+  assert.equal(saved?.notes[0]?.origin, 'model');
+
+  // A malformed note is told in the console and does not hold the file.
+  await plan.writeTobeFrontendPlan({ ...open, tasks: [], notes: [{ ...note('covers'), subject: '' }] });
+  const told: unknown[][] = [];
+  const real = console.error;
+  console.error = (...args: unknown[]) => { told.push(args); };
+  try {
+    await plan.finishTobePlan(MODULE, 'l2', []);
+  } finally {
+    console.error = real;
+  }
+  assert.equal(told.length, 1);
+  assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
+
+  await plan.writeTobeFrontendPlan({ ...open, tasks: [kept('page:loans')], notes: [] });
+  await plan.finishTobePlan(MODULE, 'l2', []);
+  assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
+});
+
+void test('finishTobePlan does nothing without a plan, or without the file when keep is empty', async () => {
+  reset();
+  const orphan: TobeBackendFile = {
+    schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE,
+    tasks: [kept('operation:one', 'open')], notes: [note('backend')],
+  };
+  await plan.writeTobeBackendPlan(orphan);
+  await plan.finishTobePlan(MODULE, 'l1', []);
+  assert.deepEqual(await plan.readTobeBackendPlan(MODULE), orphan);
+
+  await plan.writeBackendPlan({ schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, operations: [], tables: [] });
+  quietJourneys();
+  putCore();
+  await plan.finishTobePlan(MODULE, 'l2', []);
+  assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
+  await plan.finishTobePlan(MODULE, 'l1', [kept('page:missed', 'the screen failed')]);
+  assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tasks.map(task => task.item), ['page:missed', 'operation:one']);
+  assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.notes, []);
+});
+
+void test('the effort reads an absent tobe_ beside its definition as no task', async () => {
+  reset();
+  await fs.writeJson({ ...fs.moduleFile(MODULE), folder: `${MODULE}/pool/l1/web`, shortName: 'l4diff', extension: '.json' }, { items: [] });
+  assert.equal((await readEffortVersion(MODULE)).tobeBackend, null);
+  await plan.writeBackendPlan({ schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, operations: [], tables: [] });
+  const version = await readEffortVersion(MODULE);
+  assert.deepEqual([version.tobeBackend?.tasks, version.tobeFrontend], [[], null]);
+});
+
+void test('finishTobePlan acts on the module while the root is a version', async () => {
+  reset();
+  await plan.writeBackendPlan({ schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, operations: [], tables: [] });
+  const tobe: TobeBackendFile = { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [kept('operation:one')], notes: [] };
+  await plan.writeTobeBackendPlan(tobe);
+  fs.setModuleRoot(MODULE, 'candidate');
+  try {
+    await plan.writeTobeBackendPlan({ ...tobe, tasks: [kept('operation:version')] });
+    await plan.finishTobePlan(MODULE, 'l1', []);
+    assert.deepEqual((await plan.readTobeBackendPlan(MODULE))?.tasks.map(task => task.item), ['operation:version']);
+  } finally {
+    fs.setModuleRoot(MODULE, null);
+  }
+  assert.equal(await plan.readTobeBackendPlan(MODULE), null);
 });

@@ -1,11 +1,11 @@
 /// <mls fileReference="_102035_/l2/solution/candidate/releaseArchive.ts" enhancement="_blank" />
 
 /**
- * What a module with the four plan files keeps of a closed version: one JSON file per version in
+ * What a module with both definitions keeps of a closed version: one JSON file per version in
  * `l4/<module>/releases/`, `.json` on purpose so that who walks the `.defs.ts` does not find it.
  * An Improve run is not kept there.
  * A release file is written, read back and compared before anything is emptied or deleted.
- * Every path is of the module itself, whatever root `setModuleRoot` points at. A module without the four is not touched.
+ * Every path is of the module itself, whatever root `setModuleRoot` points at. A module without both definitions is not touched.
  */
 
 import { readImplementationRecordOf } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
@@ -23,7 +23,8 @@ import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 import type { ImproveSuggestion } from '/_102035_/l2/solution/improve/types.js';
 import { readLog } from '/_102035_/l2/solution/log/store.js';
 import type { ModuleLog, ModuleLogLayer } from '/_102035_/l2/solution/log/types.js';
-import { BACKEND_PLAN_FILE, FRONTEND_PLAN_FILE, TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanNote, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { blankTobePlan, finishTobePlanHeld } from '/_102035_/l2/solution/plan/files.js';
+import { BACKEND_PLAN_FILE, FRONTEND_PLAN_FILE, TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type BackendPlanFile, type FrontendPlanFile, type PlanNote, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
 export const RELEASE_ARCHIVE_SCHEMA_VERSION = '2026-12-24-release-v1' as const;
@@ -75,13 +76,13 @@ export interface ConfirmedChange {
   confirmedBy: string;
 }
 
-/** The module has the four plan files: only then is anything closed or cleaned. One definition without the other is an error that names the missing file. Neither definition stays as before. */
+/** Both definitions: only then is anything closed or cleaned. One without the other is an error that names the missing file. A `tobe_` is not required. */
 export function hasL4Plan(project: number, moduleName: string): boolean {
   const atRoot = Object.values(mls.stor.files).filter(file => !!file && file.project === project && Number(file.level) === 4
     && file.status !== 'deleted' && file.folder === moduleName && file.extension === '.json');
   const [screens, server] = [FRONTEND_PLAN_FILE, BACKEND_PLAN_FILE].map(name => atRoot.some(file => file.shortName === name));
   if (screens !== server) throw new Error(`l4/${moduleName}/${screens ? BACKEND_PLAN_FILE : FRONTEND_PLAN_FILE}.json is missing`);
-  return L4_PLAN_FILES.every(name => atRoot.some(file => `${file.shortName}${file.extension}` === name));
+  return screens && server;
 }
 
 function liveFilesOf(project: number, level: number, folder: string): mls.stor.IFileInfo[] {
@@ -118,18 +119,21 @@ export async function pendingConfirmedChanges(project: number, moduleName: strin
   return found.sort((a, b) => a.confirmedAt.localeCompare(b.confirmedAt));
 }
 
-async function readTobe(project: number, folder: string, name: TobeName): Promise<PlanTobeFile> {
-  const value = await requiredJson<PlanTobeFile>(l4PlanFileInfo(project, folder, name));
-  if (!Array.isArray(value.tasks) || !Array.isArray(value.notes)) {
-    throw new Error(`release.source_unreadable: ${displayPath(l4PlanFileInfo(project, folder, name))}`);
+/** Absent is no task. A file that is there and cannot be read is an error with its path. */
+async function readTobe(project: number, folder: string, name: TobeName, moduleName: string): Promise<PlanTobeFile> {
+  const info = l4PlanFileInfo(project, folder, name);
+  if (!fileExists(info)) return blankTobePlan(moduleName);
+  const value = await readJson<PlanTobeFile>(info);
+  if (!value || !Array.isArray(value.tasks) || !Array.isArray(value.notes)) {
+    throw new Error(`release.source_unreadable: ${displayPath(info)}`);
   }
   return value;
 }
 
-async function readBothTobe(project: number, folder: string): Promise<ReleaseArchiveFile['tobe']> {
+async function readBothTobe(project: number, folder: string, moduleName: string): Promise<ReleaseArchiveFile['tobe']> {
   const [frontend, backend] = await Promise.all([
-    readTobe(project, folder, `${TOBE_FRONTEND_PLAN_FILE}.json`),
-    readTobe(project, folder, `${TOBE_BACKEND_PLAN_FILE}.json`),
+    readTobe(project, folder, `${TOBE_FRONTEND_PLAN_FILE}.json`, moduleName),
+    readTobe(project, folder, `${TOBE_BACKEND_PLAN_FILE}.json`, moduleName),
   ]);
   return { frontend: { tasks: frontend.tasks, notes: frontend.notes }, backend: { tasks: backend.tasks, notes: backend.notes } };
 }
@@ -196,7 +200,7 @@ async function archivedRelease(project: number, moduleName: string, change: Conf
       if (fileExists(original) && await readSourceText(original) !== source) same = false;
     }
     if (latest) {
-      const current = await readBothTobe(project, moduleName);
+      const current = await readBothTobe(project, moduleName, moduleName);
       for (const side of ['frontend', 'backend'] as const) {
         const open = current[side];
         const reduced: ReleaseTobe = { tasks: file.tobe[side].tasks.filter(hasFailed), notes: [] };
@@ -209,7 +213,7 @@ async function archivedRelease(project: number, moduleName: string, change: Conf
 }
 
 async function versionRelease(
-  project: number, moduleName: string, change: ConfirmedChange, latest: boolean,
+  project: number, moduleName: string, change: ConfirmedChange,
 ): Promise<ReleaseArchiveFile> {
   const folder = `${moduleName}/pipeline/changes/${change.changeId}`;
   const root = `${folder}/revisions/${change.revisionId}/l4`;
@@ -227,8 +231,8 @@ async function versionRelease(
     appliedBy: record.acceptedBy, appliedAt: record.acceptedAt,
     confirmedBy: change.confirmedBy, confirmedAt: change.confirmedAt,
     items: effort.file.request.items,
-    // The module's tobe_ is of the last version applied; an earlier one left behind has its own at its root.
-    tobe: await readBothTobe(project, latest ? moduleName : root),
+    // Each version keeps the `tobe_` of its own root, the last one included.
+    tobe: await readBothTobe(project, root, moduleName),
     improve: improve.suggestions.filter(item => entered.has(item.id)),
     before: await beforeOf(project, moduleName, baseId),
     logs: await readLogs(project, moduleName),
@@ -240,17 +244,17 @@ const releaseText = (file: ReleaseArchiveFile): string => `${JSON.stringify(file
 /** A task with `failed` was not done: a close leaves it in `tobe_`, where it is asked again. */
 const hasFailed = (task: PlanTask): boolean => !!task.failed;
 
-/** Empties the two `tobe_` of the module but the tasks with `failed`; returns their items. */
+/**
+ * Keeps the tasks with `failed` and deletes a `tobe_` that has none. A note left goes to that layer's notebook.
+ * The caller already holds `withModuleWriter`. Returns the items that stayed.
+ */
 async function emptyTobe(project: number, moduleName: string): Promise<string[]> {
   const failed: string[] = [];
-  for (const name of [`${TOBE_FRONTEND_PLAN_FILE}.json`, `${TOBE_BACKEND_PLAN_FILE}.json`] as const) {
-    const plan = await readTobe(project, moduleName, name);
-    const tasks = plan.tasks.filter(hasFailed);
+  for (const side of ['l2', 'l1'] as const) {
+    const name: TobeName = side === 'l2' ? `${TOBE_FRONTEND_PLAN_FILE}.json` : `${TOBE_BACKEND_PLAN_FILE}.json`;
+    const tasks = (await readTobe(project, moduleName, name, moduleName)).tasks.filter(hasFailed);
     failed.push(...tasks.map(task => task.item));
-    const text = `${JSON.stringify({ ...plan, tasks, notes: [] }, null, 2)}\n`;
-    const info = l4PlanFileInfo(project, moduleName, name);
-    await writeSourceText(info, text);
-    if (await readSourceText(info) !== text) throw new Error(`release.write_not_verified: ${displayPath(info)}`);
+    await finishTobePlanHeld(moduleName, side, tasks);
   }
   return failed;
 }
@@ -275,7 +279,7 @@ export async function archiveAppliedVersions(project: number, moduleName: string
     for (const [at, change] of changes.entries()) {
       const latest = at === changes.length - 1;
       files.push(await archivedRelease(project, moduleName, change, latest)
-        || await writeVerified(project, moduleName, 'release', releaseText(await versionRelease(project, moduleName, change, latest))));
+        || await writeVerified(project, moduleName, 'release', releaseText(await versionRelease(project, moduleName, change))));
     }
     const failed = await emptyTobe(project, moduleName);
     const stayed = await removeL4Folder(project, `${moduleName}/pool`);
@@ -291,26 +295,46 @@ export async function archiveAppliedVersions(project: number, moduleName: string
   });
 }
 
+/** A version already in `releases/`, whole; '' when there is none. A write cut short does not count. */
+async function releasedFile(project: number, moduleName: string): Promise<string> {
+  for (const { info } of releaseFiles(project, moduleName, 'release')) {
+    if (fileExists(info) && await readJson<ReleaseArchiveFile>(info)) return displayPath(info);
+  }
+  return '';
+}
+
 export interface CreationCheck extends Pendencies {
-  /** There is a task without `failed`, or a note. */
+  /** No version in `releases/` yet, or a note left in a `tobe_` by a close that stopped. */
   open: boolean;
-  /** What refuses the close in a layer with tasks: a run that has not ended, or no defs. */
+  /** What refuses the close: a task without `failed`, and in a layer of the plan a run that has not ended or no defs. */
   missing: string[];
   /** Items whose task has `failed`. */
   failed: string[];
 }
 
-/** The layers whose tasks a creation holds: the file a task is in says the layer, whatever its item. */
-function creationLevels(tobe: ReleaseArchiveFile['tobe']): Array<1 | 2> {
-  return ([2, 1] as const).filter(level => (level === 2 ? tobe.frontend : tobe.backend).tasks.length);
+/** The layers of a creation: the screen one when the plan has a page, the server one when it has an operation or a table. */
+async function creationLevels(project: number, moduleName: string): Promise<Array<1 | 2>> {
+  const [screens, server] = await Promise.all([
+    requiredJson<FrontendPlanFile>(l4PlanFileInfo(project, moduleName, `${FRONTEND_PLAN_FILE}.json`)),
+    requiredJson<BackendPlanFile>(l4PlanFileInfo(project, moduleName, `${BACKEND_PLAN_FILE}.json`)),
+  ]);
+  const layers: Array<1 | 2> = [];
+  if (screens.pages.length) layers.push(2);
+  if (server.operations.length || server.tables.length) layers.push(1);
+  return layers;
 }
 
 export async function checkCreationRelease(project: number, moduleName: string): Promise<CreationCheck> {
-  const tobe = await readBothTobe(project, moduleName);
+  const tobe = await readBothTobe(project, moduleName, moduleName);
   const tasks = [...tobe.frontend.tasks, ...tobe.backend.tasks];
-  const levels = creationLevels(tobe);
+  const levels = await creationLevels(project, moduleName);
   const reading = await readClose(project, moduleName, levels);
-  const missing: string[] = [];
+  const missing: string[] = ([
+    [2, tobe.frontend, `@@agentDefsL2 ${moduleName}`], [1, tobe.backend, `@@agentDefsL1 ${moduleName} /rebuild`],
+  ] as const).flatMap(([level, side, command]) => {
+    const items = side.tasks.filter(task => !task.failed).map(task => task.item);
+    return items.length ? [`l${level}/${moduleName}: ${items.join(', ')} (run ${command})`] : [];
+  });
   for (const level of levels) {
     missing.push(...reading.refusals.filter(refusal => refusal.level === level).map(refusal => refusal.reason));
     for (const [agent, command] of [
@@ -322,8 +346,9 @@ export async function checkCreationRelease(project: number, moduleName: string):
       if (liveFilesOf(project, level, folder).length) missing.push(`l${level}/${folder}/ is still there: it is generating or it stopped; run ${command}`);
     }
   }
+  const released = await releasedFile(project, moduleName);
   return {
-    open: tasks.some(task => !task.failed) || !!tobe.frontend.notes.length || !!tobe.backend.notes.length,
+    open: !released || !!tobe.frontend.notes.length || !!tobe.backend.notes.length,
     missing,
     failed: tasks.filter(task => task.failed).map(task => task.item),
     pending: reading.pending,
@@ -332,8 +357,8 @@ export async function checkCreationRelease(project: number, moduleName: string):
 }
 
 /**
- * The version of the creation: the two `tobe_` go to a release file and are emptied; a task with `failed` stays.
- * Nothing is deleted. `stayed` lists what is in the `pipeline/` folders.
+ * The version of the creation: what the two `tobe_` still hold goes to a release file; a task with `failed` stays.
+ * A `tobe_` with nothing left is deleted. `stayed` lists what is in the `pipeline/` folders.
  */
 export async function archiveCreationRelease(project: number, moduleName: string, by: string, at: string): Promise<ClosedRelease> {
   const ready = async (): Promise<void> => {
@@ -344,17 +369,18 @@ export async function archiveCreationRelease(project: number, moduleName: string
   };
   await ready();
   // Before the lock: writing a log takes it.
-  const pendencies = await recordClose(project, moduleName, creationLevels(await readBothTobe(project, moduleName)));
+  const pendencies = await recordClose(project, moduleName, await creationLevels(project, moduleName));
   return withModuleWriter(project, moduleName, async () => {
     await ready();
     const module = await readDefsJson<{ sourcePrompt?: string }>(
       { project, level: 4, folder: moduleName, shortName: 'module', extension: '.defs.ts' });
     if (!module) throw new Error(`release.source_unreadable: l4/${moduleName}/module.defs.ts`);
-    const path = await writeVerified(project, moduleName, 'release', releaseText({
+    // A repeat after the version was written only finishes the `tobe_`.
+    const path = await releasedFile(project, moduleName) || await writeVerified(project, moduleName, 'release', releaseText({
       schemaVersion: RELEASE_ARCHIVE_SCHEMA_VERSION, moduleName, origin: 'creation',
       baseId: await readCurrentL4ReleaseId(project, moduleName), changeId: null, revisionId: null,
       request: module.sourcePrompt ?? '', appliedBy: '', appliedAt: '', confirmedBy: by, confirmedAt: at,
-      items: [], tobe: await readBothTobe(project, moduleName), improve: [], before: null,
+      items: [], tobe: await readBothTobe(project, moduleName, moduleName), improve: [], before: null,
       logs: await readLogs(project, moduleName),
     }));
     const failed = await emptyTobe(project, moduleName);

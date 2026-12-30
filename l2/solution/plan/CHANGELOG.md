@@ -1,5 +1,9 @@
 # plan
 
+## 2026-12-30 (l4_p4_502 s1)
+
+- Writing a `tobe_` with no task and no note deletes it. `finishTobePlan` moves the notes into the layer notebook (`agentPlannerL4`, `where` is the note's item or the plan file name) and then writes `keep` plus the tasks with `failed`, or deletes the file. A malformed note is told in the console and does not hold the file. It acts on the module's own files, whatever `setModuleRoot` says. No file with an empty `keep`, or a module with neither definition, does nothing. `server` is a shared unit of `tobe_backend.json`, at `backend.json`. The close ignores a `server` task left in that file, as it ignores `page:`.
+
 ## 2026-12-30 (l4_p4_498 s1b)
 
 - The comparison of two plans item by item left `marks.ts`, with the types only it used (`markFrontend`, `markBackend`, `effective*`, `applyTobe*`, `orderPages`, `markList`, `Marked*Plan`, `Tobe*`), and so did `BackendPlanDraft`. `canonicalPlanJson` and `planPage` stay; `planPage` no longer strips marks, and a new module comes out the same.

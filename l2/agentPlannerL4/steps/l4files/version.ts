@@ -1,7 +1,7 @@
 /// <mls fileReference="_102035_/l2/agentPlannerL4/steps/l4files/version.ts" enhancement="_blank"/>
 
 /**
- * The conversation of a module with the four plan files over a version (`/candidate <revision root>`): what
+ * The conversation of a module with both definitions over a version (`/candidate <revision root>`): what
  * refuses it, what the version root receives before the first round and what leaves it when the run fails.
  * The callers set the version root first (`setModuleRoot`), so every path of the plan follows it.
  */
@@ -27,19 +27,15 @@ import {
   plTalkFile,
 } from '/_102035_/l2/agentPlannerL4/steps/l4files/conversation.js';
 import { untouchedOf } from '/_102035_/l2/agentPlannerL4/steps/dispatch20/agentPlDispatch.js';
-import { moduleLayerFinished, moduleLayerHalfDone } from '/_102035_/l2/solution/candidate/implementationReadiness.js';
 import { L4_PLAN_FILES, l4PlanFileInfo, readChangeRequest } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { displayPath, fileExists, indexedFile, moduleFile, moduleFolder, readJson, readSourceText, writeJson, writeSourceText } from '/_102035_/l2/solution/fs.js';
 import { readL5Project } from '/_102035_/l2/solution/lib.js';
 import { planChangeEffort } from '/_102035_/l2/solution/plan/effort.js';
 import { effortRedoText, type PlanEffortLists } from '/_102035_/l2/solution/plan/effortRedo.js';
 import { effortListFile, effortModuleLanguage, effortTestFile, readEffortList, readEffortTest } from '/_102035_/l2/solution/plan/effortList.js';
-import { readTobeBackendPlan, readTobeFrontendPlan, writeTobeBackendPlan, writeTobeFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
-import { TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanChangesFile, type PlanEffortItem, type PlanFiles, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { blankTobePlan, readTobeBackendPlan, readTobeFrontendPlan, writeTobeBackendPlan, writeTobeFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
+import { BACKEND_PLAN_FILE, FRONTEND_PLAN_FILE, TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanChangesFile, type PlanEffortItem, type PlanFiles, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 import type { L4Diff, L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
-
-/** The whole server, named only in `lists`. It is not a task of `tobe_backend.json`. */
-const SERVER_ITEM = 'server';
 
 /** Why the plan of this version cannot be reviewed; '' when it can. Nothing is touched before this. */
 export async function plL4FilesVersionRefusal(moduleName: string, candidate: string): Promise<string> {
@@ -53,11 +49,23 @@ export async function plL4FilesVersionRefusal(moduleName: string, candidate: str
   if (baseId && !releaseL4Present(moduleName, baseId)) return releaseMissingRefusal(moduleName, baseId);
   if (!await loadPlRevision(moduleName)) return revisionMissingRefusal(moduleName, revision.changeId, revision.revisionId);
   const project = moduleFile(moduleName).project;
-  const absent = L4_PLAN_FILES.map(name => l4PlanFileInfo(project, moduleName, name)).filter(info => !fileExists(info));
+  const definitions = [`${FRONTEND_PLAN_FILE}.json`, `${BACKEND_PLAN_FILE}.json`] as const;
+  const absent = definitions.map(name => l4PlanFileInfo(project, moduleName, name)).filter(info => !fileExists(info));
   if (absent.length) return `Module "${moduleName}" has no whole plan to review: ${absent.map(displayPath).join(', ')} is missing.`;
-  const half = ([2, 1] as const).filter(level => moduleLayerHalfDone(project, level, moduleName))
-    .map(level => `l${level}/${moduleName}/ has files and still has pipeline/agentDefsL${level}`);
-  if (half.length) return `A layer of "${moduleName}" is half done: ${half.join('; ')}. Finish it before reviewing a version.`;
+  // The module's own files, not the version root: the root is already selected when this runs.
+  const open = await Promise.all(([
+    ['l2', `${TOBE_FRONTEND_PLAN_FILE}.json`, `@@agentDefsL2 ${moduleName}`],
+    ['l1', `${TOBE_BACKEND_PLAN_FILE}.json`, `@@agentDefsL1 ${moduleName} /rebuild`],
+  ] as const).map(async ([level, name, command]) => {
+    const info = l4PlanFileInfo(project, moduleName, name);
+    if (!fileExists(info)) return '';
+    const plan = await readJson<PlanTobeFile>(info);
+    if (!plan || !Array.isArray(plan.tasks)) throw new Error(`${displayPath(info)} cannot be read`);
+    const items = plan.tasks.filter(task => !task.failed).map(task => task.item);
+    return items.length ? `${level}: ${items.join(', ')} (run ${command})` : '';
+  }));
+  const named = open.filter(Boolean);
+  if (named.length) return `A layer of "${moduleName}" still has tasks: ${named.join('; ')}.`;
   const effortMissing = [PL_EFFORT_L2_AGENT, PL_EFFORT_L1_AGENT].filter(name => !plannerAgentPresent(name));
   if (effortMissing.length) {
     return `${effortMissing.join(' and ')} not available in this project: a version needs both effort agents.`;
@@ -71,9 +79,9 @@ export async function plL4FilesVersionRefusal(moduleName: string, candidate: str
 }
 
 /**
- * Before the first round, in the version root: no effort and no conversation of before, the four files of the module, the
- * `tobe_` without the notes and without the tasks already done, the `l4diff.json` of both boxes and the changes
- * the screen side receives. The module is only read.
+ * Before the first round, in the version root: no effort and no conversation of before, the plan files that exist,
+ * the `l4diff.json` of both boxes and the changes the screen side receives. The module is only read.
+ * A `tobe_` that is absent is not copied: it has no task.
  */
 export async function preparePlVersion(moduleName: string): Promise<void> {
   // First: an earlier effort would let `/apply` take a run that dies here as reviewed.
@@ -87,16 +95,12 @@ export async function preparePlVersion(moduleName: string): Promise<void> {
   // A run that died may have left a list: an effort agent that writes none must not be read with it.
   await deletePlEffortLists(moduleName);
   for (const name of L4_PLAN_FILES) {
-    const source = await readSourceText(l4PlanFileInfo(project, moduleName, name));
-    await writeSourceText(l4PlanFileInfo(project, moduleFolder(moduleName), name), source);
+    const sourceInfo = l4PlanFileInfo(project, moduleName, name);
+    const copy = l4PlanFileInfo(project, moduleFolder(moduleName), name);
+    // One the module does not have must not stay from a run that died.
+    if (!fileExists(sourceInfo)) await deleteIfPresent(copy);
+    else await writeSourceText(copy, await readSourceText(sourceInfo));
   }
-  const [screens, server] = await Promise.all([readTobeFrontendPlan(moduleName), readTobeBackendPlan(moduleName)]);
-  const done = {
-    screens: moduleLayerFinished(project, 2, moduleName),
-    server: moduleLayerFinished(project, 1, moduleName),
-  };
-  if (screens) await writeTobeFrontendPlan(openTasks(screens, done.screens));
-  if (server) await writeTobeBackendPlan(openTasks(server, done.server));
   const { items } = await runPlDiff(moduleName);
   const changes: PlanChangesFile = { round: 1, items };
   await writeJson(plTalkFile(moduleName, plTalkAskFile('l2', 1, true)), changes);
@@ -111,8 +115,9 @@ export async function readPlVersionItems(moduleName: string): Promise<L4DiffItem
 }
 
 /**
- * The two lists become the tasks of the version's `tobe_`. With `server`, the close tasks stay and `server`
- * is only in `lists`. Notes stay.
+ * The two lists become the tasks of the version's `tobe_`: the items of the list, plus the close tasks with
+ * `failed` the list does not have. `server` is a task of `tobe_backend.json`. A missing `tobe_` has no task
+ * and no note. Notes of a file that is there stay.
  */
 export async function joinPlEffortLists(moduleName: string): Promise<PlanEffortLists> {
   const [l2, l1, screens, server] = await Promise.all([
@@ -121,9 +126,10 @@ export async function joinPlEffortLists(moduleName: string): Promise<PlanEffortL
     readTobeFrontendPlan(moduleName),
     readTobeBackendPlan(moduleName),
   ]);
-  if (!screens || !server) throw new Error(`[l4files] the version of "${moduleName}" has no tobe_ to join the effort lists into.`);
-  await writeTobeFrontendPlan({ ...screens, tasks: tasksFromList(screens.tasks, l2.items) });
-  await writeTobeBackendPlan({ ...server, tasks: tasksFromList(server.tasks, l1.items) });
+  const screenPlan = screens ?? blankTobePlan(moduleName);
+  const serverPlan = server ?? blankTobePlan(moduleName);
+  await writeTobeFrontendPlan({ ...screenPlan, tasks: tasksFromList(screenPlan.tasks, l2.items) });
+  await writeTobeBackendPlan({ ...serverPlan, tasks: tasksFromList(serverPlan.tasks, l1.items) });
   return { l2, l1 };
 }
 
@@ -168,9 +174,8 @@ export async function writePlVersionEffort(
   await writeChangeEffort(moduleName, { ...file, untouched, ...(lists ? { lists } : {}) });
 }
 
-/** The items of the list, plus the close tasks with `failed` it does not have. `server` keeps the close tasks. */
+/** The items of the list, plus the close tasks with `failed` the list does not have. The same for both layers. */
 function tasksFromList(close: readonly PlanTask[], items: readonly PlanEffortItem[]): PlanTask[] {
-  if (items.some(item => item.item === SERVER_ITEM)) return [...close];
   const named = new Set(items.map(item => item.item));
   const failed = new Map(close.flatMap(task => task.failed ? [[task.item, task.failed] as const] : []));
   return [
@@ -207,11 +212,4 @@ export async function dropPlVersionPlan(moduleName: string): Promise<void> {
   }
 }
 
-/**
- * A task is done when the layer of its file is finished (a `register:` is in both); one with `failed` was not
- * done. The notes are of their conversation.
- */
-function openTasks(plan: PlanTobeFile, done: boolean): PlanTobeFile {
-  const tasks = plan.tasks.filter(task => !!task.failed || !done);
-  return { ...plan, tasks, notes: [] };
-}
+

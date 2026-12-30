@@ -287,7 +287,7 @@ void test('l4_p4_497 s2: an equal definition is not a task, and a text change sa
 });
 
 void test('l4_p4_497 s2: an open page task on the backend leaves, and is not a remove', () => {
-  const held = [task('page:loans', 'change', 'one screen')];
+  const held = [task('page:loans', 'change', 'one screen'), task('server', 'change', 'the whole server')];
   const end: PlanConversationEnd = {
     moduleName: MODULE, screens: { frontend: 'web', pages: [], withoutScreen: [] }, notes: [],
     answers: [], tables: [], unanswered: [],

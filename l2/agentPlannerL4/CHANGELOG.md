@@ -1,5 +1,13 @@
 # agentPlannerL4
 
+## 2026-12-30 (l4_p4_502 s2)
+
+- A module has a plan when both definitions are there. A `tobe_` that is absent has no task. A version copies the plan files that exist. A layer with a task and no `failed` is refused by name, with the command to run. Defs of a layer are done when that `tobe_` has no such task; a run still open in the log refuses, and a lack already in the log stays pending. The close reads each version's own `tobe_`, keeps a task with `failed`, and sends a leftover note to that layer's notebook.
+
+## 2026-12-30 (l4_p4_502 s1)
+
+- Both effort lists become the tasks of their `tobe_` the same way: the items of the list, plus the close tasks with `failed` the list does not have. `server` is a task of `tobe_backend.json`.
+
 ## 2026-12-30 (l4_p4_501 s1)
 
 - The screen plan files are `frontend_web.json` and `tobe_frontend_web.json`. `backend.json` and `tobe_backend.json` stay. A module with one of `frontend_web.json` and `backend.json` and not the other is an error that names the missing file. A module with neither is unchanged.
