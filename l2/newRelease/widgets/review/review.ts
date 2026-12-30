@@ -2413,8 +2413,9 @@ export class NewReleaseReview102035 extends StateLitElement {
   }
 
   private renderApplyEffortNotice(lists: ChangeEffortListsView) {
-    const screens = lists.l2.items.filter(row => row.item.startsWith('page:')).length;
+    const screens = lists.l2.items.filter(row => row.item.startsWith('page:') && row.do !== 'remove').length;
     const files = [lists.l2.testFile, lists.l1.testFile].filter(file => file !== undefined);
+    const filePaths = [...new Set(files.map(file => file.path))];
     const left = files.flatMap(file => file.left);
     const l2 = lists.l2.all
       ? this.t('review.effort.notice.allScreens', { count: screens })
@@ -2430,7 +2431,7 @@ export class NewReleaseReview102035 extends StateLitElement {
         minutes: lists.l2.estimate!.minutes + lists.l1.estimate!.minutes,
       }) : this.t('review.effort.notice.costUnavailable')}</p>
       <p>${this.t('review.effort.notice.manualEdits')}</p>
-      ${files.map(file => html`<p>${this.t('review.effort.notice.testFile', { path: file.path })}</p>`)}
+      ${filePaths.map(path => html`<p>${this.t('review.effort.notice.testFile', { path })}</p>`)}
       ${left.length ? html`<p>${this.t('review.effort.notice.left')}</p><ul>${left.map(item => html`<li>${item}</li>`)}</ul>` : nothing}
     </div>`;
   }

@@ -470,7 +470,8 @@ test('Apply notice shows both effort scopes, complete estimates and test-file ex
   const why = `${value.request.items[0].op} ${value.request.items[0].changeId}`;
   value.lists = {
     l2: { side: 'l2', all: true, items: [
-      { item: 'page:appointments', do: 'change', why }, { item: 'page:old', do: 'remove', why },
+      { item: 'page:appointments', do: 'change', why }, { item: 'page:upcoming', do: 'change', why },
+      { item: 'page:old', do: 'remove', why },
     ], estimate: { usd: 12.5, minutes: 30 }, testFile: { path: 'tests/screens.json', left: ['page:later'] } },
     l1: { side: 'l1', all: true, items: [{ item: 'server', do: 'change', why }],
       estimate: { usd: 7.25, minutes: 20 }, testFile: { path: 'tests/server.json', left: ['operation:web.old.update'] } },
@@ -488,6 +489,10 @@ test('Apply notice shows both effort scopes, complete estimates and test-file ex
   assert.match(output, /tests\/screens\.json/);
   assert.match(output, /tests\/server\.json/);
   assert.match(output, /<li>page:later<\/li><li>operation:web\.old\.update<\/li>/);
+  value.lists.l1.testFile = { path: 'tests/screens.json', left: ['operation:web.old.update'] };
+  output = notice();
+  assert.equal(output.match(/Lista reduzida por um arquivo de teste: tests\/screens\.json/g)?.length, 1);
+  assert.match(output, /<li>page:later<\/li><li>operation:web\.old\.update<\/li>/);
   value.lists.l1 = { side: 'l1', all: false, items: [{ item: 'page:appointment', do: 'change', why }],
     estimate: { usd: 7.25, minutes: 20 } };
   output = notice();
@@ -499,9 +504,9 @@ test('Apply notice shows both effort scopes, complete estimates and test-file ex
   assert.doesNotMatch(output, /US\$ 12\.50|Total estimado/);
   value.lists.l2.all = false;
   output = notice();
-  assert.match(output, /itens de telas na lista: 2; itens do servidor na lista: 1/);
+  assert.match(output, /itens de telas na lista: 3; itens do servidor na lista: 1/);
   value.lists.l1.all = true;
-  assert.match(notice(), /itens de telas na lista: 2; o servidor inteiro/);
+  assert.match(notice(), /itens de telas na lista: 3; o servidor inteiro/);
   value.lists.l1.all = false;
   review.effortCurrent = false;
   assert.doesNotMatch(notice(), /nr-review__effort-notice/);
