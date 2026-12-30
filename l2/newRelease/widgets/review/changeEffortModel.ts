@@ -10,12 +10,12 @@ export interface ChangeEffortViewItem {
   answers: EffortAnswer[];
 }
 
-export interface ChangeEffortListItem extends Pick<PlanEffortItem, 'item' | 'do'> {
+export interface ChangeEffortListItem extends PlanEffortItem {
   name: string;
   reasons: ChangeEffortViewItem['item'][];
 }
 
-export interface ChangeEffortListSide extends Pick<PlanEffortList, 'all' | 'estimate' | 'testFile'> {
+export interface ChangeEffortListSide extends PlanEffortList {
   items: ChangeEffortListItem[];
 }
 
@@ -41,6 +41,7 @@ export type ChangeEffortView = {
 function projectList(list: PlanEffortList, changes: ChangeEffortViewItem[], pageTitles: Readonly<Record<string, string>>): ChangeEffortListSide {
   const byReason = new Map(changes.map(({ item }) => [`${item.op} ${item.id}`, item]));
   return {
+    side: list.side,
     all: list.all,
     items: list.items.map(row => {
       const pageId = row.item.startsWith('page:') ? row.item.slice('page:'.length) : '';
@@ -48,7 +49,7 @@ function projectList(list: PlanEffortList, changes: ChangeEffortViewItem[], page
         const item = byReason.get(reason);
         return item ? [item] : [];
       });
-      return { item: row.item, do: row.do, name: pageId ? pageTitles[pageId] || pageId : row.item, reasons };
+      return { item: row.item, do: row.do, why: row.why, name: pageId ? pageTitles[pageId] || pageId : row.item, reasons };
     }),
     ...(list.estimate ? { estimate: list.estimate } : {}),
     ...(list.testFile ? { testFile: list.testFile } : {}),

@@ -30,7 +30,7 @@ try {
   reviewModule = require('./review.ts');
 } finally { loader._load = previousLoad; }
 const { applyInitialReview, reviewInitialCandidate, NewReleaseReview102035 } = reviewModule;
-const { implementationCommands } = require('../../../solution/candidate/moduleImplementation.ts') as typeof import('../../../solution/candidate/moduleImplementation.ts');
+const { implementationCommands, layerScopes } = require('../../../solution/candidate/moduleImplementation.ts') as typeof import('../../../solution/candidate/moduleImplementation.ts');
 const { L4_REVISION_SCHEMA } = require('../../../solution/candidate/moduleRevision.ts') as typeof import('../../../solution/candidate/moduleRevision.ts');
 
 function setup(edited = false, fresh = true) {
@@ -563,6 +563,38 @@ test('planned Apply tasks show all commands before running, then hide when stale
   assert.equal(templateText(review.renderPlannedImplementation({ ...plan, kind: 'invalid' })), '');
   review.effortCurrent = false;
   assert.equal(templateText(review.renderPlannedImplementation(plan)), '');
+});
+
+test('s3a maintenance preview follows the accepted command list for all, listed and one empty layer', () => {
+  const source = structuredClone(require('../fixtures/changeEffort-agendaClinica-regra-anotacao.json')) as ChangeEffortFile;
+  const why = `${source.request.items[0].op} ${source.request.items[0].changeId}`;
+  const cases: NonNullable<ChangeEffortFile['lists']>[] = [
+    { l2: { side: 'l2', all: true, items: [] }, l1: { side: 'l1', all: true, items: [] } },
+    { l2: { side: 'l2', all: false, items: [{ item: 'page:appointments', do: 'change', why }] },
+      l1: { side: 'l1', all: false, items: [{ item: 'page:appointments', do: 'change', why }] } },
+    { l2: { side: 'l2', all: false, items: [{ item: 'page:appointments', do: 'change', why }] },
+      l1: { side: 'l1', all: false, items: [] } },
+  ];
+  for (const lists of cases) {
+    const effort: ChangeEffortFile = { ...source, lists };
+    const view = buildChangeEffortView({ status: 'ok', path: '', value: effort });
+    assert.equal(view.kind, 'ready');
+    const review = widget();
+    review.version = 'tobe'; review.hasRelease = true; review.effortCurrent = true;
+    const accepted = { merged: effort.merged, commandList: 2 as const, layers: layerScopes(effort.lists!) };
+    const expected = implementationCommands(accepted, 102035, 'fixture').map(ref => ref.agent);
+    const shown = [...templateText(review.renderPlannedImplementation(view)).matchAll(/<span>(agent\w+)<\/span>/gu)].map(match => match[1]);
+    assert.deepEqual(shown, expected, JSON.stringify(accepted.layers));
+  }
+
+  const initial = widget();
+  const initialCommands = implementationCommands({
+    initial: { plan: initial.initialPlan, replan: false, promotedAt: '' },
+    merged: { create: [], regenerateDefs: [], remove: [], materialize: [], runAgents: [], abend: [] },
+  }, 102035, 'fixture');
+  const shownInitial = [...templateText(initial.renderPlannedImplementation(buildChangeEffortView({ status: 'missing', path: '' })))
+    .matchAll(/<span>(agent\w+)<\/span>/gu)].map(match => match[1]);
+  assert.deepEqual(shownInitial, initialCommands.map(ref => ref.agent));
 });
 
 test('review task shows reported zero cost and opens only on explicit card click', () => {

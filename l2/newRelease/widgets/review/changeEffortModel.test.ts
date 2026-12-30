@@ -42,13 +42,14 @@ test('both full effort lists resolve page titles and L4 reasons without changing
   const view = buildChangeEffortView({ status: 'ok', path: '', value }, { appointments: 'Appointments' });
   assert.equal(view.kind, 'ready');
   assert.deepEqual(view.lists?.l2.items, [
-    { item: 'page:appointments', do: 'change', name: 'Appointments', reasons: [view.items[0].item] },
-    { item: 'menu', do: 'change', name: 'menu', reasons: [view.items[0].item] },
+    { item: 'page:appointments', do: 'change', why, name: 'Appointments', reasons: [view.items[0].item] },
+    { item: 'menu', do: 'change', why, name: 'menu', reasons: [view.items[0].item] },
   ]);
   assert.deepEqual(view.lists?.l1, {
-    all: true, items: [{ item: 'server', do: 'change', name: 'server', reasons: [view.items[0].item] }],
+    side: 'l1', all: true, items: [{ item: 'server', do: 'change', why, name: 'server', reasons: [view.items[0].item] }],
     estimate: { usd: 0.15, minutes: 11 },
   });
+  assert.equal(view.lists?.l2.side, 'l2');
   assert.deepEqual(view.items[0].answers, value.perItem[0].answers);
 });
 
@@ -66,10 +67,12 @@ test('partial lists retain removal, fallback page ID and test-file exclusions', 
   };
   const view = buildChangeEffortView({ status: 'ok', path: '', value });
   assert.equal(view.kind, 'ready');
-  assert.deepEqual(view.lists?.l2.items.map(({ item, do: action, name }) => ({ item, action, name })), [
-    { item: 'page:old', action: 'remove', name: 'old' },
-    { item: 'register:Patient', action: 'create', name: 'register:Patient' },
+  assert.deepEqual(view.lists?.l2.items.map(({ item, do: action, why: reason, name }) => ({ item, action, reason, name })), [
+    { item: 'page:old', action: 'remove', reason: why, name: 'old' },
+    { item: 'register:Patient', action: 'create', reason: why, name: 'register:Patient' },
   ]);
+  assert.equal(view.lists?.l1.side, 'l1');
+  assert.equal(view.lists?.l1.items[0].why, why);
   assert.deepEqual(view.lists?.l1.testFile?.left, ['operation:web.old.update']);
   assert.deepEqual(view.lists?.l2.items[0].reasons, [view.items[0].item]);
 });

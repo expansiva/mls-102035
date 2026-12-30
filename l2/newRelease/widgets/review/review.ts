@@ -20,7 +20,7 @@ import { adoptL4ReviewResult, originalL4FileInfo, promoteL4Revision, readSealedL
 import { executePreparedReviewStart, prepareReviewStartInput, type PreparedReviewStart } from '/_102035_/l2/newRelease/helpers/reviewStart.js';
 import { readJson, readSourceText, writeJson } from '/_102035_/l2/solution/fs.js';
 import { sealModuleLayers, sealModuleApplication, compactModuleApplication, restoreModuleApplication, restoreModuleFromSeals, diffModuleLayers, type ModuleApplicationSeal, type ModuleLayerDiff } from '/_102035_/l2/solution/candidate/moduleLayers.js';
-import { readLatestCompletedL4Implementation, implementationCommands, acceptL4Implementation, readL4Implementation, recordL4ImplementationPhase, type L4ImplementationRecord, type L4ImplementationPhase, type L4ImplementationHashes, readInitialImplementationPlan, type InitialImplementationPlan } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
+import { readLatestCompletedL4Implementation, implementationCommands, layerScopes, acceptL4Implementation, readL4Implementation, recordL4ImplementationPhase, type L4ImplementationRecord, type L4ImplementationPhase, type L4ImplementationHashes, readInitialImplementationPlan, type InitialImplementationPlan } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { createImplementationRunner, type ImplementationRunnerDependencies } from '/_102035_/l2/newRelease/helpers/implementationRunner.js';
 import { environment } from '/_102036_/l2/environmentContract.js';
 import { msgGetMessage, msgGetMessagesAfter, msgGetTaskUpdate } from '/_102036_/l2/shared/api.js';
@@ -2035,7 +2035,9 @@ export class NewReleaseReview102035 extends StateLitElement {
         initial: { plan: this.initialPlan, replan: !this.initialPlan.fresh || !!this.data?.diffs.some(diff => diff.entries.length), promotedAt: '' },
         merged: { create: [], regenerateDefs: [], remove: [], materialize: [], runAgents: [], abend: [] },
       }, this.project, this.moduleName)
-      : view.kind === 'ready' && this.effortCurrent ? implementationCommands({ merged: view.merged }, this.project, this.moduleName) : [];
+      : view.kind === 'ready' && this.effortCurrent ? implementationCommands({ merged: view.merged,
+        ...(view.lists ? { commandList: 2 as const, layers: layerScopes(view.lists) } : {}),
+      }, this.project, this.moduleName) : [];
     if (!commands.length) return nothing;
     return html`<div class="nr-review__planned-implementation">
       <details class="nr-review__implementation-details"><summary>${this.t('review.implementation.details')}</summary>
