@@ -418,7 +418,7 @@ test('p4_375 s3c: a done task and a done verdict mark the phase done and the nex
     const runner = createImplementationRunner({ ...f.dependencies, readiness: async () => ({ state: 'done', verified: true }) });
     const first = await runner.runNext(project, moduleName);
     assert.equal(first.phases[0].status, 'done');
-    assert.match(first.phases[0].report || '', /verified by the pipeline file/u);
+    assert.match(first.phases[0].report || '', /verified by the tobe_ task list/u);
     const second = await runner.runNext(project, moduleName);
     assert.equal(second.phases[1].agent, 'agentDefsL1');
     assert.equal(second.phases[1].status, 'done');
@@ -517,7 +517,7 @@ test('p4_375 s3c: AddLanguage dispatches when the l2 effort is ready, refuses wh
     assert.equal(record.phases[4].agent, 'agentAddLanguage');
     assert.equal(record.phases[4].status, 'done');
     assert.equal(ready.dispatched.length, 1);
-    assert.equal((record.phases[4].report || '').includes('verified by the pipeline file'), false);
+    assert.equal((record.phases[4].report || '').includes('verified by the tobe_ task list'), false);
   } finally { ready.restore(); }
 
   const missing = fixture('both');

@@ -195,7 +195,7 @@ export function createImplementationRunner(dependencies: ImplementationRunnerDep
       const index = Number(phase.name.slice('runAgents:'.length));
       const verdict = await readiness({ project, moduleName, record, index });
       if (verdict.state === 'done') {
-        if (verdict.verified) report = [report, 'verified by the pipeline file'].filter(Boolean).join('\n');
+        if (verdict.verified) report = [report, 'verified by the tobe_ task list'].filter(Boolean).join('\n');
         const open = verdict.pendencies;
         if (open?.pending) report = [report, `${open.pending} pending: ${open.lines.map(line => line.item).join(', ')}`].filter(Boolean).join('\n');
       } else {
