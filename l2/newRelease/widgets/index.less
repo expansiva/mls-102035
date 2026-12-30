@@ -495,6 +495,10 @@ new-release--widgets--index-102035 {
     .nr-index__tobe { align-items: flex-start; flex-direction: column; padding-inline: .9rem; }
     .nr-index__stale { grid-template-columns: 1fr; margin-inline: .85rem; }
     .nr-index__diff { margin-inline: .85rem; }
+    .nr-index__diff section > header { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+    .nr-index__diff section > header code { overflow-wrap: anywhere; }
+    .nr-index__diff section > header > div { min-width: 0; justify-content: space-between; }
+    .nr-index__diff section > header button { white-space: nowrap; }
     .nr-index__diff-lines article { grid-template-columns: 1fr; }
   }
 

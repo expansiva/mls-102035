@@ -416,7 +416,7 @@ test('effort lists show screen and server work, menu titles and one reason per g
   const projected = buildChangeEffortView({ status: 'ok', path: '', value }, titles);
   review.t = createNewReleaseTranslator(await loadNewReleaseMessages(102035, 'pt'));
   const output = templateText(review.renderChangeEffort(projected));
-  assert.match(output, /O que será alterado/);
+  assert.equal(output.split('O que será alterado').length - 1, 1); // Accessible name, without a second visible heading.
   assert.match(output, /Telas/);
   assert.match(output, /Servidor/);
   assert.match(output, /Alterar · 1/);

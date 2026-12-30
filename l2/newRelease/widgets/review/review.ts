@@ -2565,7 +2565,7 @@ export class NewReleaseReview102035 extends StateLitElement {
   private renderChangeEffort(view: ChangeEffortView) {
     if (view.kind === 'missing') return nothing;
     return html`<section class="nr-review__change-effort" aria-label=${this.t(view.kind === 'ready' && view.lists ? 'review.effort.listTitle' : 'review.effort.title')}>
-      <header><h3>${this.t(view.kind === 'ready' && view.lists ? 'review.effort.listTitle' : 'review.effort.title')}</h3>
+      <header>
         ${view.kind === 'invalid' ? html`<p class="nr-review__effort-abend" role="alert">${this.t('review.effort.invalid')}</p>` : html`
           <p class=${view.status === 'blocked' ? 'nr-review__effort-abend' : ''}>${this.t(`review.effort.status.${view.status}`)}</p>
           <p>${this.t('review.effort.untouched', { count: view.untouched!.count })}</p>${view.kind === 'ready' && view.lists ? nothing : html`<p>${this.t('review.effort.costUnavailable')}</p>`}
