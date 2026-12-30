@@ -139,11 +139,9 @@ export function buildNewReleaseQaAppliedRecord(
   record.merged = checked.file.merged;
   record.commandList = 2;
   record.layers = layerScopes(checked.file.lists);
-  record.phases = implementationCommands(record, project, moduleName).map((command, index) => ({
-    name: `runAgents:${index}`, agent: command.agent, command: command.command,
-    attempt: 1, taskId: '', threadId: '', messageId: '', status: 'done',
-    startedAt: record.acceptedAt, endedAt: record.acceptedAt, changedDefs: [],
-  }));
+  if (!implementationCommands(record, project, moduleName).length) throw new Error('qa.effortCaseCommandsMissing');
+  // The photo captures the accepted record just after Apply, before any task starts.
+  record.phases = [];
   return record;
 }
 

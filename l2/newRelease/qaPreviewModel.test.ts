@@ -173,7 +173,7 @@ test('controlled effort cases preserve the source lists and produce valid review
   assert.deepEqual(cases, beforeCases);
 });
 
-test('controlled applied record follows accepted L2/L1 command order without task execution', () => {
+test('controlled applied record shows accepted commands waiting before task execution', () => {
   const golden = JSON.parse(readFileSync(new URL('./widgets/fixtures/changeEffort-agendaClinica-regra-anotacao.json', import.meta.url), 'utf8'));
   const cases = JSON.parse(readFileSync(new URL('./fixtures/qaEffortLists.json', import.meta.url), 'utf8')) as Record<QaEffortCase, QaEffortCaseData>;
   const template = (JSON.parse(readFileSync(new URL('./fixtures/implementation.json', import.meta.url), 'utf8')) as
@@ -194,11 +194,11 @@ test('controlled applied record follows accepted L2/L1 command order without tas
     const built = buildNewReleaseQaEffortCase(caseId, golden, cases);
     const record = buildNewReleaseQaAppliedRecord(template, built.changeEffort, 102035, built.moduleName);
     assert.equal(record.commandList, 2);
-    assert.deepEqual(record.phases.map(phase => phase.command), expected[caseId]);
     assert.deepEqual(implementationCommands(record, 102035, built.moduleName).map(ref => ref.command), expected[caseId]);
-    assert.deepEqual(record.phases.map(phase => phase.name), expected[caseId]!.map((_, index) => `runAgents:${index}`));
-    assert.equal(record.phases.every(phase => phase.status === 'done' && !phase.taskId), true);
-    assert.equal(implementationProgress(record, record.changeId, 102035, built.moduleName).every(phase => phase.status === 'concluido'), true);
+    assert.deepEqual(record.phases, []);
+    const steps = implementationProgress(record, record.changeId, 102035, built.moduleName);
+    assert.deepEqual(steps.map(phase => phase.name), expected[caseId]!.map((_, index) => `runAgents:${index}`));
+    assert.equal(steps.every(phase => phase.status === 'aguardando'), true);
   }
   assert.deepEqual(template, before);
 });

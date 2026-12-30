@@ -45,6 +45,7 @@ type QaReviewElement = NewReleaseElement & {
   };
   implementationDiff: ModuleLayerDiff[] | null;
   implementationTimer?: number;
+  advanceImplementation(): Promise<void>;
   loadImplementationDiff(): Promise<void>;
 };
 type NewReleaseElement = HTMLElement & {
@@ -163,6 +164,11 @@ async function installImplementationFixture(
   // Create the real widget off-DOM and inject before its first updated()/load().
   // All synthetic state is confined to this ephemeral instance and in-memory files.
   const review = document.createElement('new-release--widgets--review-102035') as QaReviewElement;
+  if (effortContent) {
+    // This preview is the instant after Apply. Keep the product's automatic
+    // advancement from starting any synthetic task while its four slots render.
+    review.advanceImplementation = async () => {};
+  }
   review.implementationRunner = {
     runNext: async () => structuredClone(record),
     retryPhase: async () => { throw new Error('qa.mutationBlocked'); },
@@ -327,6 +333,10 @@ async function mountFixture(
           .map(node => node.textContent?.trim());
         if (!panel || labels.length !== expected.length || labels.some((label, index) => label !== expected[index].agent)) {
           throw new Error('qa.effortCaseCommandOrderMismatch');
+        }
+        const steps = [...panel.querySelectorAll<HTMLElement>(':scope > details > ol > li')];
+        if (steps.length !== expected.length || steps.some(step => !step.classList.contains('is-aguardando'))) {
+          throw new Error('qa.effortCaseWaitingStepsMissing');
         }
       } else if (!notice) throw new Error('qa.effortCaseNoticeMissing');
       for (const row of qaEffort.source.lists.l2.items) {
