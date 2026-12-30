@@ -1,5 +1,9 @@
 # plan
 
+## 2026-12-30 (l4_p4_498 s1a)
+
+- `planWhy` is in `marks.ts`. `touched.ts` is gone. `closePlan` no longer takes the unused reach map. `PlanFrontendRound` no longer has `newRules`. `PlanBackendInput` no longer has `reached`. `isCitedReadCapability` is gone.
+
 ## 2026-12-30 (l4_p4_497 s3)
 
 - `effortRedoText` says, per layer, what a version will redo: every screen with its count, the whole server with no count, or the items. An estimate is one figure for defs and code. A sum is written only when both layers have one. A test file names what was left out. `en` and `pt`.

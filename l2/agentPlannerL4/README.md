@@ -101,17 +101,6 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   Before anything, the `pool/l4/changeEffort.json` of an earlier run is deleted, so a run that dies leaves none and
   `/apply` refuses. A missing effort agent, or an `effortTest.json` that cannot be read or lacks a key, refuses
   before the first step. A layer with files and its `pipeline/agentDefsL2|L1` still there is half done: refused by name.
-- **Who a change reaches** (`solution/plan/touched.ts`, both planners): by the entity (entity, field, transition,
-  rule, grant) or by the place (rule, grant, journey, step, process, integration). Two cases reach less. A grant
-  reaches by the entity only what its actor does, the one before or the one now; an event, an arrival or a process
-  has no actor and is reached as before; a table is not reached. An entity where the whole change is the phrase of a
-  reading that already existed (`read.*`, `locate.*`, `listByForeignKey`, `listLinks`) reaches only who cites it, by
-  the `from` or the `basis`. Anything else reaches by the entity: in doubt, the wider rule.
-  An answer that is given the fields of its action (`planActionFields`: what it asks, what it orders, and on a `see`
-  what the page shows of the entities its `from` brings) is reached by a field only through those, through a field
-  the `basis` cites (not a capability or a transition) and through what it writes. A whole entity in `writes` still
-  reaches any field of it. What it only reads does not. An answer without that list is reached as before.
-  The closure of a version does not use that reach: a task says only that the item entered, changed or left the plan.
 - **The effort of a version** (`solution/plan/effort.ts`, written at the end): the tasks of the two `tobe_` in the
   form of `validateChangeEffort`; screens (and the menu) under the `l2` master of `l5/project.json`, operations and
   tables under `l1`; `create`, `change` as `regenerateDefs`, `remove`; every task under the first change.

@@ -1,5 +1,9 @@
 # l4files
 
+## 2026-12-30 (l4_p4_498 s1a)
+
+- The conversation tests no longer build `newRules` or read `reached`.
+
 ## 2026-12-30 (l4_p4_497 s3)
 
 - A version with a change of the L4, after the close, asks `agentEffortL2` and then `agentEffortL1`. The lists become the tasks of the two `tobe_`. `server` stays in `lists` only. With a test file, the tasks of each layer are the items of its list, plus the closing tasks with `failed` it does not have. The lists of a run that died are deleted before the first round. `changeEffort.json` then carries `lists`, and only then `effortTest.json` and the two `effortList.json` go. A missing agent, or an `effortTest.json` that cannot be read, refuses before the first step. The closing line uses `effortRedoText`.

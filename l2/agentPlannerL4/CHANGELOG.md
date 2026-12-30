@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-30 (l4_p4_498 s1a)
+
+- The README no longer says who a change reaches. The skill had no such section.
+
 ## 2026-12-30 (l4_p4_497 s4)
 
 - `/apply` appends the redo line of the applied version, read from `lists` in `changeEffort.json`. With no lists, or when that file cannot be read, the answer stays `applied` and adds no line.

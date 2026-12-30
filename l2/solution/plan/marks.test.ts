@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import {
   applyTobeAnswer,
+  planWhy,
   applyTobePage,
   closePlan,
   effectiveBackend,
@@ -31,6 +32,10 @@ import {
 import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
 
 const MODULE = 'townLibrary';
+
+void test('the why joins without repeating', () => {
+  assert.equal(planWhy(['changed rule:a; added field:B.c', undefined, 'changed rule:a']), 'changed rule:a; added field:B.c');
+});
 
 function draft(pageId: string, label = pageId): PlanPageDraft {
   return { pageId, label, icon: 'book', actors: ['librarian'], explain: { short: `About ${pageId}.`, more: 'More.' }, shows: [], does: [] };
@@ -304,7 +309,7 @@ function everyFailed(userLanguage: string): (string | undefined)[] {
     unanswered: [{ answerId: ids[1], cause: 'noAnswer', reason: '' }],
   };
   const none = { frontend: null, backend: null, tobeFrontend: null, tobeBackend: null };
-  const { tasks } = closePlan(end, none, [], {}, userLanguage).files.tobeBackend;
+  const { tasks } = closePlan(end, none, [], userLanguage).files.tobeBackend;
   return ids.map(id => tasks.find(row => row.item === `operation:${id}`)?.failed);
 }
 
@@ -339,7 +344,7 @@ function failedOf(userLanguage: string, row: Omit<PlanUnanswered, 'answerId' | '
     unanswered: [{ answerId: 'event.lent', reason: 'the technical detail', ...row }],
   };
   const none = { frontend: null, backend: null, tobeFrontend: null, tobeBackend: null };
-  return closePlan(end, none, [], {}, userLanguage).files.tobeBackend.tasks[0].failed;
+  return closePlan(end, none, [], userLanguage).files.tobeBackend.tasks[0].failed;
 }
 
 const codes = ['L4PLAN_UNKNOWN_FIELD', 'L4PLAN_FIELD_DENIED'];
@@ -415,7 +420,7 @@ void test('l4_p4_464 s6: a register whose rules did not come keeps the ones it h
     built: [register('Old'), register('New')],
   };
   const backend = { ...readyBackend([], []), registers: [{ ...register('Old'), rules: [rule] }] };
-  const { files } = closePlan(end, { frontend: null, backend, tobeFrontend: null, tobeBackend: null }, [], {}, 'en');
+  const { files } = closePlan(end, { frontend: null, backend, tobeFrontend: null, tobeBackend: null }, [], 'en');
   assert.deepEqual(files.backend.registers?.map(row => [row.entity, row.rules]), [['Old', [rule]], ['New', []]]);
   assert.deepEqual(files.tobeBackend.tasks.filter(task => task.failed).map(task => task.item).sort(),
     ['register:New', 'register:Old']);

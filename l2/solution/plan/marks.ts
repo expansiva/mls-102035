@@ -51,8 +51,16 @@ import {
 } from '/_102035_/l2/solution/plan/types.js';
 import { PLAN_CREATING_FROM } from '/_102035_/l2/solution/plan/check.js';
 import { planSettingsActor } from '/_102035_/l2/solution/plan/actors.js';
-import { planWhy } from '/_102035_/l2/solution/plan/touched.js';
 import type { Ns5JourneyArtifact } from '/_102035_/l2/solution/types.js';
+
+const WHY_SEPARATOR = '; ';
+
+/** The `why` of a mark: the reasons given, none repeated. An earlier `why` may come in as one of them. */
+export function planWhy(reasons: readonly (string | undefined)[]): string {
+  return [...new Set(reasons.flatMap(reason => (reason ?? '').split(WHY_SEPARATOR)).map(part => part.trim()))]
+    .filter(Boolean)
+    .join(WHY_SEPARATOR);
+}
 
 /** The tables the settings journeys mark for maintenance (l4_p4_443: `group` and `tables` of the journey). */
 export function planMaintainedTables(journeys: readonly Ns5JourneyArtifact[]): Set<string> {
@@ -263,7 +271,6 @@ export function closePlan(
   end: PlanConversationEnd,
   before: PlanFilesBefore,
   journeys: readonly Ns5JourneyArtifact[],
-  _touched: Readonly<Record<string, string>> = {},
   userLanguage = '',
   removed: Readonly<Record<string, string>> = {},
 ): PlanClosed {

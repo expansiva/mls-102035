@@ -556,8 +556,6 @@ export interface PlanFrontendRound {
   plan: { frontend: string; pages: PlanPageDraft[]; withoutScreen: PlanWithoutScreen[] };
   /** Every note left so far, the ones of earlier rounds included. */
   notes: ImproveNoteDraft[];
-  /** A new rule of the L4 to the actions it reaches, with the reason; an empty `reaches` is a rule no screen goes through. Only in a version. */
-  newRules?: { ruleId: string; reaches: { answerId: string; why: string }[] }[];
 }
 
 /** `l1/answer20/round-<n>.json`, written by the backend side. */
@@ -589,8 +587,6 @@ export interface PlanOpenFile {
 export interface PlanBackendInput {
   round: number;
   changed: string[];
-  /** On a revision, the actions a new rule reaches and the screens left as they were: asked with the answer they had. Not in `changed`. */
-  reached?: string[];
   replies: PlanReply[];
   /** What the frontend side took out, with the reason. */
   removed?: PlanRemoved[];

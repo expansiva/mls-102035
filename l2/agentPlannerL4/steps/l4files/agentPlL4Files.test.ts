@@ -222,7 +222,6 @@ interface Screens {
   changed?: string[];
   replies?: PlanReply[];
   removed?: PlanRemoved[];
-  newRules?: PlanFrontendRound['newRules'];
 }
 
 type Side = 'l2' | 'l1';
@@ -330,7 +329,6 @@ function screensSide(args: PlanStepArgs, script: Script): void {
     warnings: [],
     plan: { frontend: 'web', pages: next.pages, withoutScreen: next.withoutScreen },
     notes: script.screenNotes ?? [],
-    ...(scripted?.newRules ? { newRules: scripted.newRules } : {}),
   });
 }
 
@@ -1208,18 +1206,10 @@ void test('l4_p4_497 s2: round 1 keeps every id the screen side listed in change
   const next = structuredClone(WHOLE);
   next.pages[0].does[1] = action('fix', { detail: 'Now it asks the shelf.' });
   next.pages[0].does.push({ ...action('add'), actionId: 'note' });
-  const why = 'The new rule.';
   const engine = await talk({
     l2: { 1: {
       plan: next,
       changed: ['web.shelves.shelve', 'web.books.fix', 'web.books.note'],
-      newRules: [{ ruleId: 'freshRule', reaches: [
-        { answerId: 'web.shelves.shelve', why },
-        { answerId: 'web.books.fix', why },
-        { answerId: 'web.books.note', why },
-        { answerId: 'web.gone.none', why },
-        { answerId: 'web.loans.lend', why },
-      ] }],
     } },
   }, command);
   assert.equal(engine.failure, '');
@@ -1237,10 +1227,6 @@ void test('l4_p4_492 s1: round 1 reaches mark the screen that is still there; a 
   const doubt: PlanDoubt = { answerId: 'web.books.fix', first: cannot('web.books.fix'), second: canIf('web.books.fix') };
   const engine = await talk({
     l2: {
-      1: { newRules: [{ ruleId: 'freshRule', reaches: [
-        { answerId: 'web.shelves.shelve', why: 'It reaches the shelf.' },
-        { answerId: 'web.gone.none', why: 'That action is not on the plan.' },
-      ] }] },
       2: { changed: [] },
     },
     doubts: { 1: [doubt] },
@@ -1263,19 +1249,18 @@ void test('l4_p4_492 s1: no line for a new rule marks no screen and names both w
 void test('l4_p4_492 s1: an empty reach is the warning of today and not the one of a missing line', async () => {
   await planned();
   const { command, root } = await version(addFresh);
-  const engine = await talk({ l2: { 1: { newRules: [{ ruleId: 'freshRule', reaches: [] }] } } }, command);
+  const engine = await talk({}, command);
   assert.equal(engine.failure, '');
   assert.deepEqual(tasksOf(root, 'frontend').tasks, everyScreen('added rule:freshRule'));
   assert.deepEqual(tasksOf(root, 'backend').tasks.filter(task => task.item.startsWith('rule:') || task.item.startsWith('field:')), []);
 });
 
-void test('after the first round of a version, `changed` is the one of the screen side, with `newRules` or not', async () => {
+void test('after the first round of a version, `changed` is the one of the screen side', async () => {
   await planned();
   const { command } = await version(newRule);
-  const newRules = [{ ruleId: 'freshRule', reaches: [{ answerId: 'web.shelves.shelve', why: 'The new rule.' }] }];
   // A doubt of the backend side opens the second round.
   const doubt: PlanDoubt = { answerId: 'web.books.fix', first: cannot('web.books.fix'), second: canIf('web.books.fix') };
-  const engine = await talk({ l2: { 2: { changed: ['web.shelves.shelve'], newRules } }, doubts: { 1: [doubt] } }, command);
+  const engine = await talk({ l2: { 2: { changed: ['web.shelves.shelve'] } }, doubts: { 1: [doubt] } }, command);
   assert.equal(engine.failure, '');
   const input = engine.asked['l1/answer20/input-2.json'] as { changed: string[]; reached?: string[] };
   assert.deepEqual([input.changed, input.reached], [['web.shelves.shelve'], undefined]);

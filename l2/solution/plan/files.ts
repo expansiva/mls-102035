@@ -105,7 +105,7 @@ export async function writeClosedPlan(
     readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName)),
   ]);
   const before = { frontend, backend, tobeFrontend, tobeBackend };
-  const { files, interim } = closePlan(end, before, journeys, {}, module?.userLanguage ?? '', removed);
+  const { files, interim } = closePlan(end, before, journeys, module?.userLanguage ?? '', removed);
   await writeTobeFrontendPlan(interim.tobeFrontend);
   await writeTobeBackendPlan(interim.tobeBackend);
   await writeFrontendPlan(files.frontend);
