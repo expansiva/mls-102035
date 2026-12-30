@@ -145,7 +145,7 @@ function roundProblem(value: Record<string, unknown>, side: PlTalkSide): string 
  * After a round of the screen side that the backend did not get yet: what the backend is asked, or null when the
  * conversation is over because only offers went, nothing was done with them and the backend left no action
  * without an answer. An action that changed and is not in `changed` is an error of the screen side. `items` is
- * given in the review of a version, whose first round compares with the `frontend.json` of the version root and
+ * given in the review of a version, whose first round compares with the `frontend_web.json` of the version root and
  * is always asked.
  */
 export async function plBackendInput(

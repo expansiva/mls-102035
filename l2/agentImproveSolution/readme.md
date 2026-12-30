@@ -107,7 +107,7 @@ There are no checks in code and no repair (decision of 2026-12-03: judge by the 
   file with no import and no `.ts` next to it. This agent brings them together and deletes them in
   `write40`. Notes with `importance: none` are not sent. A notebook that exists and
   cannot be read fails the run, with its path.
-- A module with the four plan files also brings the `notes` of `l4/<mod>/tobe_frontend.json` and
+- A module with the four plan files also brings the `notes` of `l4/<mod>/tobe_frontend_web.json` and
   `tobe_backend.json`, as `PF:n<i>` and `PB:n<i>` (`i` = position in the file, from 1), with `where` = the
   `item` of the note or the file name. A note marked `readByImprove` is not read again. They count as written for the current L4, have no `origins`, and the
   key of one that becomes a `could` by code also carries its text. A `tobe_` that cannot be read fails the run.

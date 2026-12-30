@@ -21,7 +21,7 @@ import {
 
 const PROJECT = 109999;
 const MODULE = 'toolClub';
-const FOUR = ['frontend', 'backend', 'tobe_frontend', 'tobe_backend'];
+const FOUR = ['frontend_web', 'backend', 'tobe_frontend_web', 'tobe_backend'];
 
 interface StorFile {
   project: number;
@@ -241,8 +241,8 @@ void test('a file that is not there is null; one that cannot be read is an error
   assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
   const tobe = { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] };
   const broken: [string, RegExp][] = [
-    ['', /cannot read l4\/toolClub\/tobe_frontend\.json/],
-    ['{ "tasks": [', /tobe_frontend\.json/],
+    ['', /cannot read l4\/toolClub\/tobe_frontend_web\.json/],
+    ['{ "tasks": [', /tobe_frontend_web\.json/],
     ['{}', /schemaVersion/],
     [JSON.stringify({ ...tobe, tasks: {} }), /'tasks' is not a list/],
     [JSON.stringify({ ...tobe, notes: undefined }), /'notes' is not a list/],
@@ -250,10 +250,10 @@ void test('a file that is not there is null; one that cannot be read is an error
     [JSON.stringify({ ...tobe, tasks: [{ item: 'page:loans', do: 'new' }] }), /'page:loans' has no valid 'do'/],
   ];
   for (const [text, expected] of broken) {
-    put(`${MODULE}/tobe_frontend.json`, text);
+    put(`${MODULE}/tobe_frontend_web.json`, text);
     await assert.rejects(plan.readTobeFrontendPlan(MODULE), expected);
   }
-  put(`${MODULE}/frontend.json`, { schemaVersion: '2026-12-22-frontend-v1', moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [] });
+  put(`${MODULE}/frontend_web.json`, { schemaVersion: '2026-12-22-frontend-v1', moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [] });
   await assert.rejects(plan.readFrontendPlan(MODULE), /schemaVersion must be '2026-12-23-frontend-v2'/);
   put(`${MODULE}/backend.json`, { schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, answers: [], tables: [] });
   await assert.rejects(plan.readBackendPlan(MODULE), /'operations' is not a list/);
@@ -267,8 +267,8 @@ void test('a /candidate root is respected, and usesL4Files sees any of the four 
   const root = `${MODULE}/candidate`;
   fs.setModuleRoot(MODULE, root);
   await plan.writeTobeFrontendPlan({ schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] });
-  assert.equal(has(`${root}/tobe_frontend.json`), true);
-  assert.equal(has(`${MODULE}/tobe_frontend.json`), false);
+  assert.equal(has(`${root}/tobe_frontend_web.json`), true);
+  assert.equal(has(`${MODULE}/tobe_frontend_web.json`), false);
   assert.equal(plan.usesL4Files(MODULE), true);
   fs.setModuleRoot(MODULE, null);
   assert.equal(await plan.readTobeFrontendPlan(MODULE), null);
@@ -278,7 +278,7 @@ void test('closing writes the two tobe_ first, then the two definitions, and eve
   reset();
   await plan.writeClosedPlan(ending({ notes: [note('screens')], answers: [can(IDS[0], { notes: [note('one')] }), can(IDS[1]), can(IDS[2]), can(IDS[3])] }));
   // The host writes a new file twice: once to create it.
-  assert.deepEqual(written.filter((name, index) => name !== written[index - 1]), ['tobe_frontend', 'tobe_backend', 'frontend', 'backend']);
+  assert.deepEqual(written.filter((name, index) => name !== written[index - 1]), ['tobe_frontend_web', 'tobe_backend', 'frontend_web', 'backend']);
 
   const frontend = (await plan.readFrontendPlan(MODULE))!;
   assert.deepEqual(frontend.pages.map(page => [page.pageId, page.contract]), [
@@ -403,7 +403,7 @@ void test('a closing that stops in the middle and runs again ends the same, also
   await plan.writeClosedPlan(second);
   const whole = four();
   assert.deepEqual(tasksOf(await plan.readTobeFrontendPlan(MODULE)), ['create page:settingsCoordinator', 'create page:settingsClerk']);
-  for (const at of ['tobe_backend', 'frontend', 'backend']) {
+  for (const at of ['tobe_backend', 'frontend_web', 'backend']) {
     reset();
     await plan.writeClosedPlan(ending());
     breakAt = at;
@@ -440,7 +440,7 @@ void test('planning from scratch: with no definition, or with every item of it s
   assert.match(await plan.planFromScratchRefusal(MODULE), /table:Tool/);
 
   await done();
-  assert.match(await plan.planFromScratchRefusal(MODULE), /^l4\/toolClub\/frontend\.json has ready screens.*: page:loans, page:settingsCoordinator, page:settingsClerk, operation:web\.loans\.lend, .* and 4 more\.$/);
+  assert.match(await plan.planFromScratchRefusal(MODULE), /^l4\/toolClub\/frontend_web\.json has ready screens.*: page:loans, page:settingsCoordinator, page:settingsClerk, operation:web\.loans\.lend, .* and 4 more\.$/);
 });
 
 const roundPath = `${MODULE}/pool/l2/frontend20/round-2.json`;

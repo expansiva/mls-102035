@@ -2,8 +2,8 @@
 
 /**
  * The four plan files of a module in `l4/<module>/` (form 4.0).
- *   `frontend.json` / `backend.json`            the definition: what the screens and the backend are
- *   `tobe_frontend.json` / `tobe_backend.json`  the tasks: what is still to be done, and the notes
+ *   `frontend_web.json` / `backend.json`            the definition: what the screens and the backend are
+ *   `tobe_frontend_web.json` / `tobe_backend.json`  the tasks: what is still to be done, and the notes
  * An item of the definition is ready when it has no task. The four are written together, once, at the end of
  * a good conversation; during the rounds nothing leaves `pool/`. A `tobe_` file always exists.
  * They hold decisions only. The one address they carry is `contract`, the link between the two sides.
@@ -15,6 +15,12 @@ import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 export const FRONTEND_PLAN_SCHEMA_VERSION = '2026-12-23-frontend-v2' as const;
 export const BACKEND_PLAN_SCHEMA_VERSION = '2026-12-23-backend-v2' as const;
 export const TOBE_PLAN_SCHEMA_VERSION = '2026-12-23-tobe-v1' as const;
+
+/** File names in `l4/<module>/`, without the extension. One server; the screen file names its frontend. */
+export const FRONTEND_PLAN_FILE = 'frontend_web' as const;
+export const BACKEND_PLAN_FILE = 'backend' as const;
+export const TOBE_FRONTEND_PLAN_FILE = 'tobe_frontend_web' as const;
+export const TOBE_BACKEND_PLAN_FILE = 'tobe_backend' as const;
 
 /** The screen of the base tables when one actor has Settings; with more, see `planSettingsPages`. */
 export const PLAN_SETTINGS_PAGE_ID = 'settings';
@@ -390,7 +396,7 @@ export interface PlanNote extends ImproveNoteDraft {
   readByImprove?: true;
 }
 
-/** `tobe_frontend.json` and `tobe_backend.json`. */
+/** `tobe_frontend_web.json` and `tobe_backend.json`. */
 export interface PlanTobeFile {
   schemaVersion: typeof TOBE_PLAN_SCHEMA_VERSION;
   moduleName: string;

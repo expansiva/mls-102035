@@ -35,7 +35,7 @@ import { planChangeEffort } from '/_102035_/l2/solution/plan/effort.js';
 import { effortRedoText, type PlanEffortLists } from '/_102035_/l2/solution/plan/effortRedo.js';
 import { effortListFile, effortModuleLanguage, effortTestFile, readEffortList, readEffortTest } from '/_102035_/l2/solution/plan/effortList.js';
 import { readTobeBackendPlan, readTobeFrontendPlan, writeTobeBackendPlan, writeTobeFrontendPlan } from '/_102035_/l2/solution/plan/files.js';
-import { type PlanChangesFile, type PlanEffortItem, type PlanFiles, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanChangesFile, type PlanEffortItem, type PlanFiles, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 import type { L4Diff, L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
 /** The whole server, named only in `lists`. It is not a task of `tobe_backend.json`. */
@@ -189,7 +189,7 @@ async function deleteIfPresent(info: Parameters<typeof indexedFile>[0]): Promise
 /** The items of the module's two `tobe_` with `failed`: what was open before this conversation. */
 async function openFailedItems(moduleName: string): Promise<Set<string>> {
   const project = moduleFile(moduleName).project;
-  const sides = await Promise.all((['tobe_frontend.json', 'tobe_backend.json'] as const)
+  const sides = await Promise.all(([`${TOBE_FRONTEND_PLAN_FILE}.json`, `${TOBE_BACKEND_PLAN_FILE}.json`] as const)
     .map(name => readJson<PlanTobeFile>(l4PlanFileInfo(project, moduleName, name))));
   return new Set(sides.flatMap(side => side?.tasks ?? []).filter(task => !!task.failed).map(task => task.item));
 }

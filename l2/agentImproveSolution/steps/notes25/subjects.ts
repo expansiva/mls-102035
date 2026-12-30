@@ -11,7 +11,7 @@ import type {
 } from '/_102035_/l2/agentImproveSolution/steps/notes25/gate.js';
 import type { ImproveNote, ImproveNotesFile, ImproveNotesLayer } from '/_102035_/l2/solution/improve/notes.js';
 import type { ImproveArtifact } from '/_102035_/l2/solution/improve/types.js';
-import type { PlanNote } from '/_102035_/l2/solution/plan/types.js';
+import { TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanNote } from '/_102035_/l2/solution/plan/types.js';
 
 /** A note as the model reads it. */
 export interface ImproveListedNote extends Pick<ImproveNote,
@@ -31,7 +31,7 @@ export interface ImproveNotebook {
 /** The notes of one `tobe_` file of the module plan: `PF` is the screens, `PB` the server. */
 export interface ImprovePlanNotes {
   side: 'PF' | 'PB';
-  fileName: 'tobe_frontend.json' | 'tobe_backend.json';
+  fileName: `${typeof TOBE_FRONTEND_PLAN_FILE}.json` | `${typeof TOBE_BACKEND_PLAN_FILE}.json`;
   notes: readonly PlanNote[];
 }
 

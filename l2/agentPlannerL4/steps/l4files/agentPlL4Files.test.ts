@@ -316,7 +316,7 @@ const rootPool = (): string => `${moduleFolder(MODULE)}/pool`;
 
 function screensSide(args: PlanStepArgs, script: Script): void {
   const scripted = script.l2?.[args.round];
-  const ready = (): FrontendPlanDraft => json<FrontendPlanFile>(`${args.candidate}/frontend.json`);
+  const ready = (): FrontendPlanDraft => json<FrontendPlanFile>(`${args.candidate}/frontend_web.json`);
   const before = args.round > 1 ? json<PlanFrontendRound>(`${rootPool()}/l2/frontend20/round-${args.round - 1}.json`).plan
     : args.candidate ? ready() : FIRST;
   const next = scripted?.plan ?? before;
@@ -505,12 +505,12 @@ void test('/l4files does not go with the other commands, and /answers no longer 
   await refused(`@@agentPlannerL4 ${MODULE} /answers`, /no longer exists/);
 });
 
-const NAMES = ['frontend', 'backend', 'tobe_frontend', 'tobe_backend'] as const;
+const NAMES = ['frontend_web', 'backend', 'tobe_frontend_web', 'tobe_backend'] as const;
 /** The four plan files, byte for byte; null when one is not there. */
 const four = (): (string | null)[] => NAMES.map(name => files[`${PROJECT}_4_${MODULE}/${name}.json`]?.content ?? null);
-const frontendDef = (): FrontendPlanFile => json(`${MODULE}/frontend.json`);
+const frontendDef = (): FrontendPlanFile => json(`${MODULE}/frontend_web.json`);
 const backendDef = (): BackendPlanFile => json(`${MODULE}/backend.json`);
-const screenTasks = (): PlanTobeFile => json(`${MODULE}/tobe_frontend.json`);
+const screenTasks = (): PlanTobeFile => json(`${MODULE}/tobe_frontend_web.json`);
 const serverTasks = (): PlanTobeFile => json(`${MODULE}/tobe_backend.json`);
 const operationIds = (): string[] => backendDef().operations.map(row => row.operationId);
 const items = (file: PlanTobeFile): string[] => file.tasks.map(task => `${task.do} ${task.item}`);
@@ -922,7 +922,7 @@ void test('what was not done keeps the operation of before, and the next good an
 });
 
 void test('over a plan with a ready item it refuses, with nothing touched', async () => {
-  for (const [name, item] of [['tobe_frontend', 'page:books'], ['tobe_backend', 'operation:web.loans.lend'], ['tobe_backend', 'table:Book']]) {
+  for (const [name, item] of [['tobe_frontend_web', 'page:books'], ['tobe_backend', 'operation:web.loans.lend'], ['tobe_backend', 'table:Book']]) {
     reset();
     assert.equal((await talk()).failure, '');
     // The item was concluded: its task left.
@@ -935,9 +935,9 @@ void test('over a plan with a ready item it refuses, with nothing touched', asyn
 
 void test('a plan file that cannot be read, or of the 3.7 form, stops the entry by name with nothing touched', async () => {
   reset();
-  put(`${MODULE}/frontend.json`, { schemaVersion: '2026-12-22-frontend-v1', moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [] });
+  put(`${MODULE}/frontend_web.json`, { schemaVersion: '2026-12-22-frontend-v1', moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [] });
   const before = snapshot();
-  await assert.rejects(begin(`@@agentPlannerL4 ${MODULE}`), /cannot read l4\/townLibrary\/frontend\.json: schemaVersion must be/);
+  await assert.rejects(begin(`@@agentPlannerL4 ${MODULE}`), /cannot read l4\/townLibrary\/frontend_web\.json: schemaVersion must be/);
   assert.equal(snapshot(), before);
 });
 
@@ -1065,7 +1065,7 @@ void test('a good conversation changes only the four files, opens nothing of pip
   assert.deepEqual(poolFiles(), []);
   const after = live();
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => before[key] !== after[key]);
-  assert.deepEqual(changed.sort(), ['backend', 'frontend', 'log', 'tobe_backend', 'tobe_frontend']
+  assert.deepEqual(changed.sort(), ['backend', 'frontend_web', 'log', 'tobe_backend', 'tobe_frontend_web']
     .map(name => `${PROJECT}_4_${MODULE}/${name}.json`));
   assert.deepEqual(opened, []);
 });
@@ -1169,7 +1169,8 @@ const newRule = (planRoot: string): void => put(`${planRoot}/rules.defs.ts`,
 
 const raw = (path: string): string | null => files[`${PROJECT}_4_${path}`]?.content ?? null;
 const planOf = (root: string): (string | null)[] => NAMES.map(name => raw(`${root}/${name}.json`));
-const tasksOf = (root: string, side: 'frontend' | 'backend'): PlanTobeFile => json(`${root}/tobe_${side}.json`);
+const tasksOf = (root: string, side: 'frontend' | 'backend'): PlanTobeFile =>
+  json(`${root}/${side === 'frontend' ? 'tobe_frontend_web' : 'tobe_backend'}.json`);
 /** What the effort list writes when there is no test file: every screen, `change`, under the change. */
 const everyScreen = (why: string): PlanTask[] =>
   ['page:books', 'page:loans', 'page:shelves'].map(item => ({ item, do: 'change' as const, why }));
@@ -1332,7 +1333,7 @@ void test('a side that fails leaves no plan in the version and the module as it 
   }
 });
 
-void test('in a version an action changed out of `changed` is an error, against the frontend.json of the root', async () => {
+void test('in a version an action changed out of `changed` is an error, against the frontend_web.json of the root', async () => {
   await planned();
   const { command, root } = await version(newRule);
   const next = structuredClone(WHOLE);
@@ -1389,7 +1390,7 @@ void test('the effort of a version is written from its tasks and /apply asks for
     ['rule:shelfRule', [['l2', 'computed', ['page:books', 'page:loans', 'page:shelves', 'shared:menu']], ['l1', 'computed', ['usecase:web.shelves.shelve']]]],
   ]);
   assert.deepEqual([...new Set(effort.merged.regenerateDefs.map(unit => unit.project))], ['102020', '102021']);
-  assert.equal(effort.merged.regenerateDefs.find(unit => unit.kind === 'shared')?.path, `l4/${MODULE}/frontend.json`);
+  assert.equal(effort.merged.regenerateDefs.find(unit => unit.kind === 'shared')?.path, `l4/${MODULE}/frontend_web.json`);
   const applied = await apply();
   assert.deepEqual([applied.pendingCommands, applied.completed], [4, false]);
 });
@@ -1557,7 +1558,7 @@ void test('from the request to the close: the three folders go, release-1 gives 
     `export const data = ${JSON.stringify({ schemaVersion: '2026-09-16-ns5-rules-v2', rules: { shelfRule: 'A shelf has a number.' } })} as const;\n`), 'Shelves again', 'Shelves it once more.');
   // The seal an undo goes back to does not hold what was closed.
   const sealed = under('pipeline/application/').map(key => files[key].content).join('');
-  assert.deepEqual([sealed.includes('frontend.json'), sealed.includes('releases/release-1')], [true, false]);
+  assert.deepEqual([sealed.includes('frontend_web.json'), sealed.includes('releases/release-1')], [true, false]);
 });
 
 void test('a version with no command is closed by /apply', async () => {
@@ -1784,7 +1785,7 @@ void test('a layer with no task is not asked at the close of the creation', asyn
     built(level === 1 ? 2 : 1);
     // Only the tasks of the other layer stay: the screens and the menu are of l2, the rest of l1.
     for (const side of ['frontend', 'backend']) {
-      const file = files[`${PROJECT}_4_${MODULE}/tobe_${side}.json`];
+      const file = files[`${PROJECT}_4_${MODULE}/${side === 'frontend' ? 'tobe_frontend_web' : 'tobe_backend'}.json`];
       const plan = JSON.parse(file.content) as PlanTobeFile;
       file.content = JSON.stringify({ ...plan, tasks: plan.tasks.filter(task => /^(menu$|page:)/u.test(task.item) !== (level === 2)) });
     }
@@ -1799,7 +1800,7 @@ void test('p4_462 the file of a task says its layer at the close of the creation
     built(level);
     // A `register:` task in the file of this layer, none in the other: the other one has no code and is not asked.
     for (const side of ['frontend', 'backend']) {
-      const file = files[`${PROJECT}_4_${MODULE}/tobe_${side}.json`];
+      const file = files[`${PROJECT}_4_${MODULE}/${side === 'frontend' ? 'tobe_frontend_web' : 'tobe_backend'}.json`];
       const plan = JSON.parse(file.content) as PlanTobeFile;
       file.content = JSON.stringify({ ...plan, tasks: (side === 'frontend') === (level === 2) ? [{ item: 'register:Book', do: 'create', why: 'w' }] : [] });
     }
@@ -2133,7 +2134,7 @@ void test('l4_p4_497 s3: a test file puts page tasks in place of the server task
 
 void test('l4_p4_497 s3: a close task with failed keeps it on the list item, or stays when the list has no such item', async () => {
   await planned();
-  put(`${MODULE}/tobe_frontend.json`, {
+  put(`${MODULE}/tobe_frontend_web.json`, {
     schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, notes: [],
     tasks: [{ item: 'page:books', do: 'change', why: 'open', failed: 'still open' }],
   });
@@ -2153,7 +2154,7 @@ void test('l4_p4_497 s3: an effort step that fails, or that ends with no file, l
     const { command, root } = await version(newRule);
     const engine = await talk({ effort: () => effort }, command);
     assert.match(engine.failure, effort === 'fail' ? /agentEffortL2 step effort-l2 failed/ : /cannot read/);
-    assert.equal(has(`${root}/frontend.json`), false);
+    assert.equal(has(`${root}/frontend_web.json`), false);
     assert.equal(moduleOnly(), before);
     assert.equal(has(`${MODULE}/tobe/effortTest.json`), false);
   }
@@ -2185,5 +2186,5 @@ void test('l4_p4_497 s3: the list of a run that died is not read in the repeat',
   setModuleRoot(MODULE, null);
   const again = await talk({ effort: side => (side === 'l2' ? 'skip' : undefined) }, command);
   assert.match(again.failure, /cannot read .*effortList\.json/);
-  assert.equal(has(`${root}/frontend.json`), false);
+  assert.equal(has(`${root}/frontend_web.json`), false);
 });

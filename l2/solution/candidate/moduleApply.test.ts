@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { applyL4Revision } from '/_102035_/l2/solution/candidate/moduleApply.js';
+import { hasL4Plan } from '/_102035_/l2/solution/candidate/releaseArchive.js';
 import { L4_REVISION_SCHEMA, markL4Result, originalL4FileInfo, prepareL4Change, readActiveL4Change, readL4Revision, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
 import { restoreModuleFromSeals } from '/_102035_/l2/solution/candidate/moduleLayers.js';
 import { tobeArtifactFileInfo, type Ns5TobeArtifactPath } from '/_102035_/l2/solution/candidate/tobePaths.js';
@@ -213,7 +214,7 @@ void test('l4_p4_432: an Improve round that does not close leaves the change app
 });
 
 type Fixture = Awaited<ReturnType<typeof install>>;
-const FOUR = ['frontend', 'backend', 'tobe_frontend', 'tobe_backend'];
+const FOUR = ['frontend_web', 'backend', 'tobe_frontend_web', 'tobe_backend'];
 const versionRoot = (fixture: Fixture) => `${moduleName}/pipeline/changes/change1/revisions/${fixture.revisionId}/l4`;
 const planInfo = (folder: string, shortName: string) => ({ project, level: 4 as const, folder, shortName, extension: '.json' });
 const putPlans = (fixture: Fixture, folder: string, names: string[], tag: string) => {
@@ -226,15 +227,15 @@ const sources = (fixture: Fixture) => [...fixture.contents]
 void test('l4_p4_418 s4: applies the four of the version and the return gives back the module four, byte by byte', async () => {
   const fixture = await install();
   try {
-    putPlans(fixture, moduleName, ['frontend', 'tobe_frontend', 'tobe_backend'], 'before');
-    putPlans(fixture, versionRoot(fixture), ['frontend', 'backend', 'tobe_backend'], 'version');
+    putPlans(fixture, moduleName, ['frontend_web', 'tobe_frontend_web', 'tobe_backend'], 'before');
+    putPlans(fixture, versionRoot(fixture), ['frontend_web', 'backend', 'tobe_backend'], 'version');
     assert.ok(await readL4Revision(project, moduleName, 'change1', fixture.revisionId), 'the four do not invalidate the sealed version');
     const before = plans(fixture);
     const beforeSources = sources(fixture);
     const result = await applyL4Revision(project, moduleName, 'someone@example.test');
     assert.deepEqual(plans(fixture), {
-      frontend: '{ "version": "frontend ação" }\n', backend: '{ "version": "backend ação" }\n',
-      tobe_frontend: null, tobe_backend: '{ "version": "tobe_backend ação" }\n',
+      frontend_web: '{ "version": "frontend_web ação" }\n', backend: '{ "version": "backend ação" }\n',
+      tobe_frontend_web: null, tobe_backend: '{ "version": "tobe_backend ação" }\n',
     });
     await restoreModuleFromSeals(project, moduleName, 'base1');
     assert.deepEqual(plans(fixture), before);
@@ -245,7 +246,7 @@ void test('l4_p4_418 s4: applies the four of the version and the return gives ba
 void test('l4_p4_418 s4: a version without a plan is refused when the module has one, and nothing changes', async () => {
   const fixture = await install();
   try {
-    putPlans(fixture, moduleName, ['frontend', 'tobe_backend'], 'before');
+    putPlans(fixture, moduleName, ['frontend_web', 'tobe_backend'], 'before');
     const before = [...fixture.contents];
     await assert.rejects(applyL4Revision(project, moduleName, 'someone@example.test'),
       (error: Error) => error.message === `l4.apply_plan_not_reviewed: @@agentPlannerL4 ${moduleName} /l4files /candidate ${versionRoot(fixture)}`);
@@ -257,7 +258,7 @@ void test('l4_p4_418 s4: without any plan the apply answers as before', async ()
   const fixture = await install();
   try {
     const result = await applyL4Revision(project, moduleName, 'someone@example.test');
-    assert.deepEqual(plans(fixture), { frontend: null, backend: null, tobe_frontend: null, tobe_backend: null });
+    assert.deepEqual(plans(fixture), { frontend_web: null, backend: null, tobe_frontend_web: null, tobe_backend: null });
   } finally { fixture.restore(); }
 });
 
@@ -294,7 +295,7 @@ void test('l4_p4_418 s4: a base without the plan record leaves the four alone', 
     const record = planInfo(`${moduleName}/pipeline/releases/base1`, 'plan');
     assert.ok(fixture.contents.has(fixture.keyOf(record)));
     fixture.contents.delete(fixture.keyOf(record)); delete fixture.files[fixture.keyOf(record)];
-    putPlans(fixture, moduleName, ['frontend'], 'later');
+    putPlans(fixture, moduleName, ['frontend_web'], 'later');
     const before = plans(fixture);
     await restoreModuleFromSeals(project, moduleName, 'base1');
     assert.deepEqual(plans(fixture), before);
@@ -333,5 +334,15 @@ void test('l4_p4_480 s3: a project.json that cannot be written leaves the change
     assert.equal(result.sharedTypesNotWritten, 'disk full');
     assert.equal(fixture.canonical('rules.defs.ts'), fixture.rulesAfter);
     assert.equal(fixture.contents.get(fixture.keyOf(info)), original);
+  } finally { fixture.restore(); }
+});
+
+void test('l4_p4_501 s1: a module with one of the two definitions says which one is missing; with neither it has no plan', async () => {
+  const fixture = await install();
+  try {
+    assert.equal(hasL4Plan(project, moduleName), false);
+    // A module not renamed yet: the old screen name does not count, so it is named as missing.
+    putPlans(fixture, moduleName, ['frontend', 'backend'], 'before');
+    assert.throws(() => hasL4Plan(project, moduleName), /l4\/fixture\/frontend_web\.json is missing/u);
   } finally { fixture.restore(); }
 });

@@ -573,7 +573,7 @@ export const improve = ${JSON.stringify({
   assert.equal(written.includes('origins'), false);
 });
 
-type TobeName = 'tobe_frontend' | 'tobe_backend';
+type TobeName = 'tobe_frontend_web' | 'tobe_backend';
 const planKey = (name: string): string => `${PROJECT}_4_${MODULE}/${name}.json`;
 const PLAN_TASKS: PlanTask[] = [{ item: 'menu', do: 'change', why: 'w' }];
 
@@ -591,9 +591,9 @@ async function putTobe(name: TobeName, notes: PlanNote[]): Promise<void> {
 
 /** The four plan files; only the two `tobe_` are read here. */
 async function plan(screens: PlanNote[], server: PlanNote[] = []): Promise<void> {
-  await putPlanFile('frontend', {});
+  await putPlanFile('frontend_web', {});
   await putPlanFile('backend', {});
-  await putTobe('tobe_frontend', screens);
+  await putTobe('tobe_frontend_web', screens);
   await putTobe('tobe_backend', server);
 }
 
@@ -608,19 +608,19 @@ void test('p4_465: the four sources go to the model, are recorded, the plan ones
   const run = new Run();
   await run.context10();
   const sent = String((await run.before('notes25'))?.humanPrompt);
-  assert.ok(sent.includes('"noteId":"PF:n2","writtenForCurrentL4":true,"where":"tobe_frontend.json"'), 'no item: the file name');
+  assert.ok(sent.includes('"noteId":"PF:n2","writtenForCurrentL4":true,"where":"tobe_frontend_web.json"'), 'no item: the file name');
   assert.ok(sent.includes('"noteId":"PB:n1","writtenForCurrentL4":true,"where":"operation:web.x"'));
   assert.equal(sent.includes('PF:n1'), false);
   await run.after('notes25', { subjects: [subject(['L1:n1', 'L2:n1', 'PF:n2', 'PB:n1'], 'a', { priority: 'must' })], reviewed: [] });
   await run.before('write40');
   assert.equal(run.status?.status, 'completed');
   assert.deepEqual([hasNotebook(host, 1), hasNotebook(host, 2)], [false, false]);
-  assert.deepEqual(tobe(host, 'tobe_frontend').notes.map(item => [item.subject, item.readByImprove]),
+  assert.deepEqual(tobe(host, 'tobe_frontend_web').notes.map(item => [item.subject, item.readByImprove]),
     [['unit', undefined], ['c', true]], 'a note that was not read is not marked');
   assert.deepEqual(tobe(host, 'tobe_backend').notes, [planNote('d', { item: 'operation:web.x', importance: 'must', readByImprove: true })]);
   assert.deepEqual(tobe(host, 'tobe_backend').tasks, PLAN_TASKS);
   assert.ok(String(run.status?.traceMsg).endsWith(
-    ` Plan notes marked as read: l4/${MODULE}/tobe_frontend.json, l4/${MODULE}/tobe_backend.json.`));
+    ` Plan notes marked as read: l4/${MODULE}/tobe_frontend_web.json, l4/${MODULE}/tobe_backend.json.`));
   assert.deepEqual((await stored()).get(ideaId('a'))?.origins, [{ layer: 1, where: 'route.a' }, { layer: 2, where: 'page.b' }],
     'a plan note is of no layer');
   const record = JSON.parse(storedText(host, files().json)) as ImproveRunRecord;
@@ -680,7 +680,7 @@ void test('p4_465: a tobe_ changed after the receipt keeps every note, notebooks
   assert.ok(String(run.status?.traceMsg).includes(
     `No notebook deleted and no plan note marked: l4/${MODULE}/tobe_backend.json changed during the run.`));
   assert.equal(hasNotebook(host, 1), true);
-  assert.deepEqual([...tobe(host, 'tobe_frontend').notes, ...tobe(host, 'tobe_backend').notes].map(item => item.readByImprove),
+  assert.deepEqual([...tobe(host, 'tobe_frontend_web').notes, ...tobe(host, 'tobe_backend').notes].map(item => item.readByImprove),
     [undefined, undefined]);
 });
 
@@ -691,22 +691,22 @@ void test('p4_465: a plan remade after context10, with the same positions, stops
   await run.context10();
   await run.before('notes25');
   await run.after('notes25', { subjects: [subject(['PF:n1'], 'a')], reviewed: [] });
-  await putTobe('tobe_frontend', [planNote('another')]);
+  await putTobe('tobe_frontend_web', [planNote('another')]);
   await run.before('write40');
   assert.equal(run.status?.status, 'failed');
   assert.match(String(run.status?.traceMsg), /plan notes or the layer notebooks changed/u);
-  assert.equal(tobe(host, 'tobe_frontend').notes[0].readByImprove, undefined);
+  assert.equal(tobe(host, 'tobe_frontend_web').notes[0].readByImprove, undefined);
 });
 
 void test('p4_465: a module without the four plan files reads and writes no plan note', async () => {
   const host = installImproveHost();
   await notebooks([draft('a')]);
-  await putTobe('tobe_frontend', [planNote('b')]);
+  await putTobe('tobe_frontend_web', [planNote('b')]);
   const run = await readyToWrite(['L1:n1']);
   assert.deepEqual(run.result('context10-done').noteIds, ['L1:n1']);
   await run.before('write40');
   assert.equal(run.status?.status, 'completed');
-  assert.equal(tobe(host, 'tobe_frontend').notes[0].readByImprove, undefined);
+  assert.equal(tobe(host, 'tobe_frontend_web').notes[0].readByImprove, undefined);
   assert.doesNotMatch(String(run.status?.traceMsg), /marked/u);
 });
 

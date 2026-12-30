@@ -81,13 +81,13 @@ function reset(): void {
 const changes = [{ changeId: 'rule:open', op: 'changed' as const, kind: 'rule' as const, entity: 'Tool', source: 'rules.defs.ts' }];
 
 function putVersion(root: string): void {
-  put(`${root}/frontend.json`, {
+  put(`${root}/frontend_web.json`, {
     schemaVersion: FRONTEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [],
   });
   put(`${root}/backend.json`, {
     schemaVersion: BACKEND_PLAN_SCHEMA_VERSION, moduleName: MODULE, operations: [], tables: [],
   });
-  put(`${root}/tobe_frontend.json`, { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] });
+  put(`${root}/tobe_frontend_web.json`, { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] });
   put(`${root}/tobe_backend.json`, { schemaVersion: TOBE_PLAN_SCHEMA_VERSION, moduleName: MODULE, tasks: [], notes: [] });
   put(`${root}/pool/l1/web/l4diff.json`, { items: changes });
 }

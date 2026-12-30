@@ -23,12 +23,12 @@ import { readImproveStore } from '/_102035_/l2/solution/improve/store.js';
 import type { ImproveSuggestion } from '/_102035_/l2/solution/improve/types.js';
 import { readLog } from '/_102035_/l2/solution/log/store.js';
 import type { ModuleLog, ModuleLogLayer } from '/_102035_/l2/solution/log/types.js';
-import { type PlanNote, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { BACKEND_PLAN_FILE, FRONTEND_PLAN_FILE, TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanNote, type PlanTask, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 import type { L4DiffItem } from '/_102035_/l2/solution/poolPlan.js';
 
 export const RELEASE_ARCHIVE_SCHEMA_VERSION = '2026-12-24-release-v1' as const;
 
-type TobeName = 'tobe_frontend.json' | 'tobe_backend.json';
+type TobeName = `${typeof TOBE_FRONTEND_PLAN_FILE}.json` | `${typeof TOBE_BACKEND_PLAN_FILE}.json`;
 
 export interface ReleaseTobe {
   tasks: PlanTask[];
@@ -75,10 +75,12 @@ export interface ConfirmedChange {
   confirmedBy: string;
 }
 
-/** The module has the four plan files: only then is anything closed or cleaned. */
+/** The module has the four plan files: only then is anything closed or cleaned. One definition without the other is an error that names the missing file. Neither definition stays as before. */
 export function hasL4Plan(project: number, moduleName: string): boolean {
   const atRoot = Object.values(mls.stor.files).filter(file => !!file && file.project === project && Number(file.level) === 4
     && file.status !== 'deleted' && file.folder === moduleName && file.extension === '.json');
+  const [screens, server] = [FRONTEND_PLAN_FILE, BACKEND_PLAN_FILE].map(name => atRoot.some(file => file.shortName === name));
+  if (screens !== server) throw new Error(`l4/${moduleName}/${screens ? BACKEND_PLAN_FILE : FRONTEND_PLAN_FILE}.json is missing`);
   return L4_PLAN_FILES.every(name => atRoot.some(file => `${file.shortName}${file.extension}` === name));
 }
 
@@ -126,8 +128,8 @@ async function readTobe(project: number, folder: string, name: TobeName): Promis
 
 async function readBothTobe(project: number, folder: string): Promise<ReleaseArchiveFile['tobe']> {
   const [frontend, backend] = await Promise.all([
-    readTobe(project, folder, 'tobe_frontend.json'),
-    readTobe(project, folder, 'tobe_backend.json'),
+    readTobe(project, folder, `${TOBE_FRONTEND_PLAN_FILE}.json`),
+    readTobe(project, folder, `${TOBE_BACKEND_PLAN_FILE}.json`),
   ]);
   return { frontend: { tasks: frontend.tasks, notes: frontend.notes }, backend: { tasks: backend.tasks, notes: backend.notes } };
 }
@@ -241,7 +243,7 @@ const hasFailed = (task: PlanTask): boolean => !!task.failed;
 /** Empties the two `tobe_` of the module but the tasks with `failed`; returns their items. */
 async function emptyTobe(project: number, moduleName: string): Promise<string[]> {
   const failed: string[] = [];
-  for (const name of ['tobe_frontend.json', 'tobe_backend.json'] as const) {
+  for (const name of [`${TOBE_FRONTEND_PLAN_FILE}.json`, `${TOBE_BACKEND_PLAN_FILE}.json`] as const) {
     const plan = await readTobe(project, moduleName, name);
     const tasks = plan.tasks.filter(hasFailed);
     failed.push(...tasks.map(task => task.item));

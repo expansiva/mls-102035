@@ -536,7 +536,7 @@ void test('ideas mode deletes no notebook', async () => {
 /** The host module with the four plan files: what a run with no Must closes. */
 function installPlannedHost(): ReturnType<typeof installImproveHost> {
   const files = installImproveHost();
-  for (const name of ['frontend', 'backend', 'tobe_frontend', 'tobe_backend']) {
+  for (const name of ['frontend_web', 'backend', 'tobe_frontend_web', 'tobe_backend']) {
     const info = { project: PROJECT, level: 4, folder: MODULE, shortName: name, extension: '.json' };
     const file = {
       ...info, status: 'changed', versionRef: '1', content: '{}',
@@ -593,12 +593,12 @@ void test('notes mode with the plan and no must removes pipeline/ and writes no 
     const file = files[key];
     file.content = JSON.stringify(body);
   };
-  plan('frontend', {
+  plan('frontend_web', {
     schemaVersion: '2026-12-23-frontend-v2', moduleName: MODULE, frontend: 'web', pages: [], withoutScreen: [],
   });
   plan('backend', { schemaVersion: '2026-12-23-backend-v2', moduleName: MODULE, operations: [], tables: [] });
   const tobe = { schemaVersion: '2026-12-23-tobe-v1', moduleName: MODULE, tasks: [], notes: [] };
-  plan('tobe_frontend', tobe);
+  plan('tobe_frontend_web', tobe);
   plan('tobe_backend', tobe);
   const inputs = await readImproveAnalysisInputs(PROJECT, MODULE, '');
   const prompt = JSON.stringify({ moduleName: MODULE, mode: 'notes' });

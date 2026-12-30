@@ -13,6 +13,7 @@ import { planRegisters, type PlanRegisterMisfit, type PlanRegisterMisfitReason }
 import { planRegisterTexts } from '/_102035_/l2/solution/plan/registerTexts.js';
 import { readL4PlanSources } from '/_102035_/l2/solution/plan/sources.js';
 import {
+  BACKEND_PLAN_FILE,
   planOperationItem,
   planPageItem,
   planRegisterItem,
@@ -130,7 +131,7 @@ export async function logRegisters(
   const module = await readDefsJson<Ns5ModuleArtifact>(moduleFile(moduleName));
   const texts = planRegisterTexts(module?.userLanguage ?? '');
   const agent = 'agentPlannerL4';
-  const where = `l4/${moduleName}/backend.json`;
+  const where = `l4/${moduleName}/${BACKEND_PLAN_FILE}.json`;
   const lines = new Map<string, ModuleLogEntry>();
   const add = (line: ModuleLogEntry): void => {
     const first = lines.get(line.item);

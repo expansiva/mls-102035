@@ -9,7 +9,7 @@
  */
 
 import { changeEffortFileStatus, mergeChangeEffort } from '/_102035_/l2/solution/gates/changeEffort/gate.js';
-import { PLAN_MENU_ITEM, planContractPath, planOperationItem, planPageItem, planRegisterItem, planTableItem, type PlanTask } from '/_102035_/l2/solution/plan/types.js';
+import { BACKEND_PLAN_FILE, FRONTEND_PLAN_FILE, PLAN_MENU_ITEM, planContractPath, planOperationItem, planPageItem, planRegisterItem, planTableItem, type PlanTask } from '/_102035_/l2/solution/plan/types.js';
 import {
   CHANGE_EFFORT_SCHEMA_VERSION,
   type ChangeEffortFile,
@@ -75,15 +75,15 @@ export function planChangeEffort(input: PlanEffortInput): Omit<ChangeEffortFile,
 
 /** The unit of a task. The defs of an operation and of a table are the L1's to name: the path is the plan's file. */
 function unitOf({ moduleName, frontend }: PlanEffortInput, task: PlanTask): EffortUnitRef {
-  if (task.item === PLAN_MENU_ITEM) return { kind: 'shared', id: PLAN_MENU_ITEM, path: `l4/${moduleName}/frontend.json` };
+  if (task.item === PLAN_MENU_ITEM) return { kind: 'shared', id: PLAN_MENU_ITEM, path: `l4/${moduleName}/${FRONTEND_PLAN_FILE}.json` };
   const id = task.item.slice(task.item.indexOf(':') + 1);
   if (task.item.startsWith(planPageItem(''))) return { kind: 'page', id, path: planContractPath(moduleName, frontend, id) };
   if (task.item.startsWith(planOperationItem('')) || task.item.startsWith(planRegisterItem(''))) {
-    return { kind: 'usecase', id, path: `l4/${moduleName}/backend.json` };
+    return { kind: 'usecase', id, path: `l4/${moduleName}/${BACKEND_PLAN_FILE}.json` };
   }
   if (task.item.startsWith(planTableItem(''))) {
     const table = id.charAt(0).toLowerCase() + id.slice(1);
-    return { kind: 'table', id: table, path: `l4/${moduleName}/backend.json` };
+    return { kind: 'table', id: table, path: `l4/${moduleName}/${BACKEND_PLAN_FILE}.json` };
   }
   throw new Error(`[l4Plan] the task '${task.item}' is not of a page, the menu, an operation, a register or a table.`);
 }

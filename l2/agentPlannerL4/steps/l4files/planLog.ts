@@ -10,6 +10,10 @@ import { moduleFile } from '/_102035_/l2/solution/fs.js';
 import { planRegisterKindOf } from '/_102035_/l2/solution/plan/actors.js';
 import { checkBackendPlan, checkFrontendPlan, L4_PLAN_WARN_AFTER_ONE_RETURN, type L4PlanIssue, type L4PlanSources } from '/_102035_/l2/solution/plan/check.js';
 import {
+  BACKEND_PLAN_FILE,
+  FRONTEND_PLAN_FILE,
+  TOBE_BACKEND_PLAN_FILE,
+  TOBE_FRONTEND_PLAN_FILE,
   planAnswerId,
   planOperationItem,
   planPageItem,
@@ -159,7 +163,7 @@ function afterCut(
         agent: PL_AGENT_NAME,
         item,
         what: texts[page === undefined ? 'missingScreen' : 'pageWrong'],
-        where: `l4/${moduleName}/frontend.json`,
+        where: `l4/${moduleName}/${FRONTEND_PLAN_FILE}.json`,
         why,
         todo: 'again',
       });
@@ -173,7 +177,7 @@ function afterCut(
       agent: PL_AGENT_NAME,
       item: `${work ? 'navigation' : PL_LOG_ITEM}:${issue.code}:${issue.where}`,
       what: texts[work ? 'workWithoutScreen' : issue.code === 'L4PLAN_NO_PLACE' ? 'noPlace' : 'searchWithoutText'],
-      where: `l4/${moduleName}/frontend.json`,
+      where: `l4/${moduleName}/${FRONTEND_PLAN_FILE}.json`,
       why: `${issue.code} ${issue.where}`,
       todo: 'again',
     }];
@@ -202,7 +206,7 @@ export async function logPlPlan(
     agent,
     item: problem.item,
     what: texts[problem.what],
-    where: `l4/${moduleName}/${problem.item.startsWith(planPageItem('')) || problem.item === 'navigation' ? 'frontend' : 'backend'}.json`,
+    where: `l4/${moduleName}/${problem.item.startsWith(planPageItem('')) || problem.item === 'navigation' ? FRONTEND_PLAN_FILE : BACKEND_PLAN_FILE}.json`,
     why: problem.why.join('\n'),
     todo: 'again',
   }]));
@@ -217,7 +221,7 @@ export async function logPlPlan(
   const ofL4 = new Set(served.answers
     .filter(answer => answer.answer === 'cannot' && answer.missing.where === 'l4')
     .map(answer => planOperationItem(answer.answerId)));
-  for (const [name, tasks] of [['tobe_frontend', files.tobeFrontend.tasks], ['tobe_backend', files.tobeBackend.tasks]] as const) {
+  for (const [name, tasks] of [[TOBE_FRONTEND_PLAN_FILE, files.tobeFrontend.tasks], [TOBE_BACKEND_PLAN_FILE, files.tobeBackend.tasks]] as const) {
     for (const task of tasks) {
       if (!task.failed || task.item.startsWith(planRegisterItem(''))) continue;
       const line = lines.get(task.item);

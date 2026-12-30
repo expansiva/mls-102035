@@ -4,6 +4,7 @@ import { fileExists, readDefsJson, readJson, readSourceText, writeJson, writeSou
 import { refreshCanonicalIntegrationFit } from '/_102035_/l2/solution/integrationFitRun.js';
 import type { Ns5ModuleArtifact, Ns5JourneyIndexArtifact, Ns5OntologyIndexArtifact, Ns5OntologyIndexV3 } from '/_102035_/l2/solution/types.js';
 import { ns5OntologyEntityIds, normalizeTobeArtifactPath, tobeArtifactFileInfo, type Ns5TobeArtifactPath, type Ns5TobeManifest } from '/_102035_/l2/solution/candidate/tobePaths.js';
+import { BACKEND_PLAN_FILE, FRONTEND_PLAN_FILE, TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE } from '/_102035_/l2/solution/plan/types.js';
 
 import { readModuleLayers } from '/_102035_/l2/solution/candidate/moduleLayers.js';
 
@@ -992,7 +993,7 @@ export async function adoptL4ReviewResult(project: number, moduleName: string, i
 }
 
 /** The four plan files. They sit at a module root and at a version root, outside every seal and inventory. */
-export const L4_PLAN_FILES = ['frontend.json', 'backend.json', 'tobe_frontend.json', 'tobe_backend.json'] as const;
+export const L4_PLAN_FILES = [`${FRONTEND_PLAN_FILE}.json`, `${BACKEND_PLAN_FILE}.json`, `${TOBE_FRONTEND_PLAN_FILE}.json`, `${TOBE_BACKEND_PLAN_FILE}.json`] as const;
 
 export function l4PlanFileInfo(project: number, folder: string, name: typeof L4_PLAN_FILES[number]): Ns5FileInfo {
   return { project, level: 4, folder, shortName: name.slice(0, -'.json'.length), extension: '.json' };

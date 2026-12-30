@@ -12,7 +12,7 @@ import { improveNotesInfo, readImproveNotes, type ImproveNotesLayer } from '/_10
 import { hasL4Plan } from '/_102035_/l2/solution/candidate/releaseArchive.js';
 import { displayPath, indexedFile, writeJson } from '/_102035_/l2/solution/fs.js';
 import { readTobeBackendPlan, readTobeFrontendPlan, tobeBackendPlanFile, tobeFrontendPlanFile } from '/_102035_/l2/solution/plan/files.js';
-import type { PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
+import { TOBE_BACKEND_PLAN_FILE, TOBE_FRONTEND_PLAN_FILE, type PlanTobeFile } from '/_102035_/l2/solution/plan/types.js';
 
 const LAYERS: readonly ImproveNotesLayer[] = [1, 2];
 
@@ -25,8 +25,8 @@ interface TobePlan extends ImprovePlanNotes {
 async function readTobePlans(project: number, moduleName: string): Promise<TobePlan[]> {
   if (!hasL4Plan(project, moduleName)) return [];
   const sides = [
-    { side: 'PF', fileName: 'tobe_frontend.json', info: tobeFrontendPlanFile(moduleName), read: readTobeFrontendPlan },
-    { side: 'PB', fileName: 'tobe_backend.json', info: tobeBackendPlanFile(moduleName), read: readTobeBackendPlan },
+    { side: 'PF', fileName: `${TOBE_FRONTEND_PLAN_FILE}.json`, info: tobeFrontendPlanFile(moduleName), read: readTobeFrontendPlan },
+    { side: 'PB', fileName: `${TOBE_BACKEND_PLAN_FILE}.json`, info: tobeBackendPlanFile(moduleName), read: readTobeBackendPlan },
   ] as const;
   const plans: TobePlan[] = [];
   for (const { side, fileName, info, read } of sides) {

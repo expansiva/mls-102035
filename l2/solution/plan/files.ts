@@ -19,8 +19,12 @@ import {
 import { closePlan, planDefinitionPages } from '/_102035_/l2/solution/plan/marks.js';
 import { readPlanJourneys } from '/_102035_/l2/solution/plan/sources.js';
 import {
+  BACKEND_PLAN_FILE,
   BACKEND_PLAN_SCHEMA_VERSION,
+  FRONTEND_PLAN_FILE,
   FRONTEND_PLAN_SCHEMA_VERSION,
+  TOBE_BACKEND_PLAN_FILE,
+  TOBE_FRONTEND_PLAN_FILE,
   TOBE_PLAN_SCHEMA_VERSION,
   planOperationItem,
   planPageItem,
@@ -38,19 +42,19 @@ import {
 import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 
 export function frontendPlanFile(moduleName: string): Ns5FileInfo {
-  return planFile(moduleName, 'frontend');
+  return planFile(moduleName, FRONTEND_PLAN_FILE);
 }
 
 export function tobeFrontendPlanFile(moduleName: string): Ns5FileInfo {
-  return planFile(moduleName, 'tobe_frontend');
+  return planFile(moduleName, TOBE_FRONTEND_PLAN_FILE);
 }
 
 export function backendPlanFile(moduleName: string): Ns5FileInfo {
-  return planFile(moduleName, 'backend');
+  return planFile(moduleName, BACKEND_PLAN_FILE);
 }
 
 export function tobeBackendPlanFile(moduleName: string): Ns5FileInfo {
-  return planFile(moduleName, 'tobe_backend');
+  return planFile(moduleName, TOBE_BACKEND_PLAN_FILE);
 }
 
 export async function readFrontendPlan(moduleName: string): Promise<FrontendPlanFile | null> {

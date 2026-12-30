@@ -12,7 +12,7 @@ With `/candidate`: a sealed revision root with its base release, and a module wi
 
 ## Output
 
-- At the end only: `l4/<mod>/frontend.json`, `backend.json`, `tobe_frontend.json` and `tobe_backend.json`, written
+- At the end only: `l4/<mod>/frontend_web.json`, `backend.json`, `tobe_frontend_web.json` and `tobe_backend.json`, written
   by `writeClosedPlan` of `solution/plan/files.ts`. During the rounds nothing leaves `pool/`.
 - Between rounds, in `pool/`: `l2/frontend20/open-<n>.json` and `l1/answer20/input-<n>.json`.
 - `l4files-done`: the rounds run, the number of `tasks`, the ones with `failed`, the `unanswered` `answerId` and

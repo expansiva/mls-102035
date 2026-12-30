@@ -69,11 +69,11 @@
   "With /candidate (a version): the version root first receives the four of the module without notes and done tasks, l4diff.json and pool/l2/frontend20/changes-1.json; L1 round 1 receives pool/l1/answer20/input-1.json always; both prompts carry candidate; offers open no round; a failed run leaves none of the four in the version."
     ],
     "artifacts": {
-      "tobeFrontend": "l4/{module}/tobe_frontend.json",
+      "tobeFrontend": "l4/{module}/tobe_frontend_web.json",
       "tobeBackend": "l4/{module}/tobe_backend.json",
       "l2Talk": "l4/{module}/pool/l2/frontend20/{open|round}-{n}.json",
       "l1Talk": "l4/{module}/pool/l1/answer20/{input|round}-{n}.json",
-      "frontend": "l4/{module}/frontend.json",
+      "frontend": "l4/{module}/frontend_web.json",
       "backend": "l4/{module}/backend.json"
     }
   },

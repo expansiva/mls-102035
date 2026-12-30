@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-30 (l4_p4_501 s1)
+
+- The screen plan files are `frontend_web.json` and `tobe_frontend_web.json`. `backend.json` and `tobe_backend.json` stay. A module with one of `frontend_web.json` and `backend.json` and not the other is an error that names the missing file. A module with neither is unchanged.
+
 ## 2026-12-30 (l4_p4_498 s1a)
 
 - The README no longer says who a change reaches. The skill had no such section.
