@@ -108,7 +108,7 @@ On this path none of `entry10`, `diff20`, `dispatch20` or `loop30` runs. One ste
   A task with `failed` makes its answer `abend` with the reason, and `/apply` refuses;
   one that already had `failed` before the conversation stays out of the effort.
   With no change of the L4 the effort is empty, `/apply` completes at once and the open tasks stay in `tobe_`.
-- A round ends when its `round-<n>.json` exists. A failed step, a missing or broken round file or a failed check leaves the four files as they were and keeps `pool/`.
+- A round ends when its `round-<n>.json` exists. A failed step, a missing or broken round file or a failed check leaves the four files as they were and keeps `pool/`; nothing is closed with the round before. After a failed planner the log run stays open and restarting that step asks only what was missing; after a planner that ended without its round, repeat the command.
 - After a good end `pool/` is removed, also with an action left unanswered (it is a task with `failed`). Only a failed side keeps it.
 - The messages and the rules are in `docs/flow.json` (`l4files`).
 

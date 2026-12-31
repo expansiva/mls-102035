@@ -141,7 +141,7 @@ async function afterSide(talk: Talk): Promise<mls.msg.AgentIntent[]> {
   const said = await readPlRound(moduleName, side, round);
   if (!said) {
     const { agentName, folder } = PL_TALK_SIDES[side];
-    throw new Error(`[l4files] ${agentName} finished round ${round} without ${displayPath(plTalkFile(moduleName, `${folder}/round-${round}.json`))}: it may not handle the l4Files step yet, or it stopped without delivering.`);
+    throw new Error(`[l4files] ${agentName} finished round ${round} without ${displayPath(plTalkFile(moduleName, `${folder}/round-${round}.json`))}: it may not handle the l4Files step yet, or it stopped without delivering. Restarting this step only reads again: repeat the command.`);
   }
   const next = await nextMove(talk, awaited, said);
   return 'side' in next ? askSide(talk, next) : finish(talk, next);

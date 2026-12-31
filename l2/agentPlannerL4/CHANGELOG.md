@@ -1,5 +1,9 @@
 # agentPlannerL4
 
+## 2026-12-31 (l4_p4_509)
+
+- A planner round that does not come, or that does not pass the check, stops the task: the plan is no longer closed with the round before, and `loop30` no longer ends with a part missing. The message of a planner that ended without its round says to repeat the command.
+
 ## 2026-12-30 (l4_p4_502 s2)
 
 - A module has a plan when both definitions are there. A `tobe_` that is absent has no task. A version copies the plan files that exist. A layer with a task and no `failed` is refused by name, with the command to run. Defs of a layer are done when that `tobe_` has no such task; a run still open in the log refuses, and a lack already in the log stays pending. The close reads each version's own `tobe_`, keeps a task with `failed`, and sends a leftover note to that layer's notebook.

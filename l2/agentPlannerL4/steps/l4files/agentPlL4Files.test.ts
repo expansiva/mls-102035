@@ -705,7 +705,7 @@ void test('the log: empty lists after a good run; a run that dies stays open; wi
 void test('the stopped line of this planner leaves when the run resumes and closes, and another line with item module stays', async () => {
   reset();
   const failed = await talk({ run: async () => 'skip' });
-  assert.match(failed.failure, /finished round \d without/);
+  assert.match(failed.failure, /finished round \d without .*Restarting this step only reads again: repeat the command\./);
   const stopped = logOf().lines.find(line => line.agent === 'agentPlannerL4' && line.item === 'module');
   assert.equal(stopped?.what, 'The planning stopped before it ended.');
   await addLogLines(PROJECT, MODULE, 'l4', [{
