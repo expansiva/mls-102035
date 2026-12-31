@@ -35,8 +35,8 @@ function forbiddenKeys(value: unknown, where: string): string[] {
 test('the schema uses only keys the strict converter accepts', () => {
   assert.deepEqual(forbiddenKeys(NS5_ACCESS_STAT_SCHEMA, 'schema'), []);
   assert.equal(NS5_ACCESS_STAT_SCHEMA.additionalProperties, false);
-  const items = (NS5_ACCESS_STAT_SCHEMA.properties as { items: { maxItems: number } }).items;
-  assert.equal(items.maxItems, 20);
+  const items = (NS5_ACCESS_STAT_SCHEMA.properties as { items: Record<string, unknown> }).items;
+  assert.equal('maxItems' in items, false);
 });
 
 test('the tool is named submitNs5AccessStat and carries the schema', () => {
@@ -176,7 +176,7 @@ const PROMPT_BEFORE = [
   'The source of a total or of a derived value is also read by the actor: when a step shows a total, a count or a derived value computed from records of another entity, that entity is one this actor reads.',
 ].join('\n');
 
-const SCHEMA_BEFORE = '{"type": "object", "additionalProperties": false, "required": ["items"], "properties": {"items": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "required": ["actorRef", "entityRef", "stepRef", "title", "description"], "properties": {"actorRef": {"type": "string", "minLength": 1}, "entityRef": {"type": "string", "minLength": 1}, "stepRef": {"type": "string", "minLength": 1}, "title": {"type": "string", "minLength": 1}, "description": {"type": "string", "minLength": 1}}}}}}';
+const SCHEMA_BEFORE = '{"type": "object", "additionalProperties": false, "required": ["items"], "properties": {"items": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["actorRef", "entityRef", "stepRef", "title", "description"], "properties": {"actorRef": {"type": "string", "minLength": 1}, "entityRef": {"type": "string", "minLength": 1}, "stepRef": {"type": "string", "minLength": 1}, "title": {"type": "string", "minLength": 1}, "description": {"type": "string", "minLength": 1}}}}}}';
 
 const REPLACED_LINE = 'Write title and description in the userLanguage. The description says what the actor sees.';
 const ADDED_LINES = [

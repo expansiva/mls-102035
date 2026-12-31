@@ -864,10 +864,10 @@ void test('a refusal with a repair left is a warning; with none left it is an er
   assert.equal(logs.warn.length, 1);
 });
 
-void test('what the provider lets through in an edit (empty file, long values, too many operations) is refused with a typed refusal or leaves the artifact valid', () => {
+void test('what the provider lets through in an edit (empty file, long values) is refused with a typed refusal or leaves the artifact valid', () => {
   const example = { operations: [op({})] };
   const cases = providerEdgeCases(NRP_EDIT_SCHEMA, example);
-  assert.ok(cases.length >= 4, `cases found: ${cases.length}`);
+  assert.ok(cases.length >= 3, `cases found: ${cases.length}`);
   for (const item of cases) {
     const label = `${item.path} ${item.rule} ${item.variant}`;
     try {

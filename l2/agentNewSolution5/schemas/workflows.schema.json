@@ -164,8 +164,7 @@
                   "properties": {
                     "mode": { "type": "string", "const": "periodic" },
                     "every": {
-                      "type": "string",
-                      "pattern": "^P(?!$)(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?)?$"
+                      "type": "string"
                     }
                   }
                 }

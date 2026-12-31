@@ -12,7 +12,6 @@
     },
     "operations": {
       "type": "array",
-      "maxItems": 32,
       "items": {
         "type": "object",
         "additionalProperties": false,

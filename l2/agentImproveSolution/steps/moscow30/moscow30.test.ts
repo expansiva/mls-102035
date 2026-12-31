@@ -258,18 +258,17 @@ void test('the assembled tool schema passes the strict converter of collab-llm, 
   assert.deepEqual((itemProps.priority as Json).enum, ['must', 'should', 'could', 'wont']);
   assert.deepEqual((itemProps.basis as Json).enum, ['request', 'essential', 'idea']);
   assert.equal('minLength' in (itemProps.requestQuote as Json), false, 'requestQuote may be empty');
-  assert.equal(item.maxItems, 10, 'the limit of 10 is only the maxItems of the schema');
+  assert.equal('maxItems' in item, false, 'the schema sends no maxItems');
 
-  // The probe of maxItems: both strict forms keep it intact, on the list and nowhere else.
   const listOf = (form: Json | null): Json => (((form?.properties as Json).result as Json).properties as Json).suggestions as Json;
-  assert.equal(listOf(strict.toStrictToolParameters(parameters)).maxItems, 10, 'OpenAI/Azure strict form keeps maxItems');
-  assert.equal(listOf(strict.toAnthropicStrictToolParameters(parameters)).maxItems, 10, 'Anthropic strict form keeps maxItems');
+  assert.equal('maxItems' in listOf(strict.toStrictToolParameters(parameters)), false, 'OpenAI/Azure strict form sends no maxItems');
+  assert.equal('maxItems' in listOf(strict.toAnthropicStrictToolParameters(parameters)), false, 'Anthropic strict form sends no maxItems');
   let maxItemsCount = 0;
   walk(parameters, node => { if ('maxItems' in node) maxItemsCount += 1; });
-  assert.equal(maxItemsCount, 1);
+  assert.equal(maxItemsCount, 0);
 });
 
-void test('the schema refuses 11 items as the proxy validates it (ajv of collab-llm) and accepts the recorded list and 10 items', async () => {
+void test('the schema accepts 11 items as the proxy validates it (ajv of collab-llm) and accepts the recorded list and 10 items', async () => {
   installImproveHost();
   const tool = await buildImproveSuggestionsTool();
   const proxy = await import(new URL('../../../../../../collab-workspace/collab-llm/src/helpers/toolArgsValidation.ts', import.meta.url).href) as ValidationModule;
@@ -284,9 +283,7 @@ void test('the schema refuses 11 items as the proxy validates it (ajv of collab-
   const eleven = listOf('eleven_items');
   assert.equal(eleven.length, 11);
   assert.equal(check({ suggestions: eleven.slice(0, 10) }).valid, true, 'exactly 10 passes');
-  const refused = check({ suggestions: eleven });
-  assert.equal(refused.valid, false);
-  assert.match(refused.errors.join('\n'), /more than 10 items/u);
+  assert.deepEqual(check({ suggestions: eleven }), { valid: true, errors: [] });
   // requestQuote is required, as a string.
   const { requestQuote: _dropped, ...withoutQuote } = listOf('accepted')[1];
   assert.equal(check({ suggestions: [withoutQuote] }).valid, false);

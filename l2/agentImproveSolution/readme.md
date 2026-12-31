@@ -83,7 +83,7 @@ code checks it.
 
 Tool `submitImproveSuggestions`, schema `schemas/suggestions.schema.json` (wrapper
 `{"type":"flexible","result":{"suggestions":[...]}}`), `additionalProperties: false`, every field
-required, no `$defs` or `$id`, and `maxItems: 10` on the list. Each item:
+required, no `$defs` or `$id`. Each item:
 
 - `key`: the theme in lowerCamel, unique in the round, the same across rounds
 - `priority`: `must` | `should` | `could` | `wont`
@@ -95,7 +95,7 @@ required, no `$defs` or `$id`, and `maxItems: 10` on the list. Each item:
 
 There are no checks in code and no repair (decision of 2026-12-03: judge by the result in a module):
 
-- The limit of 10 is only the schema.
+- The prompt and the description ask for at most 10. The reader keeps an 11th suggestion.
 - `requestQuote` is only a field; it is not compared with the request.
 - "A must has basis `request`; `essential` is at most `should`" is only the prompt and the schema.
 - An answer that is not a list of suggestions (wrong object, enum or text type) fails the step with a
@@ -196,10 +196,9 @@ user id) in `calls`.
   model answers and that it accepts tools.
 - **`json_object` with web.** `research20` sends `response_format json_object` together with the web
   search. No one has checked that every provider accepts the pair.
-- **`maxItems` in strict mode.** The schema passes `toStrictToolParameters` and
-  `toAnthropicStrictToolParameters` with `maxItems: 10` intact and the real validator of the proxy
-  refuses 11 items, but acceptance by the real provider was not measured. collab-llm retries without
-  strict when a provider answers 400 about the schema.
+- **Count of suggestions.** The schema sends no `maxItems`. The prompt and the description ask for at
+  most 10, the best first. The reader keeps an 11th suggestion. `claude-opus-5-5` accepted the schema on
+  31/12, with no fallback. collab-llm retries without strict when a provider answers 400 about the schema.
 - **Inflation or an invented Must.** With no gate, only the result shows it; if it happens, the check
   is decided with the case in hand. Since l4_p4_408 a Must of this agent reaches the request.
 

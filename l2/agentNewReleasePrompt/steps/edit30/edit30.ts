@@ -98,7 +98,6 @@ export const NRP_EDIT_SCHEMA: Record<string, unknown> = {
   properties: {
     operations: {
       type: 'array',
-      maxItems: NRP_EDIT_OP_LIMIT,
       items: {
         type: 'object',
         additionalProperties: false,

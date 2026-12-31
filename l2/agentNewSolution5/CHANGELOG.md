@@ -1,5 +1,9 @@
 # agentNewSolution5
 
+## 2026-12-31 (l4_p4_510 s1)
+
+- `schemas/workflows.schema.json`: `wake.every` no longer sends the lookahead `pattern`. The workflows gate still checks the ISO 8601 duration.
+
 ## 2026-12-29 (l4_p4_481 s2)
 
 - `schemas/ontology-plan-v3.schema.json`: `ContactChannel` is no longer a subtype a plan may declare.

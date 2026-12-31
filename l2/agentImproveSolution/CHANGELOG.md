@@ -1,5 +1,9 @@
 # agentImproveSolution
 
+## 2026-12-31 (l4_p4_510 s1)
+
+- `schemas/suggestions.schema.json` no longer sends `maxItems`. The prompt and the description still ask for at most 10. The reader keeps an 11th suggestion.
+
 ## 2026-12-30 (l4_p4_502 s3)
 
 - `notes` mode reads the layer notebooks only. It no longer reads the `notes` of the two `tobe_` files, and `write40` no longer marks a plan note. `listImproveNotes` takes the notebooks and the revision. `PlanNote` no longer has `readByImprove`. The `notes25` prompt no longer says a note can come from the plan. No schema or gate changed.

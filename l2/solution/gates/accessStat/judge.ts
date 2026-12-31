@@ -23,7 +23,6 @@ export const NS5_ACCESS_STAT_SCHEMA: Record<string, unknown> = {
   properties: {
     items: {
       type: 'array',
-      maxItems: 20,
       items: {
         type: 'object',
         additionalProperties: false,

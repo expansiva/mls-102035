@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-31 (l4_p4_510 s1)
+
+- The edit schema no longer sends `maxItems`. `readOperations` still refuses more than 40 operations.
+
 ## 2026-12-31 (l4_p4_508 s2)
 
 - A command Improve request stores `improveRef` on the task. `write50` seals the post-prompt revision from the module when the write records files, and returns `changeId` and `revisionId`. A write that records nothing does not seal. Without `improveRef` the screen path is unchanged. The receipt checked is the one for this task.

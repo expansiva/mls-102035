@@ -196,7 +196,6 @@
   "suggestionsRule": {
     "tool": "submitImproveSuggestions",
     "schema": "schemas/suggestions.schema.json",
-    "maxItems": 10,
     "itemFields": [
       "key",
       "priority",
@@ -218,7 +217,7 @@
       "idea"
     ],
     "key": "Required. lowerCamel, non-empty, unique in the round. The reader checks the shape and the repetition. The schema pattern checks the shape again. The same theme keeps the same key; a dismissed or implemented theme is not proposed again; an open theme may change priority. The context shows one line per stored suggestion: key, title, priority, status.",
-    "limit": "maxItems 10 on the `suggestions` list of the schema, and \"at most 10 suggestions\" in the prompt. No check in code on the count: the proxy (ajv) refuses an answer outside the schema.",
+    "limit": "The prompt and the description ask for at most 10 suggestions, the best first. The schema sends no maxItems and the reader keeps an 11th suggestion.",
     "requestQuote": "required in the schema as a string, empty when basis is not request. It is only a field: nothing compares it with the request and nothing clears it.",
     "language": "title, value and change in module.userLanguage",
     "noChecks": "The result is the judge (decision of 03/12): no check on the limit, the quote or the must, and no repair. The reader only types the arguments.",
