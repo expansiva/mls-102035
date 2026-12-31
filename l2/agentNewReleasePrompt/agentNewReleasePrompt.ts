@@ -70,6 +70,7 @@ export async function beforePromptImplicit(
         longTermMemory: {
           flowName: NRP_AGENT_NAME,
           moduleName: invocation.moduleName,
+          ...(invocation.improveRef ? { improveRef: JSON.stringify(invocation.improveRef) } : {}),
         },
       },
     };

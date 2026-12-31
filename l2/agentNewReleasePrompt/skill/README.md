@@ -8,7 +8,7 @@ Regra de manutenção: o commit que muda um passo, um prompt, uma conferência o
 
 **Recebe:** `{"moduleName": "...", "request": "..."}`. O pedido é texto livre de quem quer mudar um módulo pronto. Lê o L4 vigente do módulo.
 
-**Forma do Improve (l4_p4_374):** `{"moduleName": "...", "improve": ["<id da sugestão>", ...]}`, sem `request` (junto dele é recusado; 1 a 50 ids). O agente monta o texto com o mesmo `buildImproveRequest` da tela, seleciona no store os ids que faltam (origem `human`, ator = quem mandou) e **recusa** se o store já seleciona outro id (`improve.selection_differs`). Antes de qualquer passo grava os recibos que a tela grava (revisão do pedido, vínculo de origem `human`, reserva da tentativa) e, no `entry10`, a tarefa do pedido. O selo da revisão pós-prompt vem no começo de `@@agentReviewSolution <módulo>`. Sem `improve`, nada disso acontece e o pedido em texto livre segue como sempre.
+**Forma do Improve (l4_p4_374):** `{"moduleName": "...", "improve": ["<id da sugestão>", ...]}`, sem `request` (junto dele é recusado; 1 a 50 ids). O agente monta o texto com o mesmo `buildImproveRequest` da tela, seleciona no store os ids que faltam (origem `human`, ator = quem mandou) e **recusa** se o store já seleciona outro id (`improve.selection_differs`). Antes de qualquer passo grava os recibos que a tela grava (revisão do pedido, vínculo de origem `human`, reserva da tentativa) e, no `entry10`, a tarefa do pedido. O `improveRef` fica na memória da tarefa. No `write50`, se a gravação escreveu arquivo, a revisão pós-prompt é selada ali, a partir do módulo (o recibo da operação desta tarefa), e a resposta traz `changeId` e `revisionId`. Gravação que não escreve nada não sela. Sem `improve`, nada disso acontece e o pedido em texto livre segue como sempre. A forma curta de `@@agentReviewSolution` só lê esse selo; não sela.
 
 **Todas as `must`, uma vez (l4_p4_408):** `{"moduleName": "...", "improve": "must"}`. Qualquer outro texto em `improve` é recusado. Conferido em 22/12/2026.
 
@@ -63,7 +63,7 @@ O L4 vigente (`l4/<módulo>/*.defs.ts`) **não é tocado** por este agente. Ele 
 | `gate40` | confere cada tipo mudado e o conjunto; um reparo por tipo | código, e modelo só no reparo |
 | `review45` | só em módulo com `assumptions`: relê o L4 editado contra o pedido, com a chamada de achados do `review72` do NS5, e manda os que contam uma vez ao reparo do `gate40` | modelo |
 | `assumptions46` | só em módulo com `assumptions`: depois do `review45` e dos reparos, a chamada do `assumptions74`: suposições e o que continua aberto | modelo |
-| `write50` | grava a versão em edição, a revisão selada e o relato, só depois de a conferência passar; se a gravação falha ou nada é gravado, descarta a mudança (apaga `tobe/plan`) | código |
+| `write50` | grava a versão em edição, a revisão selada e o relato, só depois de a conferência passar; se a gravação falha ou nada é gravado, descarta a mudança (apaga `tobe/plan`). Pedido do Improve por comando (`improveRef`) sela a revisão a partir do módulo quando grava arquivo | código |
 
 ## 4. O que o agente não faz, e de quem é
 

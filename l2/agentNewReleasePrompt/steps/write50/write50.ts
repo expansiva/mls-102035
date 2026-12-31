@@ -1,6 +1,6 @@
 /// <mls fileReference="_102035_/l2/agentNewReleasePrompt/steps/write50/write50.ts" enhancement="_blank" />
 
-import { NRP_AGENT_NAME, NRP_CANDIDATE_REL } from '/_102035_/l2/agentNewReleasePrompt/helpers/invocation.js';
+import { NRP_AGENT_NAME, NRP_CANDIDATE_REL, type NrpImproveRef } from '/_102035_/l2/agentNewReleasePrompt/helpers/invocation.js';
 import type { NrpModuleArtifacts } from '/_102035_/l2/agentNewReleasePrompt/helpers/compactIndex.js';
 import {
   nrpFreshIssues,
@@ -44,6 +44,7 @@ import type { Ns5ModuleArtifact } from '/_102035_/l2/solution/types.js';
 import { tobeDiff } from '/_102035_/l2/solution/candidate/tobeDiff.js';
 import { assertNewReleaseEditable } from '/_102035_/l2/solution/candidate/moduleImplementation.js';
 import { deactivateL4Change, editL4Candidate, prepareL4Change, readActiveL4Change, readChangeRequest, sealL4Revision } from '/_102035_/l2/solution/candidate/moduleRevision.js';
+import { sealImprovePromptFromModule } from '/_102035_/l2/solution/improve/round.js';
 import { promptAssumptionsLine, promptChangeSummary, promptNothingChangedSummary, promptReviewLines, type PromptSummaryFile } from '/_102035_/l2/agentNewReleasePrompt/helpers/promptSummary.js';
 
 export interface NrpWritePayload {
@@ -142,10 +143,13 @@ export async function beforeNrpWriteStep(
     taskId: context.task?.PK || '', parentStepId: parentStep.stepId,
   };
   try {
+    const improveRef = improveRefFromTask(context);
     const payload = readPayload(step.prompt);
     const planned = planNrpPersistence(payload.allowWrite, fileNames(payload));
+    const taskPk = context.task?.PK || '';
+    const taskId = improveRef ? taskPk.replace(/^task(?:\/#?|#)/u, '') : taskPk;
     const persisted = planned.written
-      ? await persistNrpWithChange(payload, context.task?.PK || '')
+      ? await persistNrpWithChange(payload, taskId, improveRef)
       : { files: [] as string[], fileStates: [] as NrpFileState[], reason: planned.reason, summary: '' };
     const written = persisted.files.length > 0;
     const outcome = { written, reason: persisted.reason, files: persisted.files };
@@ -183,6 +187,34 @@ class NrpNothingWritten extends Error {
   constructor(readonly persisted: NrpPersistResult) { super(persisted.reason || 'nothing written'); }
 }
 
+const IMPROVE_REF_KEYS = ['changeId', 'requestRevisionId', 'attemptId'] as const;
+
+/** Command entry stores `improveRef` in task memory. Absent means the screen path. A present value that is not the ref fails out loud. */
+export function improveRefFromTask(context: mls.msg.ExecutionContext): NrpImproveRef | undefined {
+  const memory = context.task?.iaCompressed?.longMemory as Record<string, unknown> | undefined;
+  if (!memory || memory.improveRef === undefined) return undefined;
+  let value: unknown = memory.improveRef;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); }
+    catch (error) {
+      console.error('[agentNewReleasePrompt] improveRef in task memory is not JSON', error);
+      throw new Error('improveRef in task memory is invalid.');
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('improveRef in task memory is invalid.');
+  const record = value as Record<string, unknown>;
+  if (Object.keys(record).some(key => !IMPROVE_REF_KEYS.includes(key as typeof IMPROVE_REF_KEYS[number]))) {
+    throw new Error('improveRef in task memory is invalid.');
+  }
+  const ref = {} as NrpImproveRef;
+  for (const key of IMPROVE_REF_KEYS) {
+    const field = record[key];
+    if (typeof field !== 'string' || !field.trim()) throw new Error('improveRef in task memory is invalid.');
+    ref[key] = field;
+  }
+  return ref;
+}
+
 /**
  * l4_p4_163: the screen prepares the change and seals around this agent. Asked in text with no screen, this step
  * prepares the change, writes inside the module writer lock and leaves the revision sealed, with the same API
@@ -191,8 +223,12 @@ class NrpNothingWritten extends Error {
  * l4_p4_241: the screen calls saveChangeRequest before the agent, so the stored request text already matches.
  * It seals again afterwards. A command does not send that save. When a change is already active and the stored
  * text is not this request, this step seals after the write with sealL4Revision, the function the screen calls.
+ *
+ * l4_p4_508: a command stores improveRef. When this write records files, the revision is sealed from the module
+ * and the result carries changeId and revisionId. No improveRef keeps the screen path, including screenSeals.
+ * Nothing written does not seal.
  */
-export async function persistNrpWithChange(payload: NrpWritePayload, taskId = ''): Promise<NrpPersistResult> {
+export async function persistNrpWithChange(payload: NrpWritePayload, taskId = '', improveRef?: NrpImproveRef): Promise<NrpPersistResult> {
   const { project, moduleName } = payload;
   await assertNewReleaseEditable(project, moduleName);
   const active = await readActiveL4Change(project, moduleName);
@@ -200,10 +236,18 @@ export async function persistNrpWithChange(payload: NrpWritePayload, taskId = ''
     const stored = await readChangeRequest(project, moduleName);
     const screenSeals = stored?.text === payload.request;
     const persisted = await persistNrp(payload, taskId, active.changeId);
-    if (screenSeals || !persisted.files.length) return persisted;
+    if (!persisted.files.length) return persisted;
+    if (improveRef) {
+      const revision = await sealImprovePromptFromModule({
+        project, moduleName, changeId: improveRef.changeId, requestRevisionId: improveRef.requestRevisionId,
+      }, improveRef.attemptId);
+      return { ...persisted, changeId: revision.changeId, revisionId: revision.revisionId };
+    }
+    if (screenSeals) return persisted;
     const revision = await sealL4Revision(project, moduleName, active.activeRevisionId, payload.request);
     return { ...persisted, changeId: active.changeId, revisionId: revision.revisionId };
   }
+  if (improveRef) throw new Error('improveRef in task memory has no active change to seal.');
   const prepared = await prepareL4Change(project, moduleName);
   try {
     const first = await sealL4Revision(project, moduleName, prepared.change.activeRevisionId, payload.request);

@@ -1,5 +1,9 @@
 # agentNewReleasePrompt
 
+## 2026-12-31 (l4_p4_508 s2)
+
+- A command Improve request stores `improveRef` on the task. `write50` seals the post-prompt revision from the module when the write records files, and returns `changeId` and `revisionId`. A write that records nothing does not seal. Without `improveRef` the screen path is unchanged. The receipt checked is the one for this task.
+
 ## 2026-12-30 (l4_p4_503 s4)
 
 - `write50` writes a def whose value matches the module file as that file stands. Any other changed or new def is stamped; a copy of a sibling loses the sibling date. The request's `module.defs.ts` is stamped the same way.

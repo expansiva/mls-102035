@@ -1642,27 +1642,78 @@ async function validateImprovePromptOperation(ref: ImproveRequestRef, progress: 
   }
 }
 
+function assertImprovePromptRefs(
+  ref: ImproveRequestRef,
+  progress: ImproveRequestProgress | null,
+  attemptId: string,
+  selectedIds: readonly string[],
+): asserts progress is ObservedImprovePrompt {
+  if (progress?.status !== 'task' || attemptId !== progress.attempt.attemptId
+      || !sameIds(assertSelectedIds(selectedIds, 'improve prompt selection is invalid'), progress.binding.selectedIds)) {
+    throw new Error('improve prompt request refs do not match');
+  }
+}
+
+/** Receipts of this task only (`source: 'prompt'`, its task id and the request text). Other files in the folder stay out. */
+async function moduleOperationFiles(project: number, moduleName: string, progress: ObservedImprovePrompt): Promise<string[]> {
+  if (typeof mls === 'undefined' || !mls.stor?.files) throw new Error('improve prompt storage unavailable');
+  const folder = `${moduleName}/tobe/operations`;
+  const paths: string[] = [];
+  for (const file of Object.values(mls.stor.files)) {
+    if (!file || file.project !== project || file.level !== 4 || file.status === 'deleted'
+        || file.extension !== '.json' || file.folder !== folder || typeof file.shortName !== 'string'
+        || !SEGMENT.test(file.shortName)) continue;
+    const raw = await readJson<unknown>({ project, level: 4, folder, shortName: file.shortName, extension: '.json' });
+    if (!isRecord(raw) || raw.source !== 'prompt' || raw.taskId !== progress.task.taskId
+        || raw.request !== progress.binding.request) continue;
+    paths.push(`l4/${folder}/${file.shortName}.json`);
+  }
+  return paths.sort();
+}
+
+/** Shared by the screen seal and the command seal: request, attempt, selection, base and the operation receipt. */
+async function completeImprovePromptSeal(
+  ref: ImproveRequestRef,
+  progress: ObservedImprovePrompt,
+  files: readonly string[],
+  attemptId: string,
+): Promise<{ expectedChangeId: string; expectedRevisionId: string; source: { requestRevisionId: string; attemptId: string; taskId: string }; existingRevisionId?: string }> {
+  const existing = await findImprovePromptSeals(ref, progress);
+  if (existing.length > 1) throw new Error('improve prompt already has ambiguous seals');
+  if (!existing.length) {
+    if (await readCurrentL4ReleaseId(ref.project, ref.moduleName) !== progress.binding.baseRevision) {
+      throw new Error('improve prompt base revision changed');
+    }
+    await validateImprovePromptOperation(ref, progress, files);
+  }
+  return {
+    expectedChangeId: ref.changeId,
+    expectedRevisionId: ref.requestRevisionId,
+    source: { requestRevisionId: ref.requestRevisionId, attemptId, taskId: progress.task.taskId },
+    ...(existing.length ? { existingRevisionId: existing[0].revisionId } : {}),
+  };
+}
+
 export async function sealImprovePostPromptRevision(ref: ImproveRequestRef, input: ImprovePostPromptSealInput): Promise<L4CandidateManifest> {
   assertRequestRef(ref);
   return sealL4ImprovePromptRevision(ref.project, ref.moduleName, async () => {
-    const progress = await readImproveRequestProgress(ref);
-    if (progress?.status !== 'task' || input?.expectedChangeId !== ref.changeId || input.expectedRevisionId !== ref.requestRevisionId
-        || input.attemptId !== progress.attempt.attemptId
-        || !sameIds(assertSelectedIds(input.expectedSelectedIds, 'improve prompt selection is invalid'), progress.binding.selectedIds)) {
+    if (input?.expectedChangeId !== ref.changeId || input?.expectedRevisionId !== ref.requestRevisionId) {
       throw new Error('improve prompt request refs do not match');
     }
+    const progress = await readImproveRequestProgress(ref);
+    assertImprovePromptRefs(ref, progress, input.attemptId, input.expectedSelectedIds);
     const files = validateImprovePromptOutcome(input.outcome, progress);
-    const existing = await findImprovePromptSeals(ref, progress);
-    if (existing.length > 1) throw new Error('improve prompt already has ambiguous seals');
-    if (!existing.length) {
-      if (await readCurrentL4ReleaseId(ref.project, ref.moduleName) !== progress.binding.baseRevision) {
-        throw new Error('improve prompt base revision changed');
-      }
-      await validateImprovePromptOperation(ref, progress, files);
-    }
-    return { expectedChangeId: ref.changeId, expectedRevisionId: ref.requestRevisionId,
-      source: { requestRevisionId: ref.requestRevisionId, attemptId: input.attemptId, taskId: progress.task.taskId },
-      ...(existing.length ? { existingRevisionId: existing[0].revisionId } : {}),
-    };
+    return completeImprovePromptSeal(ref, progress, files, input.attemptId);
+  });
+}
+
+/** Seal from the module after a command write. The task body is not read; the operation receipt is. */
+export async function sealImprovePromptFromModule(ref: ImproveRequestRef, attemptId: string): Promise<L4CandidateManifest> {
+  assertRequestRef(ref);
+  return sealL4ImprovePromptRevision(ref.project, ref.moduleName, async () => {
+    const progress = await readImproveRequestProgress(ref);
+    if (progress?.status !== 'task') throw new Error('improve prompt request refs do not match');
+    assertImprovePromptRefs(ref, progress, attemptId, progress.binding.selectedIds);
+    return completeImprovePromptSeal(ref, progress, await moduleOperationFiles(ref.project, ref.moduleName, progress), attemptId);
   });
 }

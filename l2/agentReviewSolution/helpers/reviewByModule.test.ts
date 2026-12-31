@@ -110,18 +110,18 @@ void test('l4_p4_165: the module form prepares the entry like the screen and ret
   } finally { fixture.restore(); }
 });
 
-void test('the command review seals an open improve request before it reads the active revision', async () => {
+void test('the command review reads the improve seal before it reads the active revision', async () => {
   const fixture = await install();
   try {
     const order: string[] = [];
     await reviewInvocationForModule(project, moduleName, 'wagner@example.test', {
-      sealImprove: async () => { order.push('seal'); return 'none'; },
+      readImproveSeal: async () => { order.push('read'); return 'none'; },
       activeSealed: async (currentProject, currentModule) => {
         order.push('sealed');
         return readActiveSealedL4Candidate(currentProject, currentModule);
       },
     });
-    assert.deepEqual(order, ['seal', 'sealed']);
+    assert.deepEqual(order, ['read', 'sealed']);
   } finally { fixture.restore(); }
 });
 
@@ -144,17 +144,19 @@ void test('l4_p4_165: with no active change, no text of the request or no user, 
   }, /review\.no_request_text|Change request|request/);
 });
 
-void test('the seal of an open improve request is told who asks: the person is not looked up on the network', async () => {
+void test('the improve seal read does not look the person up on the network', async () => {
   const fixture = await install();
+  const originalFetch = globalThis.fetch;
+  let network = false;
+  globalThis.fetch = (() => {
+    network = true;
+    throw new Error('network blocked');
+  }) as typeof fetch;
   try {
-    let told: string | null = null;
-    await reviewInvocationForModule(project, moduleName, 'reader@example.test', {
-      sealImprove: async (_project, _moduleName, deps) => {
-        // `sealOpenImproveRequest` calls `ensureUserId` only when this is absent.
-        told = await deps!.userId!();
-        return 'none';
-      },
-    });
-    assert.equal(told, 'reader@example.test');
-  } finally { fixture.restore(); }
+    await reviewInvocationForModule(project, moduleName, 'reader@example.test');
+    assert.equal(network, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    fixture.restore();
+  }
 });
