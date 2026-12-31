@@ -396,7 +396,7 @@ async function talk(script: Script = {}, command = `@@agentPlannerL4 ${MODULE} /
 
   for (let turn = 0; turn < 60 && !engine.failure; turn += 1) {
     const steps = all(engine.root);
-    const over = (planId: string): boolean => steps.some(step => step.planning?.planId === planId && (step.status === 'completed' || step.status === 'failed'));
+    const over = (planId: string): boolean => steps.some(step => step.planning?.planId === planId && step.status === 'completed');
     const step = steps.find((item): item is mls.msg.AIAgentStep => item !== engine.root && item.type === 'agent'
       && item.status !== 'completed' && item.status !== 'failed'
       && (item.status !== 'waiting_dependency' || item.planning!.dependsOn.every(over)));
@@ -414,6 +414,7 @@ async function talk(script: Script = {}, command = `@@agentPlannerL4 ${MODULE} /
       const outcome = await script.effort?.(side);
       if (outcome !== 'fail' && outcome !== 'skip') await effortSide(side);
       step.status = outcome === 'fail' ? 'failed' : 'completed';
+      if (outcome === 'fail') engine.failure = `task failed: step ${planId}`;
       continue;
     }
     const side = step.agentName === 'agentPlannerL2' ? 'l2' : 'l1';
@@ -426,6 +427,8 @@ async function talk(script: Script = {}, command = `@@agentPlannerL4 ${MODULE} /
       else await backendSide(args, script);
     }
     step.status = outcome === 'fail' ? 'failed' : 'completed';
+    // The task server fails the task with the step: the wait is never released and nothing else runs.
+    if (outcome === 'fail') engine.failure = `task failed: step ${planId}`;
   }
   return engine;
 }
@@ -590,29 +593,33 @@ void test('a failure in the first round leaves the four files byte for byte as t
         const before = four();
         const where = `${planId} ${outcome} earlier=${earlier}`;
         const engine = await talk({ ...LONG, run: async (_side, _args, step) => step.planning!.planId === planId ? outcome : false });
-        assert.match(engine.failure, outcome === 'skip' ? /finished round \d without/ : /step .* failed/, where);
         assert.equal(sequence(engine).length, at + 1, where);
         assert.deepEqual(four(), before, where);
-        assert.deepEqual(logged(), [['module', 'error', 'again', undefined]], where);
-        assert.deepEqual(logOf().running, [], where);
+        if (outcome === 'skip') {
+          assert.match(engine.failure, /finished round \d without/, where);
+          assert.deepEqual(logged(), [['module', 'error', 'again', undefined]], where);
+          assert.deepEqual(logOf().running, [], where);
+        } else {
+          assert.equal(engine.failure, `task failed: step ${planId}`, where);
+          assert.deepEqual(logged(), [], where);
+          assert.equal(logOf().running.length, 1, where);
+        }
       }
     }
   }
 });
 
-void test('a later round that does not come closes the plan from the round before, with a line in the log', async () => {
+void test('a later round that does not come stops the task and leaves the four plan files as they were', async () => {
   for (const planId of LONG_SEQUENCE.slice(2)) {
     for (const outcome of ['skip', 'fail'] as const) {
       reset();
       const where = `${planId} ${outcome}`;
+      const before = four();
       const engine = await talk({ ...LONG, run: async (_side, _args, step) => step.planning!.planId === planId ? outcome : false });
-      assert.equal(engine.failure, '', where);
-      assert.match(lastStatus(engine), /A round was lost: /, where);
-      assert.deepEqual(logged().filter(row => row[0] === 'module:round'), [['module:round', 'warning', 'again', undefined]], where);
-      assert.deepEqual(logged().filter(row => row[0].startsWith('operation:')).map(row => row[1]), ['error', 'error', 'error'], where);
-      assert.deepEqual(logOf().running, [], where);
-      assert.deepEqual(operationIds(), [], where);
-      assert.deepEqual(poolFiles(), [], where);
+      assert.deepEqual(four(), before, where);
+      assert.equal(engine.statuses.some(status => status.startsWith('l4files done')), false, where);
+      if (outcome === 'skip') assert.match(engine.failure, /finished round \d without/, where);
+      else assert.equal(engine.failure, `task failed: step ${planId}`, where);
     }
   }
 });
@@ -694,6 +701,23 @@ void test('the log: empty lists after a good run; a run that dies stays open; wi
   assert.deepEqual(logged(), [['module', 'error', 'again', undefined]]);
   assert.match(logOf().lines[0].why, /access/);
 });
+
+void test('the stopped line of this planner leaves when the run resumes and closes, and another line with item module stays', async () => {
+  reset();
+  const failed = await talk({ run: async () => 'skip' });
+  assert.match(failed.failure, /finished round \d without/);
+  const stopped = logOf().lines.find(line => line.agent === 'agentPlannerL4' && line.item === 'module');
+  assert.equal(stopped?.what, 'The planning stopped before it ended.');
+  await addLogLines(PROJECT, MODULE, 'l4', [{
+    type: 'warning', agent: 'other', item: 'module', what: 'kept', where: `l4/${MODULE}`, why: 'other', todo: 'again',
+  }]);
+  const again = await talk();
+  assert.equal(again.failure, '');
+  const lines = logOf().lines;
+  assert.equal(lines.some(line => line.agent === 'agentPlannerL4' && line.what === 'The planning stopped before it ended.'), false);
+  assert.deepEqual(lines.filter(line => line.agent === 'other').map(line => [line.item, line.what]), [['module', 'kept']]);
+});
+
 void test('three rounds: only screen acts go back; a condition is an operation with a failure, a cannot is only a failure', async () => {
   reset();
   const seen: unknown[] = [];
@@ -809,9 +833,9 @@ void test('label, icon, order, withoutScreen and a removed act are not changes; 
   moved.does[0].steps = ['borrow.lend'];
   const silent = plan(page('books', ['add', 'fix']), moved);
   const wrong = await talk({ l2: { 2: { plan: silent } }, l1: stillOpen });
-  assert.equal(wrong.failure, '');
-  assert.match(lastStatus(wrong), /A round was lost: .*did not list in 'changed': web\.loans\.lend/);
+  assert.match(wrong.failure, /did not list in 'changed': web\.loans\.lend/);
   assert.deepEqual(sequence(wrong), ['frontend20', 'answer20', 'frontend20-2']);
+  assert.equal(wrong.statuses.some(status => status.startsWith('l4files done')), false);
 });
 
 void test('a change in what a page shows of a record the read one points to has to be in `changed`', async () => {
@@ -828,7 +852,7 @@ void test('a change in what a page shows of a record the read one points to has 
         : id === 'web.books.add' ? { ...can(id), reads: ['Shelf'] } : can(id),
     });
   };
-  assert.match(lastStatus(await talkOver([])), /A round was lost: .*did not list in 'changed': web\.books\.add/);
+  assert.match((await talkOver([])).failure, /did not list in 'changed': web\.books\.add/);
   const listed = await talkOver(['web.books.add']);
   assert.equal(listed.failure, '');
   assert.deepEqual((listed.asked['l1/answer20/input-2.json'] as { changed: string[] }).changed, ['web.books.add']);
@@ -1323,8 +1347,16 @@ void test('a side that fails leaves no plan in the version and the module as it 
     const { command, root } = await version(newRule);
     const untouched = moduleOnly();
     const engine = await talk({ run: async (_side, _args, step) => step.planning!.planId === planId ? outcome : false }, command);
-    assert.notEqual(engine.failure, '', `${planId} ${outcome}`);
-    assert.deepEqual(planOf(root), [null, null, null, null], `${planId} ${outcome}`);
+    if (outcome === 'fail') {
+      // No wait runs after a failed task, so the copies stay in the version; `/apply` refuses it.
+      assert.equal(engine.failure, `task failed: step ${planId}`, `${planId} ${outcome}`);
+      setModuleRoot(MODULE, null);
+      const said = await plApplyText(MODULE, { ownerId: 'u', project: PROJECT, approveImprove: async () => undefined as never });
+      assert.match(said, /^refused: l4\.apply_effort_missing/, `${planId} ${outcome}`);
+    } else {
+      assert.notEqual(engine.failure, '', `${planId} ${outcome}`);
+      assert.deepEqual(planOf(root), [null, null, null, null], `${planId} ${outcome}`);
+    }
     assert.equal(moduleOnly(), untouched);
   }
 });
@@ -2091,7 +2123,7 @@ void test('a version whose plan is reproved says it first, /apply refuses it, th
   assert.equal(moduleOnly(), untouched);
 
   const stopped = await talk({ l2: { 1: { plan: WHOLE } }, run: async side => side === 'l1' ? 'fail' : false }, command);
-  assert.match(stopped.failure, /^The planning of this version stopped before it ended/);
+  assert.equal(stopped.failure, 'task failed: step answer20');
   assert.match(await apply(), /^refused:/);
   assert.equal(moduleOnly(), untouched);
 
@@ -2216,10 +2248,13 @@ void test('l4_p4_497 s3: an effort step that fails, or that ends with no file, l
     const { command, root } = await version(newRule);
     const before = moduleOnly();
     const engine = await talk({ effort: () => effort }, command);
-    assert.match(engine.failure, effort === 'fail' ? /agentEffortL2 step effort-l2 failed/ : /cannot read/);
-    assert.equal(has(`${root}/frontend_web.json`), false);
     assert.equal(moduleOnly(), before);
-    assert.equal(has(`${MODULE}/tobe/effortTest.json`), false);
+    if (effort === 'fail') assert.equal(engine.failure, 'task failed: step effort-l2');
+    else {
+      assert.match(engine.failure, /cannot read/);
+      assert.equal(has(`${root}/frontend_web.json`), false);
+      assert.equal(has(`${MODULE}/tobe/effortTest.json`), false);
+    }
   }
 });
 
@@ -2244,7 +2279,7 @@ void test('l4_p4_497 s3: the list of a run that died is not read in the repeat',
   await planned();
   const { command, root } = await version(newRule);
   const died = await talk({ effort: side => (side === 'l1' ? 'fail' : undefined) }, command);
-  assert.match(died.failure, /agentEffortL1 step effort-l1 failed/);
+  assert.equal(died.failure, 'task failed: step effort-l1');
   assert.equal(has(`${root}/pool/l2/effortList.json`), true);
   setModuleRoot(MODULE, null);
   const again = await talk({ effort: side => (side === 'l2' ? 'skip' : undefined) }, command);

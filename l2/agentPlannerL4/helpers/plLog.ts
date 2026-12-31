@@ -19,8 +19,6 @@ export const PL_LOG_ITEM = 'module';
 
 export interface PlLogTexts {
   stopped: string;
-  stepFailed: string;
-  roundLost: string;
   pageKept: string;
   pageOut: string;
   /** A screen that stays although the plan, after what was taken out, still refuses something of it. */
@@ -42,8 +40,6 @@ export interface PlLogTexts {
 const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlLogTexts>> = {
   en: {
     stopped: 'The planning stopped before it ended.',
-    stepFailed: 'A step of the planning failed: that part of the plan was not made.',
-    roundLost: 'The last adjustments of the plan were not made: the round before was kept.',
     pageKept: 'This screen did not pass the check: the one from before was kept.',
     pageOut: 'This screen did not pass the check and is not in the plan.',
     pageWrong: 'This screen stayed in the plan with a problem.',
@@ -61,8 +57,6 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlLogTexts>> = {
   },
   pt: {
     stopped: 'O planejamento parou antes de terminar.',
-    stepFailed: 'Um passo do planejamento falhou: essa parte do plano não foi feita.',
-    roundLost: 'Os últimos ajustes do plano não foram feitos: ficou a rodada anterior.',
     pageKept: 'Esta tela não passou na conferência: ficou a anterior.',
     pageOut: 'Esta tela não passou na conferência e não está no plano.',
     pageWrong: 'Esta tela ficou no plano com um problema.',
@@ -80,8 +74,6 @@ const TEXTS: Readonly<Record<'en' | 'pt' | 'es', PlLogTexts>> = {
   },
   es: {
     stopped: 'La planificación se detuvo antes de terminar.',
-    stepFailed: 'Un paso de la planificación falló: esa parte del plan no se hizo.',
-    roundLost: 'Los últimos ajustes del plan no se hicieron: quedó la ronda anterior.',
     pageKept: 'Esta pantalla no pasó la revisión: quedó la anterior.',
     pageOut: 'Esta pantalla no pasó la revisión y no está en el plan.',
     pageWrong: 'Esta pantalla quedó en el plan con un problema.',
@@ -118,7 +110,7 @@ export async function addPlLogLines(moduleName: string, lines: ModuleLogEntry[])
 /** One line of the run that could not do a part of its work. */
 export async function plLogRunLine(
   moduleName: string,
-  what: 'stopped' | 'stepFailed' | 'roundLost',
+  what: 'stopped',
   type: ModuleLogEntry['type'],
   why: string,
   item: string = PL_LOG_ITEM,

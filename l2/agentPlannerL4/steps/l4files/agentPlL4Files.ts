@@ -18,7 +18,6 @@ import {
   plannerAgentPresent,
   plRoundTitle,
 } from '/_102035_/l2/agentPlannerL4/helpers/plCore.js';
-import { PL_LOG_ITEM, plLogRunLine } from '/_102035_/l2/agentPlannerL4/helpers/plLog.js';
 import { addPlStep, PL_STEP_HOOKS, updateStatus } from '/_102035_/l2/agentPlannerL4/helpers/plDispatch.js';
 import {
   clearPlConversation,
@@ -130,7 +129,7 @@ async function afterSide(talk: Talk): Promise<mls.msg.AgentIntent[]> {
     .filter((item): item is mls.msg.AIAgentStep => item.type === 'agent' && sideAgents.includes(item.agentName));
 
   const failed = theirs.find(item => item.status === 'failed');
-  if (failed) return lastGoodRound(talk, awaited, `[l4files] ${failed.agentName} step ${failed.planning?.planId || ''} failed.`);
+  if (failed) throw new Error(`[l4files] ${failed.agentName} step ${failed.planning?.planId || ''} failed.`);
   const open = theirs.filter(item => item.status !== 'completed').map(item => item.planning?.planId || '');
   if (open.length) {
     return [
@@ -139,17 +138,12 @@ async function afterSide(talk: Talk): Promise<mls.msg.AgentIntent[]> {
     ];
   }
 
-  let next: Next;
-  try {
-    const said = await readPlRound(moduleName, side, round);
-    if (!said) {
-      const { agentName, folder } = PL_TALK_SIDES[side];
-      throw new Error(`[l4files] ${agentName} finished round ${round} without ${displayPath(plTalkFile(moduleName, `${folder}/round-${round}.json`))}: it may not handle the l4Files step yet, or it stopped without delivering.`);
-    }
-    next = await nextMove(talk, awaited, said);
-  } catch (error) {
-    return lastGoodRound(talk, awaited, error instanceof Error ? error.message : String(error));
+  const said = await readPlRound(moduleName, side, round);
+  if (!said) {
+    const { agentName, folder } = PL_TALK_SIDES[side];
+    throw new Error(`[l4files] ${agentName} finished round ${round} without ${displayPath(plTalkFile(moduleName, `${folder}/round-${round}.json`))}: it may not handle the l4Files step yet, or it stopped without delivering.`);
   }
+  const next = await nextMove(talk, awaited, said);
   return 'side' in next ? askSide(talk, next) : finish(talk, next);
 }
 
@@ -172,15 +166,6 @@ async function nextMove(talk: Talk, { side, round }: TalkAwaited, said: PlanFron
   if (round >= PL_TALK_MAX_ROUND || !goesBack) return { screens: round, backend: round };
   await writePlOpenRound(moduleName, round + 1, acts);
   return { side: 'l2', round: round + 1 };
-}
-
-/**
- * A round that did not come closes the plan from the one before; without one there is no plan to write. A
- * version has no log to say it, so there the task fails.
- */
-async function lastGoodRound(talk: Talk, { round }: TalkAwaited, why: string): Promise<mls.msg.AgentIntent[]> {
-  if (round < 2 || talk.version) throw new Error(why);
-  return finish(talk, { screens: round - 1, backend: round - 1 }, why);
 }
 
 function askSide(talk: Talk, awaited: TalkAwaited): mls.msg.AgentIntent[] {
@@ -237,13 +222,13 @@ function ownStep(planId: string, dependsOn: string[], prompt: Record<string, unk
  * with `failed`, one without an answer too. `pool/` goes; only a side that failed leaves it. In a version only
  * the conversation goes: the `l4diff.json` of `pool/` stays for `/apply`.
  */
-async function finish(talk: Talk, last: { screens: number; backend: number }, lost = ''): Promise<mls.msg.AgentIntent[]> {
+async function finish(talk: Talk, last: { screens: number; backend: number }): Promise<mls.msg.AgentIntent[]> {
   const { moduleName } = talk;
   const items = talk.version ? await readPlVersionItems(moduleName) : undefined;
   const { files, unanswered } = await closePlConversation(moduleName, last, items);
   if (items?.length) return askEffort(talk, { kind: 'effort', side: 'l2', screens: last.screens, unanswered });
   if (items) await writePlVersionEffort(moduleName, files, items);
-  return finishLine(talk, last.screens, unanswered, lost);
+  return finishLine(talk, last.screens, unanswered);
 }
 
 /** One effort agent, then the wait, the same way a planner round is asked. */
@@ -299,7 +284,7 @@ async function afterEffort(talk: Talk, awaited: EffortCarry & { kind: 'effort'; 
   }
   await writePlVersionEffort(moduleName, { frontend, backend, tobeFrontend, tobeBackend }, items, lists);
   await dropPlEffortFiles(moduleName);
-  return finishLine(talk, awaited.screens, awaited.unanswered, '', lists);
+  return finishLine(talk, awaited.screens, awaited.unanswered, lists);
 }
 
 /** The line that ends the step, and the removal of the conversation. */
@@ -307,13 +292,11 @@ async function finishLine(
   talk: Talk,
   rounds: number,
   unanswered: string[],
-  lost: string,
   lists?: PlanEffortLists,
 ): Promise<mls.msg.AgentIntent[]> {
   const { context, parentStep, step, hookSequential, moduleName } = talk;
   const [screens, server] = await Promise.all([readTobeFrontendPlan(moduleName), readTobeBackendPlan(moduleName)]);
   const files = { tobeFrontend: screens, tobeBackend: server };
-  if (lost && !talk.version) await plLogRunLine(moduleName, 'roundLost', 'warning', lost, `${PL_LOG_ITEM}:round`);
   const tasks = [...(files.tobeFrontend?.tasks ?? []), ...(files.tobeBackend?.tasks ?? [])];
   if (talk.version) await clearPlConversation(moduleName);
   const stayed = talk.version ? [] : await removePlPool(moduleName);
@@ -329,7 +312,7 @@ async function finishLine(
   ].filter(part => part).join('; ');
   const pool = stayed.length ? ` pool/ was not fully removed: ${stayed.join(', ')}.` : '';
   const redo = lists ? ` ${await plEffortRedoText(moduleName, lists)}` : '';
-  const status = `l4files done after round ${rounds}: ${said}.${pool}${lost ? ` A round was lost: ${lost}` : ''}${redo}`;
+  const status = `l4files done after round ${rounds}: ${said}.${pool}${redo}`;
   return [
     addPlStep(context, parentStep, {
       type: 'result',
